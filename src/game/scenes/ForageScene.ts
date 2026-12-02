@@ -46,10 +46,12 @@ export class ForageScene extends Phaser.Scene {
     }
 
     this.add
-      .text(MAP_W * TILE * 0.5, 20, "Sagebrush Flats · Forage", {
+      .text(MAP_W * TILE * 0.5, TILE + 6, "Sagebrush Flats · Forage", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "16px",
+        fontSize: "15px",
         color: "#e8f0d0",
+        backgroundColor: "#00000066",
+        padding: { x: 8, y: 4 },
       })
       .setOrigin(0.5)
       .setDepth(5);
@@ -62,12 +64,31 @@ export class ForageScene extends Phaser.Scene {
         n.y * TILE + TILE / 2,
         "pickup",
       ) as Phaser.Physics.Arcade.Sprite;
-      spr.setDisplaySize(18, 18);
+      spr.setDisplaySize(22, 22);
       spr.setTint(MATERIALS[n.mat].color);
       spr.setData("mat", n.mat);
       spr.setData("amount", n.amount);
       spr.setImmovable(true);
       (spr.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+      // Soft pulse so nodes read as "pick me up" on phone screens
+      this.tweens.add({
+        targets: spr,
+        scale: 1.25,
+        duration: 650,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+      const tag = this.add
+        .text(spr.x, spr.y + 16, MATERIALS[n.mat].name[0]!, {
+          fontSize: "11px",
+          color: "#fff8e7",
+          backgroundColor: "#00000088",
+          padding: { x: 3, y: 1 },
+        })
+        .setOrigin(0.5)
+        .setDepth(6);
+      spr.setData("tag", tag);
     }
 
     this.homePortal = this.physics.add.staticImage(
@@ -133,6 +154,8 @@ export class ForageScene extends Phaser.Scene {
     const amount = spr.getData("amount") as number;
     const gained = GameState.gainMaterials({ [mat]: amount });
     const got = gained[mat] ?? 0;
+    const tag = spr.getData("tag") as Phaser.GameObjects.Text | undefined;
+    tag?.destroy();
     spr.destroy();
     if (got > 0) {
       this.hud.flash(`+${got} ${MATERIALS[mat].name}`);

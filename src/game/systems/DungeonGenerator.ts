@@ -152,12 +152,15 @@ export function generateDungeon(
   const chests: SpawnPoint[] = [];
   const enemyBudget = 3 + floor + Math.floor(rand() * 3);
 
+  const farEnough = (x: number, y: number, min = 5): boolean =>
+    Math.abs(x - start.x) + Math.abs(y - start.y) >= min;
+
   for (let i = 1; i < rooms.length; i++) {
     const room = rooms[i]!;
     const innerX = room.x + 1 + Math.floor(rand() * Math.max(1, room.w - 2));
     const innerY = room.y + 1 + Math.floor(rand() * Math.max(1, room.h - 2));
     if (innerX === exit.x && innerY === exit.y) continue;
-    if (enemies.length < enemyBudget) {
+    if (enemies.length < enemyBudget && farEnough(innerX, innerY)) {
       enemies.push({ x: innerX, y: innerY });
     }
     if (rand() < 0.45 || i === rooms.length - 1) {
@@ -169,11 +172,12 @@ export function generateDungeon(
     }
   }
 
-  // Extra enemies along corridors
-  while (enemies.length < enemyBudget) {
+  // Extra enemies along corridors — never on top of the entrance
+  let guard = 0;
+  while (enemies.length < enemyBudget && guard++ < 200) {
     const x = 1 + Math.floor(rand() * (width - 2));
     const y = 1 + Math.floor(rand() * (height - 2));
-    if (tiles[y]![x] === 1 && !(x === start.x && y === start.y)) {
+    if (tiles[y]![x] === 1 && farEnough(x, y, 6)) {
       enemies.push({ x, y });
     }
   }

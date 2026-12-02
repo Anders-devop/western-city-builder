@@ -10,9 +10,9 @@ import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 
-const TILE = 48;
-const MAP_W = 12;
-const MAP_H = 10;
+const TILE = 52;
+const MAP_W = 11;
+const MAP_H = 11;
 
 export class TownScene extends Phaser.Scene {
   private player!: Player;
@@ -79,21 +79,23 @@ export class TownScene extends Phaser.Scene {
       }
     }
 
-    // Town square sign
+    // Title sits in world space below the HUD band
     this.add
-      .text(MAP_W * TILE * 0.5, 28, "Dustwell · Frontier Town", {
+      .text(MAP_W * TILE * 0.5, TILE + 8, "Dustwell · Frontier Town", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "18px",
+        fontSize: "16px",
         color: "#f0d9b5",
+        backgroundColor: "#00000066",
+        padding: { x: 8, y: 4 },
       })
       .setOrigin(0.5)
       .setDepth(5);
 
-    this.makePortal(2, 8, "FORAGE", "forage", 0x5a8f4a);
-    this.makePortal(6, 8, "DUNGEON", "dungeon", 0x8b3a2a);
-    this.makePortal(9, 8, "BUILD", "build", 0xd4a017);
+    this.makePortal(2, 9, "FORAGE", "forage", 0x5a8f4a);
+    this.makePortal(5, 9, "DUNGEON", "dungeon", 0x8b3a2a);
+    this.makePortal(8, 9, "BUILD", "build", 0xd4a017);
 
-    this.player = new Player(this, 6 * TILE, 4 * TILE);
+    this.player = new Player(this, 5.5 * TILE, 5 * TILE);
     this.physics.add.collider(this.player, this.walls);
 
     this.controls = new TouchControls(this);

@@ -56,12 +56,14 @@ export class BuildScene extends Phaser.Scene {
       });
 
     this.status = this.add
-      .text(width / 2, height - 56, "Select a building below", {
+      .text(width / 2, height - 78, "Select a building below", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "14px",
+        fontSize: "13px",
         color: "#c4a574",
         align: "center",
         wordWrap: { width: width - 40 },
+        backgroundColor: "#00000088",
+        padding: { x: 8, y: 4 },
       })
       .setOrigin(0.5);
 
@@ -90,12 +92,12 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private drawCatalog(): void {
-    const startY = 110;
+    const startY = 100;
     const owned = new Set(GameState.ownedBuildings());
     const hasTrade = GameState.hasBenefit("tradeDiscount");
 
     BUILDING_LIST.forEach((b, i) => {
-      const y = startY + i * 52;
+      const y = startY + i * 46;
       const recipe = effectiveRecipe(b, hasTrade);
       const recipeText = (Object.keys(recipe) as MaterialId[])
         .map((k) => `${recipe[k]} ${MATERIALS[k].name}`)
@@ -105,23 +107,24 @@ export class BuildScene extends Phaser.Scene {
       const bgColor = already ? 0x333333 : this.selected === b.id ? 0x6b4a28 : 0x3a2a1a;
 
       const bg = this.add
-        .rectangle(16, y, this.scale.width - 32, 46, bgColor, 0.95)
+        .rectangle(16, y, this.scale.width - 32, 42, bgColor, 0.95)
         .setOrigin(0, 0)
         .setStrokeStyle(2, already ? 0x555555 : b.color)
         .setInteractive({ useHandCursor: !already });
 
       const title = already ? `${b.name} (built)` : b.name;
       this.add
-        .text(28, y + 6, title, {
+        .text(28, y + 4, title, {
           fontFamily: "Trebuchet MS, sans-serif",
-          fontSize: "15px",
+          fontSize: "14px",
           color: already ? "#888" : "#f0d9b5",
         });
       this.add
-        .text(28, y + 24, `${recipeText} · ${b.benefitText}`, {
+        .text(28, y + 22, `${recipeText} · ${b.benefitText}`, {
           fontFamily: "Trebuchet MS, sans-serif",
-          fontSize: "12px",
+          fontSize: "11px",
           color: afford && !already ? "#a8c090" : "#8a7060",
+          wordWrap: { width: this.scale.width - 56 },
         });
 
       if (!already) {
@@ -157,7 +160,7 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private drawPlots(): void {
-    const y = 110 + BUILDING_LIST.length * 52 + 16;
+    const y = 100 + BUILDING_LIST.length * 46 + 10;
     this.add
       .text(16, y, "Empty plots:", {
         fontFamily: "Trebuchet MS, sans-serif",

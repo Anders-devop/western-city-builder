@@ -54,7 +54,10 @@ export class Hud {
       .text(pad, pad + 42, hint, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "13px",
-        color: "#a89070",
+        color: "#f0e6d0",
+        backgroundColor: "#00000099",
+        padding: { x: 6, y: 3 },
+        wordWrap: { width: scene.scale.width - 24 },
       })
       .setScrollFactor(0)
       .setDepth(depth);

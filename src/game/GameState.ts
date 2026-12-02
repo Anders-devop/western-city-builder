@@ -45,12 +45,12 @@ export interface SaveData {
 }
 
 const DEFAULT_PLOTS: PlotState[] = [
-  { id: 0, gx: 2, gy: 2, buildingId: null },
-  { id: 1, gx: 5, gy: 2, buildingId: null },
-  { id: 2, gx: 8, gy: 2, buildingId: null },
-  { id: 3, gx: 2, gy: 5, buildingId: null },
-  { id: 4, gx: 5, gy: 5, buildingId: null },
-  { id: 5, gx: 8, gy: 5, buildingId: null },
+  { id: 0, gx: 2, gy: 3, buildingId: null },
+  { id: 1, gx: 5, gy: 3, buildingId: null },
+  { id: 2, gx: 8, gy: 3, buildingId: null },
+  { id: 3, gx: 2, gy: 6, buildingId: null },
+  { id: 4, gx: 5, gy: 6, buildingId: null },
+  { id: 5, gx: 8, gy: 6, buildingId: null },
 ];
 
 function defaultSave(): SaveData {

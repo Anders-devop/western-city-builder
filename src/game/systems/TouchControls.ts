@@ -1,6 +1,9 @@
 /**
  * Virtual stick (left) + action button (right).
  * Works for touch and mouse so desktop testing is easy too.
+ *
+ * Important: the A button is a real Arc with setInteractive(), not a Container.
+ * Container hit-areas in Phaser are easy to offset — thumbs would miss the center.
  */
 
 import Phaser from "phaser";
@@ -15,7 +18,8 @@ export class TouchControls {
   private scene: Phaser.Scene;
   private stickBase!: Phaser.GameObjects.Arc;
   private stickKnob!: Phaser.GameObjects.Arc;
-  private actionBtn!: Phaser.GameObjects.Container;
+  private actionBtn!: Phaser.GameObjects.Arc;
+  private actionLabel!: Phaser.GameObjects.Text;
   private stickOrigin = new Phaser.Math.Vector2();
   private pointerId: number | null = null;
   private readonly radius = 56;
@@ -51,31 +55,29 @@ export class TouchControls {
 
     const ax = width - 90;
     const ay = height - 90;
-    const btnBg = this.scene.add
-      .circle(0, 0, 42, 0xb85c38, 0.9)
-      .setStrokeStyle(3, 0xf0d9b5, 0.9);
-    const btnLabel = this.scene.add
-      .text(0, 0, "A", {
+    // Arc hit-testing is centered on the circle — reliable for thumbs
+    this.actionBtn = this.scene.add
+      .circle(ax, ay, 48, 0xb85c38, 0.92)
+      .setStrokeStyle(3, 0xf0d9b5, 0.95)
+      .setScrollFactor(0)
+      .setDepth(depth)
+      .setInteractive({ useHandCursor: true });
+
+    this.actionLabel = this.scene.add
+      .text(ax, ay, "A", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "28px",
         color: "#fff8e7",
       })
-      .setOrigin(0.5);
-    this.actionBtn = this.scene.add
-      .container(ax, ay, [btnBg, btnLabel])
+      .setOrigin(0.5)
       .setScrollFactor(0)
-      .setDepth(depth)
-      .setSize(84, 84)
-      .setInteractive(
-        new Phaser.Geom.Circle(0, 0, 42),
-        Phaser.Geom.Circle.Contains,
-      );
+      .setDepth(depth + 1);
   }
 
   private bind(): void {
     this.scene.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
       const { width } = this.scene.scale;
-      // Left half drives stick; right half can also press action via button hitbox
+      // Left half drives stick; A button has its own interactive
       if (p.x < width * 0.45 && this.pointerId === null) {
         this.pointerId = p.id;
         this.stick.active = true;
@@ -103,17 +105,19 @@ export class TouchControls {
       this.actionPressed = true;
       this.actionJust = true;
       this.actionBtn.setScale(0.92);
+      this.actionLabel.setScale(0.92);
     });
     this.actionBtn.on("pointerup", () => {
       this.actionPressed = false;
       this.actionBtn.setScale(1);
+      this.actionLabel.setScale(1);
     });
     this.actionBtn.on("pointerout", () => {
       this.actionPressed = false;
       this.actionBtn.setScale(1);
+      this.actionLabel.setScale(1);
     });
 
-    // Keyboard fallback for desktop
     const kb = this.scene.input.keyboard;
     if (kb) {
       this.cursors = kb.createCursorKeys();
@@ -140,7 +144,6 @@ export class TouchControls {
     this.stick.y = ny / this.radius;
   }
 
-  /** WASD / arrows merged with stick for desktop play */
   getMoveVector(): Phaser.Math.Vector2 {
     let x = this.stick.x;
     let y = this.stick.y;
@@ -155,7 +158,6 @@ export class TouchControls {
     return v;
   }
 
-  /** Consume one-frame action press (attack / interact / pick up) */
   consumeAction(): boolean {
     if (this.actionJust) {
       this.actionJust = false;
@@ -168,5 +170,6 @@ export class TouchControls {
     this.stickBase.destroy();
     this.stickKnob.destroy();
     this.actionBtn.destroy();
+    this.actionLabel.destroy();
   }
 }

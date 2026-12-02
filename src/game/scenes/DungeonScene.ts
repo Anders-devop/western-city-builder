@@ -89,8 +89,8 @@ export class DungeonScene extends Phaser.Scene {
         key,
       ) as Phaser.Physics.Arcade.Sprite;
       enemy.setDisplaySize(26, 26);
-      enemy.setData("hp", isBandit ? 24 + this.floor * 4 : 14 + this.floor * 3);
-      enemy.setData("dmg", isBandit ? 10 + this.floor : 6 + Math.floor(this.floor / 2));
+      enemy.setData("hp", isBandit ? 20 + this.floor * 3 : 12 + this.floor * 2);
+      enemy.setData("dmg", isBandit ? 8 + Math.floor(this.floor / 2) : 5 + Math.floor(this.floor / 3));
       enemy.setData("kind", isBandit ? "bandit" : "coyote");
       enemy.setCollideWorldBounds(true);
     }
@@ -211,8 +211,8 @@ export class DungeonScene extends Phaser.Scene {
       const e = c as Phaser.Physics.Arcade.Sprite;
       if (!e.active) return true;
       const dist = Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y);
-      if (dist < 220) {
-        this.physics.moveToObject(e, this.player, 55 + this.floor * 4);
+      if (dist < 200) {
+        this.physics.moveToObject(e, this.player, 48 + this.floor * 3);
       } else {
         e.setVelocity(0, 0);
       }
