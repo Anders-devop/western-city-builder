@@ -46,15 +46,16 @@ export class ForageScene extends Phaser.Scene {
     }
 
     this.add
-      .text(MAP_W * TILE * 0.5, TILE + 6, "Sagebrush Flats · Forage", {
+      .text(this.scale.width / 2, 64, "Sagebrush Flats · Forage", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "15px",
         color: "#e8f0d0",
         backgroundColor: "#00000066",
         padding: { x: 8, y: 4 },
       })
+      .setScrollFactor(0)
       .setOrigin(0.5)
-      .setDepth(5);
+      .setDepth(50);
 
     this.pickups = this.physics.add.group();
     const nodes: NodeSpec[] = this.spawnNodes();
