@@ -10,7 +10,15 @@ import { getInterior } from "../data/interiors";
 import { GameState } from "../GameState";
 import { Player } from "../entities/Player";
 import { buildAdvice } from "../systems/buildAdvisor";
-import { maeIsIndoors, townPeriodLabel } from "../systems/townTime";
+import {
+  getTownPeriodLook,
+  interiorWashAlpha,
+  maeIsIndoors,
+  PERIOD_OVERLAY_DEPTH,
+  TOWN_PERIOD_TRANSITION_MS,
+  townPeriodLabel,
+  type TownPeriod,
+} from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud, HUD_SAFE_TOP } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
@@ -44,6 +52,9 @@ export class InteriorScene extends Phaser.Scene {
   private maeSprite: Phaser.GameObjects.Image | null = null;
   private maePresent = false;
   private nearMae = false;
+  /** D5: lighter indoor wash only (half outdoor) — rooms stay readable. */
+  private periodWash!: Phaser.GameObjects.Rectangle;
+  private appliedPeriod: TownPeriod | null = null;
 
   constructor() {
     super("Interior");
@@ -205,6 +216,16 @@ export class InteriorScene extends Phaser.Scene {
     this.hud = new Hud(this, hint);
     this.dialogue = new NpcDialogue(this);
 
+    // D5: soft indoor wash under HUD/stick (no sky strip indoors)
+    this.periodWash = this.add
+      .rectangle(0, 0, this.scale.width, this.scale.height, 0xffffff, 1)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(PERIOD_OVERLAY_DEPTH)
+      .setAlpha(0);
+    this.appliedPeriod = null;
+    this.refreshPeriodWash(true);
+
     this.cameras.main.setBounds(0, 0, this.scale.width, MAP_H * TILE);
     this.cameras.main.centerOn(this.player.x, this.player.y);
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
@@ -214,6 +235,33 @@ export class InteriorScene extends Phaser.Scene {
         ? `Mae is home · ${townPeriodLabel()}`
         : `Inside: ${interior.title}`;
       this.hud.flash(who);
+    });
+  }
+
+  /** Half-strength outdoor wash so evening/night reads without muddying the room. */
+  private refreshPeriodWash(instant = false): void {
+    const look = getTownPeriodLook();
+    if (this.appliedPeriod === look.period) return;
+
+    const prev = this.appliedPeriod;
+    this.appliedPeriod = look.period;
+    const target = interiorWashAlpha(look);
+    const duration =
+      instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
+
+    this.tweens.killTweensOf(this.periodWash);
+    this.periodWash.setFillStyle(look.washColor, 1);
+
+    if (duration <= 0) {
+      this.periodWash.setAlpha(target);
+      return;
+    }
+
+    this.tweens.add({
+      targets: this.periodWash,
+      alpha: target,
+      duration,
+      ease: "Sine.easeInOut",
     });
   }
 
@@ -245,6 +293,8 @@ export class InteriorScene extends Phaser.Scene {
   }
 
   update(): void {
+    this.refreshPeriodWash();
+
     const talking = this.dialogue.isOpen();
     if (talking) {
       this.player.move(new Phaser.Math.Vector2(0, 0));

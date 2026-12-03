@@ -17,14 +17,20 @@ import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
 import { buildAdvice } from "../systems/buildAdvisor";
 import {
-  getTownPeriod,
+  getTownPeriodLook,
   maeIsIndoors,
+  PERIOD_OVERLAY_DEPTH,
+  SKY_STRIP_H,
+  TOWN_PERIOD_TRANSITION_MS,
   townPeriodLabel,
+  type TownPeriod,
+  type TownPeriodLook,
 } from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
 import { CoachMark, type CoachMarkId } from "../ui/CoachMark";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import { Fonts, Theme } from "../ui/theme";
 
 const PORTAL_NAMES: Record<string, string> = {
   forest: "Forest",
@@ -56,6 +62,11 @@ export class TownScene extends Phaser.Scene {
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
   private periodText!: Phaser.GameObjects.Text;
+  /** D5: screen-fixed sky strip + world wash (below HUD / stick). */
+  private skyStripTop!: Phaser.GameObjects.Rectangle;
+  private skyStripBottom!: Phaser.GameObjects.Rectangle;
+  private periodWash!: Phaser.GameObjects.Rectangle;
+  private appliedPeriod: TownPeriod | null = null;
   /** Walk-on rest fires once per visit onto the campfire tile until you leave it. */
   private campfireWalkRestDone = false;
   private coach!: CoachMark;
@@ -176,19 +187,22 @@ export class TownScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
 
-    // Screen-space so the period stays readable while the camera follows
+    // D5: sky strip + wash first so Day/Evening/Night is felt (tint is the hero)
+    this.createPeriodOverlay();
+
+    // Small period chip — top-right under DEBUG, above wash, never enlarged
     this.periodText = this.add
-      .text(this.scale.width * 0.5, 72, "", {
-        fontFamily: "Trebuchet MS, sans-serif",
+      .text(this.scale.width - 16, 56, "", {
+        fontFamily: Fonts.body,
         fontSize: "12px",
-        color: "#d4c4a0",
-        backgroundColor: "#00000055",
+        color: Theme.ink,
+        backgroundColor: Theme.panelCss,
         padding: { x: 6, y: 2 },
       })
-      .setOrigin(0.5)
-      .setDepth(8)
+      .setOrigin(1, 0.5)
+      .setDepth(PERIOD_OVERLAY_DEPTH + 20)
       .setScrollFactor(0);
-    this.refreshPeriodLabel();
+    this.refreshPeriodChrome(true);
 
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
@@ -319,19 +333,101 @@ export class TownScene extends Phaser.Scene {
     }
   }
 
-  private hasMaeHut(): boolean {
-    return GameState.data.placements.some((p) => p.buildingId === "maes_hut");
+  /** Screen-fixed strip + wash — depth below HUD so stick / pack stay crisp. */
+  private createPeriodOverlay(): void {
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const half = SKY_STRIP_H / 2;
+    const d = PERIOD_OVERLAY_DEPTH;
+
+    this.skyStripTop = this.add
+      .rectangle(0, 0, w, half, 0xc4a574, 0)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(d);
+    this.skyStripBottom = this.add
+      .rectangle(0, half, w, half, 0xc4a574, 0)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(d);
+    this.periodWash = this.add
+      .rectangle(0, 0, w, h, 0xffffff, 0)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(d + 1);
+
+    this.appliedPeriod = null;
   }
 
-  private refreshPeriodLabel(): void {
-    const period = getTownPeriod();
-    const maeNote =
-      this.hasMaeHut() && maeIsIndoors(true)
-        ? " · Mae inside hut"
-        : this.hasMaeHut()
-          ? " · Mae outside"
-          : "";
-    this.periodText.setText(`${townPeriodLabel(period)}${maeNote}`);
+  /**
+   * Apply strip + wash (+ optional chip). Instant on first paint; 500ms
+   * cross-fade when the period changes (auto clock or DEBUG pin).
+   */
+  private refreshPeriodChrome(instant = false): void {
+    const look = getTownPeriodLook();
+    this.stylePeriodChip(look);
+
+    if (this.appliedPeriod === look.period) return;
+
+    const prev = this.appliedPeriod;
+    this.appliedPeriod = look.period;
+    const duration =
+      instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
+
+    this.tweens.killTweensOf([
+      this.skyStripTop,
+      this.skyStripBottom,
+      this.periodWash,
+    ]);
+
+    // Fill color at full strength; GameObject.alpha carries the period opacity
+    // so one tween family cross-fades without fighting fillAlpha.
+    if (duration <= 0) {
+      this.skyStripTop.setFillStyle(look.stripTopColor, 1).setAlpha(look.stripTopAlpha);
+      this.skyStripBottom
+        .setFillStyle(look.stripBottomColor, 1)
+        .setAlpha(look.stripBottomAlpha);
+      this.periodWash.setFillStyle(look.washColor, 1).setAlpha(look.washAlpha);
+      return;
+    }
+
+    this.skyStripTop.setFillStyle(look.stripTopColor, 1);
+    this.skyStripBottom.setFillStyle(look.stripBottomColor, 1);
+    this.periodWash.setFillStyle(look.washColor, 1);
+
+    this.tweens.add({
+      targets: this.skyStripTop,
+      alpha: look.stripTopAlpha,
+      duration,
+      ease: "Sine.easeInOut",
+    });
+    this.tweens.add({
+      targets: this.skyStripBottom,
+      alpha: look.stripBottomAlpha,
+      duration,
+      ease: "Sine.easeInOut",
+    });
+    this.tweens.add({
+      targets: this.periodWash,
+      alpha: look.washAlpha,
+      duration,
+      ease: "Sine.easeInOut",
+    });
+  }
+
+  private stylePeriodChip(look: TownPeriodLook): void {
+    // Chip stays tiny — strip + tint tell the story; Mae note dropped for size
+    this.periodText.setText(townPeriodLabel(look.period));
+    if (look.period === "day") {
+      this.periodText.setColor(Theme.ink);
+      this.periodText.setBackgroundColor("#00000055");
+    } else if (look.period === "evening") {
+      this.periodText.setColor(Theme.inkMutedCss);
+      this.periodText.setBackgroundColor("#00000066");
+    } else {
+      this.periodText.setColor(Theme.ink);
+      this.periodText.setBackgroundColor(Theme.panelCss);
+    }
   }
 
   private resolveSpawn(): { x: number; y: number } {
@@ -471,7 +567,7 @@ export class TownScene extends Phaser.Scene {
     const talking = this.dialogue.isOpen();
     this.mae.setPaused(talking);
     this.mae.update(this.time.now, delta);
-    this.refreshPeriodLabel();
+    this.refreshPeriodChrome();
     this.refreshCoach();
 
     if (talking) {

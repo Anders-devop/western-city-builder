@@ -1,14 +1,26 @@
 /**
- * Simple Dustwell time-of-day for NPC routines (Mae home schedule).
+ * Dustwell time-of-day for NPC routines (Mae home schedule) + D5 period look.
  *
  * Day → Mae outdoors. Evening + night → Mae inside her hut (if built).
  * Auto-cycles for play feel; DEBUG can pin a period for Try Live checks.
+ *
+ * Visual tokens (Saloon Board): drive a thin sky strip + world wash so
+ * Day / Evening / Night is felt, not only labeled.
  */
 
 export type TownPeriod = "day" | "evening" | "night";
 
 /** Full day→night loop length (real time). Short enough for phone playtests. */
 export const TOWN_DAY_CYCLE_MS = 3 * 60 * 1000;
+
+/** Cross-fade strip + wash when the period changes (incl. DEBUG pin). */
+export const TOWN_PERIOD_TRANSITION_MS = 500;
+
+/** Thin full-bleed sky band (logical px) at screen top under HUD chrome. */
+export const SKY_STRIP_H = 32;
+
+/** Overlay depth: above ground / sprites, below HUD (~900) and stick (~1000). */
+export const PERIOD_OVERLAY_DEPTH = 100;
 
 /** Fractions of the cycle: day most of the day, then evening, then night. */
 const DAY_END = 0.55;
@@ -57,4 +69,68 @@ export function maeIsIndoors(hasMaeHut: boolean): boolean {
   if (!hasMaeHut) return false;
   const p = getTownPeriod();
   return p === "evening" || p === "night";
+}
+
+/**
+ * Matte Saloon Board look for strip + wash.
+ * Hexes match Theme (inkMuted / accent / danger / panel / bg) — kept here
+ * so this module stays Phaser-free.
+ */
+export interface TownPeriodLook {
+  period: TownPeriod;
+  /** Sky strip top stop. */
+  stripTopColor: number;
+  stripTopAlpha: number;
+  /** Sky strip bottom / wash stop (soft 2-stop gradient). */
+  stripBottomColor: number;
+  stripBottomAlpha: number;
+  /** Full-screen world overlay (multiply-ish via alpha). */
+  washColor: number;
+  /** Outdoor wash alpha. Interiors use half (see interiorWashAlpha). */
+  washAlpha: number;
+}
+
+/** Interior wash stays readable — half outdoor strength. */
+export function interiorWashAlpha(look: TownPeriodLook): number {
+  return look.washAlpha * 0.5;
+}
+
+export function getTownPeriodLook(
+  period: TownPeriod = getTownPeriod(),
+): TownPeriodLook {
+  switch (period) {
+    case "day":
+      // inkMuted brass dust @ low alpha; no world wash
+      return {
+        period,
+        stripTopColor: 0xc4a574,
+        stripTopAlpha: 0.15,
+        stripBottomColor: 0xc4a574,
+        stripBottomAlpha: 0,
+        washColor: 0xffffff,
+        washAlpha: 0,
+      };
+    case "evening":
+      // accent brass dusk → danger dried-blood; warm multiply wash
+      return {
+        period,
+        stripTopColor: 0xd4a05a,
+        stripTopAlpha: 0.35,
+        stripBottomColor: 0xa63d2e,
+        stripBottomAlpha: 0.12,
+        washColor: 0xe8c090,
+        washAlpha: 0.18,
+      };
+    case "night":
+      // panel wood → bg cool dust; keep playable contrast
+      return {
+        period,
+        stripTopColor: 0x2e2118,
+        stripTopAlpha: 0.85,
+        stripBottomColor: 0x1a1410,
+        stripBottomAlpha: 0.55,
+        washColor: 0x1a1410,
+        washAlpha: 0.32,
+      };
+  }
 }
