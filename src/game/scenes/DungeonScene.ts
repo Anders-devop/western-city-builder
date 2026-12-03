@@ -572,8 +572,17 @@ export class DungeonScene extends Phaser.Scene {
       "mapPickupLabel",
     ) as Phaser.GameObjects.Text | null;
     label?.destroy();
-    this.hud.flash("Floor map! Minimap shows the full layout (vision stays local).");
+    // Hold so update()'s idle hint doesn't eat the toast same frame
+    this.flashHeld(
+      "Floor map! Minimap shows the full layout (vision stays local).",
+    );
     this.redrawMinimap();
+  }
+
+  /** Flash a HUD toast and keep update() from overwriting it briefly. */
+  private flashHeld(message: string, holdMs = 1800): void {
+    this.hintHoldUntil = this.time.now + holdMs;
+    this.hud.flash(message);
   }
 
   private updateBossLabel(): void {
@@ -691,8 +700,7 @@ export class DungeonScene extends Phaser.Scene {
       );
       GameState.save();
       this.hud.refresh();
-      this.hintHoldUntil = this.time.now + 1600;
-      this.hud.flash(
+      this.flashHeld(
         `${name} down! ${parts || ""} +${heal} HP → EXIT is open.`.trim(),
       );
       e.destroy();
@@ -711,7 +719,7 @@ export class DungeonScene extends Phaser.Scene {
     const parts = (Object.keys(gained) as MaterialId[])
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
-    if (parts) this.hud.flash(parts);
+    if (parts) this.flashHeld(parts);
     e.destroy();
   }
 
@@ -728,7 +736,7 @@ export class DungeonScene extends Phaser.Scene {
     const parts = (Object.keys(gained) as MaterialId[])
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
-    this.hud.flash(parts || "Chest empty — pack full?");
+    this.flashHeld(parts || "Chest empty — pack full?");
   }
 
   private clearFloor(): void {
