@@ -14,8 +14,12 @@ import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import {
   getTownPeriod,
+  getTownPeriodLook,
+  PERIOD_OVERLAY_DEPTH,
+  TOWN_PERIOD_TRANSITION_MS,
   townPeriodLabel,
   type TownPeriod,
+  type TownPeriodLook,
 } from "../systems/townTime";
 import { ForageToast } from "../ui/ForageToast";
 import { Hud } from "../ui/Hud";
@@ -65,6 +69,18 @@ export class ForageScene extends Phaser.Scene {
   private bonusToasted = false;
   /** Don't re-queue the same nip scrap while one is still "fresh". */
   private nipToastUntil = 0;
+  /** HUD period chip — updates when DEBUG pins / cycle advances. */
+  private periodChip!: Phaser.GameObjects.Text;
+  /**
+   * Same townTime wash as Town (Anders: Forest must read Day/Evening/Night).
+   * Dual-layer crossfade; no local light cutouts yet (no campfire/windows here).
+   */
+  private washLayers!: [
+    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.Rectangle,
+  ];
+  private periodLayer = 0;
+  private appliedPeriod: TownPeriod | null = null;
 
   constructor() {
     super("Forage");
@@ -98,7 +114,7 @@ export class ForageScene extends Phaser.Scene {
     // No permanent map title / material letter / TOWN tags — HUD + toasts name things
 
     // Period chip — tiny HUD (A6 time feel; not a world label)
-    this.add
+    this.periodChip = this.add
       .text(this.scale.width - 12, 64, townPeriodLabel(this.period), {
         fontFamily: Fonts.body,
         fontSize: "11px",
@@ -108,7 +124,7 @@ export class ForageScene extends Phaser.Scene {
       })
       .setScrollFactor(0)
       .setOrigin(1, 0.5)
-      .setDepth(50);
+      .setDepth(PERIOD_OVERLAY_DEPTH + 20);
 
     this.pickups = this.physics.add.group();
     this.coyotes = this.physics.add.group();
@@ -159,6 +175,19 @@ export class ForageScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
+    // D5 / Anders: Forest uses the same period wash as Town (Day clear → dark Night)
+    const makeWash = () =>
+      this.add
+        .rectangle(0, 0, this.scale.width, this.scale.height, 0x1a1410, 1)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(PERIOD_OVERLAY_DEPTH)
+        .setAlpha(0);
+    this.washLayers = [makeWash(), makeWash()];
+    this.periodLayer = 0;
+    this.appliedPeriod = null;
+    this.refreshPeriodWash(true);
+
     this.physics.add.overlap(this.player, this.pickups, (_p, obj) => {
       this.collect(obj as Phaser.Physics.Arcade.Sprite);
     });
@@ -168,6 +197,60 @@ export class ForageScene extends Phaser.Scene {
 
     // Toast once when period boosts this outing (not every pickup)
     this.time.delayedCall(350, () => this.toastPeriodBonus());
+  }
+
+  /**
+   * Full outdoor wash (same alphas as Town). No light cutouts — flats have no
+   * campfire/windows; night should feel dark until you return to town fire.
+   */
+  private refreshPeriodWash(instant = false): void {
+    const look = getTownPeriodLook();
+    this.periodChip.setText(townPeriodLabel(look.period));
+    if (this.appliedPeriod === look.period) return;
+
+    const prev = this.appliedPeriod;
+    this.appliedPeriod = look.period;
+    const duration =
+      instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
+
+    this.tweens.killTweensOf(this.washLayers);
+
+    if (duration <= 0) {
+      const slot = this.periodLayer as 0 | 1;
+      const other = (1 - slot) as 0 | 1;
+      this.applyWashLook(slot, look, 1);
+      this.applyWashLook(other, look, 0);
+      return;
+    }
+
+    const from = this.periodLayer as 0 | 1;
+    const to = (1 - from) as 0 | 1;
+    this.periodLayer = to;
+    this.applyWashLook(to, look, 0);
+
+    const ease = "Sine.easeInOut";
+    this.tweens.add({
+      targets: this.washLayers[from],
+      alpha: 0,
+      duration,
+      ease,
+    });
+    this.tweens.add({
+      targets: this.washLayers[to],
+      alpha: look.washAlpha,
+      duration,
+      ease,
+    });
+  }
+
+  private applyWashLook(
+    slot: 0 | 1,
+    look: TownPeriodLook,
+    alphaScale: number,
+  ): void {
+    this.washLayers[slot]
+      .setFillStyle(look.washColor, 1)
+      .setAlpha(look.washAlpha * alphaScale);
   }
 
   /**
@@ -463,6 +546,7 @@ export class ForageScene extends Phaser.Scene {
   }
 
   update(_t: number, dt: number): void {
+    this.refreshPeriodWash();
     this.player.move(this.controls.getMoveVector(), 170);
     this.hud.refresh();
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
