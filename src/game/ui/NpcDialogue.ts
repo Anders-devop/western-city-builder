@@ -33,10 +33,11 @@ export class NpcDialogue {
     const { width, height } = scene.scale;
     const depth = 1100;
     this.panelW = Math.min(width - 24, 340);
-    this.panelH = 320;
+    this.panelH = 340;
     this.cx = width / 2;
-    this.cy = Math.min(height * 0.4, height - 240);
-    this.optionsTop = this.cy + 28;
+    this.cy = Math.min(height * 0.4, height - 250);
+    // Leave room under Mae's line for 4 thumb-friendly choice rows
+    this.optionsTop = this.cy + 16;
 
     this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
     this.root.setVisible(false);
@@ -80,7 +81,7 @@ export class NpcDialogue {
     // Pre-create option slots (max 4) — labels swap per menu
     for (let i = 0; i < 4; i++) {
       const t = scene.add
-        .text(this.cx, this.optionsTop + i * 42, "", {
+        .text(this.cx, this.optionsTop + i * 46, "", {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "13px",
           color: "#fff8e7",
