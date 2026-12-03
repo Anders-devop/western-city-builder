@@ -2,8 +2,11 @@
  * Generative canyon dungeon: melee combat, chests, floor exit.
  *
  * A3  — floors 3/5/7 boss-lite + milestone caches
- * A3b — after clear: Leave (town) or Continue (next floor, same HP, loot streak)
+ * A3b — after clear: Leave (town) or Continue (next floor in-run, same HP, loot streak)
  * A3c — local vision fog; minimap of explored tiles; floor-map unlocks full minimap
+ *
+ * Exit to town: walk back to the START gate (no FLEE button). Continue never
+ * boots you to Town — it reloads the next floor inside this dungeon scene.
  */
 
 import Phaser from "phaser";
@@ -38,6 +41,9 @@ export class DungeonScene extends Phaser.Scene {
   private chests!: Phaser.Physics.Arcade.StaticGroup;
   private exit!: Phaser.Physics.Arcade.Image;
   private exitLabel!: Phaser.GameObjects.Text;
+  /** Natural gate at floor start — confirm to return to town */
+  private entryGate!: Phaser.Physics.Arcade.Image;
+  private entryLabel!: Phaser.GameObjects.Text;
   private floor = 1;
   private milestone: MilestoneDef | null = null;
   private bossAlive = false;
@@ -48,6 +54,7 @@ export class DungeonScene extends Phaser.Scene {
   private hintArrow?: Phaser.GameObjects.Triangle;
   private bossLabel?: Phaser.GameObjects.Text;
   private attackCooldown = 0;
+  private choiceRoot?: Phaser.GameObjects.Container;
 
   // A3c fog / minimap
   private mapTiles: Tile[][] = [];
@@ -169,10 +176,29 @@ export class DungeonScene extends Phaser.Scene {
         .setName("mapPickupLabel");
     }
 
-    this.player = new Player(
-      this,
+    // Entry gate sits on the generator start tile; player spawns one step deeper
+    // so they don't immediately trip the leave confirm.
+    this.entryGate = this.physics.add.staticImage(
       map.start.x * TILE + TILE / 2,
       map.start.y * TILE + TILE / 2,
+      "icon-cave",
+    );
+    this.entryGate.setDisplaySize(30, 30).refreshBody();
+    this.entryLabel = this.add
+      .text(this.entryGate.x, this.entryGate.y - 20, "OUT", {
+        fontSize: "11px",
+        color: "#f0d9b5",
+        backgroundColor: "#00000088",
+        padding: { x: 3, y: 1 },
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+
+    const spawn = this.findSpawnNearStart(map);
+    this.player = new Player(
+      this,
+      spawn.x * TILE + TILE / 2,
+      spawn.y * TILE + TILE / 2,
     );
 
     const worldW = map.width * TILE;
@@ -237,29 +263,35 @@ export class DungeonScene extends Phaser.Scene {
     } else if (bonusPct > 0) {
       this.hud.flash(`Continue streak · loot +${bonusPct}% this floor.`);
     } else if (GameState.hasBenefit("dungeonHint")) {
-      this.hud.flash("Watchtower tip: arrow points toward the exit.");
+      this.hud.flash("Watchtower tip: arrow points toward the deeper EXIT.");
+    } else {
+      this.hud.flash("OUT gate at the entrance returns to town.");
     }
 
-    const flee = this.add
-      .text(12, this.scale.height - 160, "FLEE", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "14px",
-        color: "#f0d9b5",
-        backgroundColor: "#000000aa",
-        padding: { x: 10, y: 8 },
-      })
-      .setScrollFactor(0)
-      .setDepth(UI_DEPTH + 1)
-      .setInteractive({ useHandCursor: true });
-    flee.on("pointerdown", () => {
-      if (this.leaving || this.choosing) return;
-      this.leaving = true;
-      GameState.resetContinueStreak();
-      this.controls.destroy();
-      this.scene.start("Town");
-    });
-
     this.revealAroundPlayer(true);
+  }
+
+  /** Prefer a floor tile adjacent to start so the OUT gate isn't underfoot. */
+  private findSpawnNearStart(map: DungeonMap): { x: number; y: number } {
+    const sx = map.start.x;
+    const sy = map.start.y;
+    const offsets = [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ];
+    for (const [dx, dy] of offsets) {
+      const x = sx + dx!;
+      const y = sy + dy!;
+      if (y < 0 || y >= map.height || x < 0 || x >= map.width) continue;
+      if (map.tiles[y]![x] === 1) return { x, y };
+    }
+    return { x: sx, y: sy };
   }
 
   private buildFogLayer(map: DungeonMap): void {
@@ -373,6 +405,14 @@ export class DungeonScene extends Phaser.Scene {
       if (d < 36) this.collectFloorMap();
     }
 
+    const nearEntry =
+      Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        this.entryGate.x,
+        this.entryGate.y,
+      ) < 42;
+
     const nearExit =
       Phaser.Math.Distance.Between(
         this.player.x,
@@ -382,6 +422,17 @@ export class DungeonScene extends Phaser.Scene {
       ) < 42;
 
     const canOverwriteHint = this.time.now >= this.hintHoldUntil;
+
+    // Start gate (bail to town) — takes priority over deeper EXIT when overlapping
+    if (nearEntry) {
+      if (canOverwriteHint) {
+        this.hud.setHint("Press A — leave dungeon?");
+      }
+      if (this.controls.consumeAction()) {
+        this.showLeaveDungeonConfirm();
+      }
+      return;
+    }
 
     if (nearExit) {
       if (this.bossAlive) {
@@ -481,6 +532,8 @@ export class DungeonScene extends Phaser.Scene {
 
     this.exit.setVisible(inVision(this.exit.x, this.exit.y));
     this.exitLabel.setVisible(this.exit.visible);
+    this.entryGate.setVisible(inVision(this.entryGate.x, this.entryGate.y));
+    this.entryLabel.setVisible(this.entryGate.visible);
 
     this.chests.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
@@ -544,12 +597,18 @@ export class DungeonScene extends Phaser.Scene {
       }
     }
 
-    // Exit marker if explored or map unlocked
+    // Exit (deeper) + entry (OUT) markers if explored or map unlocked
     const ex = Math.floor(this.exit.x / TILE);
     const ey = Math.floor(this.exit.y / TILE);
     if (this.minimapFull || this.explored[ey]?.[ex]) {
       g.fillStyle(0x5ad4a0, 1);
       g.fillRect(ox + ex * cellW, oy + ey * cellH, cellW + 0.5, cellH + 0.5);
+    }
+    const ix = Math.floor(this.entryGate.x / TILE);
+    const iy = Math.floor(this.entryGate.y / TILE);
+    if (this.minimapFull || this.explored[iy]?.[ix]) {
+      g.fillStyle(0xc4a574, 1);
+      g.fillRect(ox + ix * cellW, oy + iy * cellH, cellW + 0.5, cellH + 0.5);
     }
 
     // Player
@@ -740,8 +799,9 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   private clearFloor(): void {
-    this.leaving = true;
+    // Stay in the dungeon run while choosing — only Leave sets leaving→Town
     this.choosing = true;
+    this.player.setVelocity(0, 0);
 
     let clearLoot: Partial<Record<MaterialId, number>>;
     let banner: string;
@@ -762,11 +822,113 @@ export class DungeonScene extends Phaser.Scene {
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
     GameState.markFloorCleared(this.floor);
-    this.hud.flash(`${banner}${parts ? ` ${parts}` : ""}`);
+    this.flashHeld(`${banner}${parts ? ` ${parts}` : ""}`);
     this.showLeaveOrContinue();
   }
 
-  /** A3b: Leave → town (reset streak). Continue → next floor, same HP, bump streak. */
+  /** Confirm bail via the START/OUT gate (replaces the old FLEE button). */
+  private showLeaveDungeonConfirm(): void {
+    if (this.choosing || this.leaving) return;
+    this.choosing = true;
+    this.player.setVelocity(0, 0);
+
+    const w = Math.min(280, this.scale.width - 24);
+    const cx = this.scale.width / 2;
+    const cy = this.scale.height / 2 - 20;
+    const root = this.add.container(0, 0).setDepth(UI_DEPTH + 20).setScrollFactor(0);
+    this.choiceRoot = root;
+
+    root.add(
+      this.add
+        .rectangle(
+          this.scale.width / 2,
+          this.scale.height / 2,
+          this.scale.width,
+          this.scale.height,
+          0x000000,
+          0.5,
+        )
+        .setScrollFactor(0)
+        .setInteractive(),
+    );
+    root.add(
+      this.add
+        .rectangle(cx, cy, w, 140, 0x1a1410, 0.96)
+        .setStrokeStyle(1, 0xc4a574, 0.85)
+        .setScrollFactor(0),
+    );
+    root.add(
+      this.add
+        .text(cx, cy - 40, "Leave dungeon?", {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "18px",
+          color: "#f0d9b5",
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0),
+    );
+    root.add(
+      this.add
+        .text(cx, cy - 12, "Return to Dustwell with what you found.", {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "12px",
+          color: "#a89070",
+          align: "center",
+          wordWrap: { width: w - 24 },
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0),
+    );
+
+    const yes = this.add
+      .text(cx - 60, cy + 36, "YES", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "15px",
+        color: "#f0d9b5",
+        backgroundColor: "#3d2a1a",
+        padding: { x: 16, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    const no = this.add
+      .text(cx + 60, cy + 36, "NO", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "15px",
+        color: "#1a1410",
+        backgroundColor: "#c4a574",
+        padding: { x: 16, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    root.add(yes);
+    root.add(no);
+
+    yes.on("pointerdown", () => this.leaveDungeonToTown());
+    no.on("pointerdown", () => {
+      root.destroy(true);
+      this.choiceRoot = undefined;
+      this.choosing = false;
+      this.hud.setHint(this.idleHint);
+    });
+  }
+
+  private leaveDungeonToTown(): void {
+    this.leaving = true;
+    this.choosing = false;
+    GameState.resetContinueStreak();
+    this.choiceRoot?.destroy(true);
+    this.choiceRoot = undefined;
+    this.controls.destroy();
+    this.scene.start("Town");
+  }
+
+  /**
+   * A3b: Leave → town (reset streak).
+   * Continue → next floor inside this dungeon scene (same HP, bump streak).
+   * Must not route through Town / Boot.
+   */
   private showLeaveOrContinue(): void {
     const nextFloor = GameState.data.dungeon.currentFloor;
     const nextBonus = continueLootBonusPercent(
@@ -780,6 +942,7 @@ export class DungeonScene extends Phaser.Scene {
     const cy = this.scale.height / 2 - 20;
 
     const root = this.add.container(0, 0).setDepth(UI_DEPTH + 20).setScrollFactor(0);
+    this.choiceRoot = root;
 
     const dim = this.add
       .rectangle(
@@ -869,16 +1032,15 @@ export class DungeonScene extends Phaser.Scene {
       .setScrollFactor(0);
     root.add(contHint);
 
-    leaveBtn.on("pointerdown", () => {
-      GameState.resetContinueStreak();
-      this.controls.destroy();
-      this.scene.start("Town");
-    });
+    leaveBtn.on("pointerdown", () => this.leaveDungeonToTown());
 
     contBtn.on("pointerdown", () => {
+      // Stay in the active dungeon run — next floor, same HP, no Town hop
       GameState.bumpContinueStreak();
+      this.choiceRoot?.destroy(true);
+      this.choiceRoot = undefined;
+      this.choosing = false;
       this.controls.destroy();
-      // Same HP / wounds — just restart the dungeon scene on the next floor
       this.scene.restart();
     });
   }

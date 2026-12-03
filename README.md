@@ -59,7 +59,7 @@ npm run preview
 |-------|--------|
 | Left stick / WASD / arrows | Move |
 | A button / Space | Interact, talk to Mae, attack, open chests, use gates |
-| FLEE (dungeon) | Bail back to town without clearing the floor |
+| OUT gate at dungeon start + A | Confirm “Leave dungeon?” → return to town |
 
 ## Buildings & roads
 
@@ -89,7 +89,7 @@ To wipe progress, open DevTools → Application → Local Storage → delete tha
 - **GameState** is a singleton so Town / Forage / Dungeon / Build all share one backpack.
 - **Seedable dungeon**: same seed + floor number always rebuilds the same map — handy when hunting bugs.
 - **Depth goals (A3)**: milestone tables live in `src/game/data/dungeonDepth.ts` (boss stats + first-clear loot). Claimed milestones are saved on `dungeon.milestonesClaimed`.
-- **Continue streak (A3b)**: `CONTINUE_LOOT_BONUS_PER_FLOOR` (default 0.2 additive). Streak on `dungeon.continueStreak`; resets on Leave / Flee / death.
+- **Continue streak (A3b)**: `CONTINUE_LOOT_BONUS_PER_FLOOR` (default 0.2 additive). Streak on `dungeon.continueStreak`; resets on Leave-to-town / OUT gate / death. Continue reloads the next floor inside the dungeon scene (no Town hop).
 - **Fog + minimap (A3c)**: main view uses `DUNGEON_VISION_TILES`; minimap shows explored tiles until you pick up the floor map.
 - **Placeholder textures** are colored squares drawn in `BootScene` so we can ship gameplay before art.
 
