@@ -72,5 +72,96 @@ export class BootScene extends Phaser.Scene {
     mk("exit", 0x5ad4a0, 28);
     mk("enemy-coyote", 0x8b5a2b, 28);
     mk("enemy-bandit", 0x6b3030, 28);
+
+    this.makeIconTextures();
+  }
+
+  /** Simple drawn icons so the town can drop ALL-CAPS text labels. */
+  private makeIconTextures(): void {
+    if (!this.textures.exists("icon-backpack")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Leather pack body
+      g.fillStyle(0x6b4226, 1);
+      g.fillRoundedRect(6, 10, 20, 20, 3);
+      g.lineStyle(2, 0x3d2a1a, 1);
+      g.strokeRoundedRect(6, 10, 20, 20, 3);
+      // Flap
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRoundedRect(6, 8, 20, 8, 2);
+      // Buckle
+      g.fillStyle(0xd4a017, 1);
+      g.fillRect(14, 10, 4, 4);
+      // Straps
+      g.lineStyle(2, 0x5a3a22, 1);
+      g.strokeCircle(11, 8, 4);
+      g.strokeCircle(21, 8, 4);
+      g.generateTexture("icon-backpack", 32, 32);
+      g.destroy();
+    }
+
+    if (!this.textures.exists("icon-forest")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Trunk
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(14, 20, 4, 10);
+      // Canopy layers
+      g.fillStyle(0x3d6b35, 1);
+      g.fillTriangle(16, 2, 4, 16, 28, 16);
+      g.fillStyle(0x5a8f4a, 1);
+      g.fillTriangle(16, 6, 6, 18, 26, 18);
+      g.fillStyle(0x7aaf5a, 1);
+      g.fillTriangle(16, 10, 9, 20, 23, 20);
+      g.generateTexture("icon-forest", 32, 32);
+      g.destroy();
+    }
+
+    if (!this.textures.exists("icon-cave")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Rock mound
+      g.fillStyle(0x4a3a32, 1);
+      g.fillEllipse(16, 18, 28, 22);
+      g.fillStyle(0x6b5344, 1);
+      g.fillEllipse(16, 16, 24, 18);
+      // Dark mouth
+      g.fillStyle(0x1a1410, 1);
+      g.fillEllipse(16, 20, 12, 14);
+      // Inner shadow
+      g.fillStyle(0x0a0806, 1);
+      g.fillEllipse(16, 22, 8, 10);
+      g.generateTexture("icon-cave", 32, 32);
+      g.destroy();
+    }
+
+    if (!this.textures.exists("icon-hammer")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Handle
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRect(14, 12, 4, 18);
+      // Head
+      g.fillStyle(0x8a9098, 1);
+      g.fillRoundedRect(6, 6, 20, 10, 2);
+      g.fillStyle(0xc4c8cc, 1);
+      g.fillRect(8, 8, 6, 6);
+      g.generateTexture("icon-hammer", 32, 32);
+      g.destroy();
+    }
+
+    if (!this.textures.exists("sign-wood")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Post
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(14, 18, 4, 14);
+      // Board
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRoundedRect(2, 4, 28, 16, 2);
+      g.lineStyle(1, 0x3d2a1a, 0.8);
+      g.strokeRoundedRect(2, 4, 28, 16, 2);
+      // Nail dots
+      g.fillStyle(0xd4a017, 1);
+      g.fillCircle(6, 8, 1.5);
+      g.fillCircle(26, 8, 1.5);
+      g.generateTexture("sign-wood", 32, 32);
+      g.destroy();
+    }
   }
 }

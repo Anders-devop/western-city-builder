@@ -12,10 +12,11 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
 2. Tap **Tap to ride out** on the title screen.
 3. In **Dustwell** (town hub):
    - Walk with the **left virtual stick** (or WASD / arrows on desktop).
-   - Press **A** (or Space) near a gate:
-     - **FORAGE** — peaceful Sagebrush Flats; pick up glowing resource nodes.
-     - **DUNGEON** — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT.
-     - **BUILD** — Georama-lite catalog; spend materials to place buildings on empty plots.
+   - Tap the **backpack** icon (top-left) to check inventory and pack capacity.
+   - Press **A** (or Space) near an icon gate:
+     - **Forest** (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
+     - **Cave** (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT.
+     - **Build yard** (hammer) — Georama-lite catalog; spend materials on vacant plots.
 4. Buildings grant benefits (bigger pack, heal on return, more HP, more damage, exit hint, cheaper recipes).
 5. Progress **autosaves** to `localStorage` (inventory, town plots, dungeon floor/seed).
 
@@ -33,7 +34,7 @@ Forage a little → clear a dungeon floor → return home → place at least one
 | `src/game/scenes/` | Boot → Town ↔ Forage ↔ Dungeon ↔ Build |
 | `src/game/systems/` | Touch stick + seedable dungeon generator |
 | `src/game/entities/` | Player sprite helper |
-| `src/game/ui/` | HP / inventory HUD |
+| `src/game/ui/` | HP bar + backpack inventory panel |
 
 ## Run locally
 
