@@ -272,25 +272,60 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
-   * Spawn on a floor tile near start, but far enough that the OUT gate's
-   * 42px leave prompt doesn't fire on the first frame (playtest friction).
+   * Spawn near the start room but NEVER on/next-to the OUT gate.
+   * Leave trigger is 42px (~1.16 tiles); Manhattan dist 1 can still fire on entry.
+   * Hard rule: only accept floor tiles with Manhattan dist >= 2 from OUT.
    */
   private findSpawnNearStart(map: DungeonMap): { x: number; y: number } {
     const sx = map.start.x;
     const sy = map.start.y;
+    const minDist = 2;
     const candidates: { x: number; y: number; dist: number }[] = [];
-    for (let y = Math.max(0, sy - 3); y <= Math.min(map.height - 1, sy + 3); y++) {
-      for (let x = Math.max(0, sx - 3); x <= Math.min(map.width - 1, sx + 3); x++) {
+
+    // Widen outward until we have a safe tile (full map is fine — maps are small)
+    for (let radius = 4; radius <= Math.max(map.width, map.height); radius++) {
+      candidates.length = 0;
+      for (
+        let y = Math.max(0, sy - radius);
+        y <= Math.min(map.height - 1, sy + radius);
+        y++
+      ) {
+        for (
+          let x = Math.max(0, sx - radius);
+          x <= Math.min(map.width - 1, sx + radius);
+          x++
+        ) {
+          if (map.tiles[y]![x] !== 1) continue;
+          const dist = Math.abs(x - sx) + Math.abs(y - sy);
+          if (dist < minDist) continue; // never OUT tile or adjacent
+          candidates.push({ x, y, dist });
+        }
+      }
+      if (candidates.length > 0) break;
+    }
+
+    candidates.sort((a, b) => a.dist - b.dist);
+    const pick = candidates[0];
+    if (pick) return { x: pick.x, y: pick.y };
+
+    // Last resort: any floor tile with dist >= 2 (never fall back onto OUT)
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
         if (map.tiles[y]![x] !== 1) continue;
-        if (x === sx && y === sy) continue;
-        const dist = Math.abs(x - sx) + Math.abs(y - sy);
-        candidates.push({ x, y, dist });
+        if (Math.abs(x - sx) + Math.abs(y - sy) >= minDist) {
+          return { x, y };
+        }
       }
     }
-    candidates.sort((a, b) => a.dist - b.dist);
-    // Prefer ~2 tiles away so world distance > leave trigger radius
-    const preferred = candidates.find((c) => c.dist >= 2) ?? candidates[0];
-    return preferred ?? { x: sx, y: sy };
+
+    // Pathological empty map — still refuse OUT; nudge +2,+0 if in bounds floor
+    const nx = Math.min(map.width - 1, sx + 2);
+    const ny = sy;
+    if (map.tiles[ny]?.[nx] === 1 && Math.abs(nx - sx) + Math.abs(ny - sy) >= minDist) {
+      return { x: nx, y: ny };
+    }
+    // Absolute last: stay off OUT even if we must pick a wall-adjacent guess
+    return { x: Math.min(map.width - 1, sx + 2), y: Math.min(map.height - 1, sy) };
   }
 
   private buildFogLayer(map: DungeonMap): void {
