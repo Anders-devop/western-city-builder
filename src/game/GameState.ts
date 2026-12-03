@@ -126,6 +126,11 @@ export interface SaveData {
    * Respawns after FORAGE_REGROW_CYCLES full day loops.
    */
   forageHarvests: Record<string, number>;
+  /**
+   * Destroyed coyote den ids (Forest). Permanent until save reset —
+   * a smashed den never spawns again.
+   */
+  destroyedDens: string[];
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -187,6 +192,16 @@ function normalizeForageHarvests(raw: unknown): Record<string, number> {
   return out;
 }
 
+/** Den ids the player has smashed — unique strings only. */
+function normalizeDestroyedDens(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const v of raw) {
+    if (typeof v === "string" && v && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
 function defaultSave(): SaveData {
   return {
     version: 2,
@@ -207,6 +222,7 @@ function defaultSave(): SaveData {
     tutorial: defaultTutorial(),
     sceneIntros: {},
     forageHarvests: {},
+    destroyedDens: [],
   };
 }
 
@@ -340,6 +356,9 @@ class GameStateStore {
         ),
         forageHarvests: normalizeForageHarvests(
           (v2 as SaveData & { forageHarvests?: unknown }).forageHarvests,
+        ),
+        destroyedDens: normalizeDestroyedDens(
+          (v2 as SaveData & { destroyedDens?: unknown }).destroyedDens,
         ),
       };
       this.recomputeMaxHp();
@@ -481,6 +500,18 @@ class GameStateStore {
   markForageHarvested(nodeId: string, cycleIndex: number): void {
     if (!nodeId) return;
     this.data.forageHarvests[nodeId] = cycleIndex;
+    this.save();
+  }
+
+  /** True when this coyote den was smashed with A (stops further spawns). */
+  isDenDestroyed(denId: string): boolean {
+    return this.data.destroyedDens.includes(denId);
+  }
+
+  /** Persist a smashed den id. Idempotent. */
+  destroyDen(denId: string): void {
+    if (!denId || this.data.destroyedDens.includes(denId)) return;
+    this.data.destroyedDens = [...this.data.destroyedDens, denId];
     this.save();
   }
 

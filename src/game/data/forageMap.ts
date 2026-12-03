@@ -50,8 +50,15 @@ export const FORAGE_NODE_DEFS: ForageNodeDef[] = [
   { id: "n19", gx: 26, gy: 11, mat: "scrap", amount: 1 },
 ];
 
-/** Coyote dens — far east, away from NW portal. */
-export const FORAGE_DEN_SPOTS: Array<{ x: number; y: number }> = [
-  { x: 22.5, y: 8.5 },
-  { x: 24.5, y: 15.5 },
+/** Coyote dens — far east, away from NW portal. Stable ids for destroy-persist. */
+export interface ForageDenDef {
+  id: string;
+  /** World tile coords (may be fractional for off-grid placement). */
+  x: number;
+  y: number;
+}
+
+export const FORAGE_DEN_SPOTS: ForageDenDef[] = [
+  { id: "den0", x: 22.5, y: 8.5 },
+  { id: "den1", x: 24.5, y: 15.5 },
 ];

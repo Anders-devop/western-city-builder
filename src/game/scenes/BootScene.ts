@@ -96,13 +96,81 @@ export class BootScene extends Phaser.Scene {
     mk("pickup", 0xd4c4a0, 16);
     mk("chest", 0xd4a017, 24);
     mk("exit", 0x5ad4a0, 28);
-    mk("enemy-coyote", 0x8b5a2b, 28);
+    this.makeCoyoteTexture();
     mk("enemy-bandit", 0x6b3030, 28);
+    this.makeDenTextures();
     this.makeBossTexture();
     this.makeFloorMapTexture();
 
     this.makeIconTextures();
     this.makeMaterialIconTextures();
+  }
+
+  /**
+   * Coyote silhouette — ears + snout + tail so Forest risk reads as an animal,
+   * not a brown square (Anders dens/coyotes feedback).
+   */
+  private makeCoyoteTexture(): void {
+    if (this.textures.exists("enemy-coyote")) return;
+    const g = this.make.graphics({ x: 0, y: 0 });
+    // Body
+    g.fillStyle(0x8b5a2b, 1);
+    g.fillEllipse(16, 18, 22, 14);
+    // Head
+    g.fillStyle(0x9a6840, 1);
+    g.fillCircle(26, 14, 6);
+    // Snout
+    g.fillStyle(0xb88858, 1);
+    g.fillEllipse(31, 15, 7, 4);
+    // Ears
+    g.fillStyle(0x6b4226, 1);
+    g.fillTriangle(22, 10, 24, 2, 27, 9);
+    g.fillTriangle(27, 9, 30, 2, 31, 11);
+    // Tail
+    g.fillStyle(0x7a4e28, 1);
+    g.fillTriangle(4, 16, 0, 10, 8, 18);
+    // Eye
+    g.fillStyle(0x1a1410, 1);
+    g.fillCircle(27, 13, 1.2);
+    g.generateTexture("enemy-coyote", 34, 28);
+    g.destroy();
+  }
+
+  /** Den hole + collapsed fill — readable as a burrow, never a letter tag. */
+  private makeDenTextures(): void {
+    if (!this.textures.exists("den-hole")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Dirt rim
+      g.fillStyle(0x5a4230, 1);
+      g.fillEllipse(20, 18, 36, 26);
+      g.fillStyle(0x6b5344, 1);
+      g.fillEllipse(20, 17, 32, 22);
+      // Deep hole
+      g.fillStyle(0x1a1008, 1);
+      g.fillEllipse(20, 18, 22, 14);
+      g.fillStyle(0x0a0604, 1);
+      g.fillEllipse(20, 19, 14, 9);
+      // Small rock accents on the rim
+      g.fillStyle(0x4a3a32, 1);
+      g.fillCircle(8, 14, 3);
+      g.fillCircle(31, 22, 2.5);
+      g.fillCircle(12, 24, 2);
+      g.generateTexture("den-hole", 40, 36);
+      g.destroy();
+    }
+    if (!this.textures.exists("den-ruined")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Collapsed dirt mound — hole filled in
+      g.fillStyle(0x6b5344, 1);
+      g.fillEllipse(20, 18, 34, 22);
+      g.fillStyle(0x8a7a60, 1);
+      g.fillEllipse(20, 16, 26, 14);
+      g.fillStyle(0x5a4632, 0.85);
+      g.fillCircle(14, 17, 4);
+      g.fillCircle(24, 19, 3);
+      g.generateTexture("den-ruined", 40, 36);
+      g.destroy();
+    }
   }
 
   /** Paper scrap with a tiny grid — floor map pickup (A3c). */
