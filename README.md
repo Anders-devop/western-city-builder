@@ -86,6 +86,17 @@ Key: `western-city-builder-v1` in the browser's localStorage (schema **version 2
 
 To wipe progress, open DevTools → Application → Local Storage → delete that key (or call `localStorage.removeItem('western-city-builder-v1')`).
 
+## Design pipeline
+
+Living design docs (pillars, backlog, agent routing, concept briefs):
+
+- `docs/design/pillars.md` — what must stay true
+- `docs/design/feature-pipeline.md` — in-flight + next wave
+- `docs/design/agent-routing.md` — which agent builds what
+- `docs/design/concepts/` — one brief per feature (D1, D2, …)
+
+The Game Designer agent owns concepts and priority; implementers own PRs; Anders owns phone playtest merge gates.
+
 ## Learning notes (for Anders)
 
 - **Scenes** are like levels/screens. Phaser only runs the active ones.
