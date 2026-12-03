@@ -11,6 +11,12 @@
 
 import Phaser from "phaser";
 import { GameState } from "../GameState";
+import {
+  getTownPeriod,
+  setTownPeriodOverride,
+  townPeriodLabel,
+  type TownPeriod,
+} from "../systems/townTime";
 
 /** Master switch — set false (or delete this file + mounts) to kill the panel. */
 export const DEBUG_PANEL = true;
@@ -91,7 +97,7 @@ class DebugPanel {
     this.open = true;
     const { width, height } = this.scene.scale;
     const panelW = Math.min(280, width - 24);
-    const panelH = Math.min(360, height - 100);
+    const panelH = Math.min(420, height - 90);
     const x = (width - panelW) / 2;
     const y = 56;
 
@@ -191,7 +197,56 @@ class DebugPanel {
     rowY += 52;
 
     addBtn("Reset continue streak", 0x4a3a28, () => this.resetStreak());
+
+    const timeLabel = this.scene.add
+      .text(x + 12, rowY, `Town time · ${townPeriodLabel(getTownPeriod())}`, {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "12px",
+        color: "#a89070",
+      })
+      .setScrollFactor(0)
+      .setDepth(DEPTH + 3);
+    this.panelRoot.push(timeLabel);
+    rowY += 22;
+
+    const periods: TownPeriod[] = ["day", "evening", "night"];
+    const pGap = 8;
+    const pW = (panelW - 24 - pGap * (periods.length - 1)) / periods.length;
+    periods.forEach((period, i) => {
+      const cx = x + 12 + i * (pW + pGap) + pW / 2;
+      const cell = this.scene.add
+        .text(cx, rowY, townPeriodLabel(period), {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "13px",
+          color: "#fff8e7",
+          backgroundColor: "#3a2a18",
+          padding: { x: 8, y: 10 },
+        })
+        .setOrigin(0.5, 0)
+        .setScrollFactor(0)
+        .setDepth(DEPTH + 3)
+        .setInteractive({ useHandCursor: true });
+      cell.on("pointerdown", () => this.setTownPeriod(period));
+      this.panelRoot.push(cell);
+    });
+    rowY += 52;
+
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+  }
+
+  private setTownPeriod(period: TownPeriod): void {
+    setTownPeriodOverride(period);
+    this.flash(`Town time → ${townPeriodLabel(period)} (pinned).`);
+    this.closePanel();
+    const key = this.scene.scene.key;
+    // Restart town so outdoor Mae shows/hides; leave interiors back to town
+    if (key === "Town" || key === "Interior") {
+      this.scene.time.delayedCall(80, () => {
+        this.scene.scene.start("Town", { skipHeal: true });
+      });
+      return;
+    }
+    this.hooks.onRefresh?.();
   }
 
   private flash(msg: string): void {

@@ -1,17 +1,18 @@
 /**
  * Stub indoor room for enterable town buildings.
  * Walk around a few props, press A at the OUT door to return to Dustwell.
- *
- * Why a separate scene (not BuildScene)? Keeps placement/rotate work untouched
- * and matches Forest/Cave portal style: leave town → short scene → come back.
+ * Mae's hut: evenings/nights she is here (talk / Build); daytime the room is empty.
  */
 
 import Phaser from "phaser";
 import type { BuildingId } from "../data/buildings";
 import { getInterior } from "../data/interiors";
 import { Player } from "../entities/Player";
+import { buildAdvice } from "../systems/buildAdvisor";
+import { maeIsIndoors, townPeriodLabel } from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud, HUD_SAFE_TOP } from "../ui/Hud";
+import { NpcDialogue } from "../ui/NpcDialogue";
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
 const MAP_W = 9;
@@ -32,12 +33,16 @@ export class InteriorScene extends Phaser.Scene {
   private player!: Player;
   private controls!: TouchControls;
   private hud!: Hud;
+  private dialogue!: NpcDialogue;
   private exitZone!: Phaser.Physics.Arcade.Image;
   private buildingId!: BuildingId;
   private returnX = 0;
   private returnY = 0;
   private nearExit = false;
   private actionUnlockAt = 0;
+  private maeSprite: Phaser.GameObjects.Image | null = null;
+  private maePresent = false;
+  private nearMae = false;
 
   constructor() {
     super("Interior");
@@ -47,6 +52,10 @@ export class InteriorScene extends Phaser.Scene {
     this.buildingId = data.buildingId;
     this.returnX = data.returnX;
     this.returnY = data.returnY;
+    this.maeSprite = null;
+    this.maePresent = false;
+    this.nearMae = false;
+    this.nearExit = false;
   }
 
   create(): void {
@@ -64,7 +73,6 @@ export class InteriorScene extends Phaser.Scene {
     this.nearExit = false;
     this.actionUnlockAt = this.time.now + ACTION_LOCK_MS;
 
-    // Offset so the room sits centered in the 390-wide phone canvas
     const offsetX = Math.max(0, (this.scale.width - MAP_W * TILE) / 2);
     const ox = offsetX;
 
@@ -99,7 +107,6 @@ export class InteriorScene extends Phaser.Scene {
     for (const prop of interior.props) {
       const px = ox + prop.gx * TILE + TILE / 2;
       const py = prop.gy * TILE + TILE / 2;
-      // Invisible collider + stroked rect so props read clearly on dusty floors
       walls
         .create(px, py, "tile-plot")
         .setDisplaySize(TILE - 16, TILE - 16)
@@ -120,7 +127,6 @@ export class InteriorScene extends Phaser.Scene {
         .setDepth(4);
     }
 
-    // Title sits under the HUD band so HP / pack stay readable
     this.add
       .text(this.scale.width * 0.5, HUD_SAFE_TOP + 4, interior.title, {
         fontFamily: "Trebuchet MS, sans-serif",
@@ -133,8 +139,13 @@ export class InteriorScene extends Phaser.Scene {
       .setDepth(20)
       .setScrollFactor(0);
 
+    const blurb =
+      this.buildingId === "maes_hut" && !maeIsIndoors(true)
+        ? "Mae is out working the yard. Come back evening or night."
+        : interior.blurb;
+
     this.add
-      .text(this.scale.width * 0.5, HUD_SAFE_TOP + 28, interior.blurb, {
+      .text(this.scale.width * 0.5, HUD_SAFE_TOP + 28, blurb, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "12px",
         color: "#d4c4a0",
@@ -163,7 +174,28 @@ export class InteriorScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
 
-    // Spawn two tiles above the door so A isn't already "leave"
+    // Mae is only in the hut evenings/nights (never outdoor sprite then)
+    this.maePresent =
+      this.buildingId === "maes_hut" && maeIsIndoors(true);
+    if (this.maePresent) {
+      const mx = ox + 4 * TILE + TILE / 2;
+      const my = 7 * TILE + TILE / 2;
+      this.maeSprite = this.add
+        .image(mx, my, "npc-builder")
+        .setDisplaySize(40, 44)
+        .setDepth(8);
+      this.add
+        .text(mx, my - 28, "Mae", {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "11px",
+          color: "#f0d9b5",
+          backgroundColor: "#00000088",
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5)
+        .setDepth(9);
+    }
+
     this.player = new Player(
       this,
       ox + doorGx * TILE + TILE / 2,
@@ -174,15 +206,21 @@ export class InteriorScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
 
     this.controls = new TouchControls(this);
-    this.hud = new Hud(this, "Stick to look around · A at OUT to leave");
+    const hint = this.maePresent
+      ? "Stick to move · A near Mae to talk · OUT to leave"
+      : "Stick to look around · A at OUT to leave";
+    this.hud = new Hud(this, hint);
+    this.dialogue = new NpcDialogue(this);
 
     this.cameras.main.setBounds(0, 0, this.scale.width, MAP_H * TILE);
     this.cameras.main.centerOn(this.player.x, this.player.y);
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
 
-    // Soft flash after lockout so it doesn't fight the leave hint
     this.time.delayedCall(ACTION_LOCK_MS, () => {
-      this.hud.flash(`Inside: ${interior.title}`);
+      const who = this.maePresent
+        ? `Mae is home · ${townPeriodLabel()}`
+        : `Inside: ${interior.title}`;
+      this.hud.flash(who);
     });
   }
 
@@ -202,7 +240,26 @@ export class InteriorScene extends Phaser.Scene {
     return this.time.now >= this.actionUnlockAt;
   }
 
+  private isNearMae(): boolean {
+    if (!this.maePresent || !this.maeSprite) return false;
+    const d = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.maeSprite.x,
+      this.maeSprite.y,
+    );
+    return d < 56;
+  }
+
   update(): void {
+    const talking = this.dialogue.isOpen();
+    if (talking) {
+      this.player.move(new Phaser.Math.Vector2(0, 0));
+      this.hud.refresh();
+      this.controls.consumeAction();
+      return;
+    }
+
     this.player.move(this.controls.getMoveVector());
     this.hud.refresh();
 
@@ -210,6 +267,20 @@ export class InteriorScene extends Phaser.Scene {
       this.controls.consumeAction();
       return;
     }
+
+    // Talk to Mae indoors before the OUT prompt when both are close
+    if (this.isNearMae()) {
+      if (!this.nearMae) {
+        this.nearMae = true;
+        this.nearExit = false;
+        this.hud.setHint("Press A to talk to Foreman Mae");
+      }
+      if (this.controls.consumeAction()) {
+        this.openBuilderTalk();
+      }
+      return;
+    }
+    this.nearMae = false;
 
     const dist = Phaser.Math.Distance.Between(
       this.player.x,
@@ -229,14 +300,37 @@ export class InteriorScene extends Phaser.Scene {
     } else {
       if (this.nearExit) {
         this.nearExit = false;
-        this.hud.setHint("Stick to look around · A at OUT to leave");
+        this.hud.setHint(
+          this.maePresent
+            ? "Stick to move · A near Mae to talk · OUT to leave"
+            : "Stick to look around · A at OUT to leave",
+        );
       }
       this.controls.consumeAction();
     }
   }
 
+  private openBuilderTalk(): void {
+    const advice = buildAdvice();
+    this.dialogue.show(advice, (result) => {
+      if (result === "build") {
+        this.controls.destroy();
+        this.dialogue.destroy();
+        this.scene.start("Build");
+      } else {
+        this.nearMae = false;
+        this.hud.setHint(
+          this.maePresent
+            ? "Stick to move · A near Mae to talk · OUT to leave"
+            : "Stick to look around · A at OUT to leave",
+        );
+      }
+    });
+  }
+
   private leaveToTown(): void {
     this.controls.destroy();
+    this.dialogue.destroy();
     this.scene.start("Town", {
       spawnX: this.returnX,
       spawnY: this.returnY,

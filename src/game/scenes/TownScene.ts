@@ -14,6 +14,11 @@ import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
 import { buildAdvice } from "../systems/buildAdvisor";
+import {
+  getTownPeriod,
+  maeIsIndoors,
+  townPeriodLabel,
+} from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
@@ -45,6 +50,7 @@ export class TownScene extends Phaser.Scene {
   private enterData: TownEnterData = {};
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
+  private periodText!: Phaser.GameObjects.Text;
 
   constructor() {
     super("Town");
@@ -164,11 +170,25 @@ export class TownScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
 
+    // Screen-space so the period stays readable while the camera follows
+    this.periodText = this.add
+      .text(this.scale.width * 0.5, 72, "", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "12px",
+        color: "#d4c4a0",
+        backgroundColor: "#00000055",
+        padding: { x: 6, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setDepth(8)
+      .setScrollFactor(0);
+    this.refreshPeriodLabel();
+
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
     this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
 
-    // Mae wanders the plaza (talk with A when adjacent)
+    // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
 
     const spawn = this.resolveSpawn();
@@ -193,10 +213,26 @@ export class TownScene extends Phaser.Scene {
       const d = GameState.data.dungeon;
       const built = GameState.data.placements.length;
       const roads = GameState.data.roads.length;
+      const period = townPeriodLabel();
       this.hud.flash(
-        `Town: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
+        `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
       );
     }
+  }
+
+  private hasMaeHut(): boolean {
+    return GameState.data.placements.some((p) => p.buildingId === "maes_hut");
+  }
+
+  private refreshPeriodLabel(): void {
+    const period = getTownPeriod();
+    const maeNote =
+      this.hasMaeHut() && maeIsIndoors(true)
+        ? " · Mae inside hut"
+        : this.hasMaeHut()
+          ? " · Mae outside"
+          : "";
+    this.periodText.setText(`${townPeriodLabel(period)}${maeNote}`);
   }
 
   private resolveSpawn(): { x: number; y: number } {
@@ -328,6 +364,7 @@ export class TownScene extends Phaser.Scene {
     const talking = this.dialogue.isOpen();
     this.mae.setPaused(talking);
     this.mae.update(this.time.now, delta);
+    this.refreshPeriodLabel();
 
     if (talking) {
       // Freeze player while talking; still refresh HP/pack badge
@@ -343,14 +380,20 @@ export class TownScene extends Phaser.Scene {
 
     const actionReady = this.time.now >= this.actionUnlockAt;
 
-    // Doors win over Mae so you can enter her hut while she's "home"
+    // Doors win over outdoor Mae — evenings she's only reachable inside
     const enterable = this.nearestEnterableBuilding();
     if (enterable) {
       const label = `enter:${enterable.buildingId}`;
       if (this.nearLabel !== label) {
         this.nearLabel = label;
         const name = BUILDINGS[enterable.buildingId].name;
-        this.hud.setHint(`Press A to enter ${name}`);
+        const maeHome =
+          enterable.buildingId === "maes_hut" && maeIsIndoors(true);
+        this.hud.setHint(
+          maeHome
+            ? `Press A to enter ${name} · Mae is inside`
+            : `Press A to enter ${name}`,
+        );
       }
       if (actionReady && this.controls.consumeAction()) {
         this.enterBuilding(enterable.buildingId);
@@ -360,7 +403,7 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    // Mae wins if both are in range (and no door)
+    // Outdoor Mae talk / Build (daytime only when hut exists)
     if (this.mae.isNear(this.player.x, this.player.y)) {
       if (this.nearLabel !== "npc") {
         this.nearLabel = "npc";
