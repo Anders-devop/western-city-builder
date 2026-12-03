@@ -165,8 +165,26 @@ export function generateDungeon(
   const farEnough = (x: number, y: number, min = 5): boolean =>
     Math.abs(x - start.x) + Math.abs(y - start.y) >= min;
 
+  const inExitRoom = (x: number, y: number): boolean =>
+    x >= exitRoom.x &&
+    x < exitRoom.x + exitRoom.w &&
+    y >= exitRoom.y &&
+    y < exitRoom.y + exitRoom.h;
+
   for (let i = 1; i < rooms.length; i++) {
     const room = rooms[i]!;
+    const isExit = room === exitRoom;
+    // Milestone floors: exit room is boss arena only — no trash mobs stealing the claim
+    if (milestone && isExit) {
+      if (rand() < 0.55 || i === rooms.length - 1) {
+        const cx = room.x + 1 + Math.floor(rand() * Math.max(1, room.w - 2));
+        const cy = room.y + 1 + Math.floor(rand() * Math.max(1, room.h - 2));
+        if (!(cx === exit.x && cy === exit.y)) {
+          chests.push({ x: cx, y: cy });
+        }
+      }
+      continue;
+    }
     const innerX = room.x + 1 + Math.floor(rand() * Math.max(1, room.w - 2));
     const innerY = room.y + 1 + Math.floor(rand() * Math.max(1, room.h - 2));
     if (innerX === exit.x && innerY === exit.y) continue;
@@ -182,14 +200,14 @@ export function generateDungeon(
     }
   }
 
-  // Extra enemies along corridors — never on top of the entrance
+  // Extra enemies along corridors — never on entrance; never in boss arena
   let guard = 0;
   while (enemies.length < enemyBudget && guard++ < 200) {
     const x = 1 + Math.floor(rand() * (width - 2));
     const y = 1 + Math.floor(rand() * (height - 2));
-    if (tiles[y]![x] === 1 && farEnough(x, y, 6)) {
-      enemies.push({ x, y });
-    }
+    if (tiles[y]![x] !== 1 || !farEnough(x, y, 6)) continue;
+    if (milestone && inExitRoom(x, y)) continue;
+    enemies.push({ x, y });
   }
 
   // Boss-lite: park in the exit room, offset from the EXIT tile itself

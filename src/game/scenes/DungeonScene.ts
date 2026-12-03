@@ -400,8 +400,18 @@ export class DungeonScene extends Phaser.Scene {
         this.bossLabel.destroy();
         this.bossLabel = undefined;
       }
+      // Brief second wind so the walk to EXIT isn't a coin-flip after a long fight
+      const heal = 20;
+      GameState.data.hp = Math.min(
+        GameState.data.maxHp,
+        GameState.data.hp + heal,
+      );
+      GameState.save();
+      this.hud.refresh();
       this.hintHoldUntil = this.time.now + 1600;
-      this.hud.flash(`${name} down! ${parts || ""} → EXIT is open.`.trim());
+      this.hud.flash(
+        `${name} down! ${parts || ""} +${heal} HP → EXIT is open.`.trim(),
+      );
       e.destroy();
       return;
     }
