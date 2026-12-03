@@ -97,7 +97,7 @@ class DebugPanel {
     this.open = true;
     const { width, height } = this.scene.scale;
     const panelW = Math.min(280, width - 24);
-    const panelH = Math.min(420, height - 90);
+    const panelH = Math.min(470, height - 90);
     const x = (width - panelW) / 2;
     const y = 56;
 
@@ -231,7 +231,19 @@ class DebugPanel {
     });
     rowY += 52;
 
+    addBtn("Reset first-run flags", 0x4a3a50, () => this.resetTutorial());
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+  }
+
+  private resetTutorial(): void {
+    GameState.resetTutorialFlags();
+    this.flash("First-run coach flags cleared.");
+    this.closePanel();
+    if (this.scene.scene.key === "Town" || this.scene.scene.key === "Interior") {
+      this.scene.time.delayedCall(80, () => {
+        this.scene.scene.start("Town", { skipHeal: true });
+      });
+    }
   }
 
   private setTownPeriod(period: TownPeriod): void {

@@ -17,10 +17,10 @@ import { InteriorScene } from "./game/scenes/InteriorScene";
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: "game-root",
-  backgroundColor: "#1a1410",
-  // Portrait-ish logical size; Scale.FIT letterboxes on any phone
+  backgroundColor: "#1A1410",
+  // Portrait phone canvas (D1/D2 acceptance: 390×780)
   width: 390,
-  height: 700,
+  height: 780,
   pixelArt: true,
   physics: {
     default: "arcade",

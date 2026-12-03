@@ -13,8 +13,9 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
 3. In **Dustwell** (town hub):
    - Walk with the **left virtual stick** (or WASD / arrows on desktop).
    - Tap the **backpack** icon (top-left) to check inventory and pack capacity.
+   - **First run:** tiny Board coach scraps nudge Mae → Forest → plant Campfire (one-time; DEBUG can reset). Tap a scrap to soft-skip.
    - Press **A** (or Space) near:
-     - **Foreman Mae** (wanders the town) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**). First she wants a **Campfire**: forage the Forest for wood/scrap, then place it in the yard. Until then, other landmarks stay locked.
+     - **Foreman Mae** (wanders the town) — RPG talk: empty-town greetings push Forest → Campfire; then you choose what to ask (how to play / what to build / open the **Build yard**). Until the fire is up, other landmarks stay locked.
      - **Campfire** (once built — glowing walkable pad) — full HP heal and clears any status. Press **A** beside it or walk onto it. No free starter fire; no weak +5 heal just for returning to town.
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT. Floors **3 / 5 / 7** are depth milestones with a boss-lite fight and a relic cache. After a clear: **Leave** (town) or **Continue** (next floor, same HP, stacking loot bonus). Local fog of war + explored minimap; a **floor map** scrap unlocks the full minimap only.

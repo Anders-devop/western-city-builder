@@ -863,14 +863,23 @@ export class BuildScene extends Phaser.Scene {
       nextGy = nudged.gy;
     }
 
+    // D2: opening Build + planting Campfire completes return coach
+    GameState.markCoachReturnMae();
+    const campfireFlash =
+      placeableId === "campfire"
+        ? "Campfire set — rest here when hurt"
+        : null;
+
     this.scene.restart({
       resumePlaceable: keepGoing ? placeableId : undefined,
       ghostGx: nextGx,
       ghostGy: nextGy,
       ghostRotation: this.ghostRotation,
-      flash: keepGoing
-        ? `Placed ${def.name} at (${gx},${gy})! Tap next tile — still placing.`
-        : `Placed ${def.name} at (${gx},${gy}) ${GameState.footprintFor(placeableId, this.ghostRotation).w}×${GameState.footprintFor(placeableId, this.ghostRotation).h}. Pick another or back to town.`,
+      flash:
+        campfireFlash ??
+        (keepGoing
+          ? `Placed ${def.name} at (${gx},${gy})! Tap next tile — still placing.`
+          : `Placed ${def.name} at (${gx},${gy}) ${GameState.footprintFor(placeableId, this.ghostRotation).w}×${GameState.footprintFor(placeableId, this.ghostRotation).h}. Pick another or back to town.`),
     } satisfies BuildResumeData);
   }
 

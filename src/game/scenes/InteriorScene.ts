@@ -7,6 +7,7 @@
 import Phaser from "phaser";
 import type { BuildingId } from "../data/buildings";
 import { getInterior } from "../data/interiors";
+import { GameState } from "../GameState";
 import { Player } from "../entities/Player";
 import { buildAdvice } from "../systems/buildAdvisor";
 import { maeIsIndoors, townPeriodLabel } from "../systems/townTime";
@@ -303,9 +304,15 @@ export class InteriorScene extends Phaser.Scene {
   }
 
   private openBuilderTalk(): void {
+    // D2: indoor Mae talk also clears coach #1 / #3
+    GameState.markCoachMae();
+    if (GameState.data.tutorial.firstForestReturn) {
+      GameState.markCoachReturnMae();
+    }
     const advice = buildAdvice();
     this.dialogue.show(advice, (result) => {
       if (result === "build") {
+        GameState.markCoachReturnMae();
         this.controls.destroy();
         this.dialogue.destroy();
         this.scene.start("Build");

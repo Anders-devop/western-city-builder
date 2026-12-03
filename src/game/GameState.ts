@@ -85,6 +85,18 @@ export interface DungeonProgress {
   continueStreak: number;
 }
 
+/** D2 first-run coach flags — set once, never nag again (DEBUG can reset). */
+export interface TutorialFlags {
+  /** Player opened Mae talk (or soft-skipped coach #1). */
+  coachMae: boolean;
+  /** Player entered Forest (or soft-skipped coach #2). */
+  coachForest: boolean;
+  /** Player talked to Mae / opened Build after first Forest return (or soft-skipped #3). */
+  coachReturnMae: boolean;
+  /** First Forest → Town trip that brought home any mats. */
+  firstForestReturn: boolean;
+}
+
 export interface SaveData {
   version: 2;
   inventory: Inventory;
@@ -99,6 +111,8 @@ export interface SaveData {
    * null = healthy.
    */
   status: string | null;
+  /** First-run guidance (D2) — absent on older saves → treated as all false. */
+  tutorial: TutorialFlags;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -118,6 +132,27 @@ interface LegacySaveV1 {
   maxHp?: number;
 }
 
+function defaultTutorial(): TutorialFlags {
+  return {
+    coachMae: false,
+    coachForest: false,
+    coachReturnMae: false,
+    firstForestReturn: false,
+  };
+}
+
+function normalizeTutorial(raw: unknown): TutorialFlags {
+  const base = defaultTutorial();
+  if (!raw || typeof raw !== "object") return base;
+  const t = raw as Partial<TutorialFlags>;
+  return {
+    coachMae: !!t.coachMae,
+    coachForest: !!t.coachForest,
+    coachReturnMae: !!t.coachReturnMae,
+    firstForestReturn: !!t.firstForestReturn,
+  };
+}
+
 function defaultSave(): SaveData {
   return {
     version: 2,
@@ -135,6 +170,7 @@ function defaultSave(): SaveData {
     maxHp: 100,
     nextPlacementId: 1,
     status: null,
+    tutorial: defaultTutorial(),
   };
 }
 
@@ -260,6 +296,9 @@ class GameStateStore {
         nextPlacementId:
           typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
         status: normalizeStatus(v2.status),
+        tutorial: normalizeTutorial(
+          (v2 as SaveData & { tutorial?: unknown }).tutorial,
+        ),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -365,6 +404,34 @@ class GameStateStore {
   reset(): void {
     this.data = defaultSave();
     this.save();
+  }
+
+  /** DEBUG: clear D2 coach flags so first-run can be replayed. */
+  resetTutorialFlags(): void {
+    this.data.tutorial = defaultTutorial();
+    this.save();
+  }
+
+  private setTutorialFlag(key: keyof TutorialFlags): void {
+    if (this.data.tutorial[key]) return;
+    this.data.tutorial[key] = true;
+    this.save();
+  }
+
+  markCoachMae(): void {
+    this.setTutorialFlag("coachMae");
+  }
+
+  markCoachForest(): void {
+    this.setTutorialFlag("coachForest");
+  }
+
+  markCoachReturnMae(): void {
+    this.setTutorialFlag("coachReturnMae");
+  }
+
+  markFirstForestReturn(): void {
+    this.setTutorialFlag("firstForestReturn");
   }
 
   ownedBuildings(): BuildingId[] {
