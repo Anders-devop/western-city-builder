@@ -16,7 +16,7 @@ import {
   MAP_W,
   TILE,
 } from "../data/townGrid";
-import { GameState } from "../GameState";
+import { GameState, type PlacedBuilding } from "../GameState";
 
 const WALK_SPEED = 42;
 /** Pause between plaza steps */
@@ -121,15 +121,17 @@ export class TownNpc {
     this.idleUntil = time + idleMin + Math.random() * (idleMax - idleMin);
   }
 
-  private getHutPlacement(): { gx: number; gy: number } | null {
-    const hut = GameState.data.placements.find((p) => p.buildingId === "maes_hut");
-    return hut ? { gx: hut.gx, gy: hut.gy } : null;
+  private getHutPlacement(): PlacedBuilding | null {
+    return (
+      GameState.data.placements.find((p) => p.buildingId === "maes_hut") ??
+      null
+    );
   }
 
   private hutFootprintTiles(): Array<{ gx: number; gy: number }> {
     const hut = this.getHutPlacement();
     if (!hut) return [];
-    const { w, h } = BUILDINGS.maes_hut.footprint;
+    const { w, h } = GameState.footprintFor(hut.buildingId, hut.rotation);
     return footprintTiles(hut.gx, hut.gy, w, h);
   }
 
@@ -173,9 +175,9 @@ export class TownNpc {
   private pickHutHomeTile(): { gx: number; gy: number } | null {
     const home = this.hutFootprintTiles();
     if (home.length === 0) return null;
-    // Prefer a "door" tile — bottom row of the footprint
+    // Prefer a "door" tile — bottom row of the (rotated) footprint
     const hut = this.getHutPlacement()!;
-    const { h } = BUILDINGS.maes_hut.footprint;
+    const { h } = GameState.footprintFor(hut.buildingId, hut.rotation);
     const doorRow = home.filter((t) => t.gy === hut.gy + h - 1);
     const pool = doorRow.length > 0 ? doorRow : home;
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
@@ -197,7 +199,10 @@ export class TownNpc {
     hutGy: number,
     radius: number,
   ): Array<{ gx: number; gy: number }> {
-    const { w, h } = BUILDINGS.maes_hut.footprint;
+    const hut = this.getHutPlacement();
+    const { w, h } = hut
+      ? GameState.footprintFor(hut.buildingId, hut.rotation)
+      : BUILDINGS.maes_hut.footprint;
     const cx = hutGx + w / 2;
     const cy = hutGy + h / 2;
     const out: Array<{ gx: number; gy: number }> = [];

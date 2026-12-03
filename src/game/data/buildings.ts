@@ -1,6 +1,7 @@
 /**
  * Georama building + road catalog.
  * Each piece has a tile footprint (w×h) used for snap placement + collision.
+ * Rotation (0/90/180/270) swaps w↔h on 90° and 270° so rectangles can flip.
  */
 
 import type { Inventory, MaterialId } from "./materials";
@@ -17,6 +18,32 @@ export type BuildingId =
 export type RoadId = "road_straight" | "road_corner";
 
 export type PlaceableId = BuildingId | RoadId;
+
+/** Clockwise degrees from the catalog's default footprint orientation. */
+export type Rotation = 0 | 90 | 180 | 270;
+
+export const ROTATIONS: Rotation[] = [0, 90, 180, 270];
+
+export function normalizeRotation(raw: unknown): Rotation {
+  const n = typeof raw === "number" ? raw : 0;
+  if (n === 90 || n === 180 || n === 270) return n;
+  return 0;
+}
+
+export function nextRotation(r: Rotation): Rotation {
+  return ((r + 90) % 360) as Rotation;
+}
+
+/** Effective tile size after rotation (90/270 swap width and height). */
+export function rotatedFootprint(
+  footprint: Footprint,
+  rotation: Rotation,
+): Footprint {
+  if (rotation === 90 || rotation === 270) {
+    return { w: footprint.h, h: footprint.w };
+  }
+  return { w: footprint.w, h: footprint.h };
+}
 
 export type BenefitId =
   | "stashBonus"
