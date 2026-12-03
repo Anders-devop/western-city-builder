@@ -47,10 +47,11 @@ export const MILESTONES: Record<MilestoneFloor, MilestoneDef> = {
     boss: {
       texture: "enemy-boss",
       name: "Dustjaw",
-      hp: 55,
-      dmg: 12,
-      speed: 62,
-      size: 38,
+      hp: 48,
+      dmg: 11,
+      speed: 60,
+      // Keep ≤ TILE (36) so bosses can leave the exit-room doorway
+      size: 34,
     },
   },
   5: {
@@ -61,10 +62,10 @@ export const MILESTONES: Record<MilestoneFloor, MilestoneDef> = {
     boss: {
       texture: "enemy-boss",
       name: "Red Mesa Chief",
-      hp: 80,
-      dmg: 15,
-      speed: 68,
-      size: 42,
+      hp: 70,
+      dmg: 13,
+      speed: 64,
+      size: 36,
     },
   },
   7: {
@@ -75,10 +76,11 @@ export const MILESTONES: Record<MilestoneFloor, MilestoneDef> = {
     boss: {
       texture: "enemy-boss",
       name: "Hollow Gulch Warden",
-      hp: 110,
-      dmg: 18,
-      speed: 74,
-      size: 46,
+      // Tuned so a stock digger can finish without building upgrades
+      hp: 90,
+      dmg: 14,
+      speed: 66,
+      size: 36,
     },
   },
 };

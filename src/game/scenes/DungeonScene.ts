@@ -29,7 +29,11 @@ export class DungeonScene extends Phaser.Scene {
   private milestone: MilestoneDef | null = null;
   private bossAlive = false;
   private leaving = false;
+  private idleHint = "";
+  /** While > now, update() won't overwrite a flash toast with EXIT hints */
+  private hintHoldUntil = 0;
   private hintArrow?: Phaser.GameObjects.Triangle;
+  private bossLabel?: Phaser.GameObjects.Text;
   private attackCooldown = 0;
 
   constructor() {
@@ -150,10 +154,8 @@ export class DungeonScene extends Phaser.Scene {
     const goalBit = this.milestone
       ? ` · BOSS: ${this.milestone.boss.name}`
       : ` · ${GameState.depthGoalText()}`;
-    this.hud = new Hud(
-      this,
-      `Canyon floor ${this.floor}${goalBit} · A to strike / open chests`,
-    );
+    this.idleHint = `Canyon floor ${this.floor}${goalBit} · A to strike / open chests`;
+    this.hud = new Hud(this, this.idleHint);
 
     if (GameState.hasBenefit("dungeonHint")) {
       this.hintArrow = this.add
@@ -212,7 +214,8 @@ export class DungeonScene extends Phaser.Scene {
     enemy.setCollideWorldBounds(true);
     this.bossAlive = true;
 
-    this.add
+    // Follows the boss in update() — a static label at spawn looked broken
+    this.bossLabel = this.add
       .text(enemy.x, enemy.y - b.size / 2 - 10, b.name, {
         fontSize: "12px",
         color: "#ffd28a",
@@ -230,6 +233,7 @@ export class DungeonScene extends Phaser.Scene {
     this.hud.refresh();
     this.chasePlayer();
     this.updateHintArrow();
+    this.updateBossLabel();
 
     const nearExit =
       Phaser.Math.Distance.Between(
@@ -239,26 +243,44 @@ export class DungeonScene extends Phaser.Scene {
         this.exit.y,
       ) < 42;
 
+    const canOverwriteHint = this.time.now >= this.hintHoldUntil;
+
     if (nearExit) {
       if (this.bossAlive) {
-        this.hud.setHint(
-          `Defeat ${this.milestone?.boss.name ?? "the boss"} before the EXIT opens`,
-        );
+        if (canOverwriteHint) {
+          this.hud.setHint(
+            `Defeat ${this.milestone?.boss.name ?? "the boss"} before the EXIT opens`,
+          );
+        }
         // Still allow combat / chests near exit while boss lives
       } else {
-        this.hud.setHint(
-          this.milestone
-            ? "Press A to claim milestone & return richer"
-            : "Press A to clear floor & return richer",
-        );
+        if (canOverwriteHint) {
+          this.hud.setHint(
+            this.milestone
+              ? "Press A to claim milestone & return richer"
+              : "Press A to clear floor & return richer",
+          );
+        }
         if (this.controls.consumeAction()) {
           this.clearFloor();
         }
         return;
       }
+    } else if (canOverwriteHint && (!this.bossAlive || !this.milestone)) {
+      // Restore standing floor/boss line when you walk away from EXIT
+      this.hud.setHint(this.idleHint);
     }
 
-    // Chest open
+    // Prefer swinging at a live boss over opening a chest under its feet
+    let nearBoss: Phaser.Physics.Arcade.Sprite | null = null;
+    this.enemies.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active || !s.getData("isBoss")) return true;
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, s.x, s.y);
+      if (d < 52) nearBoss = s;
+      return true;
+    });
+
     let nearChest: Phaser.Physics.Arcade.Sprite | null = null;
     this.chests.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
@@ -269,12 +291,32 @@ export class DungeonScene extends Phaser.Scene {
     });
 
     if (this.controls.consumeAction()) {
-      if (nearChest) {
+      if (nearBoss && this.attackCooldown <= 0) {
+        this.swingAttack();
+      } else if (nearChest && !nearBoss) {
         this.openChest(nearChest);
       } else if (this.attackCooldown <= 0) {
         this.swingAttack();
       }
     }
+  }
+
+  private updateBossLabel(): void {
+    if (!this.bossLabel) return;
+    let boss: Phaser.Physics.Arcade.Sprite | null = null;
+    this.enemies.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (s.active && s.getData("isBoss")) boss = s;
+      return true;
+    });
+    if (!boss) {
+      this.bossLabel.destroy();
+      this.bossLabel = undefined;
+      return;
+    }
+    const b = boss as Phaser.Physics.Arcade.Sprite;
+    const size = (this.milestone?.boss.size ?? 36) / 2;
+    this.bossLabel.setPosition(b.x, b.y - size - 10);
   }
 
   private chasePlayer(): void {
@@ -354,9 +396,12 @@ export class DungeonScene extends Phaser.Scene {
       const parts = (Object.keys(gained) as MaterialId[])
         .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
         .join(" ");
-      this.hud.flash(
-        `${name} down! ${parts || ""} → EXIT is open.`.trim(),
-      );
+      if (this.bossLabel) {
+        this.bossLabel.destroy();
+        this.bossLabel = undefined;
+      }
+      this.hintHoldUntil = this.time.now + 1600;
+      this.hud.flash(`${name} down! ${parts || ""} → EXIT is open.`.trim());
       e.destroy();
       return;
     }
