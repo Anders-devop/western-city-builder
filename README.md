@@ -13,10 +13,10 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
 3. In **Dustwell** (town hub):
    - Walk with the **left virtual stick** (or WASD / arrows on desktop).
    - Tap the **backpack** icon (top-left) to check inventory and pack capacity.
-   - Press **A** (or Space) near an icon gate:
-     - **Forest** (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
-     - **Cave** (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT.
-     - **Build yard** (hammer) — free Georama placement: pick a piece, tap the town grid, confirm with PLACE / A.
+   - Press **A** (or Space) near:
+     - **Foreman Mae** (builder NPC, south-east) — dialogue teaches the loop, suggests a next building, and can open the **Build yard**.
+     - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
+     - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT.
 4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement).
 5. Progress **autosaves** to `localStorage` (inventory, placements, roads, dungeon floor/seed). Old Vacant-plot saves migrate automatically.
 
@@ -58,7 +58,7 @@ npm run preview
 | Input | Action |
 |-------|--------|
 | Left stick / WASD / arrows | Move |
-| A button / Space | Interact, attack, open chests, use gates |
+| A button / Space | Interact, talk to Mae, attack, open chests, use gates |
 | FLEE (dungeon) | Bail back to town without clearing the floor |
 
 ## Buildings & roads
