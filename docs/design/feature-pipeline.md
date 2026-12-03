@@ -20,11 +20,11 @@ Only **one** major gameplay feature should be *Assigned* at a time unless the wo
 
 ## Active design assignment
 
-| ID | Concept | Status | Agent |
-|----|---------|--------|-------|
-| D1 | Shared visual language (*Saloon Board*) | Designed → implement | Phaser / UI implementer |
+| ID | Concept | Status | Artifact |
+|----|---------|--------|----------|
+| D1 | Shared visual language (*Saloon Board*) | **In PR #16** — playtest | `cursor/d1-saloon-board-ui-5c89` |
 
-Spec: `docs/design/concepts/D1-visual-language.md` (palette, type, Board chrome, silhouettes). Parallel-safe with #12–#14.
+Spec: `docs/design/concepts/D1-visual-language.md`. Parallel-safe with #12–#14.
 
 ## Next wave (after merges)
 
