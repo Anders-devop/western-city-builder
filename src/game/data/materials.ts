@@ -1,0 +1,51 @@
+/**
+ * Material catalog — what you gather in forage / dungeon and spend on buildings.
+ * Keep ids stable: they are saved in localStorage.
+ */
+
+export type MaterialId = "wood" | "ore" | "hide" | "herbs" | "relics" | "scrap";
+
+export interface MaterialDef {
+  id: MaterialId;
+  name: string;
+  color: number;
+  /** Short tip shown in the HUD */
+  tip: string;
+}
+
+export const MATERIALS: Record<MaterialId, MaterialDef> = {
+  wood: { id: "wood", name: "Wood", color: 0x8b5a2b, tip: "Planks & frames" },
+  ore: { id: "ore", name: "Ore", color: 0x7a8a9a, tip: "Tools & nails" },
+  hide: { id: "hide", name: "Hide", color: 0xa67c52, tip: "Leather & tents" },
+  herbs: { id: "herbs", name: "Herbs", color: 0x5a8f4a, tip: "Healing & trade" },
+  relics: { id: "relics", name: "Relics", color: 0xd4a017, tip: "Rare canyon finds" },
+  scrap: { id: "scrap", name: "Scrap", color: 0x6b6b6b, tip: "Broken metal bits" },
+};
+
+export type Inventory = Record<MaterialId, number>;
+
+export function emptyInventory(): Inventory {
+  return { wood: 0, ore: 0, hide: 0, herbs: 0, relics: 0, scrap: 0 };
+}
+
+export function canAfford(inv: Inventory, cost: Partial<Inventory>): boolean {
+  return (Object.keys(cost) as MaterialId[]).every(
+    (k) => (inv[k] ?? 0) >= (cost[k] ?? 0),
+  );
+}
+
+export function payCost(inv: Inventory, cost: Partial<Inventory>): Inventory {
+  const next = { ...inv };
+  for (const k of Object.keys(cost) as MaterialId[]) {
+    next[k] = Math.max(0, next[k] - (cost[k] ?? 0));
+  }
+  return next;
+}
+
+export function addLoot(inv: Inventory, loot: Partial<Inventory>): Inventory {
+  const next = { ...inv };
+  for (const k of Object.keys(loot) as MaterialId[]) {
+    next[k] = (next[k] ?? 0) + (loot[k] ?? 0);
+  }
+  return next;
+}
