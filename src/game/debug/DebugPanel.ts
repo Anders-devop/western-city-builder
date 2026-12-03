@@ -97,7 +97,8 @@ class DebugPanel {
     this.open = true;
     const { width, height } = this.scene.scale;
     const panelW = Math.min(280, width - 24);
-    const panelH = Math.min(470, height - 90);
+    // Extra rows for Lure C cheats — keep readable on 390×780
+    const panelH = Math.min(560, height - 70);
     const x = (width - panelW) / 2;
     const y = 56;
 
@@ -232,7 +233,53 @@ class DebugPanel {
     rowY += 52;
 
     addBtn("Reset first-run flags", 0x4a3a50, () => this.resetTutorial());
+
+    // Lure C Try Live cheats
+    addBtn("Lure: force ready", 0x5a3a18, () => this.forceLure());
+    addBtn("Lure: skip stage", 0x4a3a28, () => this.skipLureStage());
+    addBtn("Lure: force finish", 0x3a4a28, () => this.forceLureFinish());
+    addBtn("Lure: reset", 0x4a2a28, () => this.resetLure());
+
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+  }
+
+  private forceLure(): void {
+    const msg = GameState.debugForceLureReady();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private skipLureStage(): void {
+    const msg = GameState.debugSkipConstructStage();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceLureFinish(): void {
+    const msg = GameState.debugForceFinishConstruction();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private resetLure(): void {
+    const msg = GameState.debugResetLure();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private restartAfterLure(msg: string): void {
+    const key = this.scene.scene.key;
+    this.scene.time.delayedCall(80, () => {
+      if (key === "Build") {
+        this.scene.scene.restart({ flash: msg });
+      } else {
+        this.scene.scene.start("Town", { skipHeal: true });
+      }
+    });
   }
 
   private resetTutorial(): void {

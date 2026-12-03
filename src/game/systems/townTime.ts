@@ -62,9 +62,17 @@ let cycleAnchorMs = Date.now();
 /** When set, auto-cycle is paused on this period (DEBUG / tests). */
 let periodOverride: TownPeriod | null = null;
 
+/**
+ * 0..1 progress through the current day→night loop (wall clock).
+ * Ignores DEBUG period pin so forage / construction keep ticking.
+ */
+export function getTownCycleProgress(nowMs: number = Date.now()): number {
+  return ((nowMs - cycleAnchorMs) % TOWN_DAY_CYCLE_MS) / TOWN_DAY_CYCLE_MS;
+}
+
 export function getTownPeriod(nowMs: number = Date.now()): TownPeriod {
   if (periodOverride) return periodOverride;
-  const t = ((nowMs - cycleAnchorMs) % TOWN_DAY_CYCLE_MS) / TOWN_DAY_CYCLE_MS;
+  const t = getTownCycleProgress(nowMs);
   if (t < DAY_END) return "day";
   if (t < EVENING_END) return "evening";
   return "night";
@@ -80,6 +88,22 @@ export function setTownPeriodOverride(period: TownPeriod | null): void {
   if (period === null) {
     cycleAnchorMs = Date.now();
   }
+}
+
+/**
+ * Wall-clock ms of the next Day→Evening / Evening→Night / Night→Day boundary.
+ * Uses the same cycle anchor as getTownPeriod (ignores DEBUG pin so builds keep ticking).
+ */
+export function nextPeriodBoundaryMs(nowMs: number = Date.now()): number {
+  const elapsed = nowMs - cycleAnchorMs;
+  const into = ((elapsed % TOWN_DAY_CYCLE_MS) + TOWN_DAY_CYCLE_MS) % TOWN_DAY_CYCLE_MS;
+  const t = into / TOWN_DAY_CYCLE_MS;
+  let nextFrac: number;
+  if (t < DAY_END) nextFrac = DAY_END;
+  else if (t < EVENING_END) nextFrac = EVENING_END;
+  else nextFrac = 1;
+  const cycleIndex = Math.floor(elapsed / TOWN_DAY_CYCLE_MS);
+  return cycleAnchorMs + cycleIndex * TOWN_DAY_CYCLE_MS + nextFrac * TOWN_DAY_CYCLE_MS;
 }
 
 export function townPeriodLabel(period: TownPeriod = getTownPeriod()): string {
@@ -99,6 +123,16 @@ export function townPeriodLabel(period: TownPeriod = getTownPeriod()): string {
  */
 export function maeIsIndoors(hasMaeHut: boolean): boolean {
   if (!hasMaeHut) return false;
+  const p = getTownPeriod();
+  return p === "evening" || p === "night";
+}
+
+/**
+ * Workplace residents (barkeeper, etc.): Day outdoors near their building;
+ * Evening + Night inside (Mae parity). No workplace → always outdoors.
+ */
+export function residentIsIndoors(hasWorkplace: boolean): boolean {
+  if (!hasWorkplace) return false;
   const p = getTownPeriod();
   return p === "evening" || p === "night";
 }
