@@ -75,6 +75,8 @@ export class ForageScene extends Phaser.Scene {
   private bonusToasted = false;
   /** Don't re-queue the same nip scrap while one is still "fresh". */
   private nipToastUntil = 0;
+  /** Edge-trigger portal hint — never setHint every frame (wipes Hud.flash). */
+  private nearPortal = false;
   /**
    * Same townTime wash as Town (Anders: Forest must read Day/Evening/Night).
    * Dual-layer crossfade; no local light cutouts / no period chip / no titles.
@@ -96,6 +98,7 @@ export class ForageScene extends Phaser.Scene {
     this.bonusToasted = false;
     this.attackCooldown = 0;
     this.nipToastUntil = 0;
+    this.nearPortal = false;
     this.dens = [];
 
     GameState.markCoachForest();
@@ -464,13 +467,15 @@ export class ForageScene extends Phaser.Scene {
     const amount = spr.getData("amount") as number;
     const gained = GameState.gainMaterials({ [mat]: amount });
     const got = gained[mat] ?? 0;
+    // Pack full: leave the node; do not harvest-lock for 3 day cycles
+    if (got <= 0) {
+      this.hud.flash("Pack full — build a Stash Shed!");
+      this.hud.refresh();
+      return;
+    }
     GameState.markForageHarvested(id, getTownCycleIndex());
     spr.destroy();
-    if (got > 0) {
-      this.hud.flash(`+${got} ${MATERIALS[mat].name}`);
-    } else {
-      this.hud.flash("Pack full — build a Stash Shed!");
-    }
+    this.hud.flash(`+${got} ${MATERIALS[mat].name}`);
     const left = this.pickups.countActive(true);
     if (left <= 2 && GameState.data.dungeon.deepestFloor < 1) {
       this.time.delayedCall(700, () => {
@@ -517,8 +522,12 @@ export class ForageScene extends Phaser.Scene {
       this.homePortal.x,
       this.homePortal.y,
     );
-    if (distHome < 48) {
-      this.hud.setHint("A · town");
+    const atPortal = distHome < 48;
+    if (atPortal) {
+      if (!this.nearPortal) {
+        this.nearPortal = true;
+        this.hud.setHint("A · town");
+      }
       if (this.controls.consumeAction()) {
         if (GameState.totalItems() > this.entryPackTotal) {
           GameState.markFirstForestReturn();
@@ -527,37 +536,42 @@ export class ForageScene extends Phaser.Scene {
         this.toast.destroy();
         this.scene.start("Town");
       }
-    } else {
-      this.hud.setHint("");
-      const foe = this.nearestCoyoteInReach();
-      if (foe && this.controls.consumeAction()) {
-        if (this.attackCooldown <= 0) this.swingAttack();
-        return;
-      }
+      return;
+    }
 
-      let nearest: Phaser.Physics.Arcade.Sprite | null = null;
-      let best = 40;
-      this.pickups.children.each((c) => {
-        const s = c as Phaser.Physics.Arcade.Sprite;
-        if (!s.active) return true;
-        const d = Phaser.Math.Distance.Between(
-          this.player.x,
-          this.player.y,
-          s.x,
-          s.y,
-        );
-        if (d < best) {
-          best = d;
-          nearest = s;
-        }
-        return true;
-      });
-      if (nearest && this.controls.consumeAction()) {
-        this.collect(nearest);
-      } else if (this.controls.consumeAction()) {
-        if (this.attackCooldown <= 0 && this.coyotes.countActive(true) > 0) {
-          this.swingAttack();
-        }
+    if (this.nearPortal) {
+      this.nearPortal = false;
+      this.hud.setHint("");
+    }
+
+    const foe = this.nearestCoyoteInReach();
+    if (foe && this.controls.consumeAction()) {
+      if (this.attackCooldown <= 0) this.swingAttack();
+      return;
+    }
+
+    let nearest: Phaser.Physics.Arcade.Sprite | null = null;
+    let best = 40;
+    this.pickups.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
+      if (d < best) {
+        best = d;
+        nearest = s;
+      }
+      return true;
+    });
+    if (nearest && this.controls.consumeAction()) {
+      this.collect(nearest);
+    } else if (this.controls.consumeAction()) {
+      if (this.attackCooldown <= 0 && this.coyotes.countActive(true) > 0) {
+        this.swingAttack();
       }
     }
   }
