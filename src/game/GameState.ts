@@ -185,11 +185,12 @@ class GameStateStore {
     return this.ownedBuildings().some((id) => BUILDINGS[id].benefit === benefit);
   }
 
-  /** Inventory soft cap — stash building adds room */
+  /** Inventory soft cap — stash + Mae's hut add room */
   inventoryCap(): number {
     const base = 40;
     const bonus = this.hasBenefit("stashBonus") ? 20 : 0;
-    return base + bonus;
+    const hut = this.hasBenefit("foremanHome") ? 5 : 0;
+    return base + bonus + hut;
   }
 
   totalItems(): number {

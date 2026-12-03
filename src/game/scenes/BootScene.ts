@@ -174,6 +174,35 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
+    // Simple western builder silhouette for Foreman Mae
+    if (!this.textures.exists("npc-builder")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Hat brim
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillEllipse(16, 8, 22, 6);
+      // Hat crown
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRoundedRect(10, 2, 12, 8, 2);
+      // Head
+      g.fillStyle(0xc4a574, 1);
+      g.fillCircle(16, 14, 5);
+      // Bandana
+      g.fillStyle(0xb85c38, 1);
+      g.fillRect(11, 16, 10, 3);
+      // Coat
+      g.fillStyle(0x6b4f2a, 1);
+      g.fillRoundedRect(9, 18, 14, 12, 2);
+      // Legs
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      // Tiny hammer mark on coat
+      g.fillStyle(0xd4a017, 1);
+      g.fillRect(19, 20, 3, 2);
+      g.generateTexture("npc-builder", 32, 32);
+      g.destroy();
+    }
+
     if (!this.textures.exists("sign-wood")) {
       const g = this.make.graphics({ x: 0, y: 0 });
       // Post

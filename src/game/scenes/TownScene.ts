@@ -1,6 +1,6 @@
 /**
- * Town hub: free-placed buildings + roads, icon gates to Forest / Cave / Build.
- * Returning here heals a little (more with the Well).
+ * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
+ * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
  *
  * Buildings block walking (so roads matter). Roads are visual walkable dirt.
  */
@@ -10,14 +10,18 @@ import { BUILDINGS, ROADS } from "../data/buildings";
 import { MAP_H, MAP_W, TILE } from "../data/townGrid";
 import { GameState } from "../GameState";
 import { Player } from "../entities/Player";
+import { TownNpc } from "../entities/TownNpc";
+import { buildAdvice } from "../systems/buildAdvisor";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
+import { NpcDialogue } from "../ui/NpcDialogue";
 
 const PORTAL_NAMES: Record<string, string> = {
   forest: "Forest",
   cave: "Cave",
-  build: "Build yard",
 };
+
+const NPC_NAME = "Foreman Mae";
 
 export class TownScene extends Phaser.Scene {
   private player!: Player;
@@ -25,6 +29,8 @@ export class TownScene extends Phaser.Scene {
   private hud!: Hud;
   private portals!: Phaser.Physics.Arcade.StaticGroup;
   private walls!: Phaser.Physics.Arcade.StaticGroup;
+  private dialogue!: NpcDialogue;
+  private mae!: TownNpc;
   private nearLabel = "";
 
   constructor() {
@@ -109,10 +115,12 @@ export class TownScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
 
-    // Icon gates
+    // Icon gates — Forest + Cave only (Build is NPC-driven now)
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
     this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
-    this.makePortal(8, 9, "build", 0xd4a017, "icon-hammer");
+
+    // Mae wanders the plaza (talk with A when adjacent)
+    this.mae = new TownNpc(this);
 
     // Spawn: prefer a clear tile near center
     const spawn = this.findSpawn();
@@ -122,8 +130,9 @@ export class TownScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     this.hud = new Hud(
       this,
-      "Stick to move · A near a gate · Build yard places freely",
+      "Stick to move · A near Mae or a gate",
     );
+    this.dialogue = new NpcDialogue(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
@@ -187,7 +196,6 @@ export class TownScene extends Phaser.Scene {
 
   /**
    * Phone thumbs often approach gates from a diagonal / side tile.
-   * Old Euclidean radius (56px) was barely one TILE (52) and missed those.
    * Chebyshev ≤ 1 = stand on the gate tile or any adjacent tile.
    */
   private nearestAdjacentGate(): Phaser.Physics.Arcade.Sprite | null {
@@ -219,10 +227,34 @@ export class TownScene extends Phaser.Scene {
     return nearest;
   }
 
-  update(): void {
+  update(_time: number, delta: number): void {
+    const talking = this.dialogue.isOpen();
+    this.mae.setPaused(talking);
+    this.mae.update(this.time.now, delta);
+
+    if (talking) {
+      // Freeze player while talking; still refresh HP/pack badge
+      this.player.move(new Phaser.Math.Vector2(0, 0));
+      this.hud.refresh();
+      this.controls.consumeAction();
+      return;
+    }
+
     const move = this.controls.getMoveVector();
     this.player.move(move);
     this.hud.refresh();
+
+    // Mae wins if both are in range
+    if (this.mae.isNear(this.player.x, this.player.y)) {
+      if (this.nearLabel !== "npc") {
+        this.nearLabel = "npc";
+        this.hud.setHint(`Press A to talk to ${NPC_NAME}`);
+      }
+      if (this.controls.consumeAction()) {
+        this.openBuilderTalk();
+      }
+      return;
+    }
 
     const nearest = this.nearestAdjacentGate();
 
@@ -239,16 +271,31 @@ export class TownScene extends Phaser.Scene {
     } else {
       if (this.nearLabel) {
         this.nearLabel = "";
-        this.hud.setHint("Stick to move · A near a gate");
+        this.hud.setHint("Stick to move · A near Mae or a gate");
       }
       this.controls.consumeAction();
     }
   }
 
+  private openBuilderTalk(): void {
+    // RPG flow: Mae greets → player picks what to ask → answers / Build / goodbye
+    const advice = buildAdvice();
+    this.dialogue.show(advice, (result) => {
+      if (result === "build") {
+        this.controls.destroy();
+        this.dialogue.destroy();
+        this.scene.start("Build");
+      } else {
+        this.nearLabel = "";
+        this.hud.setHint("Stick to move · A near Mae or a gate");
+      }
+    });
+  }
+
   private leaveTo(kind: string): void {
     this.controls.destroy();
+    this.dialogue.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
-    else if (kind === "build") this.scene.start("Build");
   }
 }
