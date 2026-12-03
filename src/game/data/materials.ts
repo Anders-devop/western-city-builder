@@ -90,6 +90,20 @@ export const MATERIAL_SHORT: Record<MaterialId, string> = {
   scrap: "Sc",
 };
 
+/** BootScene silhouette textures — world pickups + backpack rows (no letter chips). */
+export const MATERIAL_ICON: Record<MaterialId, string> = {
+  wood: "icon-mat-wood",
+  herbs: "icon-mat-herbs",
+  hide: "icon-mat-hide",
+  scrap: "icon-mat-scrap",
+  ore: "icon-mat-ore",
+  relics: "icon-mat-relics",
+};
+
+export function materialIconKey(id: MaterialId): string {
+  return MATERIAL_ICON[id];
+}
+
 export function payCost(inv: Inventory, cost: Partial<Inventory>): Inventory {
   const next = { ...inv };
   for (const k of Object.keys(cost) as MaterialId[]) {
