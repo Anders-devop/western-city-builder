@@ -462,7 +462,8 @@ export class BuildScene extends Phaser.Scene {
     for (const { dx, dy } of deltas) {
       const gx = fromGx + dx;
       const gy = fromGy + dy;
-      if (!GameState.canPlace(placeableId, gx, gy)) continue;
+      // canPlace returns null when the tile is legal
+      if (GameState.canPlace(placeableId, gx, gy) !== null) continue;
       return { gx, gy };
     }
     return { gx: fromGx, gy: fromGy };
