@@ -271,27 +271,26 @@ export class DungeonScene extends Phaser.Scene {
     this.revealAroundPlayer(true);
   }
 
-  /** Prefer a floor tile adjacent to start so the OUT gate isn't underfoot. */
+  /**
+   * Spawn on a floor tile near start, but far enough that the OUT gate's
+   * 42px leave prompt doesn't fire on the first frame (playtest friction).
+   */
   private findSpawnNearStart(map: DungeonMap): { x: number; y: number } {
     const sx = map.start.x;
     const sy = map.start.y;
-    const offsets = [
-      [0, 1],
-      [1, 0],
-      [0, -1],
-      [-1, 0],
-      [1, 1],
-      [-1, 1],
-      [1, -1],
-      [-1, -1],
-    ];
-    for (const [dx, dy] of offsets) {
-      const x = sx + dx!;
-      const y = sy + dy!;
-      if (y < 0 || y >= map.height || x < 0 || x >= map.width) continue;
-      if (map.tiles[y]![x] === 1) return { x, y };
+    const candidates: { x: number; y: number; dist: number }[] = [];
+    for (let y = Math.max(0, sy - 3); y <= Math.min(map.height - 1, sy + 3); y++) {
+      for (let x = Math.max(0, sx - 3); x <= Math.min(map.width - 1, sx + 3); x++) {
+        if (map.tiles[y]![x] !== 1) continue;
+        if (x === sx && y === sy) continue;
+        const dist = Math.abs(x - sx) + Math.abs(y - sy);
+        candidates.push({ x, y, dist });
+      }
     }
-    return { x: sx, y: sy };
+    candidates.sort((a, b) => a.dist - b.dist);
+    // Prefer ~2 tiles away so world distance > leave trigger radius
+    const preferred = candidates.find((c) => c.dist >= 2) ?? candidates[0];
+    return preferred ?? { x: sx, y: sy };
   }
 
   private buildFogLayer(map: DungeonMap): void {
