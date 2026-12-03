@@ -374,7 +374,11 @@ export class ForageScene extends Phaser.Scene {
       });
     }
     if (dead) {
-      // Soft death on flats — bounce home rather than softlock
+      // Soft death on flats — bounce home rather than softlock.
+      // Mirror portal exit so D2 coach #3 still fires if mats were gained.
+      if (GameState.totalItems() > this.entryPackTotal) {
+        GameState.markFirstForestReturn();
+      }
       GameState.data.hp = Math.max(1, Math.floor(GameState.data.maxHp * 0.35));
       GameState.save();
       this.controls.destroy();
