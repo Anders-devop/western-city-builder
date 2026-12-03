@@ -97,9 +97,10 @@ class DebugPanel {
     this.open = true;
     const { width, height } = this.scene.scale;
     const panelW = Math.min(280, width - 24);
-    const panelH = Math.min(420, height - 90);
+    // Extra rows for Lure A force/reset — keep thumb-reachable on 390×780
+    const panelH = Math.min(520, height - 70);
     const x = (width - panelW) / 2;
-    const y = 56;
+    const y = 48;
 
     const bg = this.scene.add
       .rectangle(x, y, panelW, panelH, 0x1a1410, 0.96)
@@ -231,7 +232,34 @@ class DebugPanel {
     });
     rowY += 52;
 
+    // Lure A cheats — force / reset barkeeper move-in (Saloon must exist for force)
+    addBtn("Force barkeeper lure", 0x5a3a58, () => this.forceBarkeeperLure());
+    addBtn("Reset lure residents", 0x4a3a28, () => this.resetLure());
+
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+  }
+
+  private forceBarkeeperLure(): void {
+    const err = GameState.debugForceLureArrival("lure_barkeeper");
+    if (err) {
+      this.flash(err);
+      this.closePanel();
+      return;
+    }
+    this.flash("Barkeeper lure forced — reloading town.");
+    this.closePanel();
+    this.scene.time.delayedCall(120, () => {
+      this.scene.scene.start("Town", { skipHeal: true });
+    });
+  }
+
+  private resetLure(): void {
+    GameState.debugResetLure();
+    this.flash("Lure residents cleared — reloading town.");
+    this.closePanel();
+    this.scene.time.delayedCall(120, () => {
+      this.scene.scene.start("Town", { skipHeal: true });
+    });
   }
 
   private setTownPeriod(period: TownPeriod): void {

@@ -2,10 +2,17 @@
  * RPG-style talk with Foreman Mae.
  * She greets first; the player picks what to ask. Answers stay in-character,
  * then the menu comes back so you can ask something else or open the yard.
+ *
+ * Lure A: "Who might move in?" shows a checklist + one still-short coach line.
  */
 
 import Phaser from "phaser";
 import type { BuildAdvice } from "../systems/buildAdvisor";
+import {
+  formatLureBoard,
+  lureAdvice,
+  lureDialogueUnlocked,
+} from "../systems/lureAdvisor";
 
 export type NpcDialogueResult = "build" | "close";
 
@@ -27,17 +34,17 @@ export class NpcDialogue {
   private readonly panelH: number;
   private readonly cx: number;
   private readonly cy: number;
-  private readonly optionsTop: number;
+  private readonly panelBottom: number;
 
   constructor(scene: Phaser.Scene) {
     const { width, height } = scene.scale;
     const depth = 1100;
     this.panelW = Math.min(width - 24, 340);
-    this.panelH = 340;
+    // Taller so lure checklist + choice rows fit on 390×780
+    this.panelH = Math.min(420, height - 160);
     this.cx = width / 2;
-    this.cy = Math.min(height * 0.4, height - 250);
-    // Leave room under Mae's line for 4 thumb-friendly choice rows
-    this.optionsTop = this.cy + 16;
+    this.cy = Math.min(height * 0.4, height - this.panelH / 2 - 80);
+    this.panelBottom = this.cy + this.panelH / 2;
 
     this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
     this.root.setVisible(false);
@@ -68,9 +75,9 @@ export class NpcDialogue {
     this.body = scene.add
       .text(this.cx - this.panelW / 2 + 14, this.cy - this.panelH / 2 + 40, "", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "13px",
+        fontSize: "12px",
         color: "#e8d5b5",
-        lineSpacing: 5,
+        lineSpacing: 3,
         wordWrap: { width: this.panelW - 28 },
       })
       .setOrigin(0, 0)
@@ -78,15 +85,15 @@ export class NpcDialogue {
 
     this.root.add([dim, panel, title, this.body]);
 
-    // Pre-create option slots (max 4) — labels swap per menu
-    for (let i = 0; i < 4; i++) {
+    // Pre-create option slots (max 5) — Y is set per menu from panel bottom
+    for (let i = 0; i < 5; i++) {
       const t = scene.add
-        .text(this.cx, this.optionsTop + i * 46, "", {
+        .text(this.cx, this.panelBottom - 24, "", {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "13px",
           color: "#fff8e7",
           backgroundColor: "#3a2e22",
-          padding: { x: 12, y: 8 },
+          padding: { x: 12, y: 7 },
           align: "center",
           wordWrap: { width: this.panelW - 40 },
         })
@@ -131,7 +138,7 @@ export class NpcDialogue {
     this.body.setText(
       "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?",
     );
-    this.setOptions([
+    const opts: MenuOption[] = [
       {
         label: "› How do I play?",
         run: () => this.showHowToPlay(),
@@ -140,6 +147,15 @@ export class NpcDialogue {
         label: "› What should I build next?",
         run: () => this.showSuggestion(),
       },
+    ];
+    // Campfire-first: omit until fire exists. On main without campfire, always show.
+    if (lureDialogueUnlocked()) {
+      opts.push({
+        label: "› Who might move in?",
+        run: () => this.showLureBoard(),
+      });
+    }
+    opts.push(
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
@@ -148,7 +164,8 @@ export class NpcDialogue {
         label: "› Never mind",
         run: () => this.finish("close"),
       },
-    ]);
+    );
+    this.setOptions(opts);
   }
 
   private showHowToPlay(): void {
@@ -204,11 +221,34 @@ export class NpcDialogue {
     ]);
   }
 
+  /** Lure A checklist — one focus neighbor + still-short coach. */
+  private showLureBoard(): void {
+    const advice = lureAdvice();
+    this.body.setText(formatLureBoard(advice));
+    this.setOptions([
+      {
+        label: "› Open the Build yard",
+        run: () => this.finish("build"),
+      },
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    ]);
+  }
+
   private setOptions(options: MenuOption[]): void {
     this.clearOptions();
+    const rowH = 40;
+    const firstY = this.panelBottom - 20 - (options.length - 1) * rowH;
     options.forEach((opt, i) => {
       const t = this.optionTexts[i];
       if (!t) return;
+      t.setY(firstY + i * rowH);
       t.setText(opt.label);
       t.setVisible(true);
       // Fresh handlers each menu (removeAll avoids stacking)

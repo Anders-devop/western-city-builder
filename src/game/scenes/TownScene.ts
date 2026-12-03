@@ -3,7 +3,10 @@
  * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
  * Enterable buildings (Mae's hut, Saloon, Stash) open a stub Interior scene.
  *
+ * Lure A: player places Saloon from catalog; barkeeper moves in when conditions met.
+ *
  * Buildings block walking (so roads matter). Roads are visual walkable dirt.
+ * No permanent building name labels on the grid (WES-22 / lure playtest).
  */
 
 import Phaser from "phaser";
@@ -11,6 +14,7 @@ import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
 import { isEnterable } from "../data/interiors";
 import { MAP_H, MAP_W, TILE, footprintTiles } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
+import { BarkeeperNpc } from "../entities/BarkeeperNpc";
 import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
 import { buildAdvice } from "../systems/buildAdvisor";
@@ -29,6 +33,7 @@ const PORTAL_NAMES: Record<string, string> = {
 };
 
 const NPC_NAME = "Foreman Mae";
+const BARKEEP_NAME = "Barkeeper";
 
 /** Optional handoff when returning from Interior (or future scenes). */
 export interface TownEnterData {
@@ -46,11 +51,14 @@ export class TownScene extends Phaser.Scene {
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private dialogue!: NpcDialogue;
   private mae!: TownNpc;
+  private barkeeper: BarkeeperNpc | null = null;
   private nearLabel = "";
   private enterData: TownEnterData = {};
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
   private periodText!: Phaser.GameObjects.Text;
+  /** Brief Board-style OK after barkeeper arrival (skip if mid-dialogue). */
+  private neighborBanner: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super("Town");
@@ -109,6 +117,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     // Free-placed buildings (rotated footprints + walk blockers + door markers)
+    // Color + IN mark only — no permanent building name tags on the grid.
     for (const placed of GameState.data.placements) {
       const def = BUILDINGS[placed.buildingId];
       const { w, h } = GameState.footprintFor(
@@ -121,15 +130,6 @@ export class TownScene extends Phaser.Scene {
         .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, def.color)
         .setStrokeStyle(2, 0xf0d9b5)
         .setDepth(3);
-      this.add
-        .text(cx, cy - (isEnterable(placed.buildingId) ? 6 : 0), def.name.split(" ")[0]!, {
-          fontSize: w > 1 || h > 1 ? "12px" : "11px",
-          color: "#fff8e7",
-          fontFamily: "Trebuchet MS, sans-serif",
-          align: "center",
-        })
-        .setOrigin(0.5)
-        .setDepth(4);
 
       if (isEnterable(placed.buildingId)) {
         // South-edge door hint so phones can spot "walk up and press A"
@@ -208,8 +208,16 @@ export class TownScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
 
+    // Lure A: if town conditions + Saloon are ready, barkeeper moves in now
+    const justArrived = GameState.tryArriveLureResident("lure_barkeeper");
+    if (GameState.hasLureResident("lure_barkeeper")) {
+      this.spawnBarkeeper();
+    }
+
     // Don't bury the door hint under the arrival toast after an interior exit
-    if (!this.enterData.skipHeal) {
+    if (justArrived) {
+      this.celebrateBarkeeperArrival();
+    } else if (!this.enterData.skipHeal) {
       const d = GameState.data.dungeon;
       const built = GameState.data.placements.length;
       const roads = GameState.data.roads.length;
@@ -218,6 +226,81 @@ export class TownScene extends Phaser.Scene {
         `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
       );
     }
+  }
+
+  private spawnBarkeeper(): void {
+    if (this.barkeeper) return;
+    this.barkeeper = new BarkeeperNpc(this);
+  }
+
+  /** Toast + optional neighbor Board — celebration is the person, not the build. */
+  private celebrateBarkeeperArrival(): void {
+    this.hud.flash("Barkeeper rode in — settling into the Saloon");
+    // Soft pulse on the Saloon silhouette
+    const saloon = GameState.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon) {
+      const { w, h } = GameState.footprintFor(saloon.buildingId, saloon.rotation);
+      const cx = (saloon.gx + w / 2) * TILE;
+      const cy = (saloon.gy + h / 2) * TILE;
+      const pulse = this.add
+        .rectangle(cx, cy, w * TILE - 4, h * TILE - 4, 0xe8a050, 0.35)
+        .setStrokeStyle(2, 0xe8a050, 0.9)
+        .setDepth(8);
+      this.tweens.add({
+        targets: pulse,
+        alpha: 0,
+        duration: 700,
+        yoyo: true,
+        repeat: 2,
+        onComplete: () => pulse.destroy(),
+      });
+    }
+
+    // Small top Board if player isn't mid-dialogue
+    if (this.dialogue.isOpen()) return;
+    const { width } = this.scale;
+    const bw = Math.min(320, width - 24);
+    const root = this.add.container(width / 2, 100).setDepth(950).setScrollFactor(0);
+    const bg = this.add
+      .rectangle(0, 0, bw, 88, 0x1a1410, 0.95)
+      .setStrokeStyle(2, 0xc4a574, 0.9)
+      .setInteractive();
+    const title = this.add
+      .text(0, -28, "NEIGHBOR", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "12px",
+        color: "#e8a050",
+      })
+      .setOrigin(0.5);
+    const body = this.add
+      .text(0, -6, "Barkeeper moved into your Saloon.", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "13px",
+        color: "#f0d9b5",
+        wordWrap: { width: bw - 24 },
+        align: "center",
+      })
+      .setOrigin(0.5, 0);
+    const ok = this.add
+      .text(0, 28, "› OK", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "14px",
+        color: "#fff8e7",
+        backgroundColor: "#3a5a28",
+        padding: { x: 16, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    root.add([bg, title, body, ok]);
+    this.neighborBanner = root;
+    const dismiss = () => {
+      root.destroy(true);
+      this.neighborBanner = null;
+    };
+    ok.on("pointerdown", dismiss);
+    this.time.delayedCall(4500, () => {
+      if (this.neighborBanner === root) dismiss();
+    });
   }
 
   private hasMaeHut(): boolean {
@@ -362,12 +445,13 @@ export class TownScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     const talking = this.dialogue.isOpen();
-    this.mae.setPaused(talking);
+    const bannerOpen = this.neighborBanner !== null;
+    this.mae.setPaused(talking || bannerOpen);
     this.mae.update(this.time.now, delta);
     this.refreshPeriodLabel();
 
-    if (talking) {
-      // Freeze player while talking; still refresh HP/pack badge
+    if (talking || bannerOpen) {
+      // Freeze player while talking / neighbor Board; still refresh HP/pack badge
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
       this.controls.consumeAction();
@@ -389,10 +473,15 @@ export class TownScene extends Phaser.Scene {
         const name = BUILDINGS[enterable.buildingId].name;
         const maeHome =
           enterable.buildingId === "maes_hut" && maeIsIndoors(true);
+        const barkeeperHome =
+          enterable.buildingId === "saloon" &&
+          GameState.hasLureResident("lure_barkeeper");
         this.hud.setHint(
           maeHome
             ? `Press A to enter ${name} · Mae is inside`
-            : `Press A to enter ${name}`,
+            : barkeeperHome
+              ? `Press A to enter ${name} · Barkeeper inside`
+              : `Press A to enter ${name}`,
         );
       }
       if (actionReady && this.controls.consumeAction()) {
@@ -411,6 +500,20 @@ export class TownScene extends Phaser.Scene {
       }
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
+      }
+      return;
+    }
+
+    // Barkeeper chat (outdoor stand near Saloon after move-in)
+    if (this.barkeeper?.isNear(this.player.x, this.player.y)) {
+      if (this.nearLabel !== "barkeeper") {
+        this.nearLabel = "barkeeper";
+        this.hud.setHint(`Press A to talk to ${BARKEEP_NAME}`);
+      }
+      if (this.controls.consumeAction()) {
+        this.hud.flash(
+          "Barkeeper: Fresh kegs when the trail's busy. Pull up a stool anytime.",
+        );
       }
       return;
     }

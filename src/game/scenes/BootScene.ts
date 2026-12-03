@@ -266,6 +266,31 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
+    // Barkeeper — apron + darker vest so they read apart from Mae
+    if (!this.textures.exists("npc-barkeeper")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x2a1a12, 1);
+      g.fillEllipse(16, 8, 20, 5);
+      g.fillStyle(0x3d2818, 1);
+      g.fillRoundedRect(11, 2, 10, 7, 2);
+      g.fillStyle(0xc4a574, 1);
+      g.fillCircle(16, 14, 5);
+      // Mustache hint
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillRect(13, 16, 6, 2);
+      // Vest
+      g.fillStyle(0x5a2030, 1);
+      g.fillRoundedRect(9, 18, 14, 12, 2);
+      // Apron
+      g.fillStyle(0xe8d5b5, 1);
+      g.fillRect(12, 22, 8, 8);
+      g.fillStyle(0x2a1a12, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-barkeeper", 32, 32);
+      g.destroy();
+    }
+
     if (!this.textures.exists("sign-wood")) {
       const g = this.make.graphics({ x: 0, y: 0 });
       // Post

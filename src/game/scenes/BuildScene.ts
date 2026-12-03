@@ -376,17 +376,10 @@ export class BuildScene extends Phaser.Scene {
       const selected =
         this.editing?.kind === "building" && this.editing.id === p.id;
       if (selected && this.relocating) continue;
+      // Color footprint only — no permanent building name tags on the yard map
       this.add
         .rectangle(cx, cy, w * GRID - 3, h * GRID - 3, def.color, 1)
         .setStrokeStyle(selected ? 3 : 2, selected ? 0xffe08a : 0xf0d9b5);
-      this.add
-        .text(cx, cy, def.name.split(" ")[0]!, {
-          fontSize: "8px",
-          color: "#fff8e7",
-          fontFamily: "Trebuchet MS, sans-serif",
-          align: "center",
-        })
-        .setOrigin(0.5);
       if (p.rotation !== 0) {
         this.add
           .text(cx, cy - (h * GRID) / 2 + 6, `${p.rotation}°`, {

@@ -41,6 +41,11 @@ import {
   scaleLootByContinue,
   type MilestoneFloor,
 } from "./data/dungeonDepth";
+import {
+  getLureRecipe,
+  lureMatKeys,
+  type LureRecipeId,
+} from "./data/lureRecipes";
 
 const SAVE_KEY = "western-city-builder-v1";
 
@@ -85,6 +90,9 @@ export interface DungeonProgress {
   continueStreak: number;
 }
 
+/** Lure A: which specialists have already moved into their landmark. */
+export type LureResidents = Partial<Record<LureRecipeId, boolean>>;
+
 export interface SaveData {
   version: 2;
   inventory: Inventory;
@@ -94,6 +102,8 @@ export interface SaveData {
   hp: number;
   maxHp: number;
   nextPlacementId: number;
+  /** Residents who completed a lure recipe (persist across sessions). */
+  lureResidents: LureResidents;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -129,7 +139,16 @@ function defaultSave(): SaveData {
     hp: 100,
     maxHp: 100,
     nextPlacementId: 1,
+    lureResidents: {},
   };
+}
+
+function normalizeLureResidents(raw: unknown): LureResidents {
+  if (!raw || typeof raw !== "object") return {};
+  const out: LureResidents = {};
+  const obj = raw as Record<string, unknown>;
+  if (obj.lure_barkeeper === true) out.lure_barkeeper = true;
+  return out;
 }
 
 /** Keep dungeon progress fields complete across old saves / partial merges. */
@@ -248,6 +267,9 @@ class GameStateStore {
         dungeon: normalizeDungeon(v2.dungeon),
         nextPlacementId:
           typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
+        lureResidents: normalizeLureResidents(
+          (v2 as SaveData).lureResidents,
+        ),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -693,6 +715,73 @@ class GameStateStore {
       .filter((k) => inv[k] > 0)
       .map((k) => `${k}:${inv[k]}`)
       .join("  ") || "empty pack";
+  }
+
+  // ─── Lure A: resident move-in ─────────────────────────────────────────
+
+  /**
+   * Citizen count for lure recipes. Mae always counts as 1 when present
+   * (she's the town foreman). Settled lure residents add +1 each.
+   * The player does NOT count.
+   */
+  townPopulation(): number {
+    // Mae is always in Dustwell (outdoor or hut)
+    let n = 1;
+    for (const settled of Object.values(this.data.lureResidents)) {
+      if (settled) n += 1;
+    }
+    return n;
+  }
+
+  hasLureResident(id: LureRecipeId): boolean {
+    return this.data.lureResidents[id] === true;
+  }
+
+  /**
+   * If all Lure A conditions are met (home building + foundations + pop + stash tax),
+   * consume the stash tax and mark the resident arrived.
+   * Returns true when arrival just happened this call.
+   */
+  tryArriveLureResident(id: LureRecipeId): boolean {
+    if (this.hasLureResident(id)) return false;
+    const recipe = getLureRecipe(id);
+    const owned = new Set(this.ownedBuildings());
+    if (!owned.has(recipe.homeBuilding)) return false;
+    if (!recipe.requiresBuildings.every((b) => owned.has(b))) return false;
+    if (this.townPopulation() < recipe.requiresPopulation) return false;
+    if (!canAfford(this.data.inventory, recipe.requiresStashMats)) return false;
+
+    this.data.inventory = payCost(this.data.inventory, recipe.requiresStashMats);
+    this.data.lureResidents = { ...this.data.lureResidents, [id]: true };
+    this.save();
+    return true;
+  }
+
+  /**
+   * DEBUG: force barkeeper arrival. Places nothing — Saloon must already exist
+   * (Lure A). Skips stash-tax afford check but still consumes tax when present.
+   */
+  debugForceLureArrival(id: LureRecipeId = "lure_barkeeper"): string | null {
+    if (this.hasLureResident(id)) return "Already settled.";
+    const recipe = getLureRecipe(id);
+    if (!this.ownedBuildings().includes(recipe.homeBuilding)) {
+      return `Raise the ${BUILDINGS[recipe.homeBuilding].name} first (Lure A).`;
+    }
+    // Pay what we can of the tax so the pack stays honest
+    for (const mat of lureMatKeys(recipe.requiresStashMats)) {
+      const need = recipe.requiresStashMats[mat] ?? 0;
+      const have = this.data.inventory[mat] ?? 0;
+      this.data.inventory[mat] = Math.max(0, have - need);
+    }
+    this.data.lureResidents = { ...this.data.lureResidents, [id]: true };
+    this.save();
+    return null;
+  }
+
+  /** DEBUG: clear all lure residents (buildings stay). */
+  debugResetLure(): void {
+    this.data.lureResidents = {};
+    this.save();
   }
 }
 

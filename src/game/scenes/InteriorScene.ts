@@ -7,6 +7,7 @@
 import Phaser from "phaser";
 import type { BuildingId } from "../data/buildings";
 import { getInterior } from "../data/interiors";
+import { GameState } from "../GameState";
 import { Player } from "../entities/Player";
 import { buildAdvice } from "../systems/buildAdvisor";
 import { maeIsIndoors, townPeriodLabel } from "../systems/townTime";
@@ -112,19 +113,11 @@ export class InteriorScene extends Phaser.Scene {
         .setDisplaySize(TILE - 16, TILE - 16)
         .setVisible(false)
         .refreshBody();
+      // Color blocks only — no permanent prop name labels (lure playtest / WES-22)
       this.add
         .rectangle(px, py, TILE - 14, TILE - 14, prop.color)
         .setStrokeStyle(2, 0xf0d9b5, 0.85)
         .setDepth(3);
-      this.add
-        .text(px, py, prop.label, {
-          fontFamily: "Trebuchet MS, sans-serif",
-          fontSize: "11px",
-          color: "#fff8e7",
-          align: "center",
-        })
-        .setOrigin(0.5)
-        .setDepth(4);
     }
 
     this.add
@@ -139,10 +132,15 @@ export class InteriorScene extends Phaser.Scene {
       .setDepth(20)
       .setScrollFactor(0);
 
+    const barkeeperHome =
+      this.buildingId === "saloon" &&
+      GameState.hasLureResident("lure_barkeeper");
     const blurb =
       this.buildingId === "maes_hut" && !maeIsIndoors(true)
         ? "Mae is out working the yard. Come back evening or night."
-        : interior.blurb;
+        : barkeeperHome
+          ? "The barkeeper wiped the bar and left a stool warm for you."
+          : interior.blurb;
 
     this.add
       .text(this.scale.width * 0.5, HUD_SAFE_TOP + 28, blurb, {
@@ -186,6 +184,26 @@ export class InteriorScene extends Phaser.Scene {
         .setDepth(8);
       this.add
         .text(mx, my - 28, "Mae", {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "11px",
+          color: "#f0d9b5",
+          backgroundColor: "#00000088",
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5)
+        .setDepth(9);
+    }
+
+    // Lure A: barkeeper hangs behind the bar once they've moved in
+    if (barkeeperHome) {
+      const bx = ox + 2 * TILE + TILE / 2;
+      const by = 5 * TILE + TILE / 2;
+      this.add
+        .image(bx, by, "npc-barkeeper")
+        .setDisplaySize(40, 44)
+        .setDepth(8);
+      this.add
+        .text(bx, by - 28, "Barkeeper", {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "11px",
           color: "#f0d9b5",

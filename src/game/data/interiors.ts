@@ -53,6 +53,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   saloon: {
     buildingId: "saloon",
     title: "Frontier Saloon",
+    // Blurb is a fallback — InteriorScene may swap in barkeeper copy after lure
     blurb: "A quiet barroom. Stories wait for louder nights.",
     floorColor: 0x5a3828,
     props: [
