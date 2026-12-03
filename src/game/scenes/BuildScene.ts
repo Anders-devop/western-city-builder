@@ -113,42 +113,26 @@ export class BuildScene extends Phaser.Scene {
       .setOrigin(0)
       .setScrollFactor(0);
 
-<<<<<<< HEAD
-    // Menu chrome: short tool hint stays; title is first-visit intro only
-    this.hint = this.add
-      .text(
-        width / 2,
-        20,
-        "List under the map · or tap a placed piece to rotate / move",
-=======
-    // Light Board chrome for the Build header strip only (D1)
+    // Light Board strip behind the tool hint only — no permanent "Town Rebuild"
+    // title (WES-40 / first-visit intro stays elsewhere).
     const headerW = width - SCREEN_MARGIN * 2;
     drawBoardChrome(this, {
       x: SCREEN_MARGIN,
       y: 6,
       width: headerW,
-      height: 52,
+      height: 36,
       depth: 1,
       scrollFactor: 0,
       headerHeight: BOARD_HEADER_H,
       alpha: 0.96,
     });
 
-    this.add
-      .text(width / 2, 14, "Town Rebuild", {
-        fontFamily: Fonts.display,
-        fontSize: "17px",
-        color: Theme.ink,
-      })
-      .setOrigin(0.5)
-      .setDepth(2);
-
+    // Menu chrome: short tool hint stays; title is first-visit intro only
     this.hint = this.add
       .text(
         width / 2,
-        40,
-        "Pick below · or tap a placed piece to rotate / move",
->>>>>>> 3ed3d89 (Implement D1 Saloon Board visual language)
+        20,
+        "List under the map · or tap a placed piece to rotate / move",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
@@ -162,9 +146,9 @@ export class BuildScene extends Phaser.Scene {
 
     // Compact one-line mats so Scrap never wraps/clips on 390px phones
     this.add.text(width / 2, 52, this.invLine(), {
-      fontFamily: "Trebuchet MS, sans-serif",
+      fontFamily: Fonts.body,
       fontSize: "11px",
-      color: "#e8d5b5",
+      color: Theme.ink,
       align: "center",
     }).setOrigin(0.5, 0);
 
