@@ -660,8 +660,12 @@ export class TownScene extends Phaser.Scene {
           y: anchor.y,
         };
       }
-    } else if (!tut.coachMae && this.mae.isOutdoorsVisible()) {
-      // #1 — Talk to Mae (fresh save)
+    } else if (
+      !tut.coachMae &&
+      !hasFire &&
+      this.mae.isOutdoorsVisible()
+    ) {
+      // #1 — Talk to Mae (fresh save / no campfire yet — don't nag mid-saves)
       desired = {
         id: "mae",
         title: "Start here",

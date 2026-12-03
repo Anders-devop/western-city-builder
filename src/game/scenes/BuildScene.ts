@@ -863,8 +863,11 @@ export class BuildScene extends Phaser.Scene {
       nextGy = nudged.gy;
     }
 
-    // D2: opening Build + planting Campfire completes return coach
-    GameState.markCoachReturnMae();
+    // D2: only planting Campfire clears coach #3 — roads/other places must
+    // not kill the rebuild coach before the first Forest-return beat.
+    if (placeableId === "campfire") {
+      GameState.markCoachReturnMae();
+    }
     const campfireFlash =
       placeableId === "campfire"
         ? "Campfire set — rest here when hurt"
