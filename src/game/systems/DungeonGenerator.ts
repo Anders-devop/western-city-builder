@@ -1,7 +1,11 @@
 /**
  * Seedable room/corridor dungeon generator.
  * Same seed + floor => same layout (good for debugging and save consistency).
+ *
+ * Milestone floors (3 / 5 / 7) also get a boss spawn in the exit room.
  */
+
+import { getMilestone } from "../data/dungeonDepth";
 
 export type Tile = 0 | 1; // 0 wall, 1 floor
 
@@ -28,6 +32,10 @@ export interface DungeonMap {
   exit: SpawnPoint;
   enemies: SpawnPoint[];
   chests: SpawnPoint[];
+  /** Present on milestone floors — fight before EXIT clears */
+  boss: SpawnPoint | null;
+  /** A3c: one floor-map scrap per floor — unlocks full minimap only */
+  mapPickup: SpawnPoint | null;
 }
 
 /** Tiny mulberry32 PRNG — deterministic from a seed */
@@ -150,13 +158,35 @@ export function generateDungeon(
 
   const enemies: SpawnPoint[] = [];
   const chests: SpawnPoint[] = [];
-  const enemyBudget = 3 + floor + Math.floor(rand() * 3);
+  const milestone = getMilestone(floor);
+  // Milestone floors lean a little leaner on trash mobs — the boss is the beat
+  const enemyBudget = milestone
+    ? 2 + Math.floor(floor / 2) + Math.floor(rand() * 2)
+    : 3 + floor + Math.floor(rand() * 3);
 
   const farEnough = (x: number, y: number, min = 5): boolean =>
     Math.abs(x - start.x) + Math.abs(y - start.y) >= min;
 
+  const inExitRoom = (x: number, y: number): boolean =>
+    x >= exitRoom.x &&
+    x < exitRoom.x + exitRoom.w &&
+    y >= exitRoom.y &&
+    y < exitRoom.y + exitRoom.h;
+
   for (let i = 1; i < rooms.length; i++) {
     const room = rooms[i]!;
+    const isExit = room === exitRoom;
+    // Milestone floors: exit room is boss arena only — no trash mobs stealing the claim
+    if (milestone && isExit) {
+      if (rand() < 0.55 || i === rooms.length - 1) {
+        const cx = room.x + 1 + Math.floor(rand() * Math.max(1, room.w - 2));
+        const cy = room.y + 1 + Math.floor(rand() * Math.max(1, room.h - 2));
+        if (!(cx === exit.x && cy === exit.y)) {
+          chests.push({ x: cx, y: cy });
+        }
+      }
+      continue;
+    }
     const innerX = room.x + 1 + Math.floor(rand() * Math.max(1, room.w - 2));
     const innerY = room.y + 1 + Math.floor(rand() * Math.max(1, room.h - 2));
     if (innerX === exit.x && innerY === exit.y) continue;
@@ -172,15 +202,70 @@ export function generateDungeon(
     }
   }
 
-  // Extra enemies along corridors — never on top of the entrance
+  // Extra enemies along corridors — never on entrance; never in boss arena
   let guard = 0;
   while (enemies.length < enemyBudget && guard++ < 200) {
     const x = 1 + Math.floor(rand() * (width - 2));
     const y = 1 + Math.floor(rand() * (height - 2));
-    if (tiles[y]![x] === 1 && farEnough(x, y, 6)) {
-      enemies.push({ x, y });
+    if (tiles[y]![x] !== 1 || !farEnough(x, y, 6)) continue;
+    if (milestone && inExitRoom(x, y)) continue;
+    enemies.push({ x, y });
+  }
+
+  // Boss-lite: park in the exit room, offset from the EXIT tile itself
+  let boss: SpawnPoint | null = null;
+  if (milestone) {
+    const room = exitRoom;
+    const candidates: SpawnPoint[] = [];
+    for (let y = room.y + 1; y < room.y + room.h - 1; y++) {
+      for (let x = room.x + 1; x < room.x + room.w - 1; x++) {
+        if (x === exit.x && y === exit.y) continue;
+        if (tiles[y]![x] === 1) candidates.push({ x, y });
+      }
+    }
+    if (candidates.length > 0) {
+      // Prefer a tile a step away from exit so the fight reads clearly
+      candidates.sort(
+        (a, b) =>
+          Math.abs(b.x - exit.x) +
+          Math.abs(b.y - exit.y) -
+          (Math.abs(a.x - exit.x) + Math.abs(a.y - exit.y)),
+      );
+      boss = candidates[Math.min(2, candidates.length - 1)]!;
+    } else {
+      boss = {
+        x: Math.max(room.x + 1, exit.x - 1),
+        y: Math.max(room.y + 1, exit.y - 1),
+      };
     }
   }
 
-  return { width, height, tiles, rooms, start, exit, enemies, chests };
+  // Floor map scrap — mid-run room, not on start / exit / boss tile
+  let mapPickup: SpawnPoint | null = null;
+  const mapRoom =
+    rooms.length >= 3
+      ? rooms[1 + Math.floor(rand() * (rooms.length - 2))]!
+      : rooms[Math.min(1, rooms.length - 1)]!;
+  for (let tries = 0; tries < 30 && !mapPickup; tries++) {
+    const x = mapRoom.x + 1 + Math.floor(rand() * Math.max(1, mapRoom.w - 2));
+    const y = mapRoom.y + 1 + Math.floor(rand() * Math.max(1, mapRoom.h - 2));
+    if (tiles[y]![x] !== 1) continue;
+    if (x === start.x && y === start.y) continue;
+    if (x === exit.x && y === exit.y) continue;
+    if (boss && x === boss.x && y === boss.y) continue;
+    mapPickup = { x, y };
+  }
+
+  return {
+    width,
+    height,
+    tiles,
+    rooms,
+    start,
+    exit,
+    enemies,
+    chests,
+    boss,
+    mapPickup,
+  };
 }
