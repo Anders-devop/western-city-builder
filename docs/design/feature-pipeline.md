@@ -1,6 +1,6 @@
 # Feature pipeline
 
-Updated: 2026-12-03 (Europe/Copenhagen)
+Updated: 2026-12-03 (Europe/Copenhagen) ~21:00
 
 ## Stages
 
@@ -18,11 +18,18 @@ Only **one** major gameplay feature should be *Assigned* at a time unless the wo
 
 **Designer recommendation:** playtest merge order **#12 → #13 → #14** (dungeon leave/continue first, then combat/economy, then town rest ritual).
 
+## Active design assignment
+
+| ID | Concept | Status | Agent |
+|----|---------|--------|-------|
+| D1 | Shared visual language (*Saloon Board*) | Designed → implement | Phaser / UI implementer |
+
+Spec: `docs/design/concepts/D1-visual-language.md` (palette, type, Board chrome, silhouettes). Parallel-safe with #12–#14.
+
 ## Next wave (after merges)
 
 | ID | Concept | Priority | Agent |
 |----|---------|----------|-------|
-| D1 | Shared visual language (palette, type, panels) | High | UI designer |
 | D2 | First-run guidance (phone discoverability) | High | Gameplay implementer |
 | D3 | Saloon Regular (2nd NPC when Saloon exists) | High | Gameplay implementer |
 | D4 | Interior verbs (stash browse / saloon sip) | Medium | Gameplay implementer |
