@@ -195,7 +195,8 @@ export class BuildScene extends Phaser.Scene {
     this.moveBtn.on("pointerdown", () => this.beginRelocate());
     this.cancelBtn.on("pointerdown", () => this.cancelEdit());
 
-    this.drawCatalog(gridBottom + 92);
+    // Extra gap so CANCEL (btnY+38) does not cover the first catalog row
+    this.drawCatalog(gridBottom + 108);
 
     const back = this.add
       .text(width / 2, height - 22, "← BACK TO TOWN", {
@@ -441,8 +442,9 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private cancelEdit(): void {
+    const wasPlacing = !!this.selected && !this.editing;
     this.scene.restart({
-      flash: "Edit cancelled.",
+      flash: wasPlacing ? "Placement cancelled." : "Edit cancelled.",
     } satisfies BuildResumeData);
   }
 
