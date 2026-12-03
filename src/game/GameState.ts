@@ -10,10 +10,13 @@ import {
   effectiveRecipe,
   getPlaceable,
   isBuildingId,
+  normalizeRotation,
+  rotatedFootprint,
   type BuildingId,
   type BenefitId,
   type PlaceableId,
   type RoadId,
+  type Rotation,
 } from "./data/buildings";
 import {
   footprintTiles,
@@ -47,6 +50,8 @@ export interface PlacedBuilding {
   /** Top-left tile of the footprint */
   gx: number;
   gy: number;
+  /** Clockwise orientation; 90/270 swaps footprint w↔h */
+  rotation: Rotation;
 }
 
 export interface PlacedRoad {
@@ -54,6 +59,16 @@ export interface PlacedRoad {
   roadId: RoadId;
   gx: number;
   gy: number;
+  rotation: Rotation;
+}
+
+/** Options when checking / applying a footprint (relocate ignores self). */
+export interface PlaceOptions {
+  rotation?: Rotation;
+  /** Skip collision against this existing building placement id */
+  ignorePlacementId?: number;
+  /** Skip collision against this existing road placement id */
+  ignoreRoadId?: number;
 }
 
 export interface DungeonProgress {
@@ -162,10 +177,40 @@ function migrateV1(legacy: LegacySaveV1): SaveData {
       buildingId: plot.buildingId,
       gx: plot.gx,
       gy: plot.gy,
+      rotation: 0,
     });
   }
   next.nextPlacementId = id;
   return next;
+}
+
+/** Fill missing rotation on older v2 saves so rotate/relocate always has a value. */
+function normalizePlacements(
+  raw: PlacedBuilding[] | undefined,
+): PlacedBuilding[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((p) => p && p.buildingId in BUILDINGS)
+    .map((p) => ({
+      id: p.id,
+      buildingId: p.buildingId,
+      gx: p.gx,
+      gy: p.gy,
+      rotation: normalizeRotation(p.rotation),
+    }));
+}
+
+function normalizeRoads(raw: PlacedRoad[] | undefined): PlacedRoad[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((p) => p && typeof p.roadId === "string")
+    .map((p) => ({
+      id: p.id,
+      roadId: p.roadId,
+      gx: p.gx,
+      gy: p.gy,
+      rotation: normalizeRotation(p.rotation),
+    }));
 }
 
 class GameStateStore {
@@ -198,8 +243,8 @@ class GameStateStore {
         ...v2,
         version: 2,
         inventory: { ...emptyInventory(), ...v2.inventory },
-        placements: Array.isArray(v2.placements) ? v2.placements : [],
-        roads: Array.isArray(v2.roads) ? v2.roads : [],
+        placements: normalizePlacements(v2.placements),
+        roads: normalizeRoads(v2.roads),
         dungeon: normalizeDungeon(v2.dungeon),
         nextPlacementId:
           typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
@@ -305,14 +350,28 @@ class GameStateStore {
     return this.data.hp <= 0;
   }
 
+  /** Footprint size for a catalog piece at a given rotation. */
+  footprintFor(
+    placeableId: PlaceableId,
+    rotation: Rotation = 0,
+  ): { w: number; h: number } {
+    return rotatedFootprint(getPlaceable(placeableId).footprint, rotation);
+  }
+
   /**
-   * Why a tile is blocked for a new footprint.
-   * Roads do not collide with other roads or buildings for walkability —
-   * buildings block buildings; roads only need empty ground (no building / portal / border).
+   * Why a tile is blocked for a footprint.
+   * Buildings block buildings; roads need empty ground (no building / portal / border).
+   * Pass ignorePlacementId / ignoreRoadId when relocating so the piece doesn't collide with itself.
    */
-  canPlace(placeableId: PlaceableId, gx: number, gy: number): string | null {
+  canPlace(
+    placeableId: PlaceableId,
+    gx: number,
+    gy: number,
+    options: PlaceOptions = {},
+  ): string | null {
     const def = getPlaceable(placeableId);
-    const { w, h } = def.footprint;
+    const rotation = normalizeRotation(options.rotation ?? 0);
+    const { w, h } = this.footprintFor(placeableId, rotation);
     const tiles = footprintTiles(gx, gy, w, h);
 
     for (const t of tiles) {
@@ -322,14 +381,17 @@ class GameStateStore {
     }
 
     if (def.kind === "building") {
-      if (this.ownedBuildings().includes(def.id)) {
+      // Unique-check only for brand-new places (relocate already owns it)
+      if (
+        options.ignorePlacementId === undefined &&
+        this.ownedBuildings().includes(def.id)
+      ) {
         return "You already built that.";
       }
       for (const other of this.data.placements) {
-        const o = BUILDINGS[other.buildingId].footprint;
-        if (
-          rectsOverlap(gx, gy, w, h, other.gx, other.gy, o.w, o.h)
-        ) {
+        if (other.id === options.ignorePlacementId) continue;
+        const o = this.footprintFor(other.buildingId, other.rotation);
+        if (rectsOverlap(gx, gy, w, h, other.gx, other.gy, o.w, o.h)) {
           return "Overlaps another building.";
         }
       }
@@ -337,11 +399,19 @@ class GameStateStore {
     } else {
       // Roads: one per tile, no stacking on buildings
       for (const t of tiles) {
-        if (this.data.roads.some((r) => r.gx === t.gx && r.gy === t.gy)) {
+        if (
+          this.data.roads.some(
+            (r) =>
+              r.gx === t.gx &&
+              r.gy === t.gy &&
+              r.id !== options.ignoreRoadId,
+          )
+        ) {
           return "Road already there.";
         }
         for (const other of this.data.placements) {
-          const o = BUILDINGS[other.buildingId].footprint;
+          if (other.id === options.ignorePlacementId) continue;
+          const o = this.footprintFor(other.buildingId, other.rotation);
           if (
             rectsOverlap(t.gx, t.gy, 1, 1, other.gx, other.gy, o.w, o.h)
           ) {
@@ -354,8 +424,14 @@ class GameStateStore {
     return null;
   }
 
-  placeAt(placeableId: PlaceableId, gx: number, gy: number): string | null {
-    const blocked = this.canPlace(placeableId, gx, gy);
+  placeAt(
+    placeableId: PlaceableId,
+    gx: number,
+    gy: number,
+    rotation: Rotation = 0,
+  ): string | null {
+    const rot = normalizeRotation(rotation);
+    const blocked = this.canPlace(placeableId, gx, gy, { rotation: rot });
     if (blocked) return blocked;
 
     const def = getPlaceable(placeableId);
@@ -376,6 +452,7 @@ class GameStateStore {
         buildingId: placeableId,
         gx,
         gy,
+        rotation: rot,
       });
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -385,6 +462,7 @@ class GameStateStore {
         roadId: placeableId,
         gx,
         gy,
+        rotation: rot,
       });
     }
 
@@ -392,13 +470,93 @@ class GameStateStore {
     return null;
   }
 
+  /**
+   * Free relocate of an already-placed building (no material cost).
+   * Keeps the same placement id so Mae/benefits stay attached.
+   */
+  moveBuilding(
+    placementId: number,
+    gx: number,
+    gy: number,
+    rotation?: Rotation,
+  ): string | null {
+    const placed = this.data.placements.find((p) => p.id === placementId);
+    if (!placed) return "Building not found.";
+    const rot = normalizeRotation(rotation ?? placed.rotation);
+    const blocked = this.canPlace(placed.buildingId, gx, gy, {
+      rotation: rot,
+      ignorePlacementId: placementId,
+    });
+    if (blocked) return blocked;
+    placed.gx = gx;
+    placed.gy = gy;
+    placed.rotation = rot;
+    this.save();
+    return null;
+  }
+
+  /** Free relocate of an already-placed road tile. */
+  moveRoad(
+    roadPlacementId: number,
+    gx: number,
+    gy: number,
+    rotation?: Rotation,
+  ): string | null {
+    const placed = this.data.roads.find((r) => r.id === roadPlacementId);
+    if (!placed) return "Road not found.";
+    const rot = normalizeRotation(rotation ?? placed.rotation);
+    const blocked = this.canPlace(placed.roadId, gx, gy, {
+      rotation: rot,
+      ignoreRoadId: roadPlacementId,
+    });
+    if (blocked) return blocked;
+    placed.gx = gx;
+    placed.gy = gy;
+    placed.rotation = rot;
+    this.save();
+    return null;
+  }
+
+  /**
+   * Rotate a placed building in place by +90°.
+   * If the new footprint doesn't fit, refuse and leave it unchanged.
+   */
+  rotateBuilding(placementId: number): string | null {
+    const placed = this.data.placements.find((p) => p.id === placementId);
+    if (!placed) return "Building not found.";
+    const next = ((placed.rotation + 90) % 360) as Rotation;
+    return this.moveBuilding(placementId, placed.gx, placed.gy, next);
+  }
+
+  /** Rotate a placed road in place by +90°. */
+  rotateRoad(roadPlacementId: number): string | null {
+    const placed = this.data.roads.find((r) => r.id === roadPlacementId);
+    if (!placed) return "Road not found.";
+    const next = ((placed.rotation + 90) % 360) as Rotation;
+    return this.moveRoad(roadPlacementId, placed.gx, placed.gy, next);
+  }
+
   /** True if a town tile is blocked for walking (buildings only; roads are walkable). */
   isBuildingTile(gx: number, gy: number): boolean {
     for (const p of this.data.placements) {
-      const fp = BUILDINGS[p.buildingId].footprint;
+      const fp = this.footprintFor(p.buildingId, p.rotation);
       if (rectsOverlap(gx, gy, 1, 1, p.gx, p.gy, fp.w, fp.h)) return true;
     }
     return false;
+  }
+
+  /** Hit-test a grid cell → building placement id, if any. */
+  buildingAt(gx: number, gy: number): PlacedBuilding | null {
+    for (const p of this.data.placements) {
+      const fp = this.footprintFor(p.buildingId, p.rotation);
+      if (rectsOverlap(gx, gy, 1, 1, p.gx, p.gy, fp.w, fp.h)) return p;
+    }
+    return null;
+  }
+
+  /** Hit-test a grid cell → road placement, if any (buildings win visually above). */
+  roadAt(gx: number, gy: number): PlacedRoad | null {
+    return this.data.roads.find((r) => r.gx === gx && r.gy === gy) ?? null;
   }
 
   markFloorCleared(floor: number): void {

@@ -54,14 +54,17 @@ export class TownScene extends Phaser.Scene {
       }
     }
 
-    // Roads under buildings
+    // Roads under buildings (rotation flips straight / corner art)
     for (const road of GameState.data.roads) {
       const def = ROADS[road.roadId];
       const px = road.gx * TILE + TILE / 2;
       const py = road.gy * TILE + TILE / 2;
       const key =
         def.variant === "corner" ? "tile-road-corner" : "tile-road";
-      this.add.image(px, py, key).setDisplaySize(TILE - 2, TILE - 2);
+      this.add
+        .image(px, py, key)
+        .setDisplaySize(TILE - 2, TILE - 2)
+        .setAngle(road.rotation);
     }
 
     // Border fence
@@ -74,10 +77,13 @@ export class TownScene extends Phaser.Scene {
       this.placeWall(MAP_W - 1, y);
     }
 
-    // Free-placed buildings (footprints + walk blockers)
+    // Free-placed buildings (rotated footprints + walk blockers)
     for (const placed of GameState.data.placements) {
       const def = BUILDINGS[placed.buildingId];
-      const { w, h } = def.footprint;
+      const { w, h } = GameState.footprintFor(
+        placed.buildingId,
+        placed.rotation,
+      );
       const cx = (placed.gx + w / 2) * TILE;
       const cy = (placed.gy + h / 2) * TILE;
       this.add

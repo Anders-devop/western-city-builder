@@ -1,13 +1,14 @@
 /**
  * Georama free placement: pick a catalog piece → ghost on the town grid → confirm.
- * Touch-first: tap catalog, tap grid to move ghost, PLACE / A to confirm.
+ * Also: tap an already-placed piece to rotate it or relocate it (free, phone-first).
+ *
+ * Touch-first flow:
+ * 1) Pick catalog OR tap a placed piece
+ * 2) ROTATE (big button) before place / while editing
+ * 3) PLACE new · or MOVE then CONFIRM for relocate
  *
  * Why a mini-grid here? Phone portrait can't show the full walkable town and a
  * long recipe list at once — this screen is the "dollhouse editor."
- *
- * After a successful PLACE we stay in the yard with the same selection when the
- * piece can be laid again (roads) — roads should feel like drawing a path, not
- * re-picking from the catalog every tile.
  */
 
 import Phaser from "phaser";
@@ -17,7 +18,9 @@ import {
   ROADS,
   effectiveRecipe,
   getPlaceable,
+  nextRotation,
   type PlaceableId,
+  type Rotation,
 } from "../data/buildings";
 import {
   MATERIALS,
@@ -39,21 +42,44 @@ const GRID = 24;
 const GRID_OX = 48;
 const GRID_OY = 88;
 
-/** Passed through scene.restart so keep-placing survives a redraw. */
+type EditKind = "building" | "road";
+
+interface EditingTarget {
+  kind: EditKind;
+  id: number;
+  placeableId: PlaceableId;
+}
+
+/** Passed through scene.restart so keep-placing / edit selection survive a redraw. */
 interface BuildResumeData {
   resumePlaceable?: PlaceableId;
+  resumeEdit?: EditingTarget;
+  relocating?: boolean;
   ghostGx?: number;
   ghostGy?: number;
+  ghostRotation?: Rotation;
   flash?: string;
 }
 
 export class BuildScene extends Phaser.Scene {
+  /** Catalog pick for brand-new placement */
   private selected: PlaceableId | null = null;
+  /** Already-placed piece under edit / move */
+  private editing: EditingTarget | null = null;
+  /** True while dragging an existing piece to a new cell */
+  private relocating = false;
+
   private ghostGx = 3;
   private ghostGy = 3;
+  private ghostRotation: Rotation = 0;
+
   private status!: Phaser.GameObjects.Text;
   private ghostGfx!: Phaser.GameObjects.Graphics;
   private placeBtn!: Phaser.GameObjects.Text;
+  private rotateBtn!: Phaser.GameObjects.Text;
+  private moveBtn!: Phaser.GameObjects.Text;
+  private cancelBtn!: Phaser.GameObjects.Text;
+  private hint!: Phaser.GameObjects.Text;
 
   constructor() {
     super("Build");
@@ -69,19 +95,26 @@ export class BuildScene extends Phaser.Scene {
       .setScrollFactor(0);
 
     this.add
-      .text(width / 2, 18, "Town Rebuild · Free placement", {
+      .text(width / 2, 16, "Town Rebuild · Free placement", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "18px",
+        fontSize: "17px",
         color: "#f0d9b5",
       })
       .setOrigin(0.5);
 
-    this.add
-      .text(width / 2, 38, "1) Pick a piece  2) Tap grid  3) PLACE / A", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "11px",
-        color: "#a89070",
-      })
+    this.hint = this.add
+      .text(
+        width / 2,
+        36,
+        "Pick below · or tap a placed piece to rotate / move",
+        {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "10px",
+          color: "#a89070",
+          align: "center",
+          wordWrap: { width: width - 20 },
+        },
+      )
       .setOrigin(0.5);
 
     this.add.text(12, 52, this.invLine(), {
@@ -91,13 +124,39 @@ export class BuildScene extends Phaser.Scene {
       wordWrap: { width: width - 24 },
     });
 
+    // Restore edit/place selection before drawing so strokes match state
+    if (data?.resumeEdit) {
+      this.editing = data.resumeEdit;
+      this.relocating = !!data.relocating;
+      this.selected = null;
+      if (typeof data.ghostGx === "number") this.ghostGx = data.ghostGx;
+      if (typeof data.ghostGy === "number") this.ghostGy = data.ghostGy;
+      if (typeof data.ghostRotation === "number") {
+        this.ghostRotation = data.ghostRotation;
+      } else {
+        this.syncGhostFromEdit();
+      }
+    } else if (data?.resumePlaceable) {
+      const def = getPlaceable(data.resumePlaceable);
+      const stillOk =
+        !def.unique || !GameState.ownedBuildings().includes(def.id as never);
+      if (stillOk) {
+        this.selected = data.resumePlaceable;
+        if (typeof data.ghostGx === "number") this.ghostGx = data.ghostGx;
+        if (typeof data.ghostGy === "number") this.ghostGy = data.ghostGy;
+        if (typeof data.ghostRotation === "number") {
+          this.ghostRotation = data.ghostRotation;
+        }
+      }
+    }
+
     this.drawTownGrid();
     this.ghostGfx = this.add.graphics().setDepth(20);
     this.drawExistingPieces();
 
     const gridBottom = GRID_OY + MAP_H * GRID;
     this.status = this.add
-      .text(width / 2, gridBottom + 6, "Select a building or road below", {
+      .text(width / 2, gridBottom + 4, "Select a building or road below", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "11px",
         color: "#c4a574",
@@ -108,21 +167,25 @@ export class BuildScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 0);
 
-    // Sit below a possible 2-line afford status so PLACE isn't covered
-    this.placeBtn = this.add
-      .text(width / 2, gridBottom + 56, "PLACE", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "16px",
-        color: "#fff8e7",
-        backgroundColor: "#3a5a28",
-        padding: { x: 24, y: 10 },
-      })
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true })
-      .setAlpha(0.4);
-    this.placeBtn.on("pointerdown", () => this.tryConfirm());
+    // Phone action row: ROTATE · PLACE/CONFIRM · MOVE — large tap targets
+    const btnY = gridBottom + 48;
+    this.rotateBtn = this.makeActionBtn(width * 0.18, btnY, "ROTATE", "#4a3a28");
+    this.placeBtn = this.makeActionBtn(width * 0.5, btnY, "PLACE", "#3a5a28");
+    this.moveBtn = this.makeActionBtn(width * 0.82, btnY, "MOVE", "#2a4a5a");
+    this.cancelBtn = this.makeActionBtn(
+      width * 0.82,
+      btnY + 36,
+      "CANCEL",
+      "#5a3a22",
+    );
+    this.cancelBtn.setVisible(false);
 
-    this.drawCatalog(gridBottom + 80);
+    this.rotateBtn.on("pointerdown", () => this.tryRotate());
+    this.placeBtn.on("pointerdown", () => this.tryConfirm());
+    this.moveBtn.on("pointerdown", () => this.beginRelocate());
+    this.cancelBtn.on("pointerdown", () => this.cancelEdit());
+
+    this.drawCatalog(gridBottom + 92);
 
     const back = this.add
       .text(width / 2, height - 22, "← BACK TO TOWN", {
@@ -136,16 +199,28 @@ export class BuildScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     back.on("pointerdown", () => this.scene.start("Town"));
 
-    // Tap on grid moves the ghost when something is selected
+    // Tap grid: move ghost, or select a placed piece when idle
     this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
-      if (!this.selected) return;
       const gx = Math.floor((p.x - GRID_OX) / GRID);
       const gy = Math.floor((p.y - GRID_OY) / GRID);
       if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return;
       if (p.y > gridBottom) return;
-      this.ghostGx = gx;
-      this.ghostGy = gy;
-      this.refreshGhost();
+
+      if (this.selected || this.relocating) {
+        this.ghostGx = gx;
+        this.ghostGy = gy;
+        this.refreshGhost();
+        return;
+      }
+
+      if (this.editing) {
+        const hit = this.hitExisting(gx, gy);
+        if (hit) this.selectExisting(hit);
+        return;
+      }
+
+      const hit = this.hitExisting(gx, gy);
+      if (hit) this.selectExisting(hit);
     });
 
     const kb = this.input.keyboard;
@@ -156,29 +231,56 @@ export class BuildScene extends Phaser.Scene {
       kb.addKey(Phaser.Input.Keyboard.KeyCodes.A).on("down", () =>
         this.tryConfirm(),
       );
+      kb.addKey(Phaser.Input.Keyboard.KeyCodes.R).on("down", () =>
+        this.tryRotate(),
+      );
     }
 
-    // Keep-placing: restore the catalog pick after a successful PLACE redraw
-    if (data?.resumePlaceable) {
-      const def = getPlaceable(data.resumePlaceable);
-      const stillOk =
-        !def.unique || !GameState.ownedBuildings().includes(def.id as never);
-      if (stillOk) {
-        this.selected = data.resumePlaceable;
-        if (typeof data.ghostGx === "number") this.ghostGx = data.ghostGx;
-        if (typeof data.ghostGy === "number") this.ghostGy = data.ghostGy;
-        this.placeBtn.setAlpha(1);
-        this.highlightCatalog();
+    if (this.editing) {
+      const def = getPlaceable(this.editing.placeableId);
+      this.hint.setText(
+        this.relocating
+          ? "Relocate · tap grid · CONFIRM (free, no mats)"
+          : "Editing placed piece · ROTATE / MOVE / CANCEL",
+      );
+      if (!data?.flash) {
+        this.status.setText(
+          this.relocating
+            ? `Moving ${def.name}: tap a new tile, ROTATE, then CONFIRM.`
+            : `${def.name}: ROTATE in place, or MOVE to a new tile (free).`,
+        );
       }
+    } else if (this.selected) {
+      this.hint.setText("Placing new · ROTATE · PLACE / A");
     }
 
+    this.highlightCatalog();
+    this.refreshActionButtons();
     this.refreshGhost();
 
     if (data?.flash) {
-      // Lasting success line until the next ghost refresh / pick
       this.status.setText(data.flash);
       this.status.setColor("#a8c090");
     }
+  }
+
+  private makeActionBtn(
+    x: number,
+    y: number,
+    label: string,
+    bg: string,
+  ): Phaser.GameObjects.Text {
+    return this.add
+      .text(x, y, label, {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "14px",
+        color: "#fff8e7",
+        backgroundColor: bg,
+        padding: { x: 14, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true })
+      .setAlpha(0.4);
   }
 
   private invLine(): string {
@@ -187,6 +289,18 @@ export class BuildScene extends Phaser.Scene {
       .map((k) => `${MATERIALS[k].name} ${inv[k]}`)
       .join(" · ");
     return `Materials: ${bits}`;
+  }
+
+  private syncGhostFromEdit(): void {
+    if (!this.editing) return;
+    const live =
+      this.editing.kind === "building"
+        ? GameState.data.placements.find((p) => p.id === this.editing!.id)
+        : GameState.data.roads.find((r) => r.id === this.editing!.id);
+    if (!live) return;
+    this.ghostGx = live.gx;
+    this.ghostGy = live.gy;
+    this.ghostRotation = live.rotation;
   }
 
   private drawTownGrid(): void {
@@ -204,14 +318,30 @@ export class BuildScene extends Phaser.Scene {
     }
   }
 
+  private roadGlyph(variant: "straight" | "corner", rotation: Rotation): string {
+    if (variant === "corner") {
+      if (rotation === 90) return "⌝";
+      if (rotation === 180) return "⌞";
+      if (rotation === 270) return "⌟";
+      return "⌜";
+    }
+    return rotation === 90 || rotation === 270 ? "║" : "═";
+  }
+
   private drawExistingPieces(): void {
     for (const road of GameState.data.roads) {
       const def = ROADS[road.roadId];
       const px = GRID_OX + road.gx * GRID + GRID / 2;
       const py = GRID_OY + road.gy * GRID + GRID / 2;
-      this.add.rectangle(px, py, GRID - 3, GRID - 3, def.color, 0.95);
+      const selected =
+        this.editing?.kind === "road" && this.editing.id === road.id;
+      // While relocating, hide the old road so the ghost is the source of truth
+      if (selected && this.relocating) continue;
       this.add
-        .text(px, py, def.variant === "corner" ? "⌜" : "═", {
+        .rectangle(px, py, GRID - 3, GRID - 3, def.color, 0.95)
+        .setStrokeStyle(selected ? 3 : 0, 0xffe08a, 1);
+      this.add
+        .text(px, py, this.roadGlyph(def.variant, road.rotation), {
           fontSize: "11px",
           color: "#d4c4a0",
         })
@@ -220,12 +350,15 @@ export class BuildScene extends Phaser.Scene {
 
     for (const p of GameState.data.placements) {
       const def = BUILDINGS[p.buildingId];
-      const { w, h } = def.footprint;
+      const { w, h } = GameState.footprintFor(p.buildingId, p.rotation);
       const cx = GRID_OX + (p.gx + w / 2) * GRID;
       const cy = GRID_OY + (p.gy + h / 2) * GRID;
+      const selected =
+        this.editing?.kind === "building" && this.editing.id === p.id;
+      if (selected && this.relocating) continue;
       this.add
         .rectangle(cx, cy, w * GRID - 3, h * GRID - 3, def.color, 1)
-        .setStrokeStyle(2, 0xf0d9b5);
+        .setStrokeStyle(selected ? 3 : 2, selected ? 0xffe08a : 0xf0d9b5);
       this.add
         .text(cx, cy, def.name.split(" ")[0]!, {
           fontSize: "8px",
@@ -234,7 +367,73 @@ export class BuildScene extends Phaser.Scene {
           align: "center",
         })
         .setOrigin(0.5);
+      if (p.rotation !== 0) {
+        this.add
+          .text(cx, cy - (h * GRID) / 2 + 6, `${p.rotation}°`, {
+            fontSize: "7px",
+            color: "#ffe08a",
+            fontFamily: "Trebuchet MS, sans-serif",
+          })
+          .setOrigin(0.5);
+      }
     }
+  }
+
+  private hitExisting(gx: number, gy: number): EditingTarget | null {
+    const building = GameState.buildingAt(gx, gy);
+    if (building) {
+      return {
+        kind: "building",
+        id: building.id,
+        placeableId: building.buildingId,
+      };
+    }
+    const road = GameState.roadAt(gx, gy);
+    if (road) {
+      return { kind: "road", id: road.id, placeableId: road.roadId };
+    }
+    return null;
+  }
+
+  /** Select a placed piece and redraw so the gold stroke is reliable. */
+  private selectExisting(target: EditingTarget): void {
+    const live =
+      target.kind === "building"
+        ? GameState.data.placements.find((p) => p.id === target.id)
+        : GameState.data.roads.find((r) => r.id === target.id);
+    if (!live) return;
+    const def = getPlaceable(target.placeableId);
+    this.scene.restart({
+      resumeEdit: target,
+      relocating: false,
+      ghostGx: live.gx,
+      ghostGy: live.gy,
+      ghostRotation: live.rotation,
+      flash: `${def.name} selected — ROTATE or MOVE.`,
+    } satisfies BuildResumeData);
+  }
+
+  private beginRelocate(): void {
+    if (!this.editing) {
+      this.status.setColor("#e8a090");
+      this.status.setText("Tap a placed building or road first.");
+      return;
+    }
+    const def = getPlaceable(this.editing.placeableId);
+    this.scene.restart({
+      resumeEdit: this.editing,
+      relocating: true,
+      ghostGx: this.ghostGx,
+      ghostGy: this.ghostGy,
+      ghostRotation: this.ghostRotation,
+      flash: `Moving ${def.name}: tap a new tile, ROTATE, then CONFIRM.`,
+    } satisfies BuildResumeData);
+  }
+
+  private cancelEdit(): void {
+    this.scene.restart({
+      flash: "Edit cancelled.",
+    } satisfies BuildResumeData);
   }
 
   private drawCatalog(startY: number): void {
@@ -242,7 +441,7 @@ export class BuildScene extends Phaser.Scene {
     const owned = new Set(GameState.ownedBuildings());
     const hasTrade = GameState.hasBenefit("tradeDiscount");
     const colW = (width - 28) / 2;
-    const rowH = 38;
+    const rowH = 36;
 
     PLACEABLE_LIST.forEach((b, i) => {
       const col = i % 2;
@@ -267,19 +466,18 @@ export class BuildScene extends Phaser.Scene {
       const fp = `${b.footprint.w}×${b.footprint.h}`;
       const title = already ? `${b.name} ✓` : `${b.name} ${fp}`;
 
-      this.add.text(x + 6, y + 3, title, {
+      this.add.text(x + 6, y + 2, title, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "11px",
         color: already ? "#888" : "#f0d9b5",
       });
-      // Short benefit line so two-column cards don't clip on a phone
       const tip =
         b.kind === "road"
           ? b.benefitText
           : b.benefitText.length > 28
             ? `${b.benefitText.slice(0, 26)}…`
             : b.benefitText;
-      this.add.text(x + 6, y + 18, `${recipeText} · ${tip}`, {
+      this.add.text(x + 6, y + 17, `${recipeText} · ${tip}`, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "9px",
         color: afford && !already ? "#a8c090" : "#8a7060",
@@ -288,14 +486,13 @@ export class BuildScene extends Phaser.Scene {
 
       if (!already) {
         bg.on("pointerdown", () => {
-          this.selected = b.id;
-          this.status.setColor("#c4a574");
-          this.status.setText(
-            `${b.name}: ${b.description}\nTap the grid, then PLACE or A.`,
-          );
-          this.placeBtn.setAlpha(1);
-          this.highlightCatalog();
-          this.refreshGhost();
+          this.scene.restart({
+            resumePlaceable: b.id,
+            ghostGx: this.ghostGx,
+            ghostGy: this.ghostGy,
+            ghostRotation: 0,
+            flash: `${b.name}: tap grid, ROTATE, then PLACE.`,
+          } satisfies BuildResumeData);
         });
       }
       bg.setData("placeableId", b.id);
@@ -321,42 +518,121 @@ export class BuildScene extends Phaser.Scene {
     });
   }
 
+  private activePlaceableId(): PlaceableId | null {
+    if (this.selected) return this.selected;
+    if (this.editing) return this.editing.placeableId;
+    return null;
+  }
+
+  private placeOptions() {
+    if (this.editing && (this.relocating || !this.selected)) {
+      return this.editing.kind === "building"
+        ? {
+            rotation: this.ghostRotation,
+            ignorePlacementId: this.editing.id,
+          }
+        : {
+            rotation: this.ghostRotation,
+            ignoreRoadId: this.editing.id,
+          };
+    }
+    return { rotation: this.ghostRotation };
+  }
+
+  private refreshActionButtons(): void {
+    const placing = !!this.selected;
+    const editing = !!this.editing && !this.relocating;
+    const moving = !!this.editing && this.relocating;
+
+    this.rotateBtn.setAlpha(placing || editing || moving ? 1 : 0.35);
+    this.rotateBtn.setBackgroundColor(
+      placing || editing || moving ? "#4a3a28" : "#2a2018",
+    );
+
+    if (moving) {
+      this.placeBtn.setText("CONFIRM");
+      this.placeBtn.setAlpha(1);
+      this.placeBtn.setBackgroundColor("#3a5a28");
+      this.moveBtn.setVisible(false);
+      this.cancelBtn.setVisible(true).setAlpha(1);
+    } else if (editing) {
+      this.placeBtn.setText("PLACE");
+      this.placeBtn.setAlpha(0.3);
+      this.placeBtn.setBackgroundColor("#2a2018");
+      this.moveBtn.setVisible(true).setAlpha(1);
+      this.cancelBtn.setVisible(true).setAlpha(1);
+    } else if (placing) {
+      this.placeBtn.setText("PLACE");
+      this.placeBtn.setAlpha(1);
+      this.placeBtn.setBackgroundColor("#3a5a28");
+      this.moveBtn.setVisible(true).setAlpha(0.3);
+      this.cancelBtn.setVisible(false);
+    } else {
+      this.placeBtn.setText("PLACE");
+      this.placeBtn.setAlpha(0.35);
+      this.placeBtn.setBackgroundColor("#2a2018");
+      this.moveBtn.setVisible(true).setAlpha(0.3);
+      this.cancelBtn.setVisible(false);
+    }
+  }
+
   /**
    * Ghost colors:
-   * - green = legal tile + can afford
-   * - amber = legal tile but can't afford (the silent-fail case from playtest)
+   * - green = legal tile + can afford (or free relocate)
+   * - amber = legal tile but can't afford
    * - red = illegal tile (fence / gate / overlap)
+   * - gold outline when editing in place (no relocate yet)
    */
   private refreshGhost(): void {
     this.ghostGfx.clear();
-    if (!this.selected) return;
+    const placeableId = this.activePlaceableId();
+    if (!placeableId) return;
 
-    const def = getPlaceable(this.selected);
-    const { w, h } = def.footprint;
+    // Editing in place (not relocating): gold outline on current footprint
+    if (this.editing && !this.relocating && !this.selected) {
+      const { w, h } = GameState.footprintFor(
+        placeableId,
+        this.ghostRotation,
+      );
+      for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
+        const px = GRID_OX + t.gx * GRID;
+        const py = GRID_OY + t.gy * GRID;
+        this.ghostGfx.lineStyle(2, 0xffe08a, 0.95);
+        this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+      }
+      return;
+    }
+
+    const def = getPlaceable(placeableId);
+    const { w, h } = GameState.footprintFor(placeableId, this.ghostRotation);
+    const opts = this.placeOptions();
     const geomErr = GameState.canPlace(
-      this.selected,
+      placeableId,
       this.ghostGx,
       this.ghostGy,
+      opts,
     );
+
+    const freeMove = this.relocating;
     const recipe = effectiveRecipe(
       def,
       GameState.hasBenefit("tradeDiscount"),
     );
-    const afford = canAfford(GameState.data.inventory, recipe);
+    const afford = freeMove || canAfford(GameState.data.inventory, recipe);
     const missing = formatMissingMaterials(GameState.data.inventory, recipe);
 
     let fill: number;
     let stroke: number;
     let statusColor: string;
     let statusText: string;
+    const rotLabel = `${this.ghostRotation}°`;
 
     if (geomErr) {
       fill = 0xb85c38;
       stroke = 0xe8a090;
       statusColor = "#e8a090";
-      statusText = `${def.name}: ${geomErr}`;
+      statusText = `${def.name} (${rotLabel}): ${geomErr}`;
     } else if (!afford) {
-      // Amber — tile is fine, pack is not
       fill = 0xc4893a;
       stroke = 0xf0c060;
       statusColor = "#f0c060";
@@ -367,7 +643,9 @@ export class BuildScene extends Phaser.Scene {
       fill = 0x5a8f4a;
       stroke = 0xa8c090;
       statusColor = "#c4a574";
-      statusText = `${def.name} at (${this.ghostGx},${this.ghostGy}) · PLACE / A`;
+      statusText = freeMove
+        ? `Move ${def.name} → (${this.ghostGx},${this.ghostGy}) ${rotLabel} · CONFIRM`
+        : `${def.name} at (${this.ghostGx},${this.ghostGy}) ${rotLabel} · PLACE / A`;
     }
 
     for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
@@ -382,33 +660,126 @@ export class BuildScene extends Phaser.Scene {
     this.status.setColor(statusColor);
     this.status.setText(statusText);
 
-    // Dim PLACE when unaffordable or illegal so the button matches the ghost
-    this.placeBtn.setAlpha(geomErr || !afford ? 0.45 : 1);
-    this.placeBtn.setBackgroundColor(
-      geomErr || !afford ? "#5a3a22" : "#3a5a28",
-    );
+    if (this.selected || this.relocating) {
+      this.placeBtn.setAlpha(geomErr || !afford ? 0.45 : 1);
+      this.placeBtn.setBackgroundColor(
+        geomErr || !afford ? "#5a3a22" : "#3a5a28",
+      );
+    }
+  }
+
+  private tryRotate(): void {
+    // New place or relocate ghost: spin without committing
+    if (this.selected || this.relocating) {
+      this.ghostRotation = nextRotation(this.ghostRotation);
+      this.refreshGhost();
+      return;
+    }
+
+    // Edit in place: commit +90° if the new footprint fits
+    if (this.editing) {
+      const err =
+        this.editing.kind === "building"
+          ? GameState.rotateBuilding(this.editing.id)
+          : GameState.rotateRoad(this.editing.id);
+      if (err) {
+        this.status.setColor("#e8a090");
+        this.status.setText(err);
+        this.tweens.add({
+          targets: this.rotateBtn,
+          alpha: 0.2,
+          yoyo: true,
+          duration: 90,
+          repeat: 1,
+        });
+        return;
+      }
+      const live =
+        this.editing.kind === "building"
+          ? GameState.data.placements.find((p) => p.id === this.editing!.id)
+          : GameState.data.roads.find((r) => r.id === this.editing!.id);
+      const rot = live?.rotation ?? 0;
+      const def = getPlaceable(this.editing.placeableId);
+      this.scene.restart({
+        resumeEdit: this.editing,
+        relocating: false,
+        ghostGx: live?.gx ?? this.ghostGx,
+        ghostGy: live?.gy ?? this.ghostGy,
+        ghostRotation: rot,
+        flash: `Rotated ${def.name} to ${rot}°.`,
+      } satisfies BuildResumeData);
+      return;
+    }
+
+    this.status.setColor("#e8a090");
+    this.status.setText("Pick a catalog piece or tap a placed one first.");
   }
 
   private tryConfirm(): void {
+    if (this.editing && this.relocating) {
+      const err =
+        this.editing.kind === "building"
+          ? GameState.moveBuilding(
+              this.editing.id,
+              this.ghostGx,
+              this.ghostGy,
+              this.ghostRotation,
+            )
+          : GameState.moveRoad(
+              this.editing.id,
+              this.ghostGx,
+              this.ghostGy,
+              this.ghostRotation,
+            );
+      if (err) {
+        this.refreshGhost();
+        this.status.setColor("#e8a090");
+        this.status.setText(err);
+        this.tweens.add({
+          targets: this.placeBtn,
+          alpha: 0.2,
+          yoyo: true,
+          duration: 90,
+          repeat: 1,
+        });
+        return;
+      }
+      const def = getPlaceable(this.editing.placeableId);
+      this.scene.restart({
+        flash: `Moved ${def.name} to (${this.ghostGx},${this.ghostGy}).`,
+      } satisfies BuildResumeData);
+      return;
+    }
+
     if (!this.selected) {
       this.status.setColor("#e8a090");
-      this.status.setText("Pick a building or road from the list first.");
+      this.status.setText(
+        this.editing
+          ? "Tap MOVE to relocate, or ROTATE in place."
+          : "Pick a building or road from the list first.",
+      );
       return;
     }
 
     const placeableId = this.selected;
     const gx = this.ghostGx;
     const gy = this.ghostGy;
-    const err = GameState.placeAt(placeableId, gx, gy);
+    const err = GameState.placeAt(
+      placeableId,
+      gx,
+      gy,
+      this.ghostRotation,
+    );
     if (err) {
-      // Keep the refusal visible: refreshGhost now includes afford amber + mats
       this.refreshGhost();
-      // If geom was fine but placeAt still refused, prefer placeAt's wording
-      if (GameState.canPlace(placeableId, gx, gy)) {
+      if (
+        GameState.canPlace(placeableId, gx, gy, {
+          rotation: this.ghostRotation,
+        }) === null
+      ) {
         this.status.setColor("#f0c060");
         this.status.setText(err);
       }
-      // Brief pulse so PLACE feel heard without wiping the lasting message
       this.tweens.add({
         targets: this.placeBtn,
         alpha: 0.2,
@@ -423,20 +794,24 @@ export class BuildScene extends Phaser.Scene {
     const keepGoing =
       !def.unique || !GameState.ownedBuildings().includes(def.id as never);
 
-    // Nudge ghost off the just-placed tile so keep-placing doesn't look "broken red"
     let nextGx = gx;
     let nextGy = gy;
     if (keepGoing) {
-      const nudged = this.findNextGhostTile(placeableId, gx, gy);
+      const nudged = this.findNextGhostTile(
+        placeableId,
+        gx,
+        gy,
+        this.ghostRotation,
+      );
       nextGx = nudged.gx;
       nextGy = nudged.gy;
     }
 
-    // Stay in Build; re-draw inventory / placed pieces; keep pick for roads
     this.scene.restart({
       resumePlaceable: keepGoing ? placeableId : undefined,
       ghostGx: nextGx,
       ghostGy: nextGy,
+      ghostRotation: this.ghostRotation,
       flash: keepGoing
         ? `Placed ${def.name}! Tap next tile — still placing.`
         : `Placed ${def.name}! Pick another piece or back to town.`,
@@ -448,6 +823,7 @@ export class BuildScene extends Phaser.Scene {
     placeableId: PlaceableId,
     fromGx: number,
     fromGy: number,
+    rotation: Rotation,
   ): { gx: number; gy: number } {
     const deltas = [
       { dx: 1, dy: 0 },
@@ -462,8 +838,11 @@ export class BuildScene extends Phaser.Scene {
     for (const { dx, dy } of deltas) {
       const gx = fromGx + dx;
       const gy = fromGy + dy;
-      // canPlace returns null when the tile is legal
-      if (GameState.canPlace(placeableId, gx, gy) !== null) continue;
+      if (
+        GameState.canPlace(placeableId, gx, gy, { rotation }) !== null
+      ) {
+        continue;
+      }
       return { gx, gy };
     }
     return { gx: fromGx, gy: fromGy };
