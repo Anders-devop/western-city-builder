@@ -2,8 +2,11 @@
  * Generative canyon dungeon: melee combat, chests, floor exit.
  *
  * A3  — floors 3/5/7 boss-lite + milestone caches
- * A3b — after clear: Leave (town) or Continue (next floor, same HP, loot streak)
+ * A3b — after clear: Leave (town) or Continue (next floor in-run, same HP, loot streak)
  * A3c — local vision fog; minimap of explored tiles; floor-map unlocks full minimap
+ *
+ * Exit to town: walk back to the START gate (no FLEE button). Continue never
+ * boots you to Town — it reloads the next floor inside this dungeon scene.
  */
 
 import Phaser from "phaser";
@@ -24,10 +27,20 @@ import {
   type DungeonMap,
   type Tile,
 } from "../systems/DungeonGenerator";
+import { nextStepToward, openNeighbors } from "../systems/enemyPathing";
 
 const TILE = 36;
 const FOG_DEPTH = 80;
 const UI_DEPTH = 1000;
+/** Interact radius for OUT gate / deeper EXIT (px). */
+const GATE_REACH = 48;
+/** Melee reach — shared by swing hit-test and A-button priority / hints. */
+const ATTACK_REACH = 46;
+/** How close to a chest before A can open it (only if nothing to swing at). */
+const CHEST_REACH = 40;
+/** How far enemies start chasing (bosses use a wider ring). */
+const AGGRO_NORMAL = 220;
+const AGGRO_BOSS = 300;
 
 export class DungeonScene extends Phaser.Scene {
   private player!: Player;
@@ -38,6 +51,9 @@ export class DungeonScene extends Phaser.Scene {
   private chests!: Phaser.Physics.Arcade.StaticGroup;
   private exit!: Phaser.Physics.Arcade.Image;
   private exitLabel!: Phaser.GameObjects.Text;
+  /** Natural gate at floor start — confirm to return to town */
+  private entryGate!: Phaser.Physics.Arcade.Image;
+  private entryLabel!: Phaser.GameObjects.Text;
   private floor = 1;
   private milestone: MilestoneDef | null = null;
   private bossAlive = false;
@@ -48,6 +64,7 @@ export class DungeonScene extends Phaser.Scene {
   private hintArrow?: Phaser.GameObjects.Triangle;
   private bossLabel?: Phaser.GameObjects.Text;
   private attackCooldown = 0;
+  private choiceRoot?: Phaser.GameObjects.Container;
 
   // A3c fog / minimap
   private mapTiles: Tile[][] = [];
@@ -169,10 +186,29 @@ export class DungeonScene extends Phaser.Scene {
         .setName("mapPickupLabel");
     }
 
-    this.player = new Player(
-      this,
+    // Entry gate sits on the generator start tile; player spawns one step deeper
+    // so they don't immediately trip the leave confirm.
+    this.entryGate = this.physics.add.staticImage(
       map.start.x * TILE + TILE / 2,
       map.start.y * TILE + TILE / 2,
+      "icon-cave",
+    );
+    this.entryGate.setDisplaySize(30, 30).refreshBody();
+    this.entryLabel = this.add
+      .text(this.entryGate.x, this.entryGate.y - 20, "OUT", {
+        fontSize: "11px",
+        color: "#f0d9b5",
+        backgroundColor: "#00000088",
+        padding: { x: 3, y: 1 },
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+
+    const spawn = this.findSpawnNearStart(map);
+    this.player = new Player(
+      this,
+      spawn.x * TILE + TILE / 2,
+      spawn.y * TILE + TILE / 2,
     );
 
     const worldW = map.width * TILE;
@@ -216,7 +252,8 @@ export class DungeonScene extends Phaser.Scene {
     const goalBit = this.milestone
       ? ` · BOSS: ${this.milestone.boss.name}`
       : ` · ${GameState.depthGoalText()}`;
-    this.idleHint = `Canyon floor ${this.floor}${goalBit}${bonusBit} · A strike / chests`;
+    // Context line: what A does when nothing is specially nearby
+    this.idleHint = `Canyon floor ${this.floor}${goalBit}${bonusBit} · A = attack`;
     this.hud = new Hud(this, this.idleHint);
 
     if (GameState.hasBenefit("dungeonHint")) {
@@ -237,29 +274,69 @@ export class DungeonScene extends Phaser.Scene {
     } else if (bonusPct > 0) {
       this.hud.flash(`Continue streak · loot +${bonusPct}% this floor.`);
     } else if (GameState.hasBenefit("dungeonHint")) {
-      this.hud.flash("Watchtower tip: arrow points toward the exit.");
+      this.hud.flash("Watchtower tip: arrow points toward the deeper EXIT.");
+    } else {
+      this.hud.flash("OUT gate at the entrance returns to town.");
     }
 
-    const flee = this.add
-      .text(12, this.scale.height - 160, "FLEE", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "14px",
-        color: "#f0d9b5",
-        backgroundColor: "#000000aa",
-        padding: { x: 10, y: 8 },
-      })
-      .setScrollFactor(0)
-      .setDepth(UI_DEPTH + 1)
-      .setInteractive({ useHandCursor: true });
-    flee.on("pointerdown", () => {
-      if (this.leaving || this.choosing) return;
-      this.leaving = true;
-      GameState.resetContinueStreak();
-      this.controls.destroy();
-      this.scene.start("Town");
-    });
-
     this.revealAroundPlayer(true);
+  }
+
+  /**
+   * Spawn near the start room but NEVER on/next-to the OUT gate.
+   * Leave trigger is 42px (~1.16 tiles); Manhattan dist 1 can still fire on entry.
+   * Hard rule: only accept floor tiles with Manhattan dist >= 2 from OUT.
+   */
+  private findSpawnNearStart(map: DungeonMap): { x: number; y: number } {
+    const sx = map.start.x;
+    const sy = map.start.y;
+    const minDist = 2;
+    const candidates: { x: number; y: number; dist: number }[] = [];
+
+    // Widen outward until we have a safe tile (full map is fine — maps are small)
+    for (let radius = 4; radius <= Math.max(map.width, map.height); radius++) {
+      candidates.length = 0;
+      for (
+        let y = Math.max(0, sy - radius);
+        y <= Math.min(map.height - 1, sy + radius);
+        y++
+      ) {
+        for (
+          let x = Math.max(0, sx - radius);
+          x <= Math.min(map.width - 1, sx + radius);
+          x++
+        ) {
+          if (map.tiles[y]![x] !== 1) continue;
+          const dist = Math.abs(x - sx) + Math.abs(y - sy);
+          if (dist < minDist) continue; // never OUT tile or adjacent
+          candidates.push({ x, y, dist });
+        }
+      }
+      if (candidates.length > 0) break;
+    }
+
+    candidates.sort((a, b) => a.dist - b.dist);
+    const pick = candidates[0];
+    if (pick) return { x: pick.x, y: pick.y };
+
+    // Last resort: any floor tile with dist >= 2 (never fall back onto OUT)
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        if (map.tiles[y]![x] !== 1) continue;
+        if (Math.abs(x - sx) + Math.abs(y - sy) >= minDist) {
+          return { x, y };
+        }
+      }
+    }
+
+    // Pathological empty map — still refuse OUT; nudge +2,+0 if in bounds floor
+    const nx = Math.min(map.width - 1, sx + 2);
+    const ny = sy;
+    if (map.tiles[ny]?.[nx] === 1 && Math.abs(nx - sx) + Math.abs(ny - sy) >= minDist) {
+      return { x: nx, y: ny };
+    }
+    // Absolute last: stay off OUT even if we must pick a wall-adjacent guess
+    return { x: Math.min(map.width - 1, sx + 2), y: Math.min(map.height - 1, sy) };
   }
 
   private buildFogLayer(map: DungeonMap): void {
@@ -346,16 +423,20 @@ export class DungeonScene extends Phaser.Scene {
 
   update(_t: number, dt: number): void {
     if (!this.player?.active || this.leaving) return;
+
+    // While a modal is up: A confirms OUT leave; otherwise ignore A (no combat)
     if (this.choosing) {
       this.controls.getMoveVector();
-      this.controls.consumeAction();
+      if (this.controls.consumeAction() && this.choiceRoot?.getData("kind") === "leaveConfirm") {
+        this.leaveDungeonToTown();
+      }
       return;
     }
 
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.player.move(this.controls.getMoveVector(), 155);
     this.hud.refresh();
-    this.chasePlayer();
+    this.chasePlayer(dt);
     this.updateHintArrow();
     this.updateBossLabel();
     this.revealAroundPlayer(false);
@@ -373,55 +454,112 @@ export class DungeonScene extends Phaser.Scene {
       if (d < 36) this.collectFloorMap();
     }
 
+    const nearEntry =
+      Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        this.entryGate.x,
+        this.entryGate.y,
+      ) < GATE_REACH;
+
     const nearExit =
       Phaser.Math.Distance.Between(
         this.player.x,
         this.player.y,
         this.exit.x,
         this.exit.y,
-      ) < 42;
+      ) < GATE_REACH;
 
     const canOverwriteHint = this.time.now >= this.hintHoldUntil;
+    const pressedA = this.controls.consumeAction();
+    const foeInRange = this.nearestEnemyInReach(ATTACK_REACH);
+    const chestInRange = this.nearestChestInReach(CHEST_REACH);
 
-    if (nearExit) {
-      if (this.bossAlive) {
-        if (canOverwriteHint) {
-          this.hud.setHint(
-            `Defeat ${this.milestone?.boss.name ?? "the boss"} before the EXIT opens`,
-          );
-        }
-      } else {
-        if (canOverwriteHint) {
-          this.hud.setHint(
-            this.milestone
-              ? "Press A to claim milestone — then Leave or Continue"
-              : "Press A to clear floor — then Leave or Continue",
-          );
-        }
-        if (this.controls.consumeAction()) {
-          this.clearFloor();
-        }
-        return;
+    // Hard rule: at OUT, A is leave-only — never attack / open chests
+    if (nearEntry) {
+      if (canOverwriteHint) {
+        this.hud.setHint("A = leave dungeon?");
       }
-    } else if (canOverwriteHint && (!this.bossAlive || !this.milestone)) {
-      this.hud.setHint(this.idleHint);
+      if (pressedA) this.showLeaveDungeonConfirm();
+      return;
     }
 
-    let nearBoss: Phaser.Physics.Arcade.Sprite | null = null;
+    // Deeper EXIT: fight first if a foe is in melee, else clear / claim
+    if (nearExit && !this.bossAlive && !foeInRange) {
+      if (canOverwriteHint) {
+        this.hud.setHint(
+          this.milestone
+            ? "A = claim milestone (Leave or Continue)"
+            : "A = clear floor (Leave or Continue)",
+        );
+      }
+      if (pressedA) this.clearFloor();
+      return;
+    }
+
+    if (nearExit && this.bossAlive && canOverwriteHint) {
+      this.hud.setHint(
+        `Defeat ${this.milestone?.boss.name ?? "the boss"} — EXIT stays shut`,
+      );
+    } else if (canOverwriteHint) {
+      if (foeInRange) {
+        const kind = (foeInRange.getData("kind") as string) || "foe";
+        const label =
+          kind === "boss"
+            ? ((foeInRange.getData("bossName") as string) || "boss")
+            : kind === "bandit"
+              ? "bandit"
+              : kind === "coyote"
+                ? "coyote"
+                : "foe";
+        this.hud.setHint(`A = attack ${label}`);
+      } else if (chestInRange) {
+        this.hud.setHint("A = open chest");
+      } else if (!(nearExit && this.bossAlive)) {
+        this.hud.setHint(this.idleHint);
+      }
+    }
+
+    if (!pressedA) return;
+
+    // A-button priority: melee first, chests only when nothing to hit
+    if (foeInRange && this.attackCooldown <= 0) {
+      this.swingAttack();
+    } else if (chestInRange && !foeInRange) {
+      this.openChest(chestInRange);
+    } else if (this.attackCooldown <= 0) {
+      this.swingAttack();
+    }
+  }
+
+  private nearestEnemyInReach(
+    reach: number,
+  ): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = reach;
     this.enemies.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
-      if (!s.active || !s.getData("isBoss") || !s.visible) return true;
+      if (!s.active || !s.visible) return true;
       const d = Phaser.Math.Distance.Between(
         this.player.x,
         this.player.y,
         s.x,
         s.y,
       );
-      if (d < 52) nearBoss = s;
+      if (d <= bestD) {
+        bestD = d;
+        best = s;
+      }
       return true;
     });
+    return best;
+  }
 
-    let nearChest: Phaser.Physics.Arcade.Sprite | null = null;
+  private nearestChestInReach(
+    reach: number,
+  ): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = reach;
     this.chests.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
       if (s.getData("opened") || !s.visible) return true;
@@ -431,19 +569,13 @@ export class DungeonScene extends Phaser.Scene {
         s.x,
         s.y,
       );
-      if (d < 40) nearChest = s;
+      if (d <= bestD) {
+        bestD = d;
+        best = s;
+      }
       return true;
     });
-
-    if (this.controls.consumeAction()) {
-      if (nearBoss && this.attackCooldown <= 0) {
-        this.swingAttack();
-      } else if (nearChest && !nearBoss) {
-        this.openChest(nearChest);
-      } else if (this.attackCooldown <= 0) {
-        this.swingAttack();
-      }
-    }
+    return best;
   }
 
   private revealAroundPlayer(_force: boolean): void {
@@ -481,6 +613,8 @@ export class DungeonScene extends Phaser.Scene {
 
     this.exit.setVisible(inVision(this.exit.x, this.exit.y));
     this.exitLabel.setVisible(this.exit.visible);
+    this.entryGate.setVisible(inVision(this.entryGate.x, this.entryGate.y));
+    this.entryLabel.setVisible(this.entryGate.visible);
 
     this.chests.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
@@ -544,12 +678,18 @@ export class DungeonScene extends Phaser.Scene {
       }
     }
 
-    // Exit marker if explored or map unlocked
+    // Exit (deeper) + entry (OUT) markers if explored or map unlocked
     const ex = Math.floor(this.exit.x / TILE);
     const ey = Math.floor(this.exit.y / TILE);
     if (this.minimapFull || this.explored[ey]?.[ex]) {
       g.fillStyle(0x5ad4a0, 1);
       g.fillRect(ox + ex * cellW, oy + ey * cellH, cellW + 0.5, cellH + 0.5);
+    }
+    const ix = Math.floor(this.entryGate.x / TILE);
+    const iy = Math.floor(this.entryGate.y / TILE);
+    if (this.minimapFull || this.explored[iy]?.[ix]) {
+      g.fillStyle(0xc4a574, 1);
+      g.fillRect(ox + ix * cellW, oy + iy * cellH, cellW + 0.5, cellH + 0.5);
     }
 
     // Player
@@ -603,10 +743,19 @@ export class DungeonScene extends Phaser.Scene {
     this.bossLabel.setPosition(b.x, b.y - size - 10);
   }
 
-  private chasePlayer(): void {
+  /**
+   * B2: chase via tile BFS so coyotes route around walls instead of pinning
+   * on a corner. Stuck timer picks a random open neighbor when progress dies.
+   * Stuck samples accumulate over ~250ms vs expected speed*dt (not per-frame px).
+   */
+  private chasePlayer(dt: number): void {
+    const playerTx = Math.floor(this.player.x / TILE);
+    const playerTy = Math.floor(this.player.y / TILE);
+
     this.enemies.children.each((c) => {
       const e = c as Phaser.Physics.Arcade.Sprite;
       if (!e.active) return true;
+
       const dist = Phaser.Math.Distance.Between(
         e.x,
         e.y,
@@ -614,15 +763,83 @@ export class DungeonScene extends Phaser.Scene {
         this.player.y,
       );
       const isBoss = Boolean(e.getData("isBoss"));
-      const aggro = isBoss ? 280 : 200;
-      if (dist < aggro) {
-        const speed = isBoss
-          ? (e.getData("bossSpeed") as number)
-          : 48 + this.floor * 3;
-        this.physics.moveToObject(e, this.player, speed);
-      } else {
+      const aggro = isBoss ? AGGRO_BOSS : AGGRO_NORMAL;
+      if (dist >= aggro) {
         e.setVelocity(0, 0);
+        e.setData("stuckMs", 0);
+        e.setData("stuckSampleMs", 0);
+        e.setData("stuckSampleX", e.x);
+        e.setData("stuckSampleY", e.y);
+        return true;
       }
+
+      const speed = isBoss
+        ? (e.getData("bossSpeed") as number)
+        : 52 + this.floor * 3;
+
+      // Close enough: drive straight into the player for contact damage
+      if (dist < TILE * 0.85) {
+        this.physics.moveToObject(e, this.player, speed);
+        e.setData("stuckMs", 0);
+        e.setData("stuckSampleMs", 0);
+        e.setData("stuckSampleX", e.x);
+        e.setData("stuckSampleY", e.y);
+        return true;
+      }
+
+      const ex = Math.floor(e.x / TILE);
+      const ey = Math.floor(e.y / TILE);
+      const step = nextStepToward(
+        this.mapTiles,
+        { x: ex, y: ey },
+        { x: playerTx, y: playerTy },
+      );
+
+      let targetX = this.player.x;
+      let targetY = this.player.y;
+      if (step) {
+        targetX = step.x * TILE + TILE / 2;
+        targetY = step.y * TILE + TILE / 2;
+      }
+
+      const STUCK_WINDOW_MS = 250;
+      const sampleX = (e.getData("stuckSampleX") as number) ?? e.x;
+      const sampleY = (e.getData("stuckSampleY") as number) ?? e.y;
+      let sampleMs = (e.getData("stuckSampleMs") as number) ?? 0;
+      sampleMs += dt;
+
+      let stuckMs = (e.getData("stuckMs") as number) ?? 0;
+      if (sampleMs >= STUCK_WINDOW_MS) {
+        const moved = Phaser.Math.Distance.Between(e.x, e.y, sampleX, sampleY);
+        const expected = speed * (sampleMs / 1000);
+        if (moved < expected * 0.35) stuckMs += sampleMs;
+        else stuckMs = 0;
+        e.setData("stuckSampleX", e.x);
+        e.setData("stuckSampleY", e.y);
+        e.setData("stuckSampleMs", 0);
+      } else {
+        e.setData("stuckSampleMs", sampleMs);
+      }
+      e.setData("stuckMs", stuckMs);
+
+      if (stuckMs > 450) {
+        const opens = openNeighbors(this.mapTiles, ex, ey);
+        if (opens.length > 0) {
+          opens.sort(
+            (a, b) =>
+              Math.abs(a.x - playerTx) +
+              Math.abs(a.y - playerTy) -
+              (Math.abs(b.x - playerTx) + Math.abs(b.y - playerTy)),
+          );
+          const pick =
+            opens[stuckMs > 900 ? Math.floor(Math.random() * opens.length)! : 0]!;
+          targetX = pick.x * TILE + TILE / 2;
+          targetY = pick.y * TILE + TILE / 2;
+        }
+        if (stuckMs > 1200) e.setData("stuckMs", 0);
+      }
+
+      this.physics.moveTo(e, targetX, targetY, speed);
       return true;
     });
   }
@@ -640,7 +857,6 @@ export class DungeonScene extends Phaser.Scene {
 
   private swingAttack(): void {
     this.attackCooldown = 280;
-    const reach = 46;
     const dmg = GameState.playerDamage();
     const swipe = this.add
       .circle(this.player.x, this.player.y, 18, 0xf0d9b5, 0.35)
@@ -662,7 +878,7 @@ export class DungeonScene extends Phaser.Scene {
         e.x,
         e.y,
       );
-      if (d <= reach) {
+      if (d <= ATTACK_REACH) {
         const hp = (e.getData("hp") as number) - dmg;
         e.setData("hp", hp);
         e.setTintFill(0xffffff);
@@ -740,8 +956,9 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   private clearFloor(): void {
-    this.leaving = true;
+    // Stay in the dungeon run while choosing — only Leave sets leaving→Town
     this.choosing = true;
+    this.player.setVelocity(0, 0);
 
     let clearLoot: Partial<Record<MaterialId, number>>;
     let banner: string;
@@ -762,11 +979,117 @@ export class DungeonScene extends Phaser.Scene {
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
     GameState.markFloorCleared(this.floor);
-    this.hud.flash(`${banner}${parts ? ` ${parts}` : ""}`);
+    const msg = `${banner}${parts ? ` ${parts}` : ""}`;
+    this.idleHint = msg;
+    // Hold so Leave/Continue panel toast is not eaten by idle hint rewrite (B1)
+    this.flashHeld(msg, 4000);
     this.showLeaveOrContinue();
   }
 
-  /** A3b: Leave → town (reset streak). Continue → next floor, same HP, bump streak. */
+  /** Confirm bail via the START/OUT gate (replaces the old FLEE button). */
+  private showLeaveDungeonConfirm(): void {
+    if (this.choosing || this.leaving) return;
+    this.choosing = true;
+    this.player.setVelocity(0, 0);
+
+    const w = Math.min(280, this.scale.width - 24);
+    const cx = this.scale.width / 2;
+    const cy = this.scale.height / 2 - 20;
+    const root = this.add.container(0, 0).setDepth(UI_DEPTH + 20).setScrollFactor(0);
+    root.setData("kind", "leaveConfirm");
+    this.choiceRoot = root;
+
+    root.add(
+      this.add
+        .rectangle(
+          this.scale.width / 2,
+          this.scale.height / 2,
+          this.scale.width,
+          this.scale.height,
+          0x000000,
+          0.5,
+        )
+        .setScrollFactor(0)
+        .setInteractive(),
+    );
+    root.add(
+      this.add
+        .rectangle(cx, cy, w, 150, 0x1a1410, 0.96)
+        .setStrokeStyle(1, 0xc4a574, 0.85)
+        .setScrollFactor(0),
+    );
+    root.add(
+      this.add
+        .text(cx, cy - 48, "Leave dungeon?", {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "18px",
+          color: "#f0d9b5",
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0),
+    );
+    root.add(
+      this.add
+        .text(cx, cy - 18, "Return to Dustwell with what you found.\nPress A again to confirm.", {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "12px",
+          color: "#a89070",
+          align: "center",
+          wordWrap: { width: w - 24 },
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0),
+    );
+
+    const yes = this.add
+      .text(cx - 60, cy + 42, "YES", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "15px",
+        color: "#f0d9b5",
+        backgroundColor: "#3d2a1a",
+        padding: { x: 16, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    const no = this.add
+      .text(cx + 60, cy + 42, "NO", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "15px",
+        color: "#1a1410",
+        backgroundColor: "#c4a574",
+        padding: { x: 16, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    root.add(yes);
+    root.add(no);
+
+    yes.on("pointerdown", () => this.leaveDungeonToTown());
+    no.on("pointerdown", () => {
+      root.destroy(true);
+      this.choiceRoot = undefined;
+      this.choosing = false;
+      this.hud.setHint(this.idleHint);
+    });
+  }
+
+  private leaveDungeonToTown(): void {
+    this.leaving = true;
+    this.choosing = false;
+    GameState.resetContinueStreak();
+    this.choiceRoot?.destroy(true);
+    this.choiceRoot = undefined;
+    this.controls.destroy();
+    this.scene.start("Town");
+  }
+
+  /**
+   * A3b: Leave → town (reset streak).
+   * Continue → next floor inside this dungeon scene (same HP, bump streak).
+   * Must not route through Town / Boot.
+   */
   private showLeaveOrContinue(): void {
     const nextFloor = GameState.data.dungeon.currentFloor;
     const nextBonus = continueLootBonusPercent(
@@ -780,6 +1103,7 @@ export class DungeonScene extends Phaser.Scene {
     const cy = this.scale.height / 2 - 20;
 
     const root = this.add.container(0, 0).setDepth(UI_DEPTH + 20).setScrollFactor(0);
+    this.choiceRoot = root;
 
     const dim = this.add
       .rectangle(
@@ -869,16 +1193,15 @@ export class DungeonScene extends Phaser.Scene {
       .setScrollFactor(0);
     root.add(contHint);
 
-    leaveBtn.on("pointerdown", () => {
-      GameState.resetContinueStreak();
-      this.controls.destroy();
-      this.scene.start("Town");
-    });
+    leaveBtn.on("pointerdown", () => this.leaveDungeonToTown());
 
     contBtn.on("pointerdown", () => {
+      // Stay in the active dungeon run — next floor, same HP, no Town hop
       GameState.bumpContinueStreak();
+      this.choiceRoot?.destroy(true);
+      this.choiceRoot = undefined;
+      this.choosing = false;
       this.controls.destroy();
-      // Same HP / wounds — just restart the dungeon scene on the next floor
       this.scene.restart();
     });
   }

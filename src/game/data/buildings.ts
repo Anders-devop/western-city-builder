@@ -125,11 +125,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     name: "Town Well",
     color: 0x4a6572,
     footprint: { w: 1, h: 1 },
+    // Ore is canyon-only — Well is the first "you need the Cave" heal upgrade
     recipe: { wood: 5, ore: 4, herbs: 2 },
-    // healBonus unused for passive return heal; Well is a Georama landmark
+    // healBonus unused for passive return heal; rest is the built campfire
     benefit: "healBonus",
     benefitText: "Marks the watering hole",
-    description: "Cool water for weary prospectors.",
+    description: "Cool water for weary prospectors. Needs canyon ore.",
     unique: true,
   },
   saloon: {
@@ -138,7 +139,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     name: "Frontier Saloon",
     color: 0x8b3a2a,
     footprint: { w: 2, h: 2 },
-    recipe: { wood: 12, hide: 4, herbs: 3 },
+    // Scrap depth from Cave so Forest hide/wood alone can't finish it
+    recipe: { wood: 12, hide: 4, herbs: 3, scrap: 4 },
     benefit: "maxHpBonus",
     benefitText: "+20 max HP",
     description: "Rest, stories, and a sturdier constitution.",
@@ -150,10 +152,11 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     name: "Tinker Workshop",
     color: 0x7a5c3a,
     footprint: { w: 2, h: 1 },
+    // Primary post-Stash goal — ore/scrap depth push you into the Cave
     recipe: { wood: 6, ore: 8, scrap: 5 },
     benefit: "damageBonus",
     benefitText: "+4 melee damage",
-    description: "Sharpen tools and reinforce your gear.",
+    description: "Sharpen tools with canyon ore — Forest won't cut it.",
     unique: true,
   },
   watchtower: {
@@ -174,10 +177,11 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     name: "Trading Post",
     color: 0x9a7b4a,
     footprint: { w: 2, h: 1 },
+    // Relics are canyon-only (bosses / deep chests)
     recipe: { wood: 7, hide: 5, relics: 1 },
     benefit: "tradeDiscount",
     benefitText: "Cheaper rebuild recipes (−1 cheapest mat)",
-    description: "Swap goods with passing caravans.",
+    description: "Caravans want a canyon relic before they'll settle.",
     unique: true,
   },
   maes_hut: {
@@ -186,7 +190,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     name: "Mae's Foreman Hut",
     color: 0x8a6a3a,
     footprint: { w: 2, h: 2 },
-    recipe: { wood: 8, scrap: 3, hide: 2 },
+    // A little ore so her roof also hints at a Cave trip (still friendly)
+    recipe: { wood: 8, scrap: 3, hide: 2, ore: 1 },
     benefit: "foremanHome",
     benefitText: "+5 pack capacity (Mae keeps spare crates)",
     description: "A small adobe hut so the foreman has a roof in Dustwell.",

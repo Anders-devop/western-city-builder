@@ -1,8 +1,8 @@
 /**
  * Nearby forage zone — peaceful pickups (wood, herbs, hide, light scrap).
- * Soft-cap vs Cave: no ore/relics here. Early scrap is padded so Mae's first
- * quest (Campfire) plus Stash still fit in one Forest sweep after stacking
- * with the Cave-necessity soft-cap.
+ * Soft-cap vs Cave: no ore/relics here so deeper builds need a dungeon trip.
+ * Early scrap is padded so Mae's first quest (Campfire) plus Stash still fit
+ * in one Forest sweep.
  * Walk over nodes or press A when close; return portal takes you home.
  */
 
@@ -169,6 +169,16 @@ export class ForageScene extends Phaser.Scene {
       this.hud.flash(`+${got} ${MATERIALS[mat].name}`);
     } else {
       this.hud.flash("Pack full — build a Stash Shed!");
+    }
+    // After the flats are nearly empty, nudge the Cave so Forest doesn't
+    // feel like the whole economy (phone-friendly one-liner, not a softlock).
+    const left = this.pickups.countActive(true);
+    if (left <= 2 && GameState.data.dungeon.deepestFloor < 1) {
+      this.time.delayedCall(700, () => {
+        if (this.scene.isActive()) {
+          this.hud.flash("Flats are bare of metal — Cave has ore & relics.");
+        }
+      });
     }
     this.hud.refresh();
   }
