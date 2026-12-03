@@ -41,6 +41,8 @@ export class Hud {
   private panelY = 0;
   private panelW = 220;
   private panelOpen = false;
+  /** Last inventory signature used to build panel rows — skip rebuild if unchanged. */
+  private panelInvSig = "";
   private readonly depth = 900;
   /** Clears toast/hint text after a short beat so nothing stays on-screen. */
   private hintClearAt = 0;
@@ -197,7 +199,11 @@ export class Hud {
     for (const row of this.panelRows) row.setVisible(open);
     // Keep the floating hint from sitting under the open panel
     this.hintText.setVisible(!open);
-    if (open) this.refreshPanelBody();
+    if (open) {
+      // Force a rebuild on open so rows match current inventory
+      this.panelInvSig = "";
+      this.refreshPanelBody();
+    }
   }
 
   private clearPanelRows(): void {
@@ -205,7 +211,22 @@ export class Hud {
     this.panelRows = [];
   }
 
+  /** Stable signature of pack contents — capacity + per-mat counts. */
+  private inventorySignature(): string {
+    const { inventory } = GameState.data;
+    const cap = GameState.inventoryCap();
+    const used = GameState.totalItems();
+    const mats = (Object.keys(MATERIALS) as MaterialId[])
+      .map((k) => `${k}:${inventory[k] ?? 0}`)
+      .join(",");
+    return `${used}/${cap}|${mats}`;
+  }
+
   private refreshPanelBody(): void {
+    const sig = this.inventorySignature();
+    if (sig === this.panelInvSig) return;
+    this.panelInvSig = sig;
+
     const { inventory } = GameState.data;
     const cap = GameState.inventoryCap();
     const used = GameState.totalItems();
