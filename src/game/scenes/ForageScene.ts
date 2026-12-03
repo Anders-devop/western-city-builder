@@ -23,6 +23,7 @@ import {
 } from "../systems/townTime";
 import { ForageToast } from "../ui/ForageToast";
 import { Hud } from "../ui/Hud";
+import { showSceneIntroOnce } from "../ui/SceneIntro";
 import { Fonts, Theme } from "../ui/theme";
 
 const TILE = 40;
@@ -171,6 +172,8 @@ export class ForageScene extends Phaser.Scene {
       "Flats: wood/hide/herbs + light scrap · metal depth is Cave · Town NW",
     );
     this.toast = new ForageToast(this);
+    // First visit only — never a permanent Sagebrush banner / letter tags
+    showSceneIntroOnce(this, "forage", "Sagebrush Flats · Forage");
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);

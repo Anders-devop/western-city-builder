@@ -22,6 +22,7 @@ import {
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
+import { showSceneIntroOnce } from "../ui/SceneIntro";
 import {
   generateDungeon,
   type DungeonMap,
@@ -228,6 +229,12 @@ export class DungeonScene extends Phaser.Scene {
     // Context line: what A does when nothing is specially nearby
     this.idleHint = `Canyon floor ${this.floor}${goalBit}${bonusBit} · A = attack`;
     this.hud = new Hud(this, this.idleHint);
+    // First visit per floor — no permanent EXIT/OUT/MAP letter tags
+    showSceneIntroOnce(
+      this,
+      `dungeon:${this.floor}`,
+      `Redrock Canyon · Floor ${this.floor}`,
+    );
 
     if (GameState.hasBenefit("dungeonHint")) {
       this.hintArrow = this.add

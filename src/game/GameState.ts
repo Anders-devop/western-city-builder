@@ -97,6 +97,12 @@ export interface TutorialFlags {
   firstForestReturn: boolean;
 }
 
+/**
+ * First-visit scene title banners (Anders). Keys like `town`, `forage`,
+ * `dungeon:3`, `interior:maes_hut`. True = already shown.
+ */
+export type SceneIntroFlags = Record<string, boolean>;
+
 export interface SaveData {
   version: 2;
   inventory: Inventory;
@@ -113,6 +119,8 @@ export interface SaveData {
   status: string | null;
   /** First-run guidance (D2) — absent on older saves → treated as all false. */
   tutorial: TutorialFlags;
+  /** Scene title intros already played (brief banner, not permanent labels). */
+  sceneIntros: SceneIntroFlags;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -153,6 +161,15 @@ function normalizeTutorial(raw: unknown): TutorialFlags {
   };
 }
 
+function normalizeSceneIntros(raw: unknown): SceneIntroFlags {
+  if (!raw || typeof raw !== "object") return {};
+  const out: SceneIntroFlags = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k === "string" && v) out[k] = true;
+  }
+  return out;
+}
+
 function defaultSave(): SaveData {
   return {
     version: 2,
@@ -171,6 +188,7 @@ function defaultSave(): SaveData {
     nextPlacementId: 1,
     status: null,
     tutorial: defaultTutorial(),
+    sceneIntros: {},
   };
 }
 
@@ -299,6 +317,9 @@ class GameStateStore {
         tutorial: normalizeTutorial(
           (v2 as SaveData & { tutorial?: unknown }).tutorial,
         ),
+        sceneIntros: normalizeSceneIntros(
+          (v2 as SaveData & { sceneIntros?: unknown }).sceneIntros,
+        ),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -409,7 +430,20 @@ class GameStateStore {
   /** DEBUG: clear D2 coach flags so first-run can be replayed. */
   resetTutorialFlags(): void {
     this.data.tutorial = defaultTutorial();
+    this.data.sceneIntros = {};
     this.save();
+  }
+
+  /**
+   * First-visit scene title: returns true once, then marks the key seen.
+   * Used by `showSceneIntroOnce` for brief center banners.
+   */
+  consumeSceneIntro(key: string): boolean {
+    if (!key) return false;
+    if (this.data.sceneIntros[key]) return false;
+    this.data.sceneIntros[key] = true;
+    this.save();
+    return true;
   }
 
   private setTutorialFlag(key: keyof TutorialFlags): void {

@@ -22,6 +22,7 @@ import {
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import { showSceneIntroOnce } from "../ui/SceneIntro";
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
 const MAP_W = 9;
@@ -175,6 +176,12 @@ export class InteriorScene extends Phaser.Scene {
       : "Stick to look around · A at the door to leave";
     this.hud = new Hud(this, hint);
     this.dialogue = new NpcDialogue(this);
+    // First visit per building — no permanent room title chip
+    showSceneIntroOnce(
+      this,
+      `interior:${this.buildingId}`,
+      interior.title,
+    );
 
     // D5: soft indoor wash under HUD/stick (no sky strip indoors)
     const makeWash = () =>

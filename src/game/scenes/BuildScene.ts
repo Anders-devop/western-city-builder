@@ -38,6 +38,7 @@ import {
 } from "../data/townGrid";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
+import { showSceneIntroOnce } from "../ui/SceneIntro";
 
 /** Compact tile size so the full town fits in the build UI */
 const GRID = 24;
@@ -106,18 +107,11 @@ export class BuildScene extends Phaser.Scene {
       .setOrigin(0)
       .setScrollFactor(0);
 
-    this.add
-      .text(width / 2, 16, "Town Rebuild · Free placement", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "17px",
-        color: "#f0d9b5",
-      })
-      .setOrigin(0.5);
-
+    // Menu chrome: short tool hint stays; title is first-visit intro only
     this.hint = this.add
       .text(
         width / 2,
-        34,
+        20,
         "List under the map · or tap a placed piece to rotate / move",
         {
           fontFamily: "Trebuchet MS, sans-serif",
@@ -128,6 +122,8 @@ export class BuildScene extends Phaser.Scene {
         },
       )
       .setOrigin(0.5);
+
+    showSceneIntroOnce(this, "build", "Town Rebuild · Free placement");
 
     // Compact one-line mats so Scrap never wraps/clips on 390px phones
     this.add.text(width / 2, 52, this.invLine(), {

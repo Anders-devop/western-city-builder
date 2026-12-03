@@ -33,6 +33,7 @@ import { TouchControls } from "../systems/TouchControls";
 import { CoachMark, type CoachMarkId } from "../ui/CoachMark";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import { showSceneIntroOnce } from "../ui/SceneIntro";
 import { Fonts, Theme } from "../ui/theme";
 
 /** Natural light pool used to punch holes in the night/evening wash. */
@@ -236,6 +237,8 @@ export class TownScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
     this.coach = new CoachMark(this);
     this.coach.setSoftSkipHandler((id) => this.onCoachSoftSkip(id));
+    // First visit only — no permanent Dustwell world title chip
+    showSceneIntroOnce(this, "town", "Dustwell · Frontier Town");
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Snap first when coming back from an interior so the view doesn't ease
