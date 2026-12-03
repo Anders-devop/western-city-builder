@@ -10,11 +10,13 @@ import { getInterior } from "../data/interiors";
 import { GameState } from "../GameState";
 import { Player } from "../entities/Player";
 import { buildAdvice } from "../systems/buildAdvisor";
+import { BARKEEPER_LURE } from "../data/lureRecipes";
 import {
   getTownPeriodLook,
   interiorWashAlpha,
   maeIsIndoors,
   PERIOD_OVERLAY_DEPTH,
+  residentIsIndoors,
   TOWN_PERIOD_TRANSITION_MS,
   townPeriodLabel,
   type TownPeriod,
@@ -52,6 +54,8 @@ export class InteriorScene extends Phaser.Scene {
   private actionUnlockAt = 0;
   private maeSprite: Phaser.GameObjects.Image | null = null;
   private maePresent = false;
+  private barkeeperSprite: Phaser.GameObjects.Image | null = null;
+  private barkeeperPresent = false;
   /**
    * D5: dual wash layers for true cross-fade (no color-snap flash).
    * Half outdoor strength so rooms stay readable.
@@ -73,6 +77,8 @@ export class InteriorScene extends Phaser.Scene {
     this.returnY = data.returnY;
     this.maeSprite = null;
     this.maePresent = false;
+    this.barkeeperSprite = null;
+    this.barkeeperPresent = false;
   }
 
   create(): void {
@@ -157,6 +163,21 @@ export class InteriorScene extends Phaser.Scene {
         .setDepth(8);
     }
 
+    // Barkeeper: Eve+Night inside Saloon (Mae parity) when settled
+    this.barkeeperPresent =
+      this.buildingId === "saloon" &&
+      GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
+      residentIsIndoors(true);
+    if (this.barkeeperPresent) {
+      const bx = ox + 2.5 * TILE + TILE / 2;
+      const by = 4.5 * TILE + TILE / 2;
+      this.barkeeperSprite = this.add
+        .image(bx, by, "npc-builder")
+        .setDisplaySize(40, 44)
+        .setTint(0xc4a070)
+        .setDepth(8);
+    }
+
     this.player = new Player(
       this,
       ox + doorGx * TILE + TILE / 2,
@@ -193,6 +214,14 @@ export class InteriorScene extends Phaser.Scene {
         this.hud.flash(`Mae is home · ${townPeriodLabel()}`);
       } else if (this.buildingId === "maes_hut" && !maeIsIndoors(true)) {
         this.hud.flash("Mae is out — evening or night.");
+      } else if (this.barkeeperPresent) {
+        this.hud.flash(`Barkeeper's behind the bar · ${townPeriodLabel()}`);
+      } else if (
+        this.buildingId === "saloon" &&
+        GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
+        !residentIsIndoors(true)
+      ) {
+        this.hud.flash("Barkeeper's out on the porch — come evening.");
       }
     });
   }
@@ -269,6 +298,17 @@ export class InteriorScene extends Phaser.Scene {
     return d < 56;
   }
 
+  private isNearBarkeeper(): boolean {
+    if (!this.barkeeperPresent || !this.barkeeperSprite) return false;
+    const d = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.barkeeperSprite.x,
+      this.barkeeperSprite.y,
+    );
+    return d < 56;
+  }
+
   update(): void {
     this.refreshPeriodWash();
 
@@ -295,6 +335,15 @@ export class InteriorScene extends Phaser.Scene {
       this.prompt.showAt(this.maeSprite.x, this.maeSprite.y, -42);
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
+      }
+      return;
+    }
+
+    // Barkeeper behind the bar evenings/nights
+    if (this.isNearBarkeeper() && this.barkeeperSprite) {
+      this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.hud.flash("Barkeeper: What'll it be — stories or silence?");
       }
       return;
     }

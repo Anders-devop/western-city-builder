@@ -7,6 +7,10 @@ import Phaser from "phaser";
 import { BUILDINGS, effectiveRecipe } from "../data/buildings";
 import { canAfford } from "../data/materials";
 import type { BuildAdvice } from "../systems/buildAdvisor";
+import {
+  formatLureBoardBody,
+  lureTalkUnlocked,
+} from "../systems/lureAdvisor";
 import { GameState } from "../GameState";
 import { Fonts, Theme } from "./theme";
 
@@ -39,10 +43,11 @@ export class NpcDialogue {
     const { width, height } = scene.scale;
     const depth = 1100;
     this.panelW = Math.min(width - 24, 340);
-    this.panelH = 340;
+    // Tall enough for lure checklist on 390×780
+    this.panelH = Math.min(420, height - 200);
     this.cx = width / 2;
-    this.cy = Math.min(height * 0.4, height - 250);
-    this.optionsTop = this.cy + 16;
+    this.cy = Math.min(height * 0.38, height - this.panelH / 2 - 100);
+    this.optionsTop = this.cy + this.panelH / 2 - 48;
 
     this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
     this.root.setVisible(false);
@@ -83,14 +88,15 @@ export class NpcDialogue {
 
     this.root.add([dim, panel, title, this.body]);
 
-    for (let i = 0; i < 4; i++) {
+    // Max 5 — greeting needs lure choice + yard + goodbye
+    for (let i = 0; i < 5; i++) {
       const t = scene.add
-        .text(this.cx, this.optionsTop + i * 46, "", {
+        .text(this.cx, this.optionsTop, "", {
           fontFamily: Fonts.body,
           fontSize: "13px",
           color: Theme.ink,
           backgroundColor: Theme.panelRaisedCss,
-          padding: { x: 12, y: 10 },
+          padding: { x: 12, y: 8 },
           align: "center",
           wordWrap: { width: this.panelW - 40 },
         })
@@ -151,7 +157,7 @@ export class NpcDialogue {
     }
 
     this.body.setText(body);
-    this.setOptions([
+    const opts: MenuOption[] = [
       {
         label: "› How do I play?",
         run: () => this.showHowToPlay(),
@@ -160,6 +166,14 @@ export class NpcDialogue {
         label: "› What should I build next?",
         run: () => this.showSuggestion(),
       },
+    ];
+    if (lureTalkUnlocked()) {
+      opts.push({
+        label: "› Who might move in?",
+        run: () => this.showLureBoard(),
+      });
+    }
+    opts.push(
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
@@ -170,7 +184,8 @@ export class NpcDialogue {
         label: "› Never mind",
         run: () => this.finish("close"),
       },
-    ]);
+    );
+    this.setOptions(opts);
   }
 
   private showHowToPlay(): void {
@@ -205,15 +220,43 @@ export class NpcDialogue {
     const forage = this.advice?.forageNudge;
     const lines = [`Mae: ${suggest}`, forage ? `\n\nMae: ${forage}` : ""];
     this.body.setText(lines.join(""));
-    this.setOptions([
+    const opts: MenuOption[] = [
       {
         label: "› How do I play?",
         run: () => this.showHowToPlay(),
       },
+    ];
+    if (lureTalkUnlocked()) {
+      opts.push({
+        label: "› Who might move in?",
+        run: () => this.showLureBoard(),
+      });
+    }
+    opts.push(
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
         emphasize: this.greetingState() === "B",
+      },
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(opts);
+  }
+
+  /** Lure C checklist — open ops recipes + still-short lines. */
+  private showLureBoard(): void {
+    this.body.setText(formatLureBoardBody());
+    this.setOptions([
+      {
+        label: "› Open the Build yard",
+        run: () => this.finish("build"),
       },
       {
         label: "› Ask something else",
@@ -228,9 +271,12 @@ export class NpcDialogue {
 
   private setOptions(options: MenuOption[]): void {
     this.clearOptions();
+    const rowH = 40;
+    const firstY = this.optionsTop - (options.length - 1) * rowH;
     options.forEach((opt, i) => {
       const t = this.optionTexts[i];
       if (!t) return;
+      t.setY(firstY + i * rowH);
       t.setText(opt.label);
       t.setVisible(true);
       t.removeAllListeners("pointerdown");
@@ -254,6 +300,12 @@ export class NpcDialogue {
         t.setStyle({
           backgroundColor: Theme.successCss,
           color: Theme.ink,
+          strokeThickness: 0,
+        });
+      } else if (opt.label.includes("Who might move in")) {
+        t.setStyle({
+          backgroundColor: Theme.panelRaisedCss,
+          color: Theme.accentCss,
           strokeThickness: 0,
         });
       } else if (

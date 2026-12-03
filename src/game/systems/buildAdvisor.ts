@@ -6,9 +6,9 @@
 import {
   BUILDINGS,
   BUILDING_LIST,
-  effectiveRecipe,
   type BuildingId,
 } from "../data/buildings";
+import { isLureSiteBuilding } from "../data/lureRecipes";
 import {
   canAfford,
   formatMissingMaterials,
@@ -16,16 +16,18 @@ import {
   type Inventory,
 } from "../data/materials";
 import { GameState } from "../GameState";
+import { evaluateLure, openSiteStatuses } from "./lureAdvisor";
+import { ACTIVE_LURES } from "../data/lureRecipes";
 
 /** Prefer these early rebuilds — campfire is always first. */
 const STARTER_ORDER: BuildingId[] = [
   "campfire",
   "stash",
+  "well",
+  "saloon",
   "workshop",
   "watchtower",
   "maes_hut",
-  "well",
-  "saloon",
   "trading_post",
 ];
 
@@ -45,18 +47,17 @@ export interface BuildAdvice {
 
 export function buildAdvice(): BuildAdvice {
   const owned = new Set(GameState.ownedBuildings());
+  const completed = new Set(GameState.completedBuildings());
   const inv = GameState.data.inventory;
-  const hasTrade = GameState.hasBenefit("tradeDiscount");
   const packUsed = GameState.totalItems();
-  const hasFire = owned.has("campfire");
+  const hasFire = completed.has("campfire");
 
   // D2 first-run trim when no fire; keep Cave-necessity loop copy after Campfire
   const howToPlay = hasFire
-    ? "Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Rest at your campfire when you're hurt. Forest alone won't finish the town."
+    ? "Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in. Rest at your campfire when you're hurt."
     : "Walk with the stick. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Rest only at a built campfire.";
 
   const missing = STARTER_ORDER.filter((id) => !owned.has(id));
-  // Any catalog building not in starter order (future-proof)
   for (const def of BUILDING_LIST) {
     if (!owned.has(def.id) && !missing.includes(def.id)) missing.push(def.id);
   }
@@ -64,14 +65,36 @@ export function buildAdvice(): BuildAdvice {
   let suggestId: BuildingId | null = null;
   let suggestText: string;
 
-  if (missing.length === 0) {
+  // Unfinished ops site — steer to lure checklist
+  const openSites = openSiteStatuses();
+  const constructing = openSites.find(
+    (s) => s.site && GameState.buildingPhaseOf(s.site) === "constructing",
+  );
+  const plantedSite = openSites.find(
+    (s) => s.site && GameState.buildingPhaseOf(s.site) === "site",
+  );
+
+  if (constructing) {
+    suggestId = constructing.recipe.builds;
+    suggestText = constructing.stillShort;
+  } else if (plantedSite) {
+    suggestId = plantedSite.recipe.builds;
+    suggestText = `${BUILDINGS[plantedSite.recipe.builds].name} site's planted — ${plantedSite.stillShort}`;
+  } else if (missing.length === 0) {
     suggestText =
       "Town's looking proud — every landmark's up. Lay more roads if you like, or delve deeper.";
   } else {
-    suggestId = pickSuggestion(missing, inv, hasTrade, !hasFire);
+    suggestId = pickSuggestion(missing, inv, !hasFire);
     const def = BUILDINGS[suggestId];
-    const recipe = effectiveRecipe(def, hasTrade);
-    if (canAfford(inv, recipe)) {
+    const recipe = GameState.placementRecipe(suggestId);
+    if (isLureSiteBuilding(suggestId)) {
+      if (canAfford(inv, recipe)) {
+        suggestText = `Next up: plant the ${def.name} site (frame only). A neighbor finishes it when the town's ready.`;
+      } else {
+        const short = formatMissingMaterials(inv, recipe);
+        suggestText = `I'd plant the ${def.name} site next. Still short for the frame: ${short}.`;
+      }
+    } else if (canAfford(inv, recipe)) {
       suggestText = hasFire
         ? `Next up: ${def.name}. You've got the mats — open the yard and plant it. (${def.benefitText})`
         : `Plant the Campfire first — you've got the mats. Open the yard and drop it somewhere central. That's our rest fire.`;
@@ -91,6 +114,18 @@ export function buildAdvice(): BuildAdvice {
     }
   }
 
+  // Nudge toward a ready lure if nothing else is urgent
+  if (hasFire && !constructing && !plantedSite) {
+    for (const recipe of ACTIVE_LURES) {
+      const status = evaluateLure(recipe);
+      if (status.ready) {
+        suggestText = `${status.recipe.specialistName} is ready to finish the ${BUILDINGS[status.recipe.builds].name} — hang around town and watch.`;
+        suggestId = status.recipe.builds;
+        break;
+      }
+    }
+  }
+
   const deepest = GameState.data.dungeon.deepestFloor;
   const shortOnCanyon =
     (inv.ore ?? 0) < 3 || (inv.relics ?? 0) < 1 || (inv.scrap ?? 0) < 4;
@@ -103,7 +138,6 @@ export function buildAdvice(): BuildAdvice {
     forageNudge =
       "Pack's thin — Forest for wood/hide, then the Cave for ore and scrap depth.";
   } else if (deepest < 1 && (owned.has("stash") || shortOnCanyon)) {
-    // After the first shed (or when canyon mats are clearly missing), push Cave
     forageNudge =
       "Stash is fine from the flats — but Workshop, Well, and Mae's hut want canyon ore. Take the Cave gate when you're ready.";
   } else if (deepest < 3 && shortOnCanyon) {
@@ -120,21 +154,19 @@ export function buildAdvice(): BuildAdvice {
 function pickSuggestion(
   missing: BuildingId[],
   inv: Inventory,
-  hasTrade: boolean,
   needCampfire: boolean,
 ): BuildingId {
   if (needCampfire && missing.includes("campfire")) return "campfire";
 
   const affordable = missing.filter((id) =>
-    canAfford(inv, effectiveRecipe(BUILDINGS[id], hasTrade)),
+    canAfford(inv, GameState.placementRecipe(id)),
   );
   if (affordable.length > 0) return affordable[0]!;
 
-  // "Almost" = fewest missing units across the recipe
   let best = missing[0]!;
   let bestShort = Number.POSITIVE_INFINITY;
   for (const id of missing) {
-    const recipe = effectiveRecipe(BUILDINGS[id], hasTrade);
+    const recipe = GameState.placementRecipe(id);
     const short = missingMaterials(inv, recipe).reduce((n, m) => n + m.short, 0);
     if (short < bestShort) {
       bestShort = short;

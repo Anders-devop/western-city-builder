@@ -10,12 +10,15 @@
 
 import Phaser from "phaser";
 import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
+import { BARKEEPER_LURE, lureById } from "../data/lureRecipes";
 import { isEnterable } from "../data/interiors";
 import { MAP_H, MAP_W, TILE, footprintTiles } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
+import { TownResident } from "../entities/TownResident";
 import { buildAdvice } from "../systems/buildAdvisor";
+import { firstReadyLure } from "../systems/lureAdvisor";
 import {
   getTownPeriodLook,
   LIGHT_RADIUS_CAMPFIRE,
@@ -59,9 +62,15 @@ export class TownScene extends Phaser.Scene {
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private dialogue!: NpcDialogue;
   private mae!: TownNpc;
+  /** Settled workplace residents (barkeeper, …) with Mae-parity routines. */
+  private residents: TownResident[] = [];
+  /** Worker silhouettes while a site is under construction. */
+  private builders: Phaser.GameObjects.Image[] = [];
   private enterData: TownEnterData = {};
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
+  /** Last construct toast time — avoid spamming every frame. */
+  private lastConstructTickAt = 0;
   /**
    * D5: dual-layer strip + wash so period changes true-crossfade.
    * Colors never swap under the previous period’s alpha (no white flash).
@@ -159,12 +168,18 @@ export class TownScene extends Phaser.Scene {
         continue;
       }
 
+      const site = GameState.isConstructionSite(placed);
+      const stage = placed.constructStage ?? 0;
+      // Sites: scaffold stages (frame → walls → roof). No permanent name tags.
+      const alpha = site ? (stage === 0 ? 0.28 : stage === 1 ? 0.55 : 0.78) : 1;
       this.add
-        .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, def.color)
-        .setStrokeStyle(2, 0xf0d9b5)
+        .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, def.color, alpha)
+        .setStrokeStyle(3, site ? 0xe8a050 : 0xf0d9b5)
         .setDepth(3);
 
-      if (isEnterable(placed.buildingId)) {
+      if (site) {
+        this.drawScaffoldExtras(cx, cy, w, h, stage);
+      } else if (isEnterable(placed.buildingId)) {
         // South-edge door mark (no "IN" text — floating A when in range)
         const doorX = cx;
         const doorY = (placed.gy + h) * TILE - 10;
@@ -195,6 +210,8 @@ export class TownScene extends Phaser.Scene {
 
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
+    this.spawnSettledResidents();
+    this.spawnConstructionWorkers();
 
     const spawn = this.resolveSpawn();
     this.player = new Player(this, spawn.x, spawn.y);
@@ -223,6 +240,151 @@ export class TownScene extends Phaser.Scene {
         this.hud.flash("Talk to Mae — plant a Campfire");
       }
     }
+
+    // Lure C: tick day-aware construction + start ready jobs
+    this.time.delayedCall(400, () => this.syncLureConstruction(true));
+  }
+
+  /** Phone-readable scaffold extras (no text labels). */
+  private drawScaffoldExtras(
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    stage: number,
+  ): void {
+    this.add
+      .rectangle(cx, cy, w * TILE - 18, h * TILE - 18)
+      .setStrokeStyle(1, 0xc4a574, 0.85)
+      .setFillStyle()
+      .setDepth(3);
+    const hw = (w * TILE - 8) / 2 - 3;
+    const hh = (h * TILE - 8) / 2 - 3;
+    for (const [ox, oy] of [
+      [-hw, -hh],
+      [hw, -hh],
+      [-hw, hh],
+      [hw, hh],
+    ] as const) {
+      this.add
+        .rectangle(cx + ox, cy + oy, 8, 8, 0xe8a050, 0.95)
+        .setDepth(4);
+    }
+    if (stage === 0) {
+      this.add
+        .text(cx, cy, "╳", {
+          fontSize: "22px",
+          color: "#e8a050",
+          fontFamily: "Trebuchet MS, sans-serif",
+        })
+        .setOrigin(0.5)
+        .setDepth(4);
+    } else if (stage === 1) {
+      // Boarded walls — horizontal planks
+      for (const oy of [-10, 0, 10]) {
+        this.add
+          .rectangle(cx, cy + oy, w * TILE - 22, 4, 0xc4a574, 0.7)
+          .setDepth(4);
+      }
+    } else {
+      // Roof / sign silhouette (simple peak bar — phone-readable)
+      this.add
+        .rectangle(cx, cy - h * TILE * 0.28, w * TILE - 14, 8, 0xe8a050, 0.9)
+        .setDepth(4);
+      this.add
+        .rectangle(cx, cy - h * TILE * 0.18, Math.min(18, w * TILE * 0.35), 10, 0xc45a28, 0.9)
+        .setDepth(4);
+    }
+  }
+
+  private spawnSettledResidents(): void {
+    this.residents = [];
+    for (const recipe of GameState.settledResidentRecipes()) {
+      // Barkeeper first; other roles inherit the same period table later
+      if (recipe.id !== BARKEEPER_LURE.id) continue;
+      this.residents.push(
+        new TownResident(this, {
+          recipeId: recipe.id,
+          workplaceId: recipe.builds,
+          textureKey: "npc-builder",
+          tint: 0xc4a070,
+        }),
+      );
+    }
+  }
+
+  private spawnConstructionWorkers(): void {
+    this.builders = [];
+    for (const job of GameState.data.lure.jobs) {
+      const site = GameState.data.placements.find(
+        (p) => p.id === job.placementId,
+      );
+      const recipe = lureById(job.recipeId);
+      if (!site || !recipe) continue;
+      const { w, h } = GameState.footprintFor(site.buildingId, site.rotation);
+      const cx = (site.gx + w / 2) * TILE;
+      const cy = (site.gy + h) * TILE + 6;
+      const worker = this.add
+        .image(cx, cy, "npc-builder")
+        .setDisplaySize(36, 40)
+        .setDepth(12)
+        .setTint(0x8a5a38);
+      this.tweens.add({
+        targets: worker,
+        x: cx + 10,
+        duration: 700,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+      this.builders.push(worker);
+    }
+  }
+
+  /**
+   * Day-aware construction: start ready lures, tick stages/finish on the clock.
+   * Progress keeps going while the player is away (finish toast on return).
+   */
+  private syncLureConstruction(fromEnter: boolean): void {
+    if (this.dialogue.isOpen()) {
+      this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
+      return;
+    }
+
+    // Begin any ready active recipe (tax paid once)
+    const ready = firstReadyLure();
+    if (ready?.site) {
+      const err = GameState.beginLureConstruction(ready.recipe);
+      if (!err) {
+        this.hud.flash(ready.recipe.raisingToast);
+        // Refresh so scaffold / worker appear
+        this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        return;
+      }
+      if (fromEnter) this.hud.flash(err);
+    }
+
+    const toasts = GameState.tickLureConstruction();
+    for (const t of toasts) this.hud.flash(t);
+    if (toasts.some((t) => t.includes("open") || t.includes("moved in") || t.includes("up —"))) {
+      this.time.delayedCall(800, () => this.reloadTownPreservePos());
+      return;
+    }
+    // Mid-build stage change — redraw scaffold without a full soft reset if possible
+    if (toasts.length > 0) {
+      this.time.delayedCall(600, () => this.reloadTownPreservePos());
+    }
+  }
+
+  private reloadTownPreservePos(): void {
+    this.controls.destroy();
+    this.dialogue.destroy();
+    this.prompt.destroy();
+    this.scene.start("Town", {
+      skipHeal: true,
+      spawnX: this.player.x,
+      spawnY: this.player.y,
+    });
   }
 
   /** Glow-only campfire (no permanent Rest text tag). */
@@ -356,7 +518,10 @@ export class TownScene extends Phaser.Scene {
         });
         continue;
       }
-      if (isEnterable(placed.buildingId)) {
+      if (
+        isEnterable(placed.buildingId) &&
+        !GameState.isConstructionSite(placed)
+      ) {
         lights.push({
           x: cx,
           y: (placed.gy + h) * TILE - 10,
@@ -619,6 +784,8 @@ export class TownScene extends Phaser.Scene {
 
     for (const placed of GameState.data.placements) {
       if (!isEnterable(placed.buildingId)) continue;
+      // Ops sites are not enterable until the resident finishes them
+      if (GameState.isConstructionSite(placed)) continue;
       const { w, h } = GameState.footprintFor(
         placed.buildingId,
         placed.rotation,
@@ -644,7 +811,19 @@ export class TownScene extends Phaser.Scene {
     const talking = this.dialogue.isOpen();
     this.mae.setPaused(talking);
     this.mae.update(this.time.now, delta);
+    for (const r of this.residents) {
+      r.setPaused(talking);
+      r.update(this.time.now, delta);
+    }
     this.refreshPeriodChrome();
+
+    // Construction keeps ticking on the day clock (even mid-visit)
+    if (!talking && this.time.now - this.lastConstructTickAt > 2000) {
+      this.lastConstructTickAt = this.time.now;
+      if (GameState.data.lure.jobs.length > 0 || firstReadyLure()) {
+        this.syncLureConstruction(false);
+      }
+    }
 
     if (talking) {
       // Freeze player while talking; still refresh HP/pack badge
@@ -697,6 +876,18 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
+    // Outdoor residents (barkeeper Day porch) before Mae
+    const nearResident = this.residents.find((r) =>
+      r.isNear(this.player.x, this.player.y),
+    );
+    if (nearResident) {
+      this.prompt.showAt(nearResident.sprite.x, nearResident.sprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.talkToResident(nearResident);
+      }
+      return;
+    }
+
     // Outdoor Mae talk / Build (daytime only when hut exists)
     if (this.mae.isNear(this.player.x, this.player.y)) {
       this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
@@ -717,6 +908,16 @@ export class TownScene extends Phaser.Scene {
     } else {
       this.prompt.hide();
       this.controls.consumeAction();
+    }
+  }
+
+  private talkToResident(resident: TownResident): void {
+    const recipe = lureById(resident.recipeId);
+    const name = recipe?.specialistName ?? "Neighbor";
+    if (resident.recipeId === BARKEEPER_LURE.id) {
+      this.hud.flash(`${name}: Porch is open — belly up inside come evening.`);
+    } else {
+      this.hud.flash(`${name}: Workin's done for now.`);
     }
   }
 
