@@ -10,6 +10,7 @@
  */
 
 import Phaser from "phaser";
+import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
 import { MATERIALS, type MaterialId } from "../data/materials";
 
@@ -72,6 +73,12 @@ export class Hud {
       .setDepth(this.depth);
 
     this.refresh();
+
+    // Removable DEBUG cheats — delete DebugPanel.ts + this call to remove
+    mountDebugPanel(scene, {
+      onRefresh: () => this.refresh(),
+      onFlash: (msg) => this.flash(msg),
+    });
   }
 
   private makePackButton(cx: number, cy: number): void {

@@ -1,0 +1,260 @@
+/**
+ * Removable on-screen DEBUG panel (phone-friendly).
+ *
+ * To delete later:
+ *  1. Delete this file (src/game/debug/DebugPanel.ts)
+ *  2. Remove the mountDebugPanel(...) call in Hud.ts
+ *  3. Remove the mountDebugPanel(...) call in BuildScene.ts
+ *
+ * Flip DEBUG_PANEL to false to hide without deleting.
+ */
+
+import Phaser from "phaser";
+import { GameState } from "../GameState";
+
+/** Master switch — set false (or delete this file + mounts) to kill the panel. */
+export const DEBUG_PANEL = true;
+
+const FLOORS = [1, 3, 5, 7] as const;
+const DEPTH = 1200;
+
+export interface DebugPanelHooks {
+  /** Refresh HUD / scene UI after a cheat changes state. */
+  onRefresh?: () => void;
+  /** Optional toast (uses Hud.flash when available). */
+  onFlash?: (message: string) => void;
+}
+
+/**
+ * Mount the DEBUG control on a scene. No-op when DEBUG_PANEL is false.
+ * Safe to call once per scene create().
+ */
+export function mountDebugPanel(
+  scene: Phaser.Scene,
+  hooks: DebugPanelHooks = {},
+): void {
+  if (!DEBUG_PANEL) return;
+  new DebugPanel(scene, hooks);
+}
+
+class DebugPanel {
+  private scene: Phaser.Scene;
+  private hooks: DebugPanelHooks;
+  private open = false;
+  private panelRoot: Phaser.GameObjects.GameObject[] = [];
+  private btnBg!: Phaser.GameObjects.Rectangle;
+
+  constructor(scene: Phaser.Scene, hooks: DebugPanelHooks) {
+    this.scene = scene;
+    this.hooks = hooks;
+    this.makeToggle();
+  }
+
+  private makeToggle(): void {
+    const { width } = this.scene.scale;
+    // Top-right, inside HUD_SAFE_TOP so the virtual stick ignores it
+    const cx = width - 36;
+    const cy = 28;
+
+    this.btnBg = this.scene.add
+      .rectangle(cx, cy, 56, 28, 0x3a2010, 0.92)
+      .setStrokeStyle(1, 0xe8a050, 0.9)
+      .setScrollFactor(0)
+      .setDepth(DEPTH)
+      .setInteractive({ useHandCursor: true });
+
+    this.scene.add
+      .text(cx, cy, "DEBUG", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "11px",
+        color: "#ffe0a0",
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(DEPTH + 1);
+
+    this.btnBg.on("pointerdown", () => this.toggle());
+  }
+
+  private toggle(): void {
+    if (this.open) this.closePanel();
+    else this.openPanel();
+  }
+
+  private closePanel(): void {
+    this.open = false;
+    for (const g of this.panelRoot) g.destroy();
+    this.panelRoot = [];
+  }
+
+  private openPanel(): void {
+    this.open = true;
+    const { width, height } = this.scene.scale;
+    const panelW = Math.min(280, width - 24);
+    const panelH = Math.min(360, height - 100);
+    const x = (width - panelW) / 2;
+    const y = 56;
+
+    const bg = this.scene.add
+      .rectangle(x, y, panelW, panelH, 0x1a1410, 0.96)
+      .setOrigin(0, 0)
+      .setStrokeStyle(2, 0xe8a050, 0.85)
+      .setScrollFactor(0)
+      .setDepth(DEPTH + 2)
+      .setInteractive();
+    bg.on("pointerdown", () => {
+      /* swallow so world / stick don't get the tap */
+    });
+    this.panelRoot.push(bg);
+
+    const title = this.scene.add
+      .text(x + 12, y + 10, "DEBUG · test seeds", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "15px",
+        color: "#ffe0a0",
+      })
+      .setScrollFactor(0)
+      .setDepth(DEPTH + 3);
+    this.panelRoot.push(title);
+
+    const close = this.scene.add
+      .text(x + panelW - 12, y + 10, "✕", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "16px",
+        color: "#c4a574",
+      })
+      .setOrigin(1, 0)
+      .setScrollFactor(0)
+      .setDepth(DEPTH + 3)
+      .setInteractive({ useHandCursor: true });
+    close.on("pointerdown", () => this.closePanel());
+    this.panelRoot.push(close);
+
+    let rowY = y + 44;
+    const addBtn = (
+      label: string,
+      color: number,
+      action: () => void,
+    ): void => {
+      const btn = this.scene.add
+        .text(x + panelW / 2, rowY, label, {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "14px",
+          color: "#fff8e7",
+          backgroundColor: `#${color.toString(16).padStart(6, "0")}`,
+          padding: { x: 14, y: 10 },
+        })
+        .setOrigin(0.5, 0)
+        .setScrollFactor(0)
+        .setDepth(DEPTH + 3)
+        .setInteractive({ useHandCursor: true });
+      btn.on("pointerdown", () => action());
+      this.panelRoot.push(btn);
+      rowY += 44;
+    };
+
+    addBtn("Fill pack ×100", 0x3a5a28, () => this.fillPack());
+    addBtn("Full heal", 0x2a5a5a, () => this.fullHeal());
+
+    // Floor row — four compact taps
+    const floorLabel = this.scene.add
+      .text(x + 12, rowY, "Dungeon floor", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "12px",
+        color: "#a89070",
+      })
+      .setScrollFactor(0)
+      .setDepth(DEPTH + 3);
+    this.panelRoot.push(floorLabel);
+    rowY += 22;
+
+    const gap = 8;
+    const cellW = (panelW - 24 - gap * (FLOORS.length - 1)) / FLOORS.length;
+    FLOORS.forEach((floor, i) => {
+      const cx = x + 12 + i * (cellW + gap) + cellW / 2;
+      const cell = this.scene.add
+        .text(cx, rowY, `F${floor}`, {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "15px",
+          color: "#fff8e7",
+          backgroundColor: "#5a3a22",
+          padding: { x: 12, y: 10 },
+        })
+        .setOrigin(0.5, 0)
+        .setScrollFactor(0)
+        .setDepth(DEPTH + 3)
+        .setInteractive({ useHandCursor: true });
+      cell.on("pointerdown", () => this.setFloor(floor));
+      this.panelRoot.push(cell);
+    });
+    rowY += 52;
+
+    addBtn("Reset continue streak", 0x4a3a28, () => this.resetStreak());
+    addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+  }
+
+  private flash(msg: string): void {
+    this.hooks.onFlash?.(msg);
+  }
+
+  private fillPack(): void {
+    GameState.seedAllMaterials(100);
+    this.flash("Pack filled ×100 (town kept).");
+    this.closePanel();
+    // Build yard draws inventory once — restart so the mat line updates
+    if (this.scene.scene.key === "Build") {
+      this.scene.time.delayedCall(50, () => {
+        this.scene.scene.restart({ flash: "Pack filled ×100 (town kept)." });
+      });
+      return;
+    }
+    this.hooks.onRefresh?.();
+  }
+
+  private fullHeal(): void {
+    GameState.recomputeMaxHp();
+    GameState.data.hp = GameState.data.maxHp;
+    GameState.save();
+    this.flash(`Full heal · HP ${GameState.data.hp}/${GameState.data.maxHp}`);
+    this.closePanel();
+    this.hooks.onRefresh?.();
+  }
+
+  private setFloor(floor: number): void {
+    GameState.data.dungeon.currentFloor = floor;
+    // Fresh dive into a chosen floor — streak would skew loot tests
+    GameState.data.dungeon.continueStreak = 0;
+    GameState.save();
+
+    const key = this.scene.scene.key;
+    if (key === "Dungeon") {
+      this.flash(`Jumping to floor ${floor}…`);
+      this.closePanel();
+      // Restart dungeon on the new floor (same HP — intentional for testing)
+      this.scene.time.delayedCall(80, () => {
+        this.scene.scene.restart();
+      });
+      return;
+    }
+
+    this.flash(`Floor set to ${floor} — enter Cave to dive.`);
+    this.closePanel();
+    // Town / forage HUD: refresh floor toast path via flash only (no scene restart)
+  }
+
+  private resetStreak(): void {
+    GameState.resetContinueStreak();
+    this.flash("Continue streak reset to 0.");
+    this.closePanel();
+  }
+
+  private wipeSave(): void {
+    GameState.reset();
+    this.flash("Save wiped — reloading town.");
+    this.closePanel();
+    // Do not call onRefresh — Build's refresh restarts the yard and races Town
+    this.scene.time.delayedCall(120, () => {
+      this.scene.scene.start("Town");
+    });
+  }
+}

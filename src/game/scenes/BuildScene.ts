@@ -32,6 +32,7 @@ import {
   isBorder,
   isReservedPortal,
 } from "../data/townGrid";
+import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
 
 /** Compact tile size so the full town fits in the build UI */
@@ -179,6 +180,14 @@ export class BuildScene extends Phaser.Scene {
       this.status.setText(data.flash);
       this.status.setColor("#a8c090");
     }
+
+    // Removable DEBUG cheats — delete DebugPanel.ts + this call to remove
+    mountDebugPanel(this, {
+      onFlash: (msg) => {
+        this.status.setText(msg);
+        this.status.setColor("#ffe0a0");
+      },
+    });
   }
 
   private invLine(): string {
