@@ -99,8 +99,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     name: "Campfire",
     color: 0xc45a28,
     footprint: { w: 1, h: 1 },
-    // Cheapest first build — one short Forest trip funds it
-    recipe: { wood: 3, scrap: 1 },
+    // Cheapest first build — one Forest trip (even after Forest soft-cap)
+    recipe: { wood: 2, scrap: 1 },
     benefit: "campfireRest",
     benefitText: "Full heal at the fire (A / walk-on)",
     description: "First thing Dustwell needs — a fire to rest by after the trail.",
@@ -112,7 +112,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     name: "Stash Shed",
     color: 0x6b4f2a,
     footprint: { w: 1, h: 1 },
-    // Second cheap build after the campfire
+    // Second cheap build after the campfire (Forest still funds wood+scrap)
     recipe: { wood: 6, scrap: 2 },
     benefit: "stashBonus",
     benefitText: "+20 inventory capacity",

@@ -1,5 +1,8 @@
 /**
- * Nearby forage zone — peaceful pickups (wood, herbs, hide, scrap).
+ * Nearby forage zone — peaceful pickups (wood, herbs, hide, light scrap).
+ * Soft-cap vs Cave: no ore/relics here. Early scrap is padded so Mae's first
+ * quest (Campfire) plus Stash still fit in one Forest sweep after stacking
+ * with the Cave-necessity soft-cap.
  * Walk over nodes or press A when close; return portal takes you home.
  */
 
@@ -112,7 +115,10 @@ export class ForageScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
 
     this.controls = new TouchControls(this);
-    this.hud = new Hud(this, "Gather glowing nodes · A or walk over · Town gate NW");
+    this.hud = new Hud(
+      this,
+      "Flats: wood/hide/herbs + light scrap · metal depth is Cave · Town NW",
+    );
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
@@ -123,7 +129,8 @@ export class ForageScene extends Phaser.Scene {
   }
 
   private spawnNodes(): NodeSpec[] {
-    // Light wildness: fixed-ish layout so foraging feels learnable
+    // Soft-cap vs Cave: no ore/relics. Scrap totals 3 so Campfire (1) + Stash (2)
+    // clear in one trip; wood totals 10 for campfire+stash wood costs.
     const pool: Array<{ mat: MaterialId; amount: number }> = [
       { mat: "wood", amount: 2 },
       { mat: "wood", amount: 3 },
@@ -131,10 +138,10 @@ export class ForageScene extends Phaser.Scene {
       { mat: "herbs", amount: 1 },
       { mat: "hide", amount: 1 },
       { mat: "hide", amount: 2 },
-      { mat: "scrap", amount: 1 },
       { mat: "scrap", amount: 2 },
-      { mat: "wood", amount: 1 },
-      { mat: "ore", amount: 1 },
+      { mat: "scrap", amount: 1 },
+      { mat: "wood", amount: 3 },
+      { mat: "wood", amount: 2 },
     ];
     const spots = [
       [4, 3], [7, 2], [10, 4], [13, 3],

@@ -404,6 +404,7 @@ export class TownScene extends Phaser.Scene {
 
   /**
    * Nearest enterable building whose footprint is within Chebyshev ≤ 1 of the player.
+   * Used after campfire checks (fire must beat doors when both are adjacent).
    * Prefer buildings over Mae when both are in range so hut doors stay usable
    * even when Mae is standing on her home tiles.
    */
@@ -456,33 +457,11 @@ export class TownScene extends Phaser.Scene {
 
     const actionReady = this.time.now >= this.actionUnlockAt;
 
-    // Doors win over outdoor Mae — evenings she's only reachable inside
-    const enterable = this.nearestEnterableBuilding();
-    if (enterable) {
-      const label = `enter:${enterable.buildingId}`;
-      if (this.nearLabel !== label) {
-        this.nearLabel = label;
-        const name = BUILDINGS[enterable.buildingId].name;
-        const maeHome =
-          enterable.buildingId === "maes_hut" && maeIsIndoors(true);
-        this.hud.setHint(
-          maeHome
-            ? `Press A to enter ${name} · Mae is inside`
-            : `Press A to enter ${name}`,
-        );
-      }
-      if (actionReady && this.controls.consumeAction()) {
-        this.enterBuilding(enterable.buildingId);
-      } else if (!actionReady) {
-        this.controls.consumeAction();
-      }
-      return;
-    }
-
     const onFire = this.onCampfireTile();
     const besideFire = this.nearCampfire();
 
-    // Built campfire beats Mae while on/beside so rest stays reliable.
+    // Campfire before doors — a fire beside hut/saloon/stash must still rest
+    // (review: nearestEnterableBuilding used to steal A forever near enterables).
     if (onFire || besideFire) {
       if (this.nearLabel !== "campfire") {
         this.nearLabel = "campfire";
@@ -505,6 +484,29 @@ export class TownScene extends Phaser.Scene {
       return;
     }
     this.campfireWalkRestDone = false;
+
+    // Doors win over outdoor Mae — evenings she's only reachable inside
+    const enterable = this.nearestEnterableBuilding();
+    if (enterable) {
+      const label = `enter:${enterable.buildingId}`;
+      if (this.nearLabel !== label) {
+        this.nearLabel = label;
+        const name = BUILDINGS[enterable.buildingId].name;
+        const maeHome =
+          enterable.buildingId === "maes_hut" && maeIsIndoors(true);
+        this.hud.setHint(
+          maeHome
+            ? `Press A to enter ${name} · Mae is inside`
+            : `Press A to enter ${name}`,
+        );
+      }
+      if (actionReady && this.controls.consumeAction()) {
+        this.enterBuilding(enterable.buildingId);
+      } else if (!actionReady) {
+        this.controls.consumeAction();
+      }
+      return;
+    }
 
     // Outdoor Mae talk / Build (daytime only when hut exists)
     if (this.mae.isNear(this.player.x, this.player.y)) {
