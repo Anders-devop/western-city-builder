@@ -1,12 +1,12 @@
 # Feature pipeline
 
-Updated: 2026-12-03 (Europe/Copenhagen) ~21:00
+Updated: 2026-12-03 (Europe/Copenhagen) ~21:45
 
 ## Stages
 
 `Concept` → `Briefed` → `Assigned` → `In PR` → `Playtest` → `Live`
 
-Only **one** major gameplay feature should be *Assigned* at a time unless the work is non-overlapping (e.g. UI skin + dungeon-only).
+Only **one** major gameplay feature should be *Assigned* at a time unless the work is non-overlapping (e.g. UI skin + dungeon-only, or **explicit parallel playtests**).
 
 ## In flight (do not start competing town work)
 
@@ -23,10 +23,19 @@ Only **one** major gameplay feature should be *Assigned* at a time unless the wo
 | ID | Concept | Status | Artifact |
 |----|---------|--------|----------|
 | D1 | Shared visual language (*Saloon Board*) | **In PR #16** — playtest | `cursor/d1-saloon-board-ui-5c89` |
+| WES-23 | **Lure three-way playtest** (director order) | **A / B / C — no winner yet** | Project `docs/wes-23-lure-three-way-playtest.md` |
 
-Spec: `docs/design/concepts/D1-visual-language.md`. Parallel-safe with #12–#14.
+### WES-23 variants (three builders → three PRs)
 
-## Next wave (after merges)
+| Track | Fantasy | Collapse? |
+|-------|---------|-----------|
+| **Lure A** | Catalog places **finished** building; resident moves in when conditions met | Wait for Game testing |
+| **Lure B** | **Sized lot** only; specialist arrives and builds | Wait for Game testing |
+| **Lure C** | Catalog places **site** only; gather; resident finishes | Wait for Game testing |
+
+Do **not** merge a single lure rule to live until Anders picks after reports. Fun-recommendation single verdict is **suspended**.
+
+## Next wave (after merges / after lure pick)
 
 | ID | Concept | Priority | Agent |
 |----|---------|----------|-------|
