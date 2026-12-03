@@ -28,6 +28,7 @@ import {
   type MaterialId,
   addLoot,
   canAfford,
+  formatMissingMaterials,
   payCost,
 } from "./data/materials";
 
@@ -292,7 +293,10 @@ class GameStateStore {
     const def = getPlaceable(placeableId);
     const recipe = effectiveRecipe(def, this.hasBenefit("tradeDiscount"));
     if (!canAfford(this.data.inventory, recipe)) {
-      return "Not enough materials.";
+      const missing = formatMissingMaterials(this.data.inventory, recipe);
+      return missing
+        ? `Can't afford — need ${missing}.`
+        : "Can't afford — not enough materials.";
     }
 
     this.data.inventory = payCost(this.data.inventory, recipe);

@@ -4,6 +4,10 @@
  *
  * Why a mini-grid here? Phone portrait can't show the full walkable town and a
  * long recipe list at once — this screen is the "dollhouse editor."
+ *
+ * After a successful PLACE we stay in the yard with the same selection when the
+ * piece can be laid again (roads) — roads should feel like drawing a path, not
+ * re-picking from the catalog every tile.
  */
 
 import Phaser from "phaser";
@@ -15,7 +19,12 @@ import {
   getPlaceable,
   type PlaceableId,
 } from "../data/buildings";
-import { MATERIALS, canAfford, type MaterialId } from "../data/materials";
+import {
+  MATERIALS,
+  canAfford,
+  formatMissingMaterials,
+  type MaterialId,
+} from "../data/materials";
 import {
   MAP_H,
   MAP_W,
@@ -30,6 +39,14 @@ const GRID = 24;
 const GRID_OX = 48;
 const GRID_OY = 88;
 
+/** Passed through scene.restart so keep-placing survives a redraw. */
+interface BuildResumeData {
+  resumePlaceable?: PlaceableId;
+  ghostGx?: number;
+  ghostGy?: number;
+  flash?: string;
+}
+
 export class BuildScene extends Phaser.Scene {
   private selected: PlaceableId | null = null;
   private ghostGx = 3;
@@ -42,7 +59,7 @@ export class BuildScene extends Phaser.Scene {
     super("Build");
   }
 
-  create(): void {
+  create(data?: BuildResumeData): void {
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor("#241910");
 
@@ -140,7 +157,27 @@ export class BuildScene extends Phaser.Scene {
       );
     }
 
+    // Keep-placing: restore the catalog pick after a successful PLACE redraw
+    if (data?.resumePlaceable) {
+      const def = getPlaceable(data.resumePlaceable);
+      const stillOk =
+        !def.unique || !GameState.ownedBuildings().includes(def.id as never);
+      if (stillOk) {
+        this.selected = data.resumePlaceable;
+        if (typeof data.ghostGx === "number") this.ghostGx = data.ghostGx;
+        if (typeof data.ghostGy === "number") this.ghostGy = data.ghostGy;
+        this.placeBtn.setAlpha(1);
+        this.highlightCatalog();
+      }
+    }
+
     this.refreshGhost();
+
+    if (data?.flash) {
+      // Lasting success line until the next ghost refresh / pick
+      this.status.setText(data.flash);
+      this.status.setColor("#a8c090");
+    }
   }
 
   private invLine(): string {
@@ -251,6 +288,7 @@ export class BuildScene extends Phaser.Scene {
       if (!already) {
         bg.on("pointerdown", () => {
           this.selected = b.id;
+          this.status.setColor("#c4a574");
           this.status.setText(
             `${b.name}: ${b.description}\nTap the grid, then PLACE or A.`,
           );
@@ -282,47 +320,110 @@ export class BuildScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Ghost colors:
+   * - green = legal tile + can afford
+   * - amber = legal tile but can't afford (the silent-fail case from playtest)
+   * - red = illegal tile (fence / gate / overlap)
+   */
   private refreshGhost(): void {
     this.ghostGfx.clear();
     if (!this.selected) return;
 
     const def = getPlaceable(this.selected);
     const { w, h } = def.footprint;
-    const err = GameState.canPlace(this.selected, this.ghostGx, this.ghostGy);
-    const ok = !err;
-    const fill = ok ? 0x5a8f4a : 0xb85c38;
+    const geomErr = GameState.canPlace(
+      this.selected,
+      this.ghostGx,
+      this.ghostGy,
+    );
+    const recipe = effectiveRecipe(
+      def,
+      GameState.hasBenefit("tradeDiscount"),
+    );
+    const afford = canAfford(GameState.data.inventory, recipe);
+    const missing = formatMissingMaterials(GameState.data.inventory, recipe);
+
+    let fill: number;
+    let stroke: number;
+    let statusColor: string;
+    let statusText: string;
+
+    if (geomErr) {
+      fill = 0xb85c38;
+      stroke = 0xe8a090;
+      statusColor = "#e8a090";
+      statusText = `${def.name}: ${geomErr}`;
+    } else if (!afford) {
+      // Amber — tile is fine, pack is not
+      fill = 0xc4893a;
+      stroke = 0xf0c060;
+      statusColor = "#f0c060";
+      statusText = missing
+        ? `${def.name}: Can't afford — need ${missing}.`
+        : `${def.name}: Can't afford — not enough materials.`;
+    } else {
+      fill = 0x5a8f4a;
+      stroke = 0xa8c090;
+      statusColor = "#c4a574";
+      statusText = `${def.name} at (${this.ghostGx},${this.ghostGy}) · PLACE / A`;
+    }
 
     for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
       const px = GRID_OX + t.gx * GRID;
       const py = GRID_OY + t.gy * GRID;
       this.ghostGfx.fillStyle(fill, 0.45);
       this.ghostGfx.fillRect(px + 1, py + 1, GRID - 2, GRID - 2);
-      this.ghostGfx.lineStyle(2, ok ? 0xa8c090 : 0xe8a090, 0.95);
+      this.ghostGfx.lineStyle(2, stroke, 0.95);
       this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
     }
 
-    this.status.setText(
-      err
-        ? `${def.name}: ${err}`
-        : `${def.name} at (${this.ghostGx},${this.ghostGy}) · PLACE / A`,
+    this.status.setColor(statusColor);
+    this.status.setText(statusText);
+
+    // Dim PLACE when unaffordable or illegal so the button matches the ghost
+    this.placeBtn.setAlpha(geomErr || !afford ? 0.45 : 1);
+    this.placeBtn.setBackgroundColor(
+      geomErr || !afford ? "#5a3a22" : "#3a5a28",
     );
   }
 
   private tryConfirm(): void {
     if (!this.selected) {
+      this.status.setColor("#e8a090");
       this.status.setText("Pick a building or road from the list first.");
       return;
     }
-    const err = GameState.placeAt(this.selected, this.ghostGx, this.ghostGy);
+
+    const placeableId = this.selected;
+    const gx = this.ghostGx;
+    const gy = this.ghostGy;
+    const err = GameState.placeAt(placeableId, gx, gy);
     if (err) {
-      this.status.setText(err);
+      // Keep the refusal visible: refreshGhost now includes afford amber + mats
       this.refreshGhost();
+      // If geom was fine but placeAt still refused, prefer placeAt's wording
+      if (!GameState.canPlace(placeableId, gx, gy)) {
+        // refreshGhost already set geom error
+      } else {
+        this.status.setColor("#f0c060");
+        this.status.setText(err);
+      }
       return;
     }
-    const name = getPlaceable(this.selected).name;
-    this.status.setText(`Placed ${name}!`);
-    this.selected = null;
-    this.placeBtn.setAlpha(0.4);
-    this.time.delayedCall(280, () => this.scene.restart());
+
+    const def = getPlaceable(placeableId);
+    const keepGoing =
+      !def.unique || !GameState.ownedBuildings().includes(def.id as never);
+
+    // Stay in Build; re-draw inventory / placed pieces; keep pick for roads
+    this.scene.restart({
+      resumePlaceable: keepGoing ? placeableId : undefined,
+      ghostGx: gx,
+      ghostGy: gy,
+      flash: keepGoing
+        ? `Placed ${def.name}! Tap next tile — still placing.`
+        : `Placed ${def.name}! Pick another piece or back to town.`,
+    } satisfies BuildResumeData);
   }
 }
