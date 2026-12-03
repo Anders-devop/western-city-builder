@@ -17,7 +17,7 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
      - **Foreman Mae** (wanders the town center) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**). You can also place **Mae's Foreman Hut** in the Build yard.
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT. Floors **3 / 5 / 7** are depth milestones with a boss-lite fight and a relic cache. After a clear: **Leave** (town) or **Continue** (next floor, same HP, stacking loot bonus). Local fog of war + explored minimap; a **floor map** scrap unlocks the full minimap only.
-4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement).
+4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement). In the Build yard you can **ROTATE** pieces (before or after place) and **MOVE** placed buildings/roads for free.
 5. Progress **autosaves** to `localStorage` (inventory, placements, roads, dungeon floor/seed). Old Vacant-plot saves migrate automatically.
 
 ### Success path (v1 checklist)
