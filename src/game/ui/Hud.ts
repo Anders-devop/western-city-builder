@@ -4,22 +4,22 @@
  * Interaction prompts are NOT here — when in range of an A-target, scenes show
  * a floating world-space A via InteractPrompt (no "A · rest" text boxes).
  *
- * D1 Saloon Board: backpack sheet uses shared Board chrome (outer + inset +
- * header + nails). Interactive pieces stay plain GameObjects with
+ * Why a backpack button? The old always-on "Pack 29/60: Wood…" line cluttered
+ * the screen. Capacity and counts now live in a panel you open on purpose.
+ *
+ * D1 Saloon Board: pack sheet uses shared Board chrome; rows keep WES-42
+ * material silhouette icons. Interactive pieces stay plain GameObjects with
  * scrollFactor(0) — not Containers (Phaser hit-testing drifts with camera).
  */
 
 import Phaser from "phaser";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
-<<<<<<< HEAD
 import {
   MATERIALS,
   materialIconKey,
   type MaterialId,
 } from "../data/materials";
-=======
-import { MATERIALS, type MaterialId } from "../data/materials";
 import {
   BOARD_HEADER_H,
   Fonts,
@@ -27,7 +27,6 @@ import {
   Theme,
   drawBoardChrome,
 } from "./theme";
->>>>>>> 3ed3d89 (Implement D1 Saloon Board visual language)
 
 /** Screen band reserved for HUD taps so the virtual stick does not steal them. */
 export const HUD_SAFE_TOP = 88;
@@ -142,16 +141,12 @@ export class Hud {
   }
 
   private makeInventoryPanel(x: number, y: number): void {
-<<<<<<< HEAD
-    const width = Math.min(220, this.scene.scale.width - 24);
+    const width = Math.min(220, this.scene.scale.width - SCREEN_MARGIN * 2);
+    // Tall enough for capacity line + several icon rows
     const height = 188;
     this.panelX = x;
     this.panelY = y;
     this.panelW = width;
-=======
-    const width = Math.min(220, this.scene.scale.width - SCREEN_MARGIN * 2);
-    const height = 176;
->>>>>>> 3ed3d89 (Implement D1 Saloon Board visual language)
 
     this.panelChrome = drawBoardChrome(this.scene, {
       x,
@@ -184,21 +179,11 @@ export class Hud {
       .setDepth(this.depth + 6)
       .setVisible(false);
 
-<<<<<<< HEAD
     this.panelCap = this.scene.add
-      .text(x + 10, y + 30, "", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "12px",
-        color: "#c4a574",
-=======
-    this.panelLines = this.scene.add
-      .text(x + 14, y + BOARD_HEADER_H + 10, "", {
+      .text(x + 14, y + BOARD_HEADER_H + 8, "", {
         fontFamily: Fonts.body,
-        fontSize: "13px",
-        color: Theme.ink,
-        lineSpacing: 4,
-        wordWrap: { width: width - 28 },
->>>>>>> 3ed3d89 (Implement D1 Saloon Board visual language)
+        fontSize: "12px",
+        color: Theme.inkMutedCss,
       })
       .setScrollFactor(0)
       .setDepth(this.depth + 6)
@@ -273,13 +258,14 @@ export class Hud {
     const held = (Object.keys(MATERIALS) as MaterialId[]).filter(
       (k) => inventory[k] > 0,
     );
+    const rowsTop = this.panelY + BOARD_HEADER_H + 28;
     if (held.length === 0) {
       const empty = this.scene.add
-        .text(this.panelX + 10, this.panelY + 52, "Empty — go forage or delve.", {
-          fontFamily: "Trebuchet MS, sans-serif",
+        .text(this.panelX + 14, rowsTop, "Empty — go forage or delve.", {
+          fontFamily: Fonts.body,
           fontSize: "13px",
-          color: "#e8d5b5",
-          wordWrap: { width: this.panelW - 20 },
+          color: Theme.ink,
+          wordWrap: { width: this.panelW - 28 },
         })
         .setScrollFactor(0)
         .setDepth(this.depth + 6)
@@ -288,19 +274,19 @@ export class Hud {
       return;
     }
 
-    let rowY = this.panelY + 50;
+    let rowY = rowsTop;
     for (const k of held) {
       const icon = this.scene.add
-        .image(this.panelX + 18, rowY + 8, materialIconKey(k))
+        .image(this.panelX + 22, rowY + 8, materialIconKey(k))
         .setDisplaySize(16, 16)
         .setScrollFactor(0)
         .setDepth(this.depth + 6)
         .setVisible(this.panelOpen);
       const label = this.scene.add
-        .text(this.panelX + 32, rowY, `${MATERIALS[k].name}  ${inventory[k]}`, {
-          fontFamily: "Trebuchet MS, sans-serif",
+        .text(this.panelX + 36, rowY, `${MATERIALS[k].name}  ${inventory[k]}`, {
+          fontFamily: Fonts.body,
           fontSize: "13px",
-          color: "#e8d5b5",
+          color: Theme.ink,
         })
         .setScrollFactor(0)
         .setDepth(this.depth + 6)

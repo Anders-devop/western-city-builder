@@ -34,11 +34,7 @@ import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
-<<<<<<< HEAD
 import { Theme } from "../ui/theme";
-=======
-import { Fonts, Theme } from "../ui/theme";
->>>>>>> 3ed3d89 (Implement D1 Saloon Board visual language)
 
 /** Natural light pool used to punch holes in the night/evening wash. */
 interface TownLight {
@@ -202,39 +198,11 @@ export class TownScene extends Phaser.Scene {
       void body;
     }
 
-<<<<<<< HEAD
     // No permanent world title chip — HUD / toasts carry place names
 
     // D5: sky strip + wash (+ local light cutouts) so Day/Evening/Night is felt
     this.createPeriodOverlay();
     this.refreshPeriodChrome(true);
-=======
-    // Title sits in world space below the HUD band
-    this.add
-      .text(MAP_W * TILE * 0.5, TILE + 8, "Dustwell · Frontier Town", {
-        fontFamily: Fonts.display,
-        fontSize: "16px",
-        color: Theme.ink,
-        backgroundColor: "#1A141066",
-        padding: { x: 8, y: 4 },
-      })
-      .setOrigin(0.5)
-      .setDepth(5);
-
-    // Screen-space so the period stays readable while the camera follows
-    this.periodText = this.add
-      .text(this.scale.width * 0.5, 72, "", {
-        fontFamily: Fonts.body,
-        fontSize: "12px",
-        color: Theme.inkMutedCss,
-        backgroundColor: "#1A141055",
-        padding: { x: 6, y: 2 },
-      })
-      .setOrigin(0.5)
-      .setDepth(8)
-      .setScrollFactor(0);
-    this.refreshPeriodLabel();
->>>>>>> 3ed3d89 (Implement D1 Saloon Board visual language)
 
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
