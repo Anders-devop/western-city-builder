@@ -34,6 +34,32 @@ export function canAfford(inv: Inventory, cost: Partial<Inventory>): boolean {
   );
 }
 
+/** How much of each recipe mat the pack is short (empty when affordable). */
+export function missingMaterials(
+  inv: Inventory,
+  cost: Partial<Inventory>,
+): { id: MaterialId; short: number }[] {
+  return (Object.keys(cost) as MaterialId[])
+    .map((id) => {
+      const need = cost[id] ?? 0;
+      const have = inv[id] ?? 0;
+      return { id, short: Math.max(0, need - have) };
+    })
+    .filter((m) => m.short > 0);
+}
+
+/** Player-facing "need 3 more Wood, 1 more Ore" line for Build UI. */
+export function formatMissingMaterials(
+  inv: Inventory,
+  cost: Partial<Inventory>,
+): string {
+  const miss = missingMaterials(inv, cost);
+  if (miss.length === 0) return "";
+  return miss
+    .map((m) => `${m.short} more ${MATERIALS[m.id].name}`)
+    .join(", ");
+}
+
 export function payCost(inv: Inventory, cost: Partial<Inventory>): Inventory {
   const next = { ...inv };
   for (const k of Object.keys(cost) as MaterialId[]) {
