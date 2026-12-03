@@ -17,6 +17,7 @@ export const Theme = {
   accentHot: 0xe8b86d,
   danger: 0xa63d2e,
   success: 0x5f7a45,
+  /** CSS helpers for scene clear / text that need #hex */
   bgCss: "#1A1410",
   panelCss: "#2E2118",
   panelRaisedCss: "#3D2A1A",
@@ -71,29 +72,28 @@ export function drawBoardChrome(
 
   const g = scene.add.graphics().setDepth(depth).setScrollFactor(scrollFactor);
 
+  // 1. Outer plate
   g.fillStyle(Theme.panel, alpha);
   g.fillRoundedRect(x, y, width, height, BOARD_RADIUS);
   g.lineStyle(2, Theme.accent, 1);
   g.strokeRoundedRect(x, y, width, height, BOARD_RADIUS);
 
+  // 2. Inner inset (routed wood)
   g.lineStyle(1, Theme.inkMuted, 0.45);
   g.strokeRoundedRect(x + 3, y + 3, width - 6, height - 6, 4);
 
+  // 3. Header strip
   g.fillStyle(Theme.panelRaised, 1);
   g.fillRect(x + 2, y + 2, width - 4, headerHeight);
 
+  // 4. Corner nails (4×4, inset 6px)
   g.fillStyle(Theme.accent, 1);
   const nail = 4;
   const inset = 6;
   g.fillRect(x + inset, y + inset, nail, nail);
   g.fillRect(x + width - inset - nail, y + inset, nail, nail);
   g.fillRect(x + inset, y + height - inset - nail, nail, nail);
-  g.fillRect(
-    x + width - inset - nail,
-    y + height - inset - nail,
-    nail,
-    nail,
-  );
+  g.fillRect(x + width - inset - nail, y + height - inset - nail, nail, nail);
 
   return g;
 }

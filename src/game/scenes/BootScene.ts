@@ -5,6 +5,7 @@
 import Phaser from "phaser";
 import { GameState } from "../GameState";
 import { APP_VERSION } from "../../version";
+import { Fonts, Theme } from "../ui/theme";
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -29,13 +30,13 @@ export class BootScene extends Phaser.Scene {
     this.makeTextures();
 
     const { width, height } = this.scale;
-    this.cameras.main.setBackgroundColor("#1a1410");
+    this.cameras.main.setBackgroundColor(Theme.bgCss);
 
     this.add
-      .text(width / 2, height / 2 - 40, "WESTERN CITY BUILDER", {
-        fontFamily: "Trebuchet MS, sans-serif",
+      .text(width / 2, height / 2 - 40, "Dustwell", {
+        fontFamily: Fonts.display,
         fontSize: "28px",
-        color: "#f0d9b5",
+        color: Theme.ink,
         align: "center",
       })
       .setOrigin(0.5);
@@ -46,9 +47,9 @@ export class BootScene extends Phaser.Scene {
         height / 2 + 8,
         `Dusty frontier · rebuild your town · v${APP_VERSION}`,
         {
-          fontFamily: "Trebuchet MS, sans-serif",
+          fontFamily: Fonts.body,
           fontSize: "15px",
-          color: "#a89070",
+          color: Theme.inkMutedCss,
         },
       )
       .setOrigin(0.5);
@@ -60,9 +61,9 @@ export class BootScene extends Phaser.Scene {
         height / 2 + 50,
         seeded ? `Tap to ride out · pack seeded ×${matsParam}` : "Tap to ride out",
         {
-          fontFamily: "Trebuchet MS, sans-serif",
+          fontFamily: Fonts.body,
           fontSize: "18px",
-          color: "#c4a574",
+          color: Theme.accentCss,
         },
       )
       .setOrigin(0.5);
@@ -236,58 +237,51 @@ export class BootScene extends Phaser.Scene {
     }
   }
 
-  /** Simple drawn icons so the town can drop ALL-CAPS text labels. */
+  /**
+   * D1 silhouettes (~32px art): one-fill shapes, readable as black-on-white.
+   * Forest = ground + 3 pines; Cave = mound + arch; Backpack = body/flap/straps.
+   */
   private makeIconTextures(): void {
     if (!this.textures.exists("icon-backpack")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Leather pack body
-      g.fillStyle(0x6b4226, 1);
-      g.fillRoundedRect(6, 10, 20, 20, 3);
-      g.lineStyle(2, 0x3d2a1a, 1);
-      g.strokeRoundedRect(6, 10, 20, 20, 3);
+      // Body
+      g.fillStyle(Theme.inkMuted, 1);
+      g.fillRoundedRect(7, 10, 18, 18, 3);
       // Flap
-      g.fillStyle(0x8b5a2b, 1);
-      g.fillRoundedRect(6, 8, 20, 8, 2);
-      // Buckle
-      g.fillStyle(0xd4a017, 1);
-      g.fillRect(14, 10, 4, 4);
-      // Straps
-      g.lineStyle(2, 0x5a3a22, 1);
-      g.strokeCircle(11, 8, 4);
-      g.strokeCircle(21, 8, 4);
+      g.fillStyle(Theme.inkMuted, 1);
+      g.fillRoundedRect(6, 7, 20, 7, 2);
+      // Straps (vertical)
+      g.lineStyle(2, Theme.inkMuted, 1);
+      g.lineBetween(11, 8, 11, 14);
+      g.lineBetween(21, 8, 21, 14);
+      // Buckle scrap
+      g.fillStyle(Theme.accent, 1);
+      g.fillRect(14, 11, 4, 3);
       g.generateTexture("icon-backpack", 32, 32);
       g.destroy();
     }
 
     if (!this.textures.exists("icon-forest")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Trunk
-      g.fillStyle(0x5a3a22, 1);
-      g.fillRect(14, 20, 4, 10);
-      // Canopy layers
-      g.fillStyle(0x3d6b35, 1);
-      g.fillTriangle(16, 2, 4, 16, 28, 16);
-      g.fillStyle(0x5a8f4a, 1);
-      g.fillTriangle(16, 6, 6, 18, 26, 18);
-      g.fillStyle(0x7aaf5a, 1);
-      g.fillTriangle(16, 10, 9, 20, 23, 20);
+      // Ground bar + 3 pine triangles (center tallest) + tiny stump
+      g.fillStyle(Theme.inkMuted, 1);
+      g.fillRect(4, 26, 24, 4);
+      g.fillTriangle(8, 26, 2, 12, 14, 12);
+      g.fillTriangle(16, 26, 6, 4, 26, 4);
+      g.fillTriangle(24, 26, 18, 12, 30, 12);
+      g.fillRect(14, 24, 4, 3);
       g.generateTexture("icon-forest", 32, 32);
       g.destroy();
     }
 
     if (!this.textures.exists("icon-cave")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Rock mound
-      g.fillStyle(0x4a3a32, 1);
+      // Soft mountain mound
+      g.fillStyle(Theme.inkMuted, 1);
       g.fillEllipse(16, 18, 28, 22);
-      g.fillStyle(0x6b5344, 1);
-      g.fillEllipse(16, 16, 24, 18);
-      // Dark mouth
-      g.fillStyle(0x1a1410, 1);
-      g.fillEllipse(16, 20, 12, 14);
-      // Inner shadow
-      g.fillStyle(0x0a0806, 1);
-      g.fillEllipse(16, 22, 8, 10);
+      // Dark arch mouth
+      g.fillStyle(Theme.bg, 1);
+      g.fillEllipse(16, 22, 12, 14);
       g.generateTexture("icon-cave", 32, 32);
       g.destroy();
     }

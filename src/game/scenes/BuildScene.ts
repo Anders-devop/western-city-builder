@@ -38,6 +38,13 @@ import {
 } from "../data/townGrid";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
+import {
+  BOARD_HEADER_H,
+  Fonts,
+  SCREEN_MARGIN,
+  Theme,
+  drawBoardChrome,
+} from "../ui/theme";
 
 /** Compact tile size so the full town fits in the build UI */
 const GRID = 24;
@@ -90,7 +97,7 @@ export class BuildScene extends Phaser.Scene {
 
   create(data?: BuildResumeData): void {
     const { width, height } = this.scale;
-    this.cameras.main.setBackgroundColor("#241910");
+    this.cameras.main.setBackgroundColor(Theme.bgCss);
 
     // Phaser keeps class fields across scene.restart — always clear, then
     // re-apply only what the resume payload explicitly asks for.
@@ -102,25 +109,56 @@ export class BuildScene extends Phaser.Scene {
     this.ghostRotation = 0;
 
     this.add
-      .rectangle(0, 0, width, height, 0x1a1410, 0.92)
+      .rectangle(0, 0, width, height, Theme.bg, 0.92)
       .setOrigin(0)
       .setScrollFactor(0);
 
+<<<<<<< HEAD
     // Menu chrome: short tool hint stays; title is first-visit intro only
     this.hint = this.add
       .text(
         width / 2,
         20,
         "List under the map · or tap a placed piece to rotate / move",
+=======
+    // Light Board chrome for the Build header strip only (D1)
+    const headerW = width - SCREEN_MARGIN * 2;
+    drawBoardChrome(this, {
+      x: SCREEN_MARGIN,
+      y: 6,
+      width: headerW,
+      height: 52,
+      depth: 1,
+      scrollFactor: 0,
+      headerHeight: BOARD_HEADER_H,
+      alpha: 0.96,
+    });
+
+    this.add
+      .text(width / 2, 14, "Town Rebuild", {
+        fontFamily: Fonts.display,
+        fontSize: "17px",
+        color: Theme.ink,
+      })
+      .setOrigin(0.5)
+      .setDepth(2);
+
+    this.hint = this.add
+      .text(
+        width / 2,
+        40,
+        "Pick below · or tap a placed piece to rotate / move",
+>>>>>>> 3ed3d89 (Implement D1 Saloon Board visual language)
         {
-          fontFamily: "Trebuchet MS, sans-serif",
-          fontSize: "10px",
-          color: "#a89070",
+          fontFamily: Fonts.body,
+          fontSize: "11px",
+          color: Theme.inkMutedCss,
           align: "center",
           wordWrap: { width: width - 20 },
         },
       )
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(2);
 
     // Compact one-line mats so Scrap never wraps/clips on 390px phones
     this.add.text(width / 2, 52, this.invLine(), {
