@@ -1,5 +1,6 @@
 /**
- * Nearby forage zone — peaceful pickups (wood, herbs, hide, scrap).
+ * Nearby forage zone — peaceful pickups (wood, herbs, hide, light scrap).
+ * Soft-capped vs Cave: no ore/relics here so deeper builds need a dungeon trip.
  * Walk over nodes or press A when close; return portal takes you home.
  */
 
@@ -112,7 +113,10 @@ export class ForageScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
 
     this.controls = new TouchControls(this);
-    this.hud = new Hud(this, "Gather glowing nodes · A or walk over · Town gate NW");
+    this.hud = new Hud(
+      this,
+      "Flats: wood/hide/herbs · metal is in the Cave · Town NW",
+    );
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
@@ -123,7 +127,8 @@ export class ForageScene extends Phaser.Scene {
   }
 
   private spawnNodes(): NodeSpec[] {
-    // Light wildness: fixed-ish layout so foraging feels learnable
+    // Soft-cap vs Cave: Forest funds the first shed (wood/scrap/hide/herbs)
+    // but never ore/relics — those stay canyon-only so Workshop/Well need a dive.
     const pool: Array<{ mat: MaterialId; amount: number }> = [
       { mat: "wood", amount: 2 },
       { mat: "wood", amount: 3 },
@@ -131,10 +136,11 @@ export class ForageScene extends Phaser.Scene {
       { mat: "herbs", amount: 1 },
       { mat: "hide", amount: 1 },
       { mat: "hide", amount: 2 },
-      { mat: "scrap", amount: 1 },
+      // Just enough scrap for Stash Shed (recipe needs 2) — not a metal farm
       { mat: "scrap", amount: 2 },
+      { mat: "wood", amount: 2 },
       { mat: "wood", amount: 1 },
-      { mat: "ore", amount: 1 },
+      { mat: "herbs", amount: 1 },
     ];
     const spots = [
       [4, 3], [7, 2], [10, 4], [13, 3],
@@ -162,6 +168,16 @@ export class ForageScene extends Phaser.Scene {
       this.hud.flash(`+${got} ${MATERIALS[mat].name}`);
     } else {
       this.hud.flash("Pack full — build a Stash Shed!");
+    }
+    // After the flats are nearly empty, nudge the Cave so Forest doesn't
+    // feel like the whole economy (phone-friendly one-liner, not a softlock).
+    const left = this.pickups.countActive(true);
+    if (left <= 2 && GameState.data.dungeon.deepestFloor < 1) {
+      this.time.delayedCall(700, () => {
+        if (this.scene.isActive()) {
+          this.hud.flash("Flats are bare of metal — Cave has ore & relics.");
+        }
+      });
     }
     this.hud.refresh();
   }
