@@ -24,10 +24,18 @@ import {
   type DungeonMap,
   type Tile,
 } from "../systems/DungeonGenerator";
+import { nextStepToward, openNeighbors } from "../systems/enemyPathing";
 
 const TILE = 36;
 const FOG_DEPTH = 80;
 const UI_DEPTH = 1000;
+/** Melee reach — shared by swing hit-test and A-button priority / hints. */
+const ATTACK_REACH = 46;
+/** How close to a chest before A can open it (only if nothing to swing at). */
+const CHEST_REACH = 40;
+/** How far enemies start chasing (bosses use a wider ring). */
+const AGGRO_NORMAL = 220;
+const AGGRO_BOSS = 300;
 
 export class DungeonScene extends Phaser.Scene {
   private player!: Player;
@@ -216,7 +224,8 @@ export class DungeonScene extends Phaser.Scene {
     const goalBit = this.milestone
       ? ` · BOSS: ${this.milestone.boss.name}`
       : ` · ${GameState.depthGoalText()}`;
-    this.idleHint = `Canyon floor ${this.floor}${goalBit}${bonusBit} · A strike / chests`;
+    // Context line: what A does when nothing is specially nearby
+    this.idleHint = `Canyon floor ${this.floor}${goalBit}${bonusBit} · A = attack`;
     this.hud = new Hud(this, this.idleHint);
 
     if (GameState.hasBenefit("dungeonHint")) {
@@ -345,6 +354,7 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   update(_t: number, dt: number): void {
+    // B1: once clearFloor / flee starts, never rewrite the HUD hint again
     if (!this.player?.active || this.leaving) return;
     if (this.choosing) {
       this.controls.getMoveVector();
@@ -355,7 +365,7 @@ export class DungeonScene extends Phaser.Scene {
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.player.move(this.controls.getMoveVector(), 155);
     this.hud.refresh();
-    this.chasePlayer();
+    this.chasePlayer(dt);
     this.updateHintArrow();
     this.updateBossLabel();
     this.revealAroundPlayer(false);
@@ -382,46 +392,90 @@ export class DungeonScene extends Phaser.Scene {
       ) < 42;
 
     const canOverwriteHint = this.time.now >= this.hintHoldUntil;
+    const foeInRange = this.nearestEnemyInReach(ATTACK_REACH);
+    const chestInRange = this.nearestChestInReach(CHEST_REACH);
 
-    if (nearExit) {
-      if (this.bossAlive) {
-        if (canOverwriteHint) {
-          this.hud.setHint(
-            `Defeat ${this.milestone?.boss.name ?? "the boss"} before the EXIT opens`,
-          );
-        }
-      } else {
-        if (canOverwriteHint) {
-          this.hud.setHint(
-            this.milestone
-              ? "Press A to claim milestone — then Leave or Continue"
-              : "Press A to clear floor — then Leave or Continue",
-          );
-        }
-        if (this.controls.consumeAction()) {
-          this.clearFloor();
-        }
-        return;
+    // EXIT claim wins only when no foe is in melee — otherwise fight first
+    if (nearExit && !this.bossAlive && !foeInRange) {
+      if (canOverwriteHint) {
+        this.hud.setHint(
+          this.milestone
+            ? "A = claim milestone (Leave or Continue)"
+            : "A = clear floor (Leave or Continue)",
+        );
       }
-    } else if (canOverwriteHint && (!this.bossAlive || !this.milestone)) {
-      this.hud.setHint(this.idleHint);
+      if (this.controls.consumeAction()) {
+        this.clearFloor();
+      }
+      return;
     }
 
-    let nearBoss: Phaser.Physics.Arcade.Sprite | null = null;
+    if (nearExit && this.bossAlive && canOverwriteHint) {
+      this.hud.setHint(
+        `Defeat ${this.milestone?.boss.name ?? "the boss"} — EXIT stays shut`,
+      );
+    } else if (canOverwriteHint) {
+      // Context-sensitive A hint (combat UX)
+      if (foeInRange) {
+        const kind = (foeInRange.getData("kind") as string) || "foe";
+        const label =
+          kind === "boss"
+            ? ((foeInRange.getData("bossName") as string) || "boss")
+            : kind === "bandit"
+              ? "bandit"
+              : kind === "coyote"
+                ? "coyote"
+                : "foe";
+        this.hud.setHint(`A = attack ${label}`);
+      } else if (chestInRange) {
+        this.hud.setHint("A = open chest");
+      } else if (nearExit && this.bossAlive) {
+        // already set above
+      } else {
+        this.hud.setHint(this.idleHint);
+      }
+    }
+
+    // A-button priority: melee first, chests only when nothing to hit
+    if (this.controls.consumeAction()) {
+      if (foeInRange && this.attackCooldown <= 0) {
+        this.swingAttack();
+      } else if (chestInRange && !foeInRange) {
+        this.openChest(chestInRange);
+      } else if (this.attackCooldown <= 0) {
+        this.swingAttack();
+      }
+    }
+  }
+
+  private nearestEnemyInReach(
+    reach: number,
+  ): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = reach;
     this.enemies.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
-      if (!s.active || !s.getData("isBoss") || !s.visible) return true;
+      if (!s.active || !s.visible) return true;
       const d = Phaser.Math.Distance.Between(
         this.player.x,
         this.player.y,
         s.x,
         s.y,
       );
-      if (d < 52) nearBoss = s;
+      if (d <= bestD) {
+        bestD = d;
+        best = s;
+      }
       return true;
     });
+    return best;
+  }
 
-    let nearChest: Phaser.Physics.Arcade.Sprite | null = null;
+  private nearestChestInReach(
+    reach: number,
+  ): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = reach;
     this.chests.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
       if (s.getData("opened") || !s.visible) return true;
@@ -431,19 +485,13 @@ export class DungeonScene extends Phaser.Scene {
         s.x,
         s.y,
       );
-      if (d < 40) nearChest = s;
+      if (d <= bestD) {
+        bestD = d;
+        best = s;
+      }
       return true;
     });
-
-    if (this.controls.consumeAction()) {
-      if (nearBoss && this.attackCooldown <= 0) {
-        this.swingAttack();
-      } else if (nearChest && !nearBoss) {
-        this.openChest(nearChest);
-      } else if (this.attackCooldown <= 0) {
-        this.swingAttack();
-      }
-    }
+    return best;
   }
 
   private revealAroundPlayer(_force: boolean): void {
@@ -603,10 +651,18 @@ export class DungeonScene extends Phaser.Scene {
     this.bossLabel.setPosition(b.x, b.y - size - 10);
   }
 
-  private chasePlayer(): void {
+  /**
+   * B2: chase via tile BFS so coyotes route around walls instead of pinning
+   * on a corner. Stuck timer picks a random open neighbor when progress dies.
+   */
+  private chasePlayer(dt: number): void {
+    const playerTx = Math.floor(this.player.x / TILE);
+    const playerTy = Math.floor(this.player.y / TILE);
+
     this.enemies.children.each((c) => {
       const e = c as Phaser.Physics.Arcade.Sprite;
       if (!e.active) return true;
+
       const dist = Phaser.Math.Distance.Between(
         e.x,
         e.y,
@@ -614,15 +670,71 @@ export class DungeonScene extends Phaser.Scene {
         this.player.y,
       );
       const isBoss = Boolean(e.getData("isBoss"));
-      const aggro = isBoss ? 280 : 200;
-      if (dist < aggro) {
-        const speed = isBoss
-          ? (e.getData("bossSpeed") as number)
-          : 48 + this.floor * 3;
-        this.physics.moveToObject(e, this.player, speed);
-      } else {
+      const aggro = isBoss ? AGGRO_BOSS : AGGRO_NORMAL;
+      if (dist >= aggro) {
         e.setVelocity(0, 0);
+        e.setData("stuckMs", 0);
+        e.setData("lastX", e.x);
+        e.setData("lastY", e.y);
+        return true;
       }
+
+      const speed = isBoss
+        ? (e.getData("bossSpeed") as number)
+        : 52 + this.floor * 3;
+
+      // Close enough: drive straight into the player for contact damage
+      if (dist < TILE * 0.85) {
+        this.physics.moveToObject(e, this.player, speed);
+        e.setData("stuckMs", 0);
+        return true;
+      }
+
+      const ex = Math.floor(e.x / TILE);
+      const ey = Math.floor(e.y / TILE);
+      const step = nextStepToward(
+        this.mapTiles,
+        { x: ex, y: ey },
+        { x: playerTx, y: playerTy },
+      );
+
+      let targetX = this.player.x;
+      let targetY = this.player.y;
+      if (step) {
+        targetX = step.x * TILE + TILE / 2;
+        targetY = step.y * TILE + TILE / 2;
+      }
+
+      // Stuck detection — if we barely moved while chasing, sidestep
+      const lastX = (e.getData("lastX") as number) ?? e.x;
+      const lastY = (e.getData("lastY") as number) ?? e.y;
+      const moved = Phaser.Math.Distance.Between(e.x, e.y, lastX, lastY);
+      let stuckMs = (e.getData("stuckMs") as number) ?? 0;
+      if (moved < 2.5) stuckMs += dt;
+      else stuckMs = 0;
+      e.setData("stuckMs", stuckMs);
+      e.setData("lastX", e.x);
+      e.setData("lastY", e.y);
+
+      if (stuckMs > 450) {
+        const opens = openNeighbors(this.mapTiles, ex, ey);
+        if (opens.length > 0) {
+          // Prefer a neighbor closer to the player; fall back to any open tile
+          opens.sort(
+            (a, b) =>
+              Math.abs(a.x - playerTx) +
+              Math.abs(a.y - playerTy) -
+              (Math.abs(b.x - playerTx) + Math.abs(b.y - playerTy)),
+          );
+          const pick =
+            opens[stuckMs > 900 ? Math.floor(Math.random() * opens.length)! : 0]!;
+          targetX = pick.x * TILE + TILE / 2;
+          targetY = pick.y * TILE + TILE / 2;
+        }
+        if (stuckMs > 1200) e.setData("stuckMs", 0);
+      }
+
+      this.physics.moveTo(e, targetX, targetY, speed);
       return true;
     });
   }
@@ -640,7 +752,6 @@ export class DungeonScene extends Phaser.Scene {
 
   private swingAttack(): void {
     this.attackCooldown = 280;
-    const reach = 46;
     const dmg = GameState.playerDamage();
     const swipe = this.add
       .circle(this.player.x, this.player.y, 18, 0xf0d9b5, 0.35)
@@ -662,7 +773,7 @@ export class DungeonScene extends Phaser.Scene {
         e.x,
         e.y,
       );
-      if (d <= reach) {
+      if (d <= ATTACK_REACH) {
         const hp = (e.getData("hp") as number) - dmg;
         e.setData("hp", hp);
         e.setTintFill(0xffffff);
@@ -740,6 +851,7 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   private clearFloor(): void {
+    // Lock update() first so the "Press A to clear…" hint cannot clobber (B1)
     this.leaving = true;
     this.choosing = true;
 
@@ -762,7 +874,10 @@ export class DungeonScene extends Phaser.Scene {
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
     GameState.markFloorCleared(this.floor);
-    this.hud.flash(`${banner}${parts ? ` ${parts}` : ""}`);
+    const msg = `${banner}${parts ? ` ${parts}` : ""}`;
+    this.idleHint = msg;
+    // Hold longer than the Leave/Continue panel so update never rewrites it
+    this.flashHeld(msg, 4000);
     this.showLeaveOrContinue();
   }
 

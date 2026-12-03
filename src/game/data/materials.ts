@@ -15,11 +15,26 @@ export interface MaterialDef {
 
 export const MATERIALS: Record<MaterialId, MaterialDef> = {
   wood: { id: "wood", name: "Wood", color: 0x8b5a2b, tip: "Planks & frames" },
-  ore: { id: "ore", name: "Ore", color: 0x7a8a9a, tip: "Tools & nails" },
+  ore: {
+    id: "ore",
+    name: "Ore",
+    color: 0x7a8a9a,
+    tip: "Canyon only — tools & nails",
+  },
   hide: { id: "hide", name: "Hide", color: 0xa67c52, tip: "Leather & tents" },
   herbs: { id: "herbs", name: "Herbs", color: 0x5a8f4a, tip: "Healing & trade" },
-  relics: { id: "relics", name: "Relics", color: 0xd4a017, tip: "Rare canyon finds" },
-  scrap: { id: "scrap", name: "Scrap", color: 0x6b6b6b, tip: "Broken metal bits" },
+  relics: {
+    id: "relics",
+    name: "Relics",
+    color: 0xd4a017,
+    tip: "Canyon only — rare depth finds",
+  },
+  scrap: {
+    id: "scrap",
+    name: "Scrap",
+    color: 0x6b6b6b,
+    tip: "Forest scraps a little; Cave has more",
+  },
 };
 
 export type Inventory = Record<MaterialId, number>;

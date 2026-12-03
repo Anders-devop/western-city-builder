@@ -49,7 +49,7 @@ export function buildAdvice(): BuildAdvice {
   const packUsed = GameState.totalItems();
 
   const howToPlay =
-    "Loop: Forest (quick mats) → Cave (deeper haul) → talk to me → rebuild the town.";
+    "Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Forest alone won't finish the town.";
 
   const missing = STARTER_ORDER.filter((id) => !owned.has(id));
   // Any catalog building not in starter order (future-proof)
@@ -71,14 +71,32 @@ export function buildAdvice(): BuildAdvice {
       suggestText = `Next up: ${def.name}. You've got the mats — open the yard and plant it. (${def.benefitText})`;
     } else {
       const short = formatMissingMaterials(inv, recipe);
-      suggestText = `I'd chase ${def.name} next (${def.benefitText}). Still short: ${short}.`;
+      const needsCave = missingMaterials(inv, recipe).some(
+        (m) => m.id === "ore" || m.id === "relics" || m.id === "scrap",
+      );
+      const caveBit = needsCave
+        ? " Cave gate's where ore and relics come from."
+        : "";
+      suggestText = `I'd chase ${def.name} next (${def.benefitText}). Still short: ${short}.${caveBit}`;
     }
   }
 
-  const forageNudge =
-    packUsed <= THIN_PACK
-      ? "Pack's thin — hit the Forest gate for wood/scrap, or the Cave for ore and rarer finds."
-      : null;
+  const deepest = GameState.data.dungeon.deepestFloor;
+  const shortOnCanyon =
+    (inv.ore ?? 0) < 3 || (inv.relics ?? 0) < 1 || (inv.scrap ?? 0) < 4;
+
+  let forageNudge: string | null = null;
+  if (packUsed <= THIN_PACK) {
+    forageNudge =
+      "Pack's thin — Forest for wood/hide, then the Cave for ore and scrap depth.";
+  } else if (deepest < 1 && (owned.has("stash") || shortOnCanyon)) {
+    // After the first shed (or when canyon mats are clearly missing), push Cave
+    forageNudge =
+      "Stash is fine from the flats — but Workshop, Well, and Mae's hut want canyon ore. Take the Cave gate when you're ready.";
+  } else if (deepest < 3 && shortOnCanyon) {
+    forageNudge =
+      "Need more metal? Push a Cave floor or two — ore and relics don't grow in the sagebrush.";
+  }
 
   return { howToPlay, suggestId, suggestText, forageNudge };
 }
