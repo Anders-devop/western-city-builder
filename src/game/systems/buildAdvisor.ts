@@ -6,9 +6,9 @@
 import {
   BUILDINGS,
   BUILDING_LIST,
-  effectiveRecipe,
   type BuildingId,
 } from "../data/buildings";
+import { isLureSiteBuilding } from "../data/lureRecipes";
 import {
   canAfford,
   formatMissingMaterials,
@@ -16,14 +16,15 @@ import {
   type Inventory,
 } from "../data/materials";
 import { GameState } from "../GameState";
+import { evaluateLure } from "./lureAdvisor";
 
 /** Prefer these early rebuilds when the town is still empty / thin. */
 const STARTER_ORDER: BuildingId[] = [
   "stash",
+  "well",
   "workshop",
   "watchtower",
   "maes_hut",
-  "well",
   "saloon",
   "trading_post",
 ];
@@ -44,15 +45,15 @@ export interface BuildAdvice {
 
 export function buildAdvice(): BuildAdvice {
   const owned = new Set(GameState.ownedBuildings());
+  const completed = new Set(GameState.completedBuildings());
   const inv = GameState.data.inventory;
-  const hasTrade = GameState.hasBenefit("tradeDiscount");
   const packUsed = GameState.totalItems();
 
   const howToPlay =
-    "Loop: Forest (quick mats) → Cave (deeper haul) → talk to me → rebuild the town.";
+    "Loop: Forest (quick mats) → Cave (deeper haul) → talk to me → rebuild the town. Landmark sites need a neighbor to finish — ask who might move in.";
 
+  // Unique catalog pieces not yet planted (sites count as planted)
   const missing = STARTER_ORDER.filter((id) => !owned.has(id));
-  // Any catalog building not in starter order (future-proof)
   for (const def of BUILDING_LIST) {
     if (!owned.has(def.id) && !missing.includes(def.id)) missing.push(def.id);
   }
@@ -60,14 +61,28 @@ export function buildAdvice(): BuildAdvice {
   let suggestId: BuildingId | null = null;
   let suggestText: string;
 
-  if (missing.length === 0) {
+  // Lure C: if Saloon site is up but unfinished, steer to the lure checklist
+  const saloonOwned = owned.has("saloon");
+  const saloonDone = completed.has("saloon");
+  if (saloonOwned && !saloonDone) {
+    const lure = evaluateLure();
+    suggestId = "saloon";
+    suggestText = `Saloon site's planted — ${lure.stillShort}`;
+  } else if (missing.length === 0) {
     suggestText =
       "Town's looking proud — every landmark's up. Lay more roads if you like, or delve deeper.";
   } else {
-    suggestId = pickSuggestion(missing, inv, hasTrade, owned.size === 0);
+    suggestId = pickSuggestion(missing, inv, owned.size === 0);
     const def = BUILDINGS[suggestId];
-    const recipe = effectiveRecipe(def, hasTrade);
-    if (canAfford(inv, recipe)) {
+    const recipe = GameState.placementRecipe(suggestId);
+    if (isLureSiteBuilding(suggestId)) {
+      if (canAfford(inv, recipe)) {
+        suggestText = `Next up: plant the ${def.name} site (frame only). A barkeeper finishes it when the town's ready.`;
+      } else {
+        const short = formatMissingMaterials(inv, recipe);
+        suggestText = `I'd plant the ${def.name} site next. Still short for the frame: ${short}.`;
+      }
+    } else if (canAfford(inv, recipe)) {
       suggestText = `Next up: ${def.name}. You've got the mats — open the yard and plant it. (${def.benefitText})`;
     } else {
       const short = formatMissingMaterials(inv, recipe);
@@ -90,7 +105,6 @@ export function buildAdvice(): BuildAdvice {
 function pickSuggestion(
   missing: BuildingId[],
   inv: Inventory,
-  hasTrade: boolean,
   emptyTown: boolean,
 ): BuildingId {
   if (emptyTown) {
@@ -99,7 +113,7 @@ function pickSuggestion(
   }
 
   const affordable = missing.filter((id) =>
-    canAfford(inv, effectiveRecipe(BUILDINGS[id], hasTrade)),
+    canAfford(inv, GameState.placementRecipe(id)),
   );
   if (affordable.length > 0) return affordable[0]!;
 
@@ -107,7 +121,7 @@ function pickSuggestion(
   let best = missing[0]!;
   let bestShort = Number.POSITIVE_INFINITY;
   for (const id of missing) {
-    const recipe = effectiveRecipe(BUILDINGS[id], hasTrade);
+    const recipe = GameState.placementRecipe(id);
     const short = missingMaterials(inv, recipe).reduce((n, m) => n + m.short, 0);
     if (short < bestShort) {
       bestShort = short;

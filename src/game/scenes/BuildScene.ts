@@ -16,12 +16,12 @@ import {
   BUILDINGS,
   PLACEABLE_LIST,
   ROADS,
-  effectiveRecipe,
   getPlaceable,
   nextRotation,
   type PlaceableId,
   type Rotation,
 } from "../data/buildings";
+import { isLureSiteBuilding } from "../data/lureRecipes";
 import {
   MATERIALS,
   canAfford,
@@ -376,17 +376,40 @@ export class BuildScene extends Phaser.Scene {
       const selected =
         this.editing?.kind === "building" && this.editing.id === p.id;
       if (selected && this.relocating) continue;
+      const site = GameState.isConstructionSite(p);
+      // Sites: dashed scaffold look, no permanent name label (WES-22 / Lure C)
       this.add
-        .rectangle(cx, cy, w * GRID - 3, h * GRID - 3, def.color, 1)
-        .setStrokeStyle(selected ? 3 : 2, selected ? 0xffe08a : 0xf0d9b5);
-      this.add
-        .text(cx, cy, def.name.split(" ")[0]!, {
-          fontSize: "8px",
-          color: "#fff8e7",
-          fontFamily: "Trebuchet MS, sans-serif",
-          align: "center",
-        })
-        .setOrigin(0.5);
+        .rectangle(
+          cx,
+          cy,
+          w * GRID - 3,
+          h * GRID - 3,
+          def.color,
+          site ? 0.35 : 1,
+        )
+        .setStrokeStyle(
+          selected ? 3 : 2,
+          selected ? 0xffe08a : site ? 0xc4a574 : 0xf0d9b5,
+        );
+      if (site) {
+        // Scaffold X — readable on phone without a text tag
+        this.add
+          .text(cx, cy, "╳", {
+            fontSize: "14px",
+            color: "#c4a574",
+            fontFamily: "Trebuchet MS, sans-serif",
+          })
+          .setOrigin(0.5);
+      } else {
+        this.add
+          .text(cx, cy, def.name.split(" ")[0]!, {
+            fontSize: "8px",
+            color: "#fff8e7",
+            fontFamily: "Trebuchet MS, sans-serif",
+            align: "center",
+          })
+          .setOrigin(0.5);
+      }
       if (p.rotation !== 0) {
         this.add
           .text(cx, cy - (h * GRID) / 2 + 6, `${p.rotation}°`, {
@@ -423,13 +446,20 @@ export class BuildScene extends Phaser.Scene {
         : GameState.data.roads.find((r) => r.id === target.id);
     if (!live) return;
     const def = getPlaceable(target.placeableId);
+    const site =
+      target.kind === "building" &&
+      GameState.isConstructionSite(
+        live as (typeof GameState.data.placements)[number],
+      );
     this.scene.restart({
       resumeEdit: target,
       relocating: false,
       ghostGx: live.gx,
       ghostGy: live.gy,
       ghostRotation: live.rotation,
-      flash: `${def.name} selected — ROTATE or MOVE.`,
+      flash: site
+        ? `Saloon site — ROTATE / MOVE / CLEAR.`
+        : `${def.name} selected — ROTATE or MOVE.`,
     } satisfies BuildResumeData);
   }
 
@@ -460,7 +490,6 @@ export class BuildScene extends Phaser.Scene {
   private drawCatalog(startY: number): void {
     const { width } = this.scale;
     const owned = new Set(GameState.ownedBuildings());
-    const hasTrade = GameState.hasBenefit("tradeDiscount");
     const colW = (width - 28) / 2;
     const rowH = 36;
 
@@ -469,12 +498,13 @@ export class BuildScene extends Phaser.Scene {
       const row = Math.floor(i / 2);
       const x = 12 + col * (colW + 4);
       const y = startY + row * rowH;
-      const recipe = effectiveRecipe(b, hasTrade);
+      const recipe = GameState.placementRecipe(b.id);
       const recipeText = (Object.keys(recipe) as MaterialId[])
         .map((k) => `${recipe[k]}${MATERIALS[k].name[0]}`)
         .join(" ");
       const already = b.unique && owned.has(b.id as never);
       const afford = canAfford(GameState.data.inventory, recipe);
+      const siteRow = b.kind === "building" && isLureSiteBuilding(b.id);
       const bgColor =
         already ? 0x333333 : this.selected === b.id ? 0x6b4a28 : 0x3a2a1a;
 
@@ -485,15 +515,22 @@ export class BuildScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: !already });
 
       const fp = `${b.footprint.w}×${b.footprint.h}`;
-      const title = already ? `${b.name} ✓` : `${b.name} ${fp}`;
+      const title = already
+        ? siteRow
+          ? `${b.name} site ✓`
+          : `${b.name} ✓`
+        : siteRow
+          ? `${b.name} site ${fp}`
+          : `${b.name} ${fp}`;
 
       this.add.text(x + 6, y + 2, title, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "11px",
         color: already ? "#888" : "#f0d9b5",
       });
-      const tip =
-        b.kind === "road"
+      const tip = siteRow
+        ? "Frame only — neighbor finishes"
+        : b.kind === "road"
           ? b.benefitText
           : b.benefitText.length > 28
             ? `${b.benefitText.slice(0, 26)}…`
@@ -512,7 +549,9 @@ export class BuildScene extends Phaser.Scene {
             ghostGx: this.ghostGx,
             ghostGy: this.ghostGy,
             ghostRotation: 0,
-            flash: `${b.name}: tap grid, ROTATE, then PLACE.`,
+            flash: siteRow
+              ? `${b.name} site: tap grid, ROTATE, then PLACE (scaffold).`
+              : `${b.name}: tap grid, ROTATE, then PLACE.`,
           } satisfies BuildResumeData);
         });
       }
@@ -560,10 +599,17 @@ export class BuildScene extends Phaser.Scene {
     return { rotation: this.ghostRotation };
   }
 
+  private editingSite(): boolean {
+    if (!this.editing || this.editing.kind !== "building") return false;
+    const live = GameState.data.placements.find((p) => p.id === this.editing!.id);
+    return !!live && GameState.isConstructionSite(live);
+  }
+
   private refreshActionButtons(): void {
     const placing = !!this.selected;
     const editing = !!this.editing && !this.relocating;
     const moving = !!this.editing && this.relocating;
+    const siteEdit = editing && this.editingSite();
 
     this.rotateBtn.setAlpha(placing || editing || moving ? 1 : 0.35);
     this.rotateBtn.setBackgroundColor(
@@ -575,6 +621,13 @@ export class BuildScene extends Phaser.Scene {
       this.placeBtn.setAlpha(1);
       this.placeBtn.setBackgroundColor("#3a5a28");
       this.moveBtn.setVisible(false);
+      this.cancelBtn.setVisible(true).setAlpha(1);
+    } else if (siteEdit) {
+      // Lure C sites: CLEAR frees the footprint (like clearing a lot stake)
+      this.placeBtn.setText("CLEAR");
+      this.placeBtn.setAlpha(1);
+      this.placeBtn.setBackgroundColor("#6b2020");
+      this.moveBtn.setVisible(true).setAlpha(1);
       this.cancelBtn.setVisible(true).setAlpha(1);
     } else if (editing) {
       this.placeBtn.setText("PLACE");
@@ -636,12 +689,13 @@ export class BuildScene extends Phaser.Scene {
     );
 
     const freeMove = this.relocating;
-    const recipe = effectiveRecipe(
-      def,
-      GameState.hasBenefit("tradeDiscount"),
-    );
+    const recipe = GameState.placementRecipe(placeableId);
     const afford = freeMove || canAfford(GameState.data.inventory, recipe);
     const missing = formatMissingMaterials(GameState.data.inventory, recipe);
+    const sitePlace =
+      !freeMove &&
+      def.kind === "building" &&
+      isLureSiteBuilding(def.id);
 
     let fill: number;
     let stroke: number;
@@ -667,7 +721,9 @@ export class BuildScene extends Phaser.Scene {
       statusColor = "#c4a574";
       statusText = freeMove
         ? `Move ${def.name} → (${this.ghostGx},${this.ghostGy}) ${rotLabel} · CONFIRM`
-        : `${def.name} at (${this.ghostGx},${this.ghostGy}) ${rotLabel} · PLACE / A`;
+        : sitePlace
+          ? `Saloon site at (${this.ghostGx},${this.ghostGy}) ${rotLabel} · PLACE scaffold`
+          : `${def.name} at (${this.ghostGx},${this.ghostGy}) ${rotLabel} · PLACE / A`;
     }
 
     for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
@@ -779,6 +835,20 @@ export class BuildScene extends Phaser.Scene {
       return;
     }
 
+    // Lure C: CLEAR unfinished site from the edit tray
+    if (this.editing && !this.relocating && this.editingSite()) {
+      const err = GameState.clearConstructionSite(this.editing.id);
+      if (err) {
+        this.status.setColor("#e8a090");
+        this.status.setText(err);
+        return;
+      }
+      this.scene.restart({
+        flash: "Saloon site cleared.",
+      } satisfies BuildResumeData);
+      return;
+    }
+
     if (!this.selected) {
       this.status.setColor("#e8a090");
       this.status.setText(
@@ -835,14 +905,18 @@ export class BuildScene extends Phaser.Scene {
       nextGy = nudged.gy;
     }
 
+    const sitePlaced =
+      def.kind === "building" && isLureSiteBuilding(def.id as never);
     this.scene.restart({
       resumePlaceable: keepGoing ? placeableId : undefined,
       ghostGx: nextGx,
       ghostGy: nextGy,
       ghostRotation: this.ghostRotation,
-      flash: keepGoing
-        ? `Placed ${def.name}! Tap next tile — still placing.`
-        : `Placed ${def.name}! Pick another piece or back to town.`,
+      flash: sitePlaced
+        ? "Saloon site staked! Gather mats — Mae tips what's short."
+        : keepGoing
+          ? `Placed ${def.name}! Tap next tile — still placing.`
+          : `Placed ${def.name}! Pick another piece or back to town.`,
     } satisfies BuildResumeData);
   }
 

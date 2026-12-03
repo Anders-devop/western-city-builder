@@ -97,7 +97,8 @@ class DebugPanel {
     this.open = true;
     const { width, height } = this.scene.scale;
     const panelW = Math.min(280, width - 24);
-    const panelH = Math.min(420, height - 90);
+    // Extra rows for Lure C cheats — keep readable on 390×780
+    const panelH = Math.min(520, height - 80);
     const x = (width - panelW) / 2;
     const y = 56;
 
@@ -231,7 +232,39 @@ class DebugPanel {
     });
     rowY += 52;
 
+    // Lure C Try Live cheats
+    addBtn("Lure: force ready", 0x5a3a18, () => this.forceLure());
+    addBtn("Lure: reset", 0x4a2a28, () => this.resetLure());
+
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+  }
+
+  private forceLure(): void {
+    const msg = GameState.debugForceLureReady();
+    this.flash(msg);
+    this.closePanel();
+    const key = this.scene.scene.key;
+    this.scene.time.delayedCall(80, () => {
+      if (key === "Build") {
+        this.scene.scene.restart({ flash: msg });
+      } else {
+        this.scene.scene.start("Town", { skipHeal: true });
+      }
+    });
+  }
+
+  private resetLure(): void {
+    const msg = GameState.debugResetLure();
+    this.flash(msg);
+    this.closePanel();
+    const key = this.scene.scene.key;
+    this.scene.time.delayedCall(80, () => {
+      if (key === "Build") {
+        this.scene.scene.restart({ flash: msg });
+      } else {
+        this.scene.scene.start("Town", { skipHeal: true });
+      }
+    });
   }
 
   private setTownPeriod(period: TownPeriod): void {

@@ -2,10 +2,17 @@
  * RPG-style talk with Foreman Mae.
  * She greets first; the player picks what to ask. Answers stay in-character,
  * then the menu comes back so you can ask something else or open the yard.
+ *
+ * Lure C: "Who might move in?" shows a checklist Board for the barkeeper path.
  */
 
 import Phaser from "phaser";
 import type { BuildAdvice } from "../systems/buildAdvisor";
+import {
+  evaluateLure,
+  formatLureBoardBody,
+  lureTalkUnlocked,
+} from "../systems/lureAdvisor";
 
 export type NpcDialogueResult = "build" | "close";
 
@@ -33,11 +40,13 @@ export class NpcDialogue {
     const { width, height } = scene.scale;
     const depth = 1100;
     this.panelW = Math.min(width - 24, 340);
-    this.panelH = 340;
+    // Tall enough for lure checklist + up to 5 rows on 390×780
+    this.panelH = Math.min(420, height - 200);
     this.cx = width / 2;
-    this.cy = Math.min(height * 0.4, height - 250);
-    // Leave room under Mae's line for 4 thumb-friendly choice rows
-    this.optionsTop = this.cy + 16;
+    // Sit upper-mid so virtual stick / A stay clear
+    this.cy = Math.min(height * 0.38, height - this.panelH / 2 - 100);
+    // Options grow upward from the panel bottom (phone-safe)
+    this.optionsTop = this.cy + this.panelH / 2 - 48;
 
     this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
     this.root.setVisible(false);
@@ -68,9 +77,9 @@ export class NpcDialogue {
     this.body = scene.add
       .text(this.cx - this.panelW / 2 + 14, this.cy - this.panelH / 2 + 40, "", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "13px",
+        fontSize: "12px",
         color: "#e8d5b5",
-        lineSpacing: 5,
+        lineSpacing: 3,
         wordWrap: { width: this.panelW - 28 },
       })
       .setOrigin(0, 0)
@@ -78,15 +87,15 @@ export class NpcDialogue {
 
     this.root.add([dim, panel, title, this.body]);
 
-    // Pre-create option slots (max 4) — labels swap per menu
-    for (let i = 0; i < 4; i++) {
+    // Pre-create option slots (max 5) — greeting needs lure choice + yard + goodbye
+    for (let i = 0; i < 5; i++) {
       const t = scene.add
-        .text(this.cx, this.optionsTop + i * 46, "", {
+        .text(this.cx, this.optionsTop, "", {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "13px",
           color: "#fff8e7",
           backgroundColor: "#3a2e22",
-          padding: { x: 12, y: 8 },
+          padding: { x: 12, y: 7 },
           align: "center",
           wordWrap: { width: this.panelW - 40 },
         })
@@ -131,7 +140,7 @@ export class NpcDialogue {
     this.body.setText(
       "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?",
     );
-    this.setOptions([
+    const opts: MenuOption[] = [
       {
         label: "› How do I play?",
         run: () => this.showHowToPlay(),
@@ -140,6 +149,15 @@ export class NpcDialogue {
         label: "› What should I build next?",
         run: () => this.showSuggestion(),
       },
+    ];
+    // Lure C: unlock after Stash (Campfire stand-in until #14 merges)
+    if (lureTalkUnlocked()) {
+      opts.push({
+        label: "› Who might move in?",
+        run: () => this.showLureBoard(),
+      });
+    }
+    opts.push(
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
@@ -148,7 +166,8 @@ export class NpcDialogue {
         label: "› Never mind",
         run: () => this.finish("close"),
       },
-    ]);
+    );
+    this.setOptions(opts);
   }
 
   private showHowToPlay(): void {
@@ -184,11 +203,40 @@ export class NpcDialogue {
     const forage = this.advice?.forageNudge;
     const lines = [`Mae: ${suggest}`, forage ? `\n\nMae: ${forage}` : ""];
     this.body.setText(lines.join(""));
-    this.setOptions([
+    const opts: MenuOption[] = [
       {
         label: "› How do I play?",
         run: () => this.showHowToPlay(),
       },
+    ];
+    if (lureTalkUnlocked()) {
+      opts.push({
+        label: "› Who might move in?",
+        run: () => this.showLureBoard(),
+      });
+    }
+    opts.push(
+      {
+        label: "› Open the Build yard",
+        run: () => this.finish("build"),
+      },
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(opts);
+  }
+
+  /** Lure C checklist Board — one focus recipe + still-short line. */
+  private showLureBoard(): void {
+    const status = evaluateLure();
+    this.body.setText(formatLureBoardBody(status));
+    this.setOptions([
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
@@ -206,9 +254,13 @@ export class NpcDialogue {
 
   private setOptions(options: MenuOption[]): void {
     this.clearOptions();
+    const rowH = 42;
+    // Stack upward from panel bottom so long Mae body text stays readable
+    const firstY = this.optionsTop - (options.length - 1) * rowH;
     options.forEach((opt, i) => {
       const t = this.optionTexts[i];
       if (!t) return;
+      t.setY(firstY + i * rowH);
       t.setText(opt.label);
       t.setVisible(true);
       // Fresh handlers each menu (removeAll avoids stacking)
@@ -219,6 +271,8 @@ export class NpcDialogue {
         t.setStyle({ backgroundColor: "#3a5a28", color: "#fff8e7" });
       } else if (opt.label.includes("Never mind") || opt.label.includes("Goodbye")) {
         t.setStyle({ backgroundColor: "#2a2118", color: "#c4a574" });
+      } else if (opt.label.includes("Who might move in")) {
+        t.setStyle({ backgroundColor: "#4a3a22", color: "#ffe0a0" });
       } else {
         t.setStyle({ backgroundColor: "#3a2e22", color: "#fff8e7" });
       }

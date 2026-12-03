@@ -14,6 +14,7 @@ import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
 import { buildAdvice } from "../systems/buildAdvisor";
+import { evaluateLure } from "../systems/lureAdvisor";
 import {
   getTownPeriod,
   maeIsIndoors,
@@ -117,21 +118,54 @@ export class TownScene extends Phaser.Scene {
       );
       const cx = (placed.gx + w / 2) * TILE;
       const cy = (placed.gy + h / 2) * TILE;
-      this.add
-        .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, def.color)
-        .setStrokeStyle(2, 0xf0d9b5)
-        .setDepth(3);
-      this.add
-        .text(cx, cy - (isEnterable(placed.buildingId) ? 6 : 0), def.name.split(" ")[0]!, {
-          fontSize: w > 1 || h > 1 ? "12px" : "11px",
-          color: "#fff8e7",
-          fontFamily: "Trebuchet MS, sans-serif",
-          align: "center",
-        })
-        .setOrigin(0.5)
-        .setDepth(4);
+      const site = GameState.isConstructionSite(placed);
+      const finished = !site;
 
-      if (isEnterable(placed.buildingId)) {
+      // Sites: scaffold silhouette, dashed stroke, NO permanent name label
+      const rect = this.add
+        .rectangle(
+          cx,
+          cy,
+          w * TILE - 8,
+          h * TILE - 8,
+          def.color,
+          site ? 0.4 : 1,
+        )
+        .setStrokeStyle(2, site ? 0xc4a574 : 0xf0d9b5)
+        .setDepth(3);
+      if (site) {
+        rect.setData("lureSite", placed.id);
+        // Corner scaffold marks (no text tags)
+        const hw = (w * TILE - 8) / 2 - 4;
+        const hh = (h * TILE - 8) / 2 - 4;
+        for (const [ox, oy] of [
+          [-hw, -hh],
+          [hw, -hh],
+          [-hw, hh],
+          [hw, hh],
+        ] as const) {
+          this.add
+            .rectangle(cx + ox, cy + oy, 6, 6, 0xc4a574, 0.9)
+            .setDepth(4);
+        }
+      } else {
+        this.add
+          .text(
+            cx,
+            cy - (isEnterable(placed.buildingId) ? 6 : 0),
+            def.name.split(" ")[0]!,
+            {
+              fontSize: w > 1 || h > 1 ? "12px" : "11px",
+              color: "#fff8e7",
+              fontFamily: "Trebuchet MS, sans-serif",
+              align: "center",
+            },
+          )
+          .setOrigin(0.5)
+          .setDepth(4);
+      }
+
+      if (finished && isEnterable(placed.buildingId)) {
         // South-edge door hint so phones can spot "walk up and press A"
         const doorX = cx;
         const doorY = (placed.gy + h) * TILE - 10;
@@ -218,6 +252,125 @@ export class TownScene extends Phaser.Scene {
         `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
       );
     }
+
+    // Lure C: resume mid-build, or start when conditions + site are ready
+    this.time.delayedCall(500, () => this.tryLureConstruction());
+  }
+
+  /**
+   * When the Saloon site + town conditions are met, the barkeeper arrives
+   * and finishes the building with a short staging animation.
+   */
+  private tryLureConstruction(): void {
+    if (this.dialogue.isOpen()) {
+      this.time.delayedCall(400, () => this.tryLureConstruction());
+      return;
+    }
+
+    const pendingId = GameState.data.lure.pendingConstructionId;
+    if (pendingId != null) {
+      const pending = GameState.data.placements.find((p) => p.id === pendingId);
+      if (pending && GameState.buildingPhaseOf(pending) === "constructing") {
+        this.playLureConstruction(pending);
+        return;
+      }
+    }
+
+    const status = evaluateLure();
+    if (!status.ready || !status.site) return;
+
+    const err = GameState.beginLureConstruction();
+    if (err) {
+      this.hud.flash(err);
+      return;
+    }
+    const site = GameState.data.placements.find(
+      (p) => p.id === status.site!.id,
+    );
+    if (site) this.playLureConstruction(site);
+  }
+
+  /** 2–3 step scaffold → finished Saloon; toast + pulse; no permanent labels. */
+  private playLureConstruction(site: PlacedBuilding): void {
+    const { w, h } = GameState.footprintFor(site.buildingId, site.rotation);
+    const cx = (site.gx + w / 2) * TILE;
+    const cy = (site.gy + h / 2) * TILE;
+    const def = BUILDINGS[site.buildingId];
+
+    this.hud.flash("Barkeeper rode in — raising the Saloon");
+
+    // Specialist silhouette walks in from the Forest gate
+    const barkeeper = this.add
+      .rectangle(2.5 * TILE, 9 * TILE, 18, 28, 0x5a3a28)
+      .setStrokeStyle(2, 0xf0d9b5)
+      .setDepth(12)
+      .setAlpha(0.9);
+
+    this.tweens.add({
+      targets: barkeeper,
+      x: cx,
+      y: cy + 10,
+      duration: 1400,
+      ease: "Sine.easeInOut",
+      onComplete: () => {
+        // Construction pulse on the footprint (accentHot-ish)
+        const pulse = this.add
+          .rectangle(cx, cy, w * TILE - 4, h * TILE - 4, 0xe07040, 0.35)
+          .setStrokeStyle(3, 0xe8a050)
+          .setDepth(11);
+
+        this.tweens.add({
+          targets: pulse,
+          alpha: 0.15,
+          scaleX: 1.06,
+          scaleY: 1.06,
+          yoyo: true,
+          duration: 350,
+          repeat: 2,
+        });
+
+        // Grow the building in 3 steps over ~5s
+        const shell = this.add
+          .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, def.color, 0.55)
+          .setStrokeStyle(2, 0xf0d9b5)
+          .setDepth(10)
+          .setScale(0.55);
+
+        this.tweens.add({
+          targets: shell,
+          scaleX: 0.78,
+          scaleY: 0.78,
+          alpha: 0.75,
+          duration: 1600,
+          delay: 200,
+          onComplete: () => {
+            this.tweens.add({
+              targets: shell,
+              scaleX: 1,
+              scaleY: 1,
+              alpha: 1,
+              duration: 1600,
+              onComplete: () => {
+                GameState.completeLureConstruction(site.id);
+                pulse.destroy();
+                barkeeper.destroy();
+                this.hud.flash("Saloon's up — barkeeper moved in!");
+                // Refresh town so doors / benefits / finished look land cleanly
+                this.time.delayedCall(700, () => {
+                  this.controls.destroy();
+                  this.dialogue.destroy();
+                  this.scene.start("Town", {
+                    skipHeal: true,
+                    spawnX: this.player.x,
+                    spawnY: this.player.y,
+                  });
+                });
+              },
+            });
+          },
+        });
+      },
+    });
   }
 
   private hasMaeHut(): boolean {
@@ -338,7 +491,9 @@ export class TownScene extends Phaser.Scene {
     let bestDist = Number.POSITIVE_INFINITY;
 
     for (const placed of GameState.data.placements) {
+      // Lure C sites are not enterable until the resident finishes them
       if (!isEnterable(placed.buildingId)) continue;
+      if (GameState.isConstructionSite(placed)) continue;
       const { w, h } = GameState.footprintFor(
         placed.buildingId,
         placed.rotation,

@@ -19,6 +19,11 @@ import {
   type Rotation,
 } from "./data/buildings";
 import {
+  FOCUS_LURE,
+  isLureSiteBuilding,
+  sitePlacementRecipe,
+} from "./data/lureRecipes";
+import {
   footprintTiles,
   inBounds,
   isBorder,
@@ -44,6 +49,9 @@ import {
 
 const SAVE_KEY = "western-city-builder-v1";
 
+/** Lure C: scaffold → constructing → finished landmark. */
+export type BuildPhase = "site" | "constructing" | "complete";
+
 export interface PlacedBuilding {
   id: number;
   buildingId: BuildingId;
@@ -52,6 +60,18 @@ export interface PlacedBuilding {
   gy: number;
   /** Clockwise orientation; 90/270 swaps footprint w↔h */
   rotation: Rotation;
+  /**
+   * Lure C phase. Missing / undefined = complete (legacy saves + normal buildings).
+   * Sites reserve the footprint but do not grant benefits.
+   */
+  phase?: BuildPhase;
+}
+
+/** Persist lure progress across Town visits (construction resume). */
+export interface LureSave {
+  barkeeperSettled: boolean;
+  /** Placement id mid-construction; finish on next Town enter if set. */
+  pendingConstructionId: number | null;
 }
 
 export interface PlacedRoad {
@@ -94,6 +114,7 @@ export interface SaveData {
   hp: number;
   maxHp: number;
   nextPlacementId: number;
+  lure: LureSave;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -113,6 +134,13 @@ interface LegacySaveV1 {
   maxHp?: number;
 }
 
+function defaultLure(): LureSave {
+  return {
+    barkeeperSettled: false,
+    pendingConstructionId: null,
+  };
+}
+
 function defaultSave(): SaveData {
   return {
     version: 2,
@@ -129,7 +157,27 @@ function defaultSave(): SaveData {
     hp: 100,
     maxHp: 100,
     nextPlacementId: 1,
+    lure: defaultLure(),
   };
+}
+
+function normalizeLure(raw: Partial<LureSave> | undefined): LureSave {
+  const base = defaultLure();
+  if (!raw || typeof raw !== "object") return base;
+  return {
+    barkeeperSettled: !!raw.barkeeperSettled,
+    pendingConstructionId:
+      typeof raw.pendingConstructionId === "number"
+        ? raw.pendingConstructionId
+        : null,
+  };
+}
+
+function normalizePhase(raw: unknown): BuildPhase | undefined {
+  if (raw === "site" || raw === "constructing" || raw === "complete") {
+    return raw;
+  }
+  return undefined;
 }
 
 /** Keep dungeon progress fields complete across old saves / partial merges. */
@@ -184,20 +232,25 @@ function migrateV1(legacy: LegacySaveV1): SaveData {
   return next;
 }
 
-/** Fill missing rotation on older v2 saves so rotate/relocate always has a value. */
+/** Fill missing rotation / phase on older v2 saves. */
 function normalizePlacements(
   raw: PlacedBuilding[] | undefined,
 ): PlacedBuilding[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((p) => p && p.buildingId in BUILDINGS)
-    .map((p) => ({
-      id: p.id,
-      buildingId: p.buildingId,
-      gx: p.gx,
-      gy: p.gy,
-      rotation: normalizeRotation(p.rotation),
-    }));
+    .map((p) => {
+      const phase = normalizePhase(p.phase);
+      const next: PlacedBuilding = {
+        id: p.id,
+        buildingId: p.buildingId,
+        gx: p.gx,
+        gy: p.gy,
+        rotation: normalizeRotation(p.rotation),
+      };
+      if (phase) next.phase = phase;
+      return next;
+    });
 }
 
 function normalizeRoads(raw: PlacedRoad[] | undefined): PlacedRoad[] {
@@ -248,6 +301,7 @@ class GameStateStore {
         dungeon: normalizeDungeon(v2.dungeon),
         nextPlacementId:
           typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
+        lure: normalizeLure(v2.lure),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -313,13 +367,18 @@ class GameStateStore {
         (c) => this.canPlace(spot.buildingId, c.gx, c.gy) === null,
       );
       if (!open) continue;
+      // Debug interiors seed places a finished Saloon (not a Lure C site)
       this.data.placements.push({
         id: this.data.nextPlacementId++,
         buildingId: spot.buildingId,
         gx: open.gx,
         gy: open.gy,
         rotation: 0,
+        phase: "complete",
       });
+      if (spot.buildingId === "saloon") {
+        this.data.lure.barkeeperSettled = true;
+      }
       changed = true;
     }
     if (changed) {
@@ -338,12 +397,41 @@ class GameStateStore {
     this.save();
   }
 
+  /** Any placement of a building id (includes unfinished sites) — unique checks. */
   ownedBuildings(): BuildingId[] {
     return this.data.placements.map((p) => p.buildingId);
   }
 
+  /** Finished landmarks only — benefits / enterables / Mae foundation gates. */
+  completedBuildings(): BuildingId[] {
+    return this.data.placements
+      .filter((p) => (p.phase ?? "complete") === "complete")
+      .map((p) => p.buildingId);
+  }
+
+  buildingPhaseOf(p: PlacedBuilding): BuildPhase {
+    return p.phase ?? "complete";
+  }
+
+  isConstructionSite(p: PlacedBuilding): boolean {
+    const ph = this.buildingPhaseOf(p);
+    return ph === "site" || ph === "constructing";
+  }
+
   hasBenefit(benefit: BenefitId): boolean {
-    return this.ownedBuildings().some((id) => BUILDINGS[id].benefit === benefit);
+    return this.completedBuildings().some(
+      (id) => BUILDINGS[id].benefit === benefit,
+    );
+  }
+
+  /** Recipe charged for a brand-new place (Lure C sites use the cheap frame). */
+  placementRecipe(placeableId: PlaceableId): Partial<Inventory> {
+    const def = getPlaceable(placeableId);
+    if (def.kind === "building" && isLureSiteBuilding(def.id)) {
+      const site = sitePlacementRecipe(def.id);
+      if (site) return site;
+    }
+    return effectiveRecipe(def, this.hasBenefit("tradeDiscount"));
   }
 
   /** Inventory soft cap — stash + Mae's hut add room */
@@ -493,8 +581,7 @@ class GameStateStore {
     const blocked = this.canPlace(placeableId, gx, gy, { rotation: rot });
     if (blocked) return blocked;
 
-    const def = getPlaceable(placeableId);
-    const recipe = effectiveRecipe(def, this.hasBenefit("tradeDiscount"));
+    const recipe = this.placementRecipe(placeableId);
     if (!canAfford(this.data.inventory, recipe)) {
       const missing = formatMissingMaterials(this.data.inventory, recipe);
       return missing
@@ -506,13 +593,19 @@ class GameStateStore {
     const id = this.data.nextPlacementId++;
 
     if (isBuildingId(placeableId)) {
-      this.data.placements.push({
+      const asSite = isLureSiteBuilding(placeableId);
+      const placed: PlacedBuilding = {
         id,
         buildingId: placeableId,
         gx,
         gy,
         rotation: rot,
-      });
+      };
+      if (asSite) {
+        // Lure C: catalog plants a scaffold — benefit waits for the resident.
+        placed.phase = "site";
+      }
+      this.data.placements.push(placed);
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     } else {
@@ -527,6 +620,134 @@ class GameStateStore {
 
     this.save();
     return null;
+  }
+
+  /**
+   * Clear a construction site (Lure C) — frees the footprint, no mat refund.
+   * Finished buildings cannot be cleared this way.
+   */
+  clearConstructionSite(placementId: number): string | null {
+    const idx = this.data.placements.findIndex((p) => p.id === placementId);
+    if (idx < 0) return "Site not found.";
+    const placed = this.data.placements[idx]!;
+    if (!this.isConstructionSite(placed)) {
+      return "Only unfinished sites can be cleared.";
+    }
+    this.data.placements.splice(idx, 1);
+    if (this.data.lure.pendingConstructionId === placementId) {
+      this.data.lure.pendingConstructionId = null;
+    }
+    this.save();
+    return null;
+  }
+
+  /**
+   * Start barkeeper construction when the focus lure is ready.
+   * Pays stash tax, marks constructing, stores pending id for Town staging.
+   */
+  beginLureConstruction(): string | null {
+    const site = this.data.placements.find(
+      (p) => p.buildingId === FOCUS_LURE.builds,
+    );
+    if (!site) return "No Saloon site planted.";
+    if ((site.phase ?? "complete") !== "site") {
+      return "Saloon is already rising or finished.";
+    }
+    for (const id of FOCUS_LURE.requiresBuildings) {
+      if (!this.completedBuildings().includes(id)) {
+        return `Still need ${BUILDINGS[id].name}.`;
+      }
+    }
+    const tax = FOCUS_LURE.requiresStashMats;
+    if (!canAfford(this.data.inventory, tax)) {
+      const missing = formatMissingMaterials(this.data.inventory, tax);
+      return missing
+        ? `Need ${missing} in the pack for the finish.`
+        : "Not enough mats for the finish.";
+    }
+    this.data.inventory = payCost(this.data.inventory, tax);
+    site.phase = "constructing";
+    this.data.lure.pendingConstructionId = site.id;
+    this.save();
+    return null;
+  }
+
+  /** Finish construction: benefit on, barkeeper settled, pending cleared. */
+  completeLureConstruction(placementId?: number): string | null {
+    const id = placementId ?? this.data.lure.pendingConstructionId;
+    const site =
+      typeof id === "number"
+        ? this.data.placements.find((p) => p.id === id)
+        : this.data.placements.find((p) => p.buildingId === FOCUS_LURE.builds);
+    if (!site) return "Nothing to finish.";
+    site.phase = "complete";
+    this.data.lure.barkeeperSettled = true;
+    this.data.lure.pendingConstructionId = null;
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return null;
+  }
+
+  /**
+   * DEBUG: stash + well + saloon site + mats + mark ready (does not auto-finish).
+   * Places missing pieces free on open tiles.
+   */
+  debugForceLureReady(): string {
+    const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "well", gx: 4, gy: 2 },
+      { buildingId: "saloon", gx: 6, gy: 2 },
+    ];
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: spot.gx, gy: spot.gy + 1 },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+      ];
+      const open = candidates.find(
+        (c) => this.canPlace(spot.buildingId, c.gx, c.gy) === null,
+      );
+      if (!open) continue;
+      const placed: PlacedBuilding = {
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+      };
+      if (isLureSiteBuilding(spot.buildingId)) {
+        placed.phase = "site";
+      }
+      this.data.placements.push(placed);
+    }
+    // Ensure Saloon is a site if a finished one was already there from old tests
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon && (saloon.phase ?? "complete") === "complete") {
+      saloon.phase = "site";
+      this.data.lure.barkeeperSettled = false;
+    }
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Lure ready: Stash + Well + Saloon site + mats.";
+  }
+
+  /** DEBUG: wipe lure progress and remove Saloon site/building. */
+  debugResetLure(): string {
+    this.data.placements = this.data.placements.filter(
+      (p) => p.buildingId !== "saloon",
+    );
+    this.data.lure = defaultLure();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Lure reset — Saloon cleared.";
   }
 
   /**
