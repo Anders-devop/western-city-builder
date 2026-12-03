@@ -1,6 +1,6 @@
 /**
- * Georama-lite building catalog.
- * Place one building per empty town plot; each grants a simple benefit.
+ * Georama building + road catalog.
+ * Each piece has a tile footprint (w×h) used for snap placement + collision.
  */
 
 import type { Inventory, MaterialId } from "./materials";
@@ -13,6 +13,10 @@ export type BuildingId =
   | "watchtower"
   | "trading_post";
 
+export type RoadId = "road_straight" | "road_corner";
+
+export type PlaceableId = BuildingId | RoadId;
+
 export type BenefitId =
   | "stashBonus"
   | "healBonus"
@@ -21,85 +25,169 @@ export type BenefitId =
   | "dungeonHint"
   | "tradeDiscount";
 
+export interface Footprint {
+  w: number;
+  h: number;
+}
+
 export interface BuildingDef {
   id: BuildingId;
+  kind: "building";
   name: string;
   /** Dusty western color for placeholder art */
   color: number;
+  footprint: Footprint;
   recipe: Partial<Inventory>;
   benefit: BenefitId;
   /** Plain-language benefit for the build UI */
   benefitText: string;
   description: string;
+  /** Buildings are unique (one of each); roads are not */
+  unique: true;
 }
+
+export interface RoadDef {
+  id: RoadId;
+  kind: "road";
+  name: string;
+  color: number;
+  footprint: Footprint;
+  recipe: Partial<Inventory>;
+  benefitText: string;
+  description: string;
+  unique: false;
+  variant: "straight" | "corner";
+}
+
+export type PlaceableDef = BuildingDef | RoadDef;
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   stash: {
     id: "stash",
+    kind: "building",
     name: "Stash Shed",
     color: 0x6b4f2a,
+    footprint: { w: 1, h: 1 },
     // Cheap first build so one forage trip can almost unlock it
     recipe: { wood: 6, scrap: 2 },
     benefit: "stashBonus",
     benefitText: "+20 inventory capacity",
     description: "A dry shed so your haul doesn't blow away.",
+    unique: true,
   },
   well: {
     id: "well",
+    kind: "building",
     name: "Town Well",
     color: 0x4a6572,
+    footprint: { w: 1, h: 1 },
     recipe: { wood: 5, ore: 4, herbs: 2 },
     benefit: "healBonus",
     benefitText: "Heal +15 when returning to town",
     description: "Cool water for weary prospectors.",
+    unique: true,
   },
   saloon: {
     id: "saloon",
+    kind: "building",
     name: "Frontier Saloon",
     color: 0x8b3a2a,
+    footprint: { w: 2, h: 2 },
     recipe: { wood: 12, hide: 4, herbs: 3 },
     benefit: "maxHpBonus",
     benefitText: "+20 max HP",
     description: "Rest, stories, and a sturdier constitution.",
+    unique: true,
   },
   workshop: {
     id: "workshop",
+    kind: "building",
     name: "Tinker Workshop",
     color: 0x7a5c3a,
+    footprint: { w: 2, h: 1 },
     recipe: { wood: 6, ore: 8, scrap: 5 },
     benefit: "damageBonus",
     benefitText: "+4 melee damage",
     description: "Sharpen tools and reinforce your gear.",
+    unique: true,
   },
   watchtower: {
     id: "watchtower",
+    kind: "building",
     name: "Watchtower",
     color: 0x5a4632,
+    footprint: { w: 1, h: 2 },
     recipe: { wood: 10, ore: 3, hide: 2 },
     benefit: "dungeonHint",
     benefitText: "Shows exit direction in dungeon",
     description: "Scout the canyon trails from above.",
+    unique: true,
   },
   trading_post: {
     id: "trading_post",
+    kind: "building",
     name: "Trading Post",
     color: 0x9a7b4a,
+    footprint: { w: 2, h: 1 },
     recipe: { wood: 7, hide: 5, relics: 1 },
     benefit: "tradeDiscount",
     benefitText: "Cheaper rebuild recipes (−1 cheapest mat)",
     description: "Swap goods with passing caravans.",
+    unique: true,
+  },
+};
+
+export const ROADS: Record<RoadId, RoadDef> = {
+  road_straight: {
+    id: "road_straight",
+    kind: "road",
+    name: "Straight Road",
+    color: 0x6a5a48,
+    footprint: { w: 1, h: 1 },
+    recipe: { wood: 1 },
+    benefitText: "Walkable dirt track",
+    description: "Lay a straight stretch of packed earth.",
+    unique: false,
+    variant: "straight",
+  },
+  road_corner: {
+    id: "road_corner",
+    kind: "road",
+    name: "Corner Road",
+    color: 0x5e4e3c,
+    footprint: { w: 1, h: 1 },
+    recipe: { wood: 1, scrap: 1 },
+    benefitText: "Walkable corner piece",
+    description: "Bend the trail around a building.",
+    unique: false,
+    variant: "corner",
   },
 };
 
 export const BUILDING_LIST = Object.values(BUILDINGS);
+export const ROAD_LIST = Object.values(ROADS);
+export const PLACEABLE_LIST: PlaceableDef[] = [...BUILDING_LIST, ...ROAD_LIST];
+
+export function getPlaceable(id: PlaceableId): PlaceableDef {
+  if (id in BUILDINGS) return BUILDINGS[id as BuildingId];
+  return ROADS[id as RoadId];
+}
+
+export function isBuildingId(id: PlaceableId): id is BuildingId {
+  return id in BUILDINGS;
+}
+
+export function isRoadId(id: PlaceableId): id is RoadId {
+  return id in ROADS;
+}
 
 /** Apply trading-post discount: subtract 1 from the cheapest required material. */
 export function effectiveRecipe(
-  building: BuildingDef,
+  placeable: PlaceableDef,
   hasTradeDiscount: boolean,
 ): Partial<Inventory> {
-  const recipe = { ...building.recipe };
-  if (!hasTradeDiscount) return recipe;
+  const recipe = { ...placeable.recipe };
+  if (!hasTradeDiscount || placeable.kind === "road") return recipe;
 
   const keys = (Object.keys(recipe) as MaterialId[]).filter(
     (k) => (recipe[k] ?? 0) > 0,

@@ -1,14 +1,27 @@
 /**
  * Central game state + localStorage autosave.
  * Scenes read/write through this singleton so progress survives reloads.
+ *
+ * Save v2: free Georama placements (buildings + roads) instead of fixed Vacant plots.
  */
 
 import {
   BUILDINGS,
   effectiveRecipe,
+  getPlaceable,
+  isBuildingId,
   type BuildingId,
   type BenefitId,
+  type PlaceableId,
+  type RoadId,
 } from "./data/buildings";
+import {
+  footprintTiles,
+  inBounds,
+  isBorder,
+  isReservedPortal,
+  rectsOverlap,
+} from "./data/townGrid";
 import {
   emptyInventory,
   type Inventory,
@@ -20,12 +33,19 @@ import {
 
 const SAVE_KEY = "western-city-builder-v1";
 
-export interface PlotState {
+export interface PlacedBuilding {
   id: number;
-  /** World-ish grid coords used for layout in TownScene */
+  buildingId: BuildingId;
+  /** Top-left tile of the footprint */
   gx: number;
   gy: number;
-  buildingId: BuildingId | null;
+}
+
+export interface PlacedRoad {
+  id: number;
+  roadId: RoadId;
+  gx: number;
+  gy: number;
 }
 
 export interface DungeonProgress {
@@ -36,28 +56,39 @@ export interface DungeonProgress {
 }
 
 export interface SaveData {
-  version: 1;
+  version: 2;
   inventory: Inventory;
-  plots: PlotState[];
+  placements: PlacedBuilding[];
+  roads: PlacedRoad[];
   dungeon: DungeonProgress;
   hp: number;
   maxHp: number;
+  nextPlacementId: number;
 }
 
-const DEFAULT_PLOTS: PlotState[] = [
-  { id: 0, gx: 2, gy: 3, buildingId: null },
-  { id: 1, gx: 5, gy: 3, buildingId: null },
-  { id: 2, gx: 8, gy: 3, buildingId: null },
-  { id: 3, gx: 2, gy: 6, buildingId: null },
-  { id: 4, gx: 5, gy: 6, buildingId: null },
-  { id: 5, gx: 8, gy: 6, buildingId: null },
-];
+/** Legacy v1 plot slots — only used when migrating old saves */
+interface LegacyPlotState {
+  id: number;
+  gx: number;
+  gy: number;
+  buildingId: BuildingId | null;
+}
+
+interface LegacySaveV1 {
+  version: 1;
+  inventory?: Inventory;
+  plots?: LegacyPlotState[];
+  dungeon?: DungeonProgress;
+  hp?: number;
+  maxHp?: number;
+}
 
 function defaultSave(): SaveData {
   return {
-    version: 1,
+    version: 2,
     inventory: emptyInventory(),
-    plots: DEFAULT_PLOTS.map((p) => ({ ...p })),
+    placements: [],
+    roads: [],
     dungeon: {
       seed: Math.floor(Math.random() * 1_000_000),
       deepestFloor: 0,
@@ -65,7 +96,32 @@ function defaultSave(): SaveData {
     },
     hp: 100,
     maxHp: 100,
+    nextPlacementId: 1,
   };
+}
+
+function migrateV1(legacy: LegacySaveV1): SaveData {
+  const next = defaultSave();
+  if (legacy.inventory) {
+    next.inventory = { ...emptyInventory(), ...legacy.inventory };
+  }
+  if (legacy.dungeon) next.dungeon = { ...next.dungeon, ...legacy.dungeon };
+  if (typeof legacy.hp === "number") next.hp = legacy.hp;
+  if (typeof legacy.maxHp === "number") next.maxHp = legacy.maxHp;
+
+  let id = 1;
+  for (const plot of legacy.plots ?? []) {
+    if (!plot.buildingId) continue;
+    if (!(plot.buildingId in BUILDINGS)) continue;
+    next.placements.push({
+      id: id++,
+      buildingId: plot.buildingId,
+      gx: plot.gx,
+      gy: plot.gy,
+    });
+  }
+  next.nextPlacementId = id;
+  return next;
 }
 
 class GameStateStore {
@@ -79,17 +135,29 @@ class GameStateStore {
         this.save();
         return;
       }
-      const parsed = JSON.parse(raw) as SaveData;
-      if (parsed.version !== 1) {
+      const parsed = JSON.parse(raw) as { version?: number };
+      if (parsed.version === 1) {
+        this.data = migrateV1(parsed as LegacySaveV1);
+        this.recomputeMaxHp();
+        this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+        this.save();
+        return;
+      }
+      if (parsed.version !== 2) {
         this.data = defaultSave();
         this.save();
         return;
       }
+      const v2 = parsed as SaveData;
       this.data = {
         ...defaultSave(),
-        ...parsed,
-        inventory: { ...emptyInventory(), ...parsed.inventory },
-        plots: parsed.plots?.length ? parsed.plots : DEFAULT_PLOTS.map((p) => ({ ...p })),
+        ...v2,
+        version: 2,
+        inventory: { ...emptyInventory(), ...v2.inventory },
+        placements: Array.isArray(v2.placements) ? v2.placements : [],
+        roads: Array.isArray(v2.roads) ? v2.roads : [],
+        nextPlacementId:
+          typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -108,15 +176,8 @@ class GameStateStore {
     this.save();
   }
 
-  /** How many free plot slots remain */
-  emptyPlotCount(): number {
-    return this.data.plots.filter((p) => p.buildingId === null).length;
-  }
-
   ownedBuildings(): BuildingId[] {
-    return this.data.plots
-      .map((p) => p.buildingId)
-      .filter((id): id is BuildingId => id !== null);
+    return this.data.placements.map((p) => p.buildingId);
   }
 
   hasBenefit(benefit: BenefitId): boolean {
@@ -175,26 +236,97 @@ class GameStateStore {
     return this.data.hp <= 0;
   }
 
-  placeBuilding(plotId: number, buildingId: BuildingId): string | null {
-    const plot = this.data.plots.find((p) => p.id === plotId);
-    if (!plot) return "Unknown plot.";
-    if (plot.buildingId) return "That plot already has a building.";
-    if (this.ownedBuildings().includes(buildingId)) {
-      return "You already built that.";
+  /**
+   * Why a tile is blocked for a new footprint.
+   * Roads do not collide with other roads or buildings for walkability —
+   * buildings block buildings; roads only need empty ground (no building / portal / border).
+   */
+  canPlace(placeableId: PlaceableId, gx: number, gy: number): string | null {
+    const def = getPlaceable(placeableId);
+    const { w, h } = def.footprint;
+    const tiles = footprintTiles(gx, gy, w, h);
+
+    for (const t of tiles) {
+      if (!inBounds(t.gx, t.gy)) return "Footprint goes off the map.";
+      if (isBorder(t.gx, t.gy)) return "Can't build on the fence.";
+      if (isReservedPortal(t.gx, t.gy)) return "That tile is a town gate.";
     }
 
-    const def = BUILDINGS[buildingId];
+    if (def.kind === "building") {
+      if (this.ownedBuildings().includes(def.id)) {
+        return "You already built that.";
+      }
+      for (const other of this.data.placements) {
+        const o = BUILDINGS[other.buildingId].footprint;
+        if (
+          rectsOverlap(gx, gy, w, h, other.gx, other.gy, o.w, o.h)
+        ) {
+          return "Overlaps another building.";
+        }
+      }
+      // Buildings may sit on roads (cover them) — roads stay under for look
+    } else {
+      // Roads: one per tile, no stacking on buildings
+      for (const t of tiles) {
+        if (this.data.roads.some((r) => r.gx === t.gx && r.gy === t.gy)) {
+          return "Road already there.";
+        }
+        for (const other of this.data.placements) {
+          const o = BUILDINGS[other.buildingId].footprint;
+          if (
+            rectsOverlap(t.gx, t.gy, 1, 1, other.gx, other.gy, o.w, o.h)
+          ) {
+            return "Can't pave under a building.";
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  placeAt(placeableId: PlaceableId, gx: number, gy: number): string | null {
+    const blocked = this.canPlace(placeableId, gx, gy);
+    if (blocked) return blocked;
+
+    const def = getPlaceable(placeableId);
     const recipe = effectiveRecipe(def, this.hasBenefit("tradeDiscount"));
     if (!canAfford(this.data.inventory, recipe)) {
       return "Not enough materials.";
     }
 
     this.data.inventory = payCost(this.data.inventory, recipe);
-    plot.buildingId = buildingId;
-    this.recomputeMaxHp();
-    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    const id = this.data.nextPlacementId++;
+
+    if (isBuildingId(placeableId)) {
+      this.data.placements.push({
+        id,
+        buildingId: placeableId,
+        gx,
+        gy,
+      });
+      this.recomputeMaxHp();
+      this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    } else {
+      this.data.roads.push({
+        id,
+        roadId: placeableId,
+        gx,
+        gy,
+      });
+    }
+
     this.save();
     return null;
+  }
+
+  /** True if a town tile is blocked for walking (buildings only; roads are walkable). */
+  isBuildingTile(gx: number, gy: number): boolean {
+    for (const p of this.data.placements) {
+      const fp = BUILDINGS[p.buildingId].footprint;
+      if (rectsOverlap(gx, gy, 1, 1, p.gx, p.gy, fp.w, fp.h)) return true;
+    }
+    return false;
   }
 
   markFloorCleared(floor: number): void {

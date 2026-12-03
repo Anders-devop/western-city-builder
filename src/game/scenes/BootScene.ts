@@ -66,6 +66,7 @@ export class BootScene extends Phaser.Scene {
     mk("tile-canyon", 0x6b4e3a);
     mk("tile-wall", 0x3d2a1a);
     mk("tile-plot", 0x5a4632);
+    this.makeRoadTextures();
     mk("tile-forage", 0x9aaf6a);
     mk("pickup", 0xd4c4a0, 16);
     mk("chest", 0xd4a017, 24);
@@ -74,6 +75,33 @@ export class BootScene extends Phaser.Scene {
     mk("enemy-bandit", 0x6b3030, 28);
 
     this.makeIconTextures();
+  }
+
+  /** Packed-dirt roads with a clear mark so Straight vs Corner read at a glance. */
+  private makeRoadTextures(): void {
+    if (!this.textures.exists("tile-road")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x6a5a48, 1);
+      g.fillRect(0, 0, 32, 32);
+      g.fillStyle(0x8a7a60, 1);
+      g.fillRect(4, 12, 24, 8);
+      g.lineStyle(1, 0x3d2a1a, 0.35);
+      g.strokeRect(0, 0, 32, 32);
+      g.generateTexture("tile-road", 32, 32);
+      g.destroy();
+    }
+    if (!this.textures.exists("tile-road-corner")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x5e4e3c, 1);
+      g.fillRect(0, 0, 32, 32);
+      g.fillStyle(0x8a7a60, 1);
+      g.fillRect(4, 12, 16, 8);
+      g.fillRect(12, 4, 8, 16);
+      g.lineStyle(1, 0x3d2a1a, 0.35);
+      g.strokeRect(0, 0, 32, 32);
+      g.generateTexture("tile-road-corner", 32, 32);
+      g.destroy();
+    }
   }
 
   /** Simple drawn icons so the town can drop ALL-CAPS text labels. */
