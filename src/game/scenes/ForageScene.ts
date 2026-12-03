@@ -71,6 +71,14 @@ export class ForageScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Phaser reuses this scene — clear per-outing flags so re-entry toasts fire
+    this.denWarned = false;
+    this.densQuiet = false;
+    this.bonusToasted = false;
+    this.attackCooldown = 0;
+    this.nipToastUntil = 0;
+    this.dens = [];
+
     // D2 coach #2 success: entering Forest
     GameState.markCoachForest();
     this.entryPackTotal = GameState.totalItems();
