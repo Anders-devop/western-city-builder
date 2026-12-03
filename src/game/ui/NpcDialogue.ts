@@ -1,18 +1,24 @@
 /**
  * RPG-style talk with Foreman Mae.
- * She greets first; the player picks what to ask. Answers stay in-character,
- * then the menu comes back so you can ask something else or open the yard.
+ * D2: greeting variants for empty town (State A/B) vs campfire built (State C).
  */
 
 import Phaser from "phaser";
+import { BUILDINGS, effectiveRecipe } from "../data/buildings";
+import { canAfford } from "../data/materials";
 import type { BuildAdvice } from "../systems/buildAdvisor";
+import { GameState } from "../GameState";
+import { Fonts, Theme } from "./theme";
 
 export type NpcDialogueResult = "build" | "close";
 
 interface MenuOption {
   label: string;
-  /** Run when tapped. May navigate within the dialogue or end it. */
   run: () => void;
+  /** Soft / muted visual (State A Build before mats). */
+  muted?: boolean;
+  /** Accent "selected" treatment (State B Build). */
+  emphasize?: boolean;
 }
 
 export class NpcDialogue {
@@ -36,7 +42,6 @@ export class NpcDialogue {
     this.panelH = 340;
     this.cx = width / 2;
     this.cy = Math.min(height * 0.4, height - 250);
-    // Leave room under Mae's line for 4 thumb-friendly choice rows
     this.optionsTop = this.cy + 16;
 
     this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
@@ -47,29 +52,29 @@ export class NpcDialogue {
       .setInteractive()
       .setScrollFactor(0);
     dim.on("pointerdown", () => {
-      /* swallow — don't click through to world */
+      /* swallow */
     });
 
     const panel = scene.add
-      .rectangle(this.cx, this.cy, this.panelW, this.panelH, 0x1a1410, 0.96)
-      .setStrokeStyle(2, 0xc4a574, 0.9)
+      .rectangle(this.cx, this.cy, this.panelW, this.panelH, Theme.panel, 0.96)
+      .setStrokeStyle(2, Theme.accent, 0.9)
       .setScrollFactor(0)
       .setInteractive();
 
     const title = scene.add
-      .text(this.cx, this.cy - this.panelH / 2 + 18, "Foreman Mae", {
-        fontFamily: "Trebuchet MS, sans-serif",
+      .text(this.cx, this.cy - this.panelH / 2 + 18, "MAE", {
+        fontFamily: Fonts.display,
         fontSize: "17px",
-        color: "#f0d9b5",
+        color: Theme.ink,
       })
       .setOrigin(0.5, 0.5)
       .setScrollFactor(0);
 
     this.body = scene.add
       .text(this.cx - this.panelW / 2 + 14, this.cy - this.panelH / 2 + 40, "", {
-        fontFamily: "Trebuchet MS, sans-serif",
+        fontFamily: Fonts.body,
         fontSize: "13px",
-        color: "#e8d5b5",
+        color: Theme.ink,
         lineSpacing: 5,
         wordWrap: { width: this.panelW - 28 },
       })
@@ -78,15 +83,14 @@ export class NpcDialogue {
 
     this.root.add([dim, panel, title, this.body]);
 
-    // Pre-create option slots (max 4) — labels swap per menu
     for (let i = 0; i < 4; i++) {
       const t = scene.add
         .text(this.cx, this.optionsTop + i * 46, "", {
-          fontFamily: "Trebuchet MS, sans-serif",
+          fontFamily: Fonts.body,
           fontSize: "13px",
-          color: "#fff8e7",
-          backgroundColor: "#3a2e22",
-          padding: { x: 12, y: 8 },
+          color: Theme.ink,
+          backgroundColor: Theme.panelRaisedCss,
+          padding: { x: 12, y: 10 },
           align: "center",
           wordWrap: { width: this.panelW - 40 },
         })
@@ -103,10 +107,6 @@ export class NpcDialogue {
     return this.open;
   }
 
-  /**
-   * Open talk: Mae greets, then player chooses a question.
-   * onDone fires only when leaving talk (build yard or goodbye).
-   */
   show(advice: BuildAdvice, onDone: (result: NpcDialogueResult) => void): void {
     this.advice = advice;
     this.onDone = onDone;
@@ -127,13 +127,30 @@ export class NpcDialogue {
     this.root.destroy(true);
   }
 
+  private greetingState(): "A" | "B" | "C" {
+    if (GameState.hasCampfire()) return "C";
+    const inv = GameState.data.inventory;
+    const recipe = effectiveRecipe(BUILDINGS.campfire, GameState.hasBenefit("tradeDiscount"));
+    const hasMats =
+      (inv.wood ?? 0) > 0 || (inv.scrap ?? 0) > 0 || canAfford(inv, recipe);
+    return hasMats ? "B" : "A";
+  }
+
   private showGreeting(): void {
-    const needsFire = this.advice?.suggestId === "campfire";
-    this.body.setText(
-      needsFire
-        ? "Mae: First things first — Dustwell needs a campfire. Forage the Forest, then open the yard and plant the fire."
-        : "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?",
-    );
+    const state = this.greetingState();
+    let body: string;
+    if (state === "A") {
+      body =
+        "Mae: Dustwell's just dirt and hope. Grab wood and scrap at the Forest gate, then talk to me — we'll plant a campfire so you've got a place to rest.";
+    } else if (state === "B") {
+      body =
+        "Mae: You've got the makings of a fire. Open the Build yard and plant the Campfire somewhere central — that's our rest spot.";
+    } else {
+      body =
+        "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?";
+    }
+
+    this.body.setText(body);
     this.setOptions([
       {
         label: "› How do I play?",
@@ -146,6 +163,8 @@ export class NpcDialogue {
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
+        muted: state === "A",
+        emphasize: state === "B",
       },
       {
         label: "› Never mind",
@@ -157,10 +176,7 @@ export class NpcDialogue {
   private showHowToPlay(): void {
     const tip = this.advice?.howToPlay ?? "";
     const forage = this.advice?.forageNudge;
-    const lines = [
-      `Mae: ${tip}`,
-      forage ? `\n\nMae: ${forage}` : "",
-    ];
+    const lines = [`Mae: ${tip}`, forage ? `\n\nMae: ${forage}` : ""];
     this.body.setText(lines.join(""));
     this.setOptions([
       {
@@ -170,6 +186,7 @@ export class NpcDialogue {
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
+        emphasize: this.greetingState() === "B",
       },
       {
         label: "› Ask something else",
@@ -183,7 +200,8 @@ export class NpcDialogue {
   }
 
   private showSuggestion(): void {
-    const suggest = this.advice?.suggestText ?? "Keep scrapin' mats and we'll figure it.";
+    const suggest =
+      this.advice?.suggestText ?? "Keep scrapin' mats and we'll figure it.";
     const forage = this.advice?.forageNudge;
     const lines = [`Mae: ${suggest}`, forage ? `\n\nMae: ${forage}` : ""];
     this.body.setText(lines.join(""));
@@ -195,6 +213,7 @@ export class NpcDialogue {
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
+        emphasize: this.greetingState() === "B",
       },
       {
         label: "› Ask something else",
@@ -214,16 +233,44 @@ export class NpcDialogue {
       if (!t) return;
       t.setText(opt.label);
       t.setVisible(true);
-      // Fresh handlers each menu (removeAll avoids stacking)
       t.removeAllListeners("pointerdown");
       t.on("pointerdown", () => opt.run());
-      // Highlight the yard option a bit greener
-      if (opt.label.includes("Build yard")) {
-        t.setStyle({ backgroundColor: "#3a5a28", color: "#fff8e7" });
-      } else if (opt.label.includes("Never mind") || opt.label.includes("Goodbye")) {
-        t.setStyle({ backgroundColor: "#2a2118", color: "#c4a574" });
+
+      if (opt.emphasize) {
+        // State B: accent stroke "selected" idle on Build
+        t.setStyle({
+          backgroundColor: Theme.successCss,
+          color: Theme.ink,
+          stroke: Theme.accentCss,
+          strokeThickness: 2,
+        });
+      } else if (opt.muted) {
+        t.setStyle({
+          backgroundColor: Theme.panelCss,
+          color: Theme.inkMutedCss,
+          strokeThickness: 0,
+        });
+      } else if (opt.label.includes("Build yard")) {
+        t.setStyle({
+          backgroundColor: Theme.successCss,
+          color: Theme.ink,
+          strokeThickness: 0,
+        });
+      } else if (
+        opt.label.includes("Never mind") ||
+        opt.label.includes("Goodbye")
+      ) {
+        t.setStyle({
+          backgroundColor: Theme.bgCss,
+          color: Theme.inkMutedCss,
+          strokeThickness: 0,
+        });
       } else {
-        t.setStyle({ backgroundColor: "#3a2e22", color: "#fff8e7" });
+        t.setStyle({
+          backgroundColor: Theme.panelRaisedCss,
+          color: Theme.ink,
+          strokeThickness: 0,
+        });
       }
     });
   }

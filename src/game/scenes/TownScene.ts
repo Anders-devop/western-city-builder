@@ -22,6 +22,7 @@ import {
   townPeriodLabel,
 } from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
+import { CoachMark, type CoachMarkId } from "../ui/CoachMark";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
 
@@ -31,6 +32,8 @@ const PORTAL_NAMES: Record<string, string> = {
 };
 
 const NPC_NAME = "Foreman Mae";
+/** Match buildAdvisor thin-pack so coach #2 goes obsolete the same way. */
+const THIN_PACK = 6;
 
 /** Optional handoff when returning from Interior (or future scenes). */
 export interface TownEnterData {
@@ -55,6 +58,9 @@ export class TownScene extends Phaser.Scene {
   private periodText!: Phaser.GameObjects.Text;
   /** Walk-on rest fires once per visit onto the campfire tile until you leave it. */
   private campfireWalkRestDone = false;
+  private coach!: CoachMark;
+  private forestGateWx = 0;
+  private forestGateWy = 0;
 
   constructor() {
     super("Town");
@@ -187,6 +193,8 @@ export class TownScene extends Phaser.Scene {
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
     this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
+    this.forestGateWx = 2 * TILE + TILE / 2;
+    this.forestGateWy = 9 * TILE + TILE / 2;
 
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
@@ -198,6 +206,8 @@ export class TownScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     this.hud = new Hud(this, this.idleHint());
     this.dialogue = new NpcDialogue(this);
+    this.coach = new CoachMark(this);
+    this.coach.setSoftSkipHandler((id) => this.onCoachSoftSkip(id));
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Snap first when coming back from an interior so the view doesn't ease
@@ -205,8 +215,16 @@ export class TownScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
 
-    // Don't bury the door hint under the arrival toast after an interior exit
-    if (!this.enterData.skipHeal) {
+    // D2: after first Forest return with mats, flash once then idle
+    const tut = GameState.data.tutorial;
+    if (
+      !this.enterData.skipHeal &&
+      tut.firstForestReturn &&
+      !tut.coachReturnMae &&
+      !GameState.hasCampfire()
+    ) {
+      this.hud.flash("Talk to Mae — plant a Campfire");
+    } else if (!this.enterData.skipHeal) {
       const d = GameState.data.dungeon;
       const built = GameState.data.placements.length;
       const roads = GameState.data.roads.length;
@@ -218,6 +236,18 @@ export class TownScene extends Phaser.Scene {
         `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. ${restBit} Floor ${d.currentFloor}.`,
       );
     }
+
+    // Fresh save: soft "Talk to Mae" hint for 2s alongside coach #1
+    if (!tut.coachMae && !GameState.hasCampfire()) {
+      this.hud.setHint("Talk to Mae");
+      this.time.delayedCall(2000, () => {
+        if (!this.dialogue.isOpen() && this.coach.isShowing()) {
+          this.hud.setHint("");
+        }
+      });
+    }
+
+    this.refreshCoach();
   }
 
   private idleHint(): string {
@@ -442,12 +472,15 @@ export class TownScene extends Phaser.Scene {
     this.mae.setPaused(talking);
     this.mae.update(this.time.now, delta);
     this.refreshPeriodLabel();
+    this.refreshCoach();
 
     if (talking) {
       // Freeze player while talking; still refresh HP/pack badge
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
       this.controls.consumeAction();
+      // Hide coach while Mae Board is open
+      if (this.coach.isShowing()) this.coach.hideImmediate();
       return;
     }
 
@@ -544,6 +577,7 @@ export class TownScene extends Phaser.Scene {
   private enterBuilding(buildingId: BuildingId): void {
     this.controls.destroy();
     this.dialogue.destroy();
+    this.coach.destroy();
     this.scene.start("Interior", {
       buildingId,
       returnX: this.player.x,
@@ -552,12 +586,24 @@ export class TownScene extends Phaser.Scene {
   }
 
   private openBuilderTalk(): void {
-    // RPG flow: Mae greets → player picks what to ask → answers / Build / goodbye
+    // D2 success: talking to Mae clears coach #1 and #3
+    const towardX = this.mae.sprite.x;
+    const towardY = this.mae.sprite.y;
+    if (this.coach.isShowing()) {
+      this.coach.dismissSuccess(towardX, towardY);
+    }
+    GameState.markCoachMae();
+    if (GameState.data.tutorial.firstForestReturn) {
+      GameState.markCoachReturnMae();
+    }
+
     const advice = buildAdvice();
     this.dialogue.show(advice, (result) => {
       if (result === "build") {
+        GameState.markCoachReturnMae();
         this.controls.destroy();
         this.dialogue.destroy();
+        this.coach.destroy();
         this.scene.start("Build");
       } else {
         this.nearLabel = "";
@@ -569,7 +615,112 @@ export class TownScene extends Phaser.Scene {
   private leaveTo(kind: string): void {
     this.controls.destroy();
     this.dialogue.destroy();
+    this.coach.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
+  }
+
+  private onCoachSoftSkip(id: CoachMarkId): void {
+    if (id === "mae") GameState.markCoachMae();
+    else if (id === "forest") GameState.markCoachForest();
+    else if (id === "return") GameState.markCoachReturnMae();
+  }
+
+  /**
+   * D2: at most one coach scrap. Priority return (#3) > Mae (#1) > Forest (#2).
+   * Repositions every frame; only re-pulses when the active mark id changes.
+   */
+  private refreshCoach(): void {
+    if (!this.coach || this.dialogue.isOpen()) return;
+
+    const tut = GameState.data.tutorial;
+    const hasFire = GameState.hasCampfire();
+    const packUsed = GameState.totalItems();
+
+    type Desired = {
+      id: CoachMarkId;
+      title: string;
+      body: string;
+      chip: string;
+      x: number;
+      y: number;
+    };
+    let desired: Desired | null = null;
+
+    // #3 — Talk to Mae to rebuild (after first Forest return, before campfire)
+    if (tut.firstForestReturn && !tut.coachReturnMae && !hasFire) {
+      const anchor = this.coachMaeOrHutAnchor();
+      if (anchor) {
+        desired = {
+          id: "return",
+          title: "Rebuild",
+          body: "Talk to Mae · plant a Campfire",
+          chip: "M",
+          x: anchor.x,
+          y: anchor.y,
+        };
+      }
+    } else if (
+      !tut.coachMae &&
+      !hasFire &&
+      this.mae.isOutdoorsVisible()
+    ) {
+      // #1 — Talk to Mae (fresh save / no campfire yet — don't nag mid-saves)
+      desired = {
+        id: "mae",
+        title: "Start here",
+        body: "Walk to Mae · press A",
+        chip: "M",
+        x: this.mae.sprite.x,
+        y: this.mae.sprite.y - 48,
+      };
+    } else {
+      // #2 — Forest gate (after Mae, before fire / while pack empty)
+      const forestObsolete = hasFire && packUsed > THIN_PACK;
+      if (tut.coachMae && !tut.coachForest && !forestObsolete) {
+        desired = {
+          id: "forest",
+          title: "Gather mats",
+          body: "Forest gate · press A",
+          chip: "F",
+          x: this.forestGateWx,
+          y: this.forestGateWy - 40,
+        };
+      }
+    }
+
+    if (!desired) {
+      if (this.coach.isShowing()) this.coach.hideImmediate();
+      return;
+    }
+
+    // Follow Mae as she walks without re-triggering the spawn pulse
+    if (this.coach.current() === desired.id && this.coach.isShowing()) {
+      this.coach.reposition(desired.x, desired.y);
+      return;
+    }
+
+    this.coach.show(
+      {
+        id: desired.id,
+        title: desired.title,
+        body: desired.body,
+        chip: desired.chip,
+      },
+      desired.x,
+      desired.y,
+    );
+  }
+
+  private coachMaeOrHutAnchor(): { x: number; y: number } | null {
+    if (this.mae.isOutdoorsVisible()) {
+      return { x: this.mae.sprite.x, y: this.mae.sprite.y - 48 };
+    }
+    const hut = GameState.data.placements.find((p) => p.buildingId === "maes_hut");
+    if (!hut) return null;
+    const { w, h } = GameState.footprintFor(hut.buildingId, hut.rotation);
+    const cx = (hut.gx + w / 2) * TILE;
+    const doorY = (hut.gy + h) * TILE - 10;
+    return { x: cx, y: doorY - 36 };
   }
 }

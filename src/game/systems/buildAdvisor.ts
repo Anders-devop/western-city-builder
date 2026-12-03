@@ -50,9 +50,10 @@ export function buildAdvice(): BuildAdvice {
   const packUsed = GameState.totalItems();
   const hasFire = owned.has("campfire");
 
+  // D2 first-run trim when no fire; keep Cave-necessity loop copy after Campfire
   const howToPlay = hasFire
     ? "Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Rest at your campfire when you're hurt. Forest alone won't finish the town."
-    : "First job: hit the Forest for wood and scrap, then open the Build yard and plant a campfire. No fire, no full rest.";
+    : "Walk with the stick. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Rest only at a built campfire.";
 
   const missing = STARTER_ORDER.filter((id) => !owned.has(id));
   // Any catalog building not in starter order (future-proof)

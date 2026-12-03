@@ -30,12 +30,17 @@ export class ForageScene extends Phaser.Scene {
   private hud!: Hud;
   private pickups!: Phaser.Physics.Arcade.Group;
   private homePortal!: Phaser.Physics.Arcade.Image;
+  /** Pack size when the outing started — used for D2 firstForestReturn. */
+  private entryPackTotal = 0;
 
   constructor() {
     super("Forage");
   }
 
   create(): void {
+    // D2 coach #2 success: entering Forest
+    GameState.markCoachForest();
+    this.entryPackTotal = GameState.totalItems();
     this.cameras.main.setBackgroundColor("#3a4a2a");
 
     for (let y = 0; y < MAP_H; y++) {
@@ -196,6 +201,10 @@ export class ForageScene extends Phaser.Scene {
     if (distHome < 48) {
       this.hud.setHint("Press A to return to town");
       if (this.controls.consumeAction()) {
+        // D2: first Forest → Town with any mats gained this outing
+        if (GameState.totalItems() > this.entryPackTotal) {
+          GameState.markFirstForestReturn();
+        }
         this.controls.destroy();
         this.scene.start("Town");
       }
