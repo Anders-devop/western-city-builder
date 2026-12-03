@@ -456,8 +456,7 @@ class GameStateStore {
   }
 
   /**
-   * First-visit scene title: returns true once, then marks the key seen.
-   * Used by `showSceneIntroOnce` for brief center banners.
+   * Optional one-shot flags (kept for save compat). Titles/coaches no longer use this.
    */
   consumeSceneIntro(key: string): boolean {
     if (!key) return false;
