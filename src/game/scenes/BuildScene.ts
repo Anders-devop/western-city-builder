@@ -108,8 +108,9 @@ export class BuildScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 0);
 
+    // Sit below a possible 2-line afford status so PLACE isn't covered
     this.placeBtn = this.add
-      .text(width / 2, gridBottom + 48, "PLACE", {
+      .text(width / 2, gridBottom + 56, "PLACE", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "16px",
         color: "#fff8e7",
@@ -121,7 +122,7 @@ export class BuildScene extends Phaser.Scene {
       .setAlpha(0.4);
     this.placeBtn.on("pointerdown", () => this.tryConfirm());
 
-    this.drawCatalog(gridBottom + 72);
+    this.drawCatalog(gridBottom + 80);
 
     const back = this.add
       .text(width / 2, height - 22, "← BACK TO TOWN", {
@@ -403,12 +404,18 @@ export class BuildScene extends Phaser.Scene {
       // Keep the refusal visible: refreshGhost now includes afford amber + mats
       this.refreshGhost();
       // If geom was fine but placeAt still refused, prefer placeAt's wording
-      if (!GameState.canPlace(placeableId, gx, gy)) {
-        // refreshGhost already set geom error
-      } else {
+      if (GameState.canPlace(placeableId, gx, gy)) {
         this.status.setColor("#f0c060");
         this.status.setText(err);
       }
+      // Brief pulse so PLACE feel heard without wiping the lasting message
+      this.tweens.add({
+        targets: this.placeBtn,
+        alpha: 0.2,
+        yoyo: true,
+        duration: 90,
+        repeat: 1,
+      });
       return;
     }
 
@@ -416,14 +423,48 @@ export class BuildScene extends Phaser.Scene {
     const keepGoing =
       !def.unique || !GameState.ownedBuildings().includes(def.id as never);
 
+    // Nudge ghost off the just-placed tile so keep-placing doesn't look "broken red"
+    let nextGx = gx;
+    let nextGy = gy;
+    if (keepGoing) {
+      const nudged = this.findNextGhostTile(placeableId, gx, gy);
+      nextGx = nudged.gx;
+      nextGy = nudged.gy;
+    }
+
     // Stay in Build; re-draw inventory / placed pieces; keep pick for roads
     this.scene.restart({
       resumePlaceable: keepGoing ? placeableId : undefined,
-      ghostGx: gx,
-      ghostGy: gy,
+      ghostGx: nextGx,
+      ghostGy: nextGy,
       flash: keepGoing
         ? `Placed ${def.name}! Tap next tile — still placing.`
         : `Placed ${def.name}! Pick another piece or back to town.`,
     } satisfies BuildResumeData);
+  }
+
+  /** Prefer a free neighbor so the next PLACE is one tap away (roads). */
+  private findNextGhostTile(
+    placeableId: PlaceableId,
+    fromGx: number,
+    fromGy: number,
+  ): { gx: number; gy: number } {
+    const deltas = [
+      { dx: 1, dy: 0 },
+      { dx: 0, dy: 1 },
+      { dx: -1, dy: 0 },
+      { dx: 0, dy: -1 },
+      { dx: 1, dy: 1 },
+      { dx: -1, dy: 1 },
+      { dx: 1, dy: -1 },
+      { dx: -1, dy: -1 },
+    ];
+    for (const { dx, dy } of deltas) {
+      const gx = fromGx + dx;
+      const gy = fromGy + dy;
+      if (!GameState.canPlace(placeableId, gx, gy)) continue;
+      return { gx, gy };
+    }
+    return { gx: fromGx, gy: fromGy };
   }
 }
