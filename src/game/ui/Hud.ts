@@ -1,5 +1,8 @@
 /**
- * Thumb-friendly top HUD: HP + backpack button (tap for inventory) + hint line.
+ * Thumb-friendly top HUD: HP + backpack button (tap for inventory) + short toasts.
+ *
+ * Interaction prompts are NOT here — when in range of an A-target, scenes show
+ * a floating world-space A via InteractPrompt (no "A · rest" text boxes).
  *
  * Why a backpack button? The old always-on "Pack 29/60: Wood…" line cluttered
  * the screen. Capacity and counts now live in a panel you open on purpose.
@@ -61,7 +64,7 @@ export class Hud {
     this.makePackButton(pad + 22, pad + 48);
     this.makeInventoryPanel(pad, pad + 72);
 
-    // Sit to the right of the backpack so the icon stays clear
+    // Toast-only line (right of pack). Starts empty — never a permanent banner.
     this.hintText = scene.add
       .text(pad + 52, pad + 30, hint, {
         fontFamily: "Trebuchet MS, sans-serif",
@@ -73,6 +76,11 @@ export class Hud {
       })
       .setScrollFactor(0)
       .setDepth(this.depth);
+
+    if (hint) {
+      // Rare constructor toast — auto-clear so it never sticks
+      this.flash(hint, 2200);
+    }
 
     this.refresh();
 
@@ -195,12 +203,21 @@ export class Hud {
     this.panelLines.setText(lines.join("\n"));
   }
 
-  /** Contextual near-prompt only — empty string clears. Not a permanent banner. */
+  /**
+   * Clear the toast line. Kept for call-site compatibility — do NOT use this
+   * for "A · …" interaction prompts (those belong on InteractPrompt).
+   */
   setHint(text: string): void {
+    if (text) {
+      // Accidental non-empty calls become short toasts, never sticky labels
+      this.flash(text);
+      return;
+    }
     this.hintClearAt = 0;
-    this.hintText.setVisible(!this.panelOpen);
+    this.scene.tweens.killTweensOf(this.hintText);
     this.hintText.setAlpha(1);
-    this.hintText.setText(text);
+    this.hintText.setText("");
+    this.hintText.setVisible(!this.panelOpen);
   }
 
   /** Short toast — auto-clears so it never sits as a permanent label. */

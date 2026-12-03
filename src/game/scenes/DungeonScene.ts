@@ -22,6 +22,7 @@ import {
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
+import { InteractPrompt } from "../ui/InteractPrompt";
 import {
   generateDungeon,
   type DungeonMap,
@@ -46,6 +47,7 @@ export class DungeonScene extends Phaser.Scene {
   private player!: Player;
   private controls!: TouchControls;
   private hud!: Hud;
+  private prompt!: InteractPrompt;
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private enemies!: Phaser.Physics.Arcade.Group;
   private chests!: Phaser.Physics.Arcade.StaticGroup;
@@ -57,11 +59,13 @@ export class DungeonScene extends Phaser.Scene {
   private bossAlive = false;
   private leaving = false;
   private choosing = false;
-  private idleHint = "";
+  /** Suppress floating-A overwrite while a toast is held after clear/leave. */
   private hintHoldUntil = 0;
   private hintArrow?: Phaser.GameObjects.Triangle;
   private attackCooldown = 0;
   private choiceRoot?: Phaser.GameObjects.Container;
+  /** Edge-trigger toast when EXIT is boss-locked (no sticky HUD label). */
+  private bossBlockToasted = false;
 
   // A3c fog / minimap
   private mapTiles: Tile[][] = [];
@@ -209,6 +213,7 @@ export class DungeonScene extends Phaser.Scene {
         GameState.data.hp = Math.max(20, Math.floor(GameState.data.maxHp * 0.35));
         GameState.save();
         this.time.delayedCall(700, () => {
+          this.prompt.destroy();
           this.controls.destroy();
           this.scene.start("Town");
         });
@@ -221,8 +226,9 @@ export class DungeonScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     const streak = GameState.data.dungeon.continueStreak;
     const bonusPct = continueLootBonusPercent(streak);
-    this.idleHint = "";
+    this.bossBlockToasted = false;
     this.hud = new Hud(this, "");
+    this.prompt = new InteractPrompt(this);
 
     if (GameState.hasBenefit("dungeonHint")) {
       this.hintArrow = this.add
@@ -374,6 +380,7 @@ export class DungeonScene extends Phaser.Scene {
 
     // While a modal is up: A confirms OUT leave; otherwise ignore A (no combat)
     if (this.choosing) {
+      this.prompt.hide();
       this.controls.getMoveVector();
       if (this.controls.consumeAction() && this.choiceRoot?.getData("kind") === "leaveConfirm") {
         this.leaveDungeonToTown();
@@ -417,54 +424,50 @@ export class DungeonScene extends Phaser.Scene {
         this.exit.y,
       ) < GATE_REACH;
 
-    const canOverwriteHint = this.time.now >= this.hintHoldUntil;
+    const canShowPrompt = this.time.now >= this.hintHoldUntil;
     const pressedA = this.controls.consumeAction();
     const foeInRange = this.nearestEnemyInReach(ATTACK_REACH);
     const chestInRange = this.nearestChestInReach(CHEST_REACH);
 
     // Hard rule: at OUT, A is leave-only — never attack / open chests
     if (nearEntry) {
-      if (canOverwriteHint) {
-        this.hud.setHint("A = leave dungeon?");
-      }
+      if (canShowPrompt) this.prompt.showAt(this.entryGate.x, this.entryGate.y, -34);
+      else this.prompt.hide();
+      this.bossBlockToasted = false;
       if (pressedA) this.showLeaveDungeonConfirm();
       return;
     }
 
     // Deeper EXIT: fight first if a foe is in melee, else clear / claim
     if (nearExit && !this.bossAlive && !foeInRange) {
-      if (canOverwriteHint) {
-        this.hud.setHint(
-          this.milestone
-            ? "A = claim milestone (Leave or Continue)"
-            : "A = clear floor (Leave or Continue)",
-        );
-      }
+      if (canShowPrompt) this.prompt.showAt(this.exit.x, this.exit.y, -34);
+      else this.prompt.hide();
+      this.bossBlockToasted = false;
       if (pressedA) this.clearFloor();
       return;
     }
 
-    if (nearExit && this.bossAlive && canOverwriteHint) {
-      this.hud.setHint(
-        `Defeat ${this.milestone?.boss.name ?? "the boss"} — EXIT stays shut`,
-      );
-    } else if (canOverwriteHint) {
-      if (foeInRange) {
-        const kind = (foeInRange.getData("kind") as string) || "foe";
-        const label =
-          kind === "boss"
-            ? ((foeInRange.getData("bossName") as string) || "boss")
-            : kind === "bandit"
-              ? "bandit"
-              : kind === "coyote"
-                ? "coyote"
-                : "foe";
-        this.hud.setHint(`A · ${label}`);
-      } else if (chestInRange) {
-        this.hud.setHint("A · chest");
-      } else if (!(nearExit && this.bossAlive)) {
-        this.hud.setHint("");
+    if (nearExit && this.bossAlive) {
+      if (!this.bossBlockToasted) {
+        this.bossBlockToasted = true;
+        this.hud.flash(
+          `Defeat ${this.milestone?.boss.name ?? "the boss"} — EXIT stays shut`,
+        );
       }
+    } else {
+      this.bossBlockToasted = false;
+    }
+
+    if (canShowPrompt) {
+      if (foeInRange) {
+        this.prompt.showAt(foeInRange.x, foeInRange.y, -32);
+      } else if (chestInRange) {
+        this.prompt.showAt(chestInRange.x, chestInRange.y, -30);
+      } else {
+        this.prompt.hide();
+      }
+    } else {
+      this.prompt.hide();
     }
 
     if (!pressedA) return;
@@ -879,8 +882,7 @@ export class DungeonScene extends Phaser.Scene {
       .join(" ");
     GameState.markFloorCleared(this.floor);
     const msg = `${banner}${parts ? ` ${parts}` : ""}`;
-    this.idleHint = msg;
-    // Hold so Leave/Continue panel toast is not eaten by idle hint rewrite (B1)
+    // Hold so Leave/Continue panel toast is not eaten by floating-A rewrite
     this.flashHeld(msg, 4000);
     this.showLeaveOrContinue();
   }
@@ -970,7 +972,6 @@ export class DungeonScene extends Phaser.Scene {
       root.destroy(true);
       this.choiceRoot = undefined;
       this.choosing = false;
-      this.hud.setHint(this.idleHint);
     });
   }
 
@@ -980,6 +981,7 @@ export class DungeonScene extends Phaser.Scene {
     GameState.resetContinueStreak();
     this.choiceRoot?.destroy(true);
     this.choiceRoot = undefined;
+    this.prompt.destroy();
     this.controls.destroy();
     this.scene.start("Town");
   }
@@ -1100,6 +1102,7 @@ export class DungeonScene extends Phaser.Scene {
       this.choiceRoot?.destroy(true);
       this.choiceRoot = undefined;
       this.choosing = false;
+      this.prompt.destroy();
       this.controls.destroy();
       this.scene.restart();
     });

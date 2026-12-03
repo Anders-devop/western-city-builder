@@ -2,7 +2,7 @@
  * Foreman Mae — outdoor wanderer by day; inside her hut evenings/nights.
  * When indoors she is hidden in the town view (visible only in Interior).
  * Talk range uses her live outdoor tile (Chebyshev ≤ 1).
- * No permanent name tag — HUD hints name her when nearby.
+ * No permanent name tag — floating A marks talk when nearby.
  */
 
 import Phaser from "phaser";
