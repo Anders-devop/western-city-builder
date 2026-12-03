@@ -5,7 +5,7 @@
  *
  * Buildings block walking (so roads matter) — except the campfire, which is a
  * walkable rest pad once the player builds it. No permanent name tags on plots;
- * HUD hints carry interaction names.
+ * in-range interactables get a floating A (InteractPrompt), not HUD text boxes.
  */
 
 import Phaser from "phaser";
@@ -21,7 +21,6 @@ import {
   LIGHT_RADIUS_CAMPFIRE,
   LIGHT_RADIUS_WINDOW,
   LIGHT_STRENGTH_EVENING,
-  maeIsIndoors,
   PERIOD_OVERLAY_DEPTH,
   SKY_STRIP_H,
   TOWN_PERIOD_TRANSITION_MS,
@@ -30,6 +29,7 @@ import {
 } from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
+import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { Theme } from "../ui/theme";
 
@@ -54,11 +54,11 @@ export class TownScene extends Phaser.Scene {
   private player!: Player;
   private controls!: TouchControls;
   private hud!: Hud;
+  private prompt!: InteractPrompt;
   private portals!: Phaser.Physics.Arcade.StaticGroup;
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private dialogue!: NpcDialogue;
   private mae!: TownNpc;
-  private nearLabel = "";
   private enterData: TownEnterData = {};
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
@@ -98,7 +98,6 @@ export class TownScene extends Phaser.Scene {
   init(data?: TownEnterData): void {
     this.enterData = data ?? {};
     // Phaser reuses the scene instance — clear per-visit interaction state
-    this.nearLabel = "";
     this.actionUnlockAt = 0;
   }
 
@@ -106,7 +105,6 @@ export class TownScene extends Phaser.Scene {
     // Passive town-return heal removed — rest only at a player-built campfire.
     // Returning from a door: brief lock so a held A doesn't re-enter
     this.actionUnlockAt = this.enterData.skipHeal ? this.time.now + 450 : 0;
-    this.nearLabel = "";
     this.cameras.main.setBackgroundColor("#2a2118");
 
     this.walls = this.physics.add.staticGroup();
@@ -167,7 +165,7 @@ export class TownScene extends Phaser.Scene {
         .setDepth(3);
 
       if (isEnterable(placed.buildingId)) {
-        // South-edge door mark (no "IN" text — HUD hints name the building)
+        // South-edge door mark (no "IN" text — floating A when in range)
         const doorX = cx;
         const doorY = (placed.gy + h) * TILE - 10;
         this.add
@@ -205,6 +203,7 @@ export class TownScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     // No idle banner / period chip / scene title — HP, pack, DEBUG, stick, A only
     this.hud = new Hud(this, "");
+    this.prompt = new InteractPrompt(this);
     this.dialogue = new NpcDialogue(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
@@ -651,6 +650,7 @@ export class TownScene extends Phaser.Scene {
       // Freeze player while talking; still refresh HP/pack badge
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
+      this.prompt.hide();
       this.controls.consumeAction();
       return;
     }
@@ -667,10 +667,9 @@ export class TownScene extends Phaser.Scene {
     // Campfire before doors — a fire beside hut/saloon/stash must still rest
     // (review: nearestEnterableBuilding used to steal A forever near enterables).
     if (onFire || besideFire) {
-      if (this.nearLabel !== "campfire") {
-        this.nearLabel = "campfire";
-        this.hud.setHint(onFire ? "A · rest" : "A · rest");
-      }
+      const firePos = this.campfireWorldPos();
+      if (firePos) this.prompt.showAt(firePos.x, firePos.y, -40);
+      else this.prompt.hide();
       if (onFire && !this.campfireWalkRestDone) {
         this.campfireWalkRestDone = true;
         this.restAtCampfire();
@@ -688,13 +687,8 @@ export class TownScene extends Phaser.Scene {
     // Doors win over outdoor Mae — evenings she's only reachable inside
     const enterable = this.nearestEnterableBuilding();
     if (enterable) {
-      const label = `enter:${enterable.buildingId}`;
-      if (this.nearLabel !== label) {
-        this.nearLabel = label;
-        const maeHome =
-          enterable.buildingId === "maes_hut" && maeIsIndoors(true);
-        this.hud.setHint(maeHome ? "A · enter (Mae inside)" : "A · enter");
-      }
+      const door = this.doorWorldPos(enterable);
+      this.prompt.showAt(door.x, door.y, -28);
       if (actionReady && this.controls.consumeAction()) {
         this.enterBuilding(enterable.buildingId);
       } else if (!actionReady) {
@@ -705,10 +699,7 @@ export class TownScene extends Phaser.Scene {
 
     // Outdoor Mae talk / Build (daytime only when hut exists)
     if (this.mae.isNear(this.player.x, this.player.y)) {
-      if (this.nearLabel !== "npc") {
-        this.nearLabel = "npc";
-        this.hud.setHint("A · talk");
-      }
+      this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
       }
@@ -718,26 +709,37 @@ export class TownScene extends Phaser.Scene {
     const nearest = this.nearestAdjacentGate();
 
     if (nearest) {
+      this.prompt.showAt(nearest.x, nearest.y, -36);
       const kind = nearest.getData("kind") as string;
-      if (this.nearLabel !== kind) {
-        this.nearLabel = kind;
-        this.hud.setHint(
-          kind === "forest" ? "A · Forest" : kind === "cave" ? "A · Cave" : "A · go",
-        );
-      }
       if (this.controls.consumeAction()) {
         this.leaveTo(kind);
       }
     } else {
-      if (this.nearLabel) {
-        this.nearLabel = "";
-        this.hud.setHint("");
-      }
+      this.prompt.hide();
       this.controls.consumeAction();
     }
   }
 
+  private campfireWorldPos(): { x: number; y: number } | null {
+    const fire = GameState.campfirePlacement();
+    if (!fire) return null;
+    const { w, h } = GameState.footprintFor(fire.buildingId, fire.rotation);
+    return {
+      x: (fire.gx + w / 2) * TILE,
+      y: (fire.gy + h / 2) * TILE,
+    };
+  }
+
+  private doorWorldPos(placed: PlacedBuilding): { x: number; y: number } {
+    const { w, h } = GameState.footprintFor(placed.buildingId, placed.rotation);
+    return {
+      x: (placed.gx + w / 2) * TILE,
+      y: (placed.gy + h) * TILE - 10,
+    };
+  }
+
   private enterBuilding(buildingId: BuildingId): void {
+    this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
     this.scene.start("Interior", {
@@ -748,6 +750,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   private openBuilderTalk(): void {
+    this.prompt.hide();
     GameState.markCoachMae();
     if (GameState.data.tutorial.firstForestReturn) {
       GameState.markCoachReturnMae();
@@ -757,17 +760,16 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.show(advice, (result) => {
       if (result === "build") {
         GameState.markCoachReturnMae();
+        this.prompt.destroy();
         this.controls.destroy();
         this.dialogue.destroy();
         this.scene.start("Build");
-      } else {
-        this.nearLabel = "";
-        this.hud.setHint("");
       }
     });
   }
 
   private leaveTo(kind: string): void {
+    this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
     if (kind === "forest") this.scene.start("Forage");

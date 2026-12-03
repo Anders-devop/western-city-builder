@@ -21,6 +21,7 @@ import {
 } from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
+import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
@@ -42,16 +43,15 @@ export class InteriorScene extends Phaser.Scene {
   private player!: Player;
   private controls!: TouchControls;
   private hud!: Hud;
+  private prompt!: InteractPrompt;
   private dialogue!: NpcDialogue;
   private exitZone!: Phaser.Physics.Arcade.Image;
   private buildingId!: BuildingId;
   private returnX = 0;
   private returnY = 0;
-  private nearExit = false;
   private actionUnlockAt = 0;
   private maeSprite: Phaser.GameObjects.Image | null = null;
   private maePresent = false;
-  private nearMae = false;
   /**
    * D5: dual wash layers for true cross-fade (no color-snap flash).
    * Half outdoor strength so rooms stay readable.
@@ -73,8 +73,6 @@ export class InteriorScene extends Phaser.Scene {
     this.returnY = data.returnY;
     this.maeSprite = null;
     this.maePresent = false;
-    this.nearMae = false;
-    this.nearExit = false;
   }
 
   create(): void {
@@ -89,7 +87,6 @@ export class InteriorScene extends Phaser.Scene {
     }
 
     this.cameras.main.setBackgroundColor("#1a120c");
-    this.nearExit = false;
     this.actionUnlockAt = this.time.now + ACTION_LOCK_MS;
 
     const offsetX = Math.max(0, (this.scale.width - MAP_W * TILE) / 2);
@@ -138,7 +135,7 @@ export class InteriorScene extends Phaser.Scene {
       // No permanent prop name tags — color blocks only
     }
 
-    // No permanent room title / blurb chips — entry toast + HUD hints only
+    // No permanent room title / blurb chips — entry toast + floating A only
 
     this.exitZone = this.physics.add.staticImage(
       ox + doorGx * TILE + TILE / 2,
@@ -146,7 +143,7 @@ export class InteriorScene extends Phaser.Scene {
       "exit",
     );
     this.exitZone.setDisplaySize(28, 28).refreshBody();
-    // Door icon only — no permanent OUT / Mae name tags (HUD hints)
+    // Door icon only — floating A marks talk / leave when in range
 
     // Mae is only in the hut evenings/nights (never outdoor sprite then)
     this.maePresent =
@@ -171,6 +168,7 @@ export class InteriorScene extends Phaser.Scene {
 
     this.controls = new TouchControls(this);
     this.hud = new Hud(this, "");
+    this.prompt = new InteractPrompt(this);
     this.dialogue = new NpcDialogue(this);
 
     // D5: soft indoor wash under HUD/stick (no sky strip indoors)
@@ -278,6 +276,7 @@ export class InteriorScene extends Phaser.Scene {
     if (talking) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
+      this.prompt.hide();
       this.controls.consumeAction();
       return;
     }
@@ -286,23 +285,19 @@ export class InteriorScene extends Phaser.Scene {
     this.hud.refresh();
 
     if (!this.actionReady()) {
+      this.prompt.hide();
       this.controls.consumeAction();
       return;
     }
 
     // Talk to Mae indoors before the OUT prompt when both are close
-    if (this.isNearMae()) {
-      if (!this.nearMae) {
-        this.nearMae = true;
-        this.nearExit = false;
-        this.hud.setHint("A · talk");
-      }
+    if (this.isNearMae() && this.maeSprite) {
+      this.prompt.showAt(this.maeSprite.x, this.maeSprite.y, -42);
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
       }
       return;
     }
-    this.nearMae = false;
 
     const dist = Phaser.Math.Distance.Between(
       this.player.x,
@@ -312,23 +307,18 @@ export class InteriorScene extends Phaser.Scene {
     );
     const close = dist < 44;
     if (close) {
-      if (!this.nearExit) {
-        this.nearExit = true;
-        this.hud.setHint("A · town");
-      }
+      this.prompt.showAt(this.exitZone.x, this.exitZone.y, -34);
       if (this.controls.consumeAction()) {
         this.leaveToTown();
       }
     } else {
-      if (this.nearExit) {
-        this.nearExit = false;
-        this.hud.setHint("");
-      }
+      this.prompt.hide();
       this.controls.consumeAction();
     }
   }
 
   private openBuilderTalk(): void {
+    this.prompt.hide();
     GameState.markCoachMae();
     if (GameState.data.tutorial.firstForestReturn) {
       GameState.markCoachReturnMae();
@@ -337,17 +327,16 @@ export class InteriorScene extends Phaser.Scene {
     this.dialogue.show(advice, (result) => {
       if (result === "build") {
         GameState.markCoachReturnMae();
+        this.prompt.destroy();
         this.controls.destroy();
         this.dialogue.destroy();
         this.scene.start("Build");
-      } else {
-        this.nearMae = false;
-        this.hud.setHint("");
       }
     });
   }
 
   private leaveToTown(): void {
+    this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
     this.scene.start("Town", {

@@ -28,6 +28,7 @@ import {
 } from "../systems/townTime";
 import { ForageToast } from "../ui/ForageToast";
 import { Hud } from "../ui/Hud";
+import { InteractPrompt } from "../ui/InteractPrompt";
 import { Theme } from "../ui/theme";
 
 const TILE = FORAGE_TILE;
@@ -61,6 +62,7 @@ export class ForageScene extends Phaser.Scene {
   private player!: Player;
   private controls!: TouchControls;
   private hud!: Hud;
+  private prompt!: InteractPrompt;
   private toast!: ForageToast;
   private pickups!: Phaser.Physics.Arcade.Group;
   private coyotes!: Phaser.Physics.Arcade.Group;
@@ -75,8 +77,6 @@ export class ForageScene extends Phaser.Scene {
   private bonusToasted = false;
   /** Don't re-queue the same nip scrap while one is still "fresh". */
   private nipToastUntil = 0;
-  /** Edge-trigger portal hint — never setHint every frame (wipes Hud.flash). */
-  private nearPortal = false;
   /**
    * Same townTime wash as Town (Anders: Forest must read Day/Evening/Night).
    * Dual-layer crossfade; no local light cutouts / no period chip / no titles.
@@ -98,7 +98,6 @@ export class ForageScene extends Phaser.Scene {
     this.bonusToasted = false;
     this.attackCooldown = 0;
     this.nipToastUntil = 0;
-    this.nearPortal = false;
     this.dens = [];
 
     GameState.markCoachForest();
@@ -159,6 +158,7 @@ export class ForageScene extends Phaser.Scene {
 
     this.controls = new TouchControls(this);
     this.hud = new Hud(this, "");
+    this.prompt = new InteractPrompt(this);
     this.toast = new ForageToast(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
@@ -508,6 +508,29 @@ export class ForageScene extends Phaser.Scene {
     return best;
   }
 
+  private nearestPickupInReach(
+    reach: number,
+  ): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = reach;
+    this.pickups.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+      return true;
+    });
+    return best;
+  }
+
   update(_t: number, dt: number): void {
     this.refreshPeriodWash();
     this.player.move(this.controls.getMoveVector(), 170);
@@ -524,14 +547,12 @@ export class ForageScene extends Phaser.Scene {
     );
     const atPortal = distHome < 48;
     if (atPortal) {
-      if (!this.nearPortal) {
-        this.nearPortal = true;
-        this.hud.setHint("A · town");
-      }
+      this.prompt.showAt(this.homePortal.x, this.homePortal.y, -34);
       if (this.controls.consumeAction()) {
         if (GameState.totalItems() > this.entryPackTotal) {
           GameState.markFirstForestReturn();
         }
+        this.prompt.destroy();
         this.controls.destroy();
         this.toast.destroy();
         this.scene.start("Town");
@@ -539,37 +560,26 @@ export class ForageScene extends Phaser.Scene {
       return;
     }
 
-    if (this.nearPortal) {
-      this.nearPortal = false;
-      this.hud.setHint("");
-    }
-
     const foe = this.nearestCoyoteInReach();
-    if (foe && this.controls.consumeAction()) {
-      if (this.attackCooldown <= 0) this.swingAttack();
+    if (foe) {
+      this.prompt.showAt(foe.x, foe.y, -32);
+      if (this.controls.consumeAction()) {
+        if (this.attackCooldown <= 0) this.swingAttack();
+      }
       return;
     }
 
-    let nearest: Phaser.Physics.Arcade.Sprite | null = null;
-    let best = 40;
-    this.pickups.children.each((c) => {
-      const s = c as Phaser.Physics.Arcade.Sprite;
-      if (!s.active) return true;
-      const d = Phaser.Math.Distance.Between(
-        this.player.x,
-        this.player.y,
-        s.x,
-        s.y,
-      );
-      if (d < best) {
-        best = d;
-        nearest = s;
+    const nearestPickup = this.nearestPickupInReach(40);
+    if (nearestPickup) {
+      this.prompt.showAt(nearestPickup.x, nearestPickup.y, -28);
+      if (this.controls.consumeAction()) {
+        this.collect(nearestPickup);
       }
-      return true;
-    });
-    if (nearest && this.controls.consumeAction()) {
-      this.collect(nearest);
-    } else if (this.controls.consumeAction()) {
+      return;
+    }
+
+    this.prompt.hide();
+    if (this.controls.consumeAction()) {
       if (this.attackCooldown <= 0 && this.coyotes.countActive(true) > 0) {
         this.swingAttack();
       }
