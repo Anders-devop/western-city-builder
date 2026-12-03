@@ -341,23 +341,42 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
-    // Hide — stretched pelt: darker fill + short corner nubs (reads on tan grass)
+    // Hide — hanging stretched pelt (4 corner stubs, no ear-head silhouette)
     if (!this.textures.exists("icon-mat-hide")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Outline so it doesn't melt into dust tiles
+      // Dark outline body
       g.fillStyle(0x5a3a22, 1);
-      g.fillEllipse(16, 17, 24, 20);
-      g.fillEllipse(9, 7, 7, 8);
-      g.fillEllipse(23, 7, 7, 8);
-      // Pelt body (catalog hide brown)
+      g.beginPath();
+      g.moveTo(16, 4);
+      g.lineTo(26, 10);
+      g.lineTo(28, 22);
+      g.lineTo(22, 30);
+      g.lineTo(10, 30);
+      g.lineTo(4, 22);
+      g.lineTo(6, 10);
+      g.closePath();
+      g.fillPath();
+      // Inner pelt
       g.fillStyle(0xa67c52, 1);
-      g.fillEllipse(16, 17, 20, 16);
-      // Corner nubs (hide corners, not animal ears)
-      g.fillEllipse(9, 8, 5, 6);
-      g.fillEllipse(23, 8, 5, 6);
-      // Soft fold line (not a bg cut — those read as a black chin)
+      g.beginPath();
+      g.moveTo(16, 6);
+      g.lineTo(24, 11);
+      g.lineTo(26, 21);
+      g.lineTo(21, 28);
+      g.lineTo(11, 28);
+      g.lineTo(6, 21);
+      g.lineTo(8, 11);
+      g.closePath();
+      g.fillPath();
+      // Four corner stubs (legs / hide corners) — not top "ears"
+      g.fillStyle(0xa67c52, 1);
+      g.fillRect(5, 8, 4, 5);
+      g.fillRect(23, 8, 4, 5);
+      g.fillRect(7, 26, 4, 5);
+      g.fillRect(21, 26, 4, 5);
+      // Soft center fold
       g.fillStyle(0x8b5a2b, 1);
-      g.fillEllipse(16, 18, 10, 6);
+      g.fillEllipse(16, 17, 8, 10);
       g.generateTexture("icon-mat-hide", 32, 32);
       g.destroy();
     }
