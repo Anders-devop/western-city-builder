@@ -100,14 +100,15 @@ export function getTownPeriodLook(
 ): TownPeriodLook {
   switch (period) {
     case "day":
-      // inkMuted brass dust @ low alpha; no world wash
+      // inkMuted brass dust @ low alpha; no world wash.
+      // Wash color is Board bg (not white) so a bad snap stays matte.
       return {
         period,
         stripTopColor: 0xc4a574,
         stripTopAlpha: 0.15,
         stripBottomColor: 0xc4a574,
         stripBottomAlpha: 0,
-        washColor: 0xffffff,
+        washColor: 0x1a1410,
         washAlpha: 0,
       };
     case "evening":

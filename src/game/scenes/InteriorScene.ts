@@ -52,8 +52,15 @@ export class InteriorScene extends Phaser.Scene {
   private maeSprite: Phaser.GameObjects.Image | null = null;
   private maePresent = false;
   private nearMae = false;
-  /** D5: lighter indoor wash only (half outdoor) — rooms stay readable. */
-  private periodWash!: Phaser.GameObjects.Rectangle;
+  /**
+   * D5: dual wash layers for true cross-fade (no color-snap flash).
+   * Half outdoor strength so rooms stay readable.
+   */
+  private washLayers!: [
+    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.Rectangle,
+  ];
+  private periodLayer = 0;
   private appliedPeriod: TownPeriod | null = null;
 
   constructor() {
@@ -217,12 +224,15 @@ export class InteriorScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
 
     // D5: soft indoor wash under HUD/stick (no sky strip indoors)
-    this.periodWash = this.add
-      .rectangle(0, 0, this.scale.width, this.scale.height, 0xffffff, 1)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(PERIOD_OVERLAY_DEPTH)
-      .setAlpha(0);
+    const makeWash = () =>
+      this.add
+        .rectangle(0, 0, this.scale.width, this.scale.height, 0x1a1410, 1)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(PERIOD_OVERLAY_DEPTH)
+        .setAlpha(0);
+    this.washLayers = [makeWash(), makeWash()];
+    this.periodLayer = 0;
     this.appliedPeriod = null;
     this.refreshPeriodWash(true);
 
@@ -249,19 +259,37 @@ export class InteriorScene extends Phaser.Scene {
     const duration =
       instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
 
-    this.tweens.killTweensOf(this.periodWash);
-    this.periodWash.setFillStyle(look.washColor, 1);
+    this.tweens.killTweensOf(this.washLayers);
 
     if (duration <= 0) {
-      this.periodWash.setAlpha(target);
+      const slot = this.periodLayer as 0 | 1;
+      const other = (1 - slot) as 0 | 1;
+      this.washLayers[slot].setFillStyle(look.washColor, 1).setAlpha(target);
+      this.washLayers[other]
+        .setFillStyle(look.washColor, 1)
+        .setAlpha(0);
       return;
     }
 
+    // Incoming layer: new color at 0; outgoing fades out — no snap flash.
+    const from = this.periodLayer as 0 | 1;
+    const to = (1 - from) as 0 | 1;
+    this.periodLayer = to;
+
+    this.washLayers[to].setFillStyle(look.washColor, 1).setAlpha(0);
+
+    const ease = "Sine.easeInOut";
     this.tweens.add({
-      targets: this.periodWash,
+      targets: this.washLayers[from],
+      alpha: 0,
+      duration,
+      ease,
+    });
+    this.tweens.add({
+      targets: this.washLayers[to],
       alpha: target,
       duration,
-      ease: "Sine.easeInOut",
+      ease,
     });
   }
 

@@ -62,10 +62,24 @@ export class TownScene extends Phaser.Scene {
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
   private periodText!: Phaser.GameObjects.Text;
-  /** D5: screen-fixed sky strip + world wash (below HUD / stick). */
-  private skyStripTop!: Phaser.GameObjects.Rectangle;
-  private skyStripBottom!: Phaser.GameObjects.Rectangle;
-  private periodWash!: Phaser.GameObjects.Rectangle;
+  /**
+   * D5: dual-layer strip + wash so period changes true-crossfade.
+   * Colors never swap under the previous period’s alpha (no white flash).
+   */
+  private stripTopLayers!: [
+    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.Rectangle,
+  ];
+  private stripBottomLayers!: [
+    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.Rectangle,
+  ];
+  private washLayers!: [
+    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.Rectangle,
+  ];
+  /** Which dual-layer slot currently holds the visible period look. */
+  private periodLayer = 0;
   private appliedPeriod: TownPeriod | null = null;
   /** Walk-on rest fires once per visit onto the campfire tile until you leave it. */
   private campfireWalkRestDone = false;
@@ -333,86 +347,124 @@ export class TownScene extends Phaser.Scene {
     }
   }
 
-  /** Screen-fixed strip + wash — depth below HUD so stick / pack stay crisp. */
+  /** Screen-fixed dual strip + wash — depth below HUD so stick / pack stay crisp. */
   private createPeriodOverlay(): void {
     const w = this.scale.width;
     const h = this.scale.height;
     const half = SKY_STRIP_H / 2;
     const d = PERIOD_OVERLAY_DEPTH;
 
-    // Soft 2-stop band at screen top (behind HUD chrome; wash carries most feel)
-    this.skyStripTop = this.add
-      .rectangle(0, 0, w, half, 0xc4a574, 0)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(d);
-    this.skyStripBottom = this.add
-      .rectangle(0, half, w, half, 0xc4a574, 0)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(d);
-    this.periodWash = this.add
-      .rectangle(0, 0, w, h, 0xffffff, 0)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(d + 1);
+    const makeStrip = (y: number, color: number) =>
+      this.add
+        .rectangle(0, y, w, half, color, 1)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(d)
+        .setAlpha(0);
 
+    const makeWash = () =>
+      this.add
+        .rectangle(0, 0, w, h, 0x1a1410, 1)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(d + 1)
+        .setAlpha(0);
+
+    // Soft 2-stop band at screen top (behind HUD chrome; wash carries most feel)
+    this.stripTopLayers = [makeStrip(0, 0xc4a574), makeStrip(0, 0xc4a574)];
+    this.stripBottomLayers = [
+      makeStrip(half, 0xc4a574),
+      makeStrip(half, 0xc4a574),
+    ];
+    this.washLayers = [makeWash(), makeWash()];
+    this.periodLayer = 0;
     this.appliedPeriod = null;
+  }
+
+  private periodOverlayTargets(): Phaser.GameObjects.Rectangle[] {
+    return [
+      this.stripTopLayers[0],
+      this.stripTopLayers[1],
+      this.stripBottomLayers[0],
+      this.stripBottomLayers[1],
+      this.washLayers[0],
+      this.washLayers[1],
+    ];
+  }
+
+  private applyLookToLayer(slot: 0 | 1, look: TownPeriodLook, alphaScale = 1): void {
+    this.stripTopLayers[slot]
+      .setFillStyle(look.stripTopColor, 1)
+      .setAlpha(look.stripTopAlpha * alphaScale);
+    this.stripBottomLayers[slot]
+      .setFillStyle(look.stripBottomColor, 1)
+      .setAlpha(look.stripBottomAlpha * alphaScale);
+    this.washLayers[slot]
+      .setFillStyle(look.washColor, 1)
+      .setAlpha(look.washAlpha * alphaScale);
   }
 
   /**
    * Apply strip + wash (+ optional chip). Instant on first paint; 500ms
-   * cross-fade when the period changes (auto clock or DEBUG pin).
+   * dual-layer cross-fade when the period changes (auto clock or DEBUG pin).
    */
   private refreshPeriodChrome(instant = false): void {
     const look = getTownPeriodLook();
-    this.stylePeriodChip(look);
-
     if (this.appliedPeriod === look.period) return;
+
+    this.stylePeriodChip(look);
 
     const prev = this.appliedPeriod;
     this.appliedPeriod = look.period;
     const duration =
       instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
 
-    this.tweens.killTweensOf([
-      this.skyStripTop,
-      this.skyStripBottom,
-      this.periodWash,
-    ]);
+    this.tweens.killTweensOf(this.periodOverlayTargets());
 
-    // Fill color at full strength; GameObject.alpha carries the period opacity
-    // so one tween family cross-fades without fighting fillAlpha.
     if (duration <= 0) {
-      this.skyStripTop.setFillStyle(look.stripTopColor, 1).setAlpha(look.stripTopAlpha);
-      this.skyStripBottom
-        .setFillStyle(look.stripBottomColor, 1)
-        .setAlpha(look.stripBottomAlpha);
-      this.periodWash.setFillStyle(look.washColor, 1).setAlpha(look.washAlpha);
+      const slot = this.periodLayer as 0 | 1;
+      const other = (1 - slot) as 0 | 1;
+      this.applyLookToLayer(slot, look, 1);
+      this.applyLookToLayer(other, look, 0);
       return;
     }
 
-    this.skyStripTop.setFillStyle(look.stripTopColor, 1);
-    this.skyStripBottom.setFillStyle(look.stripBottomColor, 1);
-    this.periodWash.setFillStyle(look.washColor, 1);
+    // Incoming layer starts at 0 with the new colors; outgoing fades out.
+    // Colors never swap under the previous period’s alpha → no flash.
+    const from = this.periodLayer as 0 | 1;
+    const to = (1 - from) as 0 | 1;
+    this.periodLayer = to;
 
+    this.applyLookToLayer(to, look, 0);
+
+    const ease = "Sine.easeInOut";
     this.tweens.add({
-      targets: this.skyStripTop,
+      targets: [
+        this.stripTopLayers[from],
+        this.stripBottomLayers[from],
+        this.washLayers[from],
+      ],
+      alpha: 0,
+      duration,
+      ease,
+    });
+    this.tweens.add({
+      targets: this.stripTopLayers[to],
       alpha: look.stripTopAlpha,
       duration,
-      ease: "Sine.easeInOut",
+      ease,
     });
     this.tweens.add({
-      targets: this.skyStripBottom,
+      targets: this.stripBottomLayers[to],
       alpha: look.stripBottomAlpha,
       duration,
-      ease: "Sine.easeInOut",
+      ease,
     });
     this.tweens.add({
-      targets: this.periodWash,
+      targets: this.washLayers[to],
       alpha: look.washAlpha,
       duration,
-      ease: "Sine.easeInOut",
+      ease,
     });
   }
 
