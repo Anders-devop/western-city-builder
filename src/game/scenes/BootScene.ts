@@ -74,8 +74,27 @@ export class BootScene extends Phaser.Scene {
     mk("enemy-coyote", 0x8b5a2b, 28);
     mk("enemy-bandit", 0x6b3030, 28);
     this.makeBossTexture();
+    this.makeFloorMapTexture();
 
     this.makeIconTextures();
+  }
+
+  /** Paper scrap with a tiny grid — floor map pickup (A3c). */
+  private makeFloorMapTexture(): void {
+    if (this.textures.exists("floor-map")) return;
+    const g = this.make.graphics({ x: 0, y: 0 });
+    g.fillStyle(0xe8d5b0, 1);
+    g.fillRoundedRect(2, 2, 28, 28, 3);
+    g.lineStyle(1, 0x6b5344, 1);
+    g.strokeRoundedRect(2, 2, 28, 28, 3);
+    g.lineStyle(1, 0x8b6a4a, 0.9);
+    g.strokeRect(8, 8, 16, 16);
+    g.fillStyle(0x5ad4a0, 1);
+    g.fillRect(10, 10, 3, 3);
+    g.fillStyle(0xd4a017, 1);
+    g.fillRect(20, 18, 3, 3);
+    g.generateTexture("floor-map", 32, 32);
+    g.destroy();
   }
 
   /** Bigger silhouette + gold rim so milestone bosses read at a glance. */

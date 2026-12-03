@@ -35,6 +35,7 @@ import {
   depthGoalHint,
   getMilestone,
   isMilestoneFloor,
+  scaleLootByContinue,
   type MilestoneFloor,
 } from "./data/dungeonDepth";
 
@@ -62,6 +63,11 @@ export interface DungeonProgress {
   currentFloor: number;
   /** Milestone floors (3/5/7) whose first-clear cache was already claimed */
   milestonesClaimed: MilestoneFloor[];
+  /**
+   * A3b: how many floors you've Continued in this dive (0 = fresh from town).
+   * Resets on Leave / Flee / death. Drives additive loot bonus.
+   */
+  continueStreak: number;
 }
 
 export interface SaveData {
@@ -103,6 +109,7 @@ function defaultSave(): SaveData {
       deepestFloor: 0,
       currentFloor: 1,
       milestonesClaimed: [],
+      continueStreak: 0,
     },
     hp: 100,
     maxHp: 100,
@@ -125,6 +132,10 @@ function normalizeDungeon(
     currentFloor:
       typeof raw?.currentFloor === "number" ? raw.currentFloor : base.currentFloor,
     milestonesClaimed: claimed,
+    continueStreak:
+      typeof raw?.continueStreak === "number" && raw.continueStreak >= 0
+        ? Math.floor(raw.continueStreak)
+        : 0,
   };
 }
 
@@ -247,6 +258,16 @@ class GameStateStore {
     this.data.inventory = addLoot(this.data.inventory, gained);
     this.save();
     return gained;
+  }
+
+  /**
+   * Dungeon loot with A3b continue-streak bonus applied, then inventory cap.
+   * Use for enemies / chests / clear rewards / boss drops inside the canyon.
+   */
+  gainDungeonLoot(loot: Partial<Inventory>): Partial<Inventory> {
+    return this.gainMaterials(
+      scaleLootByContinue(loot, this.data.dungeon.continueStreak),
+    );
   }
 
   recomputeMaxHp(): void {
@@ -373,6 +394,19 @@ class GameStateStore {
       floor,
     );
     this.data.dungeon.currentFloor = floor + 1;
+    this.save();
+  }
+
+  /** End the dive streak (Leave, Flee, or death). */
+  resetContinueStreak(): void {
+    if (this.data.dungeon.continueStreak === 0) return;
+    this.data.dungeon.continueStreak = 0;
+    this.save();
+  }
+
+  /** After choosing Continue — next floor gets a higher loot bonus. */
+  bumpContinueStreak(): void {
+    this.data.dungeon.continueStreak += 1;
     this.save();
   }
 

@@ -34,6 +34,8 @@ export interface DungeonMap {
   chests: SpawnPoint[];
   /** Present on milestone floors — fight before EXIT clears */
   boss: SpawnPoint | null;
+  /** A3c: one floor-map scrap per floor — unlocks full minimap only */
+  mapPickup: SpawnPoint | null;
 }
 
 /** Tiny mulberry32 PRNG — deterministic from a seed */
@@ -238,5 +240,32 @@ export function generateDungeon(
     }
   }
 
-  return { width, height, tiles, rooms, start, exit, enemies, chests, boss };
+  // Floor map scrap — mid-run room, not on start / exit / boss tile
+  let mapPickup: SpawnPoint | null = null;
+  const mapRoom =
+    rooms.length >= 3
+      ? rooms[1 + Math.floor(rand() * (rooms.length - 2))]!
+      : rooms[Math.min(1, rooms.length - 1)]!;
+  for (let tries = 0; tries < 30 && !mapPickup; tries++) {
+    const x = mapRoom.x + 1 + Math.floor(rand() * Math.max(1, mapRoom.w - 2));
+    const y = mapRoom.y + 1 + Math.floor(rand() * Math.max(1, mapRoom.h - 2));
+    if (tiles[y]![x] !== 1) continue;
+    if (x === start.x && y === start.y) continue;
+    if (x === exit.x && y === exit.y) continue;
+    if (boss && x === boss.x && y === boss.y) continue;
+    mapPickup = { x, y };
+  }
+
+  return {
+    width,
+    height,
+    tiles,
+    rooms,
+    start,
+    exit,
+    enemies,
+    chests,
+    boss,
+    mapPickup,
+  };
 }

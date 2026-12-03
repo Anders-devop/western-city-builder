@@ -2,11 +2,24 @@
  * A3 dungeon depth goals — floors 3 / 5 / 7 are milestones with boss-lite fights
  * and first-clear relic caches so going deeper feels purposeful.
  *
+ * A3b continue-or-leave: after clearing a floor you can push deeper without a
+ * town heal. Each continue in a dive adds CONTINUE_LOOT_BONUS_PER_FLOOR to loot
+ * (additive stacking — streak 1 = +20%, streak 2 = +40%, …).
+ *
  * Tunable here (not buried in the scene) so a balance pass can tweak without
  * hunting through combat code.
  */
 
 import type { Inventory, MaterialId } from "./materials";
+
+/**
+ * Additive loot bonus per continue in the current dive.
+ * Example: 0.2 → first continue = +20% loot on the next floor, second = +40%.
+ */
+export const CONTINUE_LOOT_BONUS_PER_FLOOR = 0.2;
+
+/** A3c: how far (in tiles) the main camera reveals around the player. */
+export const DUNGEON_VISION_TILES = 3.25;
 
 export const MILESTONE_FLOORS = [3, 5, 7] as const;
 
@@ -122,4 +135,32 @@ export function formatLootParts(
     .filter((k) => (loot[k] ?? 0) > 0)
     .map((k) => `+${loot[k]} ${names[k].name}`)
     .join(" ");
+}
+
+/** 1 + streak * CONTINUE_LOOT_BONUS_PER_FLOOR */
+export function continueLootMultiplier(streak: number): number {
+  return 1 + Math.max(0, streak) * CONTINUE_LOOT_BONUS_PER_FLOOR;
+}
+
+/** Whole-number percent for UI (“+20% loot”). */
+export function continueLootBonusPercent(streak: number): number {
+  return Math.round(Math.max(0, streak) * CONTINUE_LOOT_BONUS_PER_FLOOR * 100);
+}
+
+/**
+ * Scale a loot table by the dive continue streak.
+ * Never shrinks a positive pile (round, then clamp to at least the base amount).
+ */
+export function scaleLootByContinue(
+  loot: Partial<Inventory>,
+  streak: number,
+): Partial<Inventory> {
+  const mult = continueLootMultiplier(streak);
+  if (mult <= 1) return { ...loot };
+  const out: Partial<Inventory> = {};
+  for (const k of Object.keys(loot) as MaterialId[]) {
+    const n = loot[k] ?? 0;
+    if (n > 0) out[k] = Math.max(n, Math.round(n * mult));
+  }
+  return out;
 }
