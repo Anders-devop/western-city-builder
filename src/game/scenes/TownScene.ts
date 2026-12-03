@@ -441,7 +441,8 @@ export class TownScene extends Phaser.Scene {
 
     const worldW = MAP_W * TILE;
     const worldH = MAP_H * TILE;
-    rt.fill(0, 0, worldW, worldH, look.washColor);
+    // Phaser: fill(rgb, alpha, x, y, width, height) — not (x,y,w,h,color)
+    rt.fill(look.washColor, 1, 0, 0, worldW, worldH);
 
     const strength = this.lightStrengthFor(look.period);
     if (strength <= 0 || !this.textures.exists("light-mask")) return;
