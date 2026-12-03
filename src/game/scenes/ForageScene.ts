@@ -95,19 +95,9 @@ export class ForageScene extends Phaser.Scene {
       }
     }
 
-    this.add
-      .text(this.scale.width / 2, 64, "Sagebrush Flats · Forage", {
-        fontFamily: Fonts.body,
-        fontSize: "15px",
-        color: "#e8f0d0",
-        backgroundColor: "#00000066",
-        padding: { x: 8, y: 4 },
-      })
-      .setScrollFactor(0)
-      .setOrigin(0.5)
-      .setDepth(50);
+    // No permanent map title / material letter / TOWN tags — HUD + toasts name things
 
-    // Period chip — tiny, top-right under title band (time feel for A6)
+    // Period chip — tiny HUD (A6 time feel; not a world label)
     this.add
       .text(this.scale.width - 12, 64, townPeriodLabel(this.period), {
         fontFamily: Fonts.body,
@@ -144,16 +134,6 @@ export class ForageScene extends Phaser.Scene {
         repeat: -1,
         ease: "Sine.easeInOut",
       });
-      const tag = this.add
-        .text(spr.x, spr.y + 16, MATERIALS[n.mat].name[0]!, {
-          fontSize: "11px",
-          color: "#fff8e7",
-          backgroundColor: "#00000088",
-          padding: { x: 3, y: 1 },
-        })
-        .setOrigin(0.5)
-        .setDepth(6);
-      spr.setData("tag", tag);
     }
 
     this.spawnDens();
@@ -164,14 +144,6 @@ export class ForageScene extends Phaser.Scene {
       "exit",
     );
     this.homePortal.setDisplaySize(30, 30).refreshBody();
-    this.add
-      .text(this.homePortal.x, this.homePortal.y - 22, "TOWN", {
-        fontSize: "12px",
-        color: "#fff",
-        backgroundColor: "#00000088",
-        padding: { x: 4, y: 2 },
-      })
-      .setOrigin(0.5);
 
     this.player = new Player(this, 2.5 * TILE, 2.5 * TILE);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
@@ -250,16 +222,7 @@ export class ForageScene extends Phaser.Scene {
       g.fillCircle(wx + 5, wy - 3, 8);
       g.lineStyle(1, Theme.inkMuted, 0.55);
       g.strokeCircle(wx, wy, 16);
-      this.add
-        .text(wx, wy - 22, "DEN", {
-          fontFamily: Fonts.body,
-          fontSize: "10px",
-          color: Theme.inkMutedCss,
-          backgroundColor: "#1A1410aa",
-          padding: { x: 3, y: 1 },
-        })
-        .setOrigin(0.5)
-        .setDepth(5);
+      // Brush silhouette only — no permanent DEN text (risk toast warns)
     }
   }
 
@@ -459,8 +422,6 @@ export class ForageScene extends Phaser.Scene {
     const amount = spr.getData("amount") as number;
     const gained = GameState.gainMaterials({ [mat]: amount });
     const got = gained[mat] ?? 0;
-    const tag = spr.getData("tag") as Phaser.GameObjects.Text | undefined;
-    tag?.destroy();
     spr.destroy();
     if (got > 0) {
       this.hud.flash(`+${got} ${MATERIALS[mat].name}`);

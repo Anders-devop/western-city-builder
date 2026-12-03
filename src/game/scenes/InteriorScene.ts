@@ -20,7 +20,7 @@ import {
   type TownPeriod,
 } from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
-import { Hud, HUD_SAFE_TOP } from "../ui/Hud";
+import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
@@ -138,36 +138,7 @@ export class InteriorScene extends Phaser.Scene {
       // No permanent prop name tags — color blocks only
     }
 
-    this.add
-      .text(this.scale.width * 0.5, HUD_SAFE_TOP + 4, interior.title, {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "15px",
-        color: "#f0d9b5",
-        backgroundColor: "#00000088",
-        padding: { x: 8, y: 4 },
-      })
-      .setOrigin(0.5, 0)
-      .setDepth(20)
-      .setScrollFactor(0);
-
-    const blurb =
-      this.buildingId === "maes_hut" && !maeIsIndoors(true)
-        ? "Mae is out working the yard. Come back evening or night."
-        : interior.blurb;
-
-    this.add
-      .text(this.scale.width * 0.5, HUD_SAFE_TOP + 28, blurb, {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "12px",
-        color: "#d4c4a0",
-        backgroundColor: "#00000077",
-        padding: { x: 6, y: 2 },
-        wordWrap: { width: this.scale.width - 24 },
-        align: "center",
-      })
-      .setOrigin(0.5, 0)
-      .setDepth(20)
-      .setScrollFactor(0);
+    // No permanent room title / blurb chips — entry toast + HUD hints only
 
     this.exitZone = this.physics.add.staticImage(
       ox + doorGx * TILE + TILE / 2,
@@ -175,15 +146,7 @@ export class InteriorScene extends Phaser.Scene {
       "exit",
     );
     this.exitZone.setDisplaySize(28, 28).refreshBody();
-    this.add
-      .text(this.exitZone.x, this.exitZone.y - 20, "OUT", {
-        fontSize: "12px",
-        color: "#fff",
-        backgroundColor: "#00000088",
-        padding: { x: 4, y: 2 },
-      })
-      .setOrigin(0.5)
-      .setDepth(5);
+    // Door icon only — no permanent OUT / Mae name tags (HUD hints)
 
     // Mae is only in the hut evenings/nights (never outdoor sprite then)
     this.maePresent =
@@ -195,16 +158,6 @@ export class InteriorScene extends Phaser.Scene {
         .image(mx, my, "npc-builder")
         .setDisplaySize(40, 44)
         .setDepth(8);
-      this.add
-        .text(mx, my - 28, "Mae", {
-          fontFamily: "Trebuchet MS, sans-serif",
-          fontSize: "11px",
-          color: "#f0d9b5",
-          backgroundColor: "#00000088",
-          padding: { x: 4, y: 2 },
-        })
-        .setOrigin(0.5)
-        .setDepth(9);
     }
 
     this.player = new Player(
@@ -218,8 +171,8 @@ export class InteriorScene extends Phaser.Scene {
 
     this.controls = new TouchControls(this);
     const hint = this.maePresent
-      ? "Stick to move · A near Mae to talk · OUT to leave"
-      : "Stick to look around · A at OUT to leave";
+      ? "Stick to move · A near Mae to talk · door to leave"
+      : "Stick to look around · A at the door to leave";
     this.hud = new Hud(this, hint);
     this.dialogue = new NpcDialogue(this);
 
@@ -241,9 +194,13 @@ export class InteriorScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
 
     this.time.delayedCall(ACTION_LOCK_MS, () => {
+      const maeAway =
+        this.buildingId === "maes_hut" && !maeIsIndoors(true);
       const who = this.maePresent
         ? `Mae is home · ${townPeriodLabel()}`
-        : `Inside: ${interior.title}`;
+        : maeAway
+          ? "Mae is out working the yard. Come back evening or night."
+          : `Inside: ${interior.title}`;
       this.hud.flash(who);
     });
   }
@@ -373,8 +330,8 @@ export class InteriorScene extends Phaser.Scene {
         this.nearExit = false;
         this.hud.setHint(
           this.maePresent
-            ? "Stick to move · A near Mae to talk · OUT to leave"
-            : "Stick to look around · A at OUT to leave",
+            ? "Stick to move · A near Mae to talk · door to leave"
+            : "Stick to look around · A at the door to leave",
         );
       }
       this.controls.consumeAction();
@@ -398,8 +355,8 @@ export class InteriorScene extends Phaser.Scene {
         this.nearMae = false;
         this.hud.setHint(
           this.maePresent
-            ? "Stick to move · A near Mae to talk · OUT to leave"
-            : "Stick to look around · A at OUT to leave",
+            ? "Stick to move · A near Mae to talk · door to leave"
+            : "Stick to look around · A at the door to leave",
         );
       }
     });

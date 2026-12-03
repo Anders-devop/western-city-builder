@@ -18,6 +18,9 @@ import { TownNpc } from "../entities/TownNpc";
 import { buildAdvice } from "../systems/buildAdvisor";
 import {
   getTownPeriodLook,
+  LIGHT_RADIUS_CAMPFIRE,
+  LIGHT_RADIUS_WINDOW,
+  LIGHT_STRENGTH_EVENING,
   maeIsIndoors,
   PERIOD_OVERLAY_DEPTH,
   SKY_STRIP_H,
@@ -31,6 +34,15 @@ import { CoachMark, type CoachMarkId } from "../ui/CoachMark";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { Fonts, Theme } from "../ui/theme";
+
+/** Natural light pool used to punch holes in the night/evening wash. */
+interface TownLight {
+  x: number;
+  y: number;
+  radius: number;
+  /** Warm glow under the cutout (campfire already draws its own). */
+  warm: boolean;
+}
 
 const PORTAL_NAMES: Record<string, string> = {
   forest: "Forest",
@@ -74,10 +86,16 @@ export class TownScene extends Phaser.Scene {
     Phaser.GameObjects.Rectangle,
     Phaser.GameObjects.Rectangle,
   ];
+  /**
+   * World-space wash RTs (dual-layer crossfade). Holes erased at light sources
+   * so Night reads dark with warm pockets — not a flat full-map wash.
+   */
   private washLayers!: [
-    Phaser.GameObjects.Rectangle,
-    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.RenderTexture,
+    Phaser.GameObjects.RenderTexture,
   ];
+  /** Soft warm circles at windows (campfire uses its own drawn glow). */
+  private windowGlows: Phaser.GameObjects.Arc[] = [];
   /** Which dual-layer slot currently holds the visible period look. */
   private periodLayer = 0;
   private appliedPeriod: TownPeriod | null = null;
@@ -163,21 +181,13 @@ export class TownScene extends Phaser.Scene {
         .setDepth(3);
 
       if (isEnterable(placed.buildingId)) {
-        // South-edge door mark so phones can spot "walk up and press A"
+        // South-edge door mark (no "IN" text — HUD hints name the building)
         const doorX = cx;
         const doorY = (placed.gy + h) * TILE - 10;
         this.add
           .rectangle(doorX, doorY, Math.min(28, w * TILE - 16), 8, 0x1a1410, 0.85)
           .setStrokeStyle(1, 0xc4a574, 0.9)
           .setDepth(5);
-        this.add
-          .text(doorX, doorY, "IN", {
-            fontSize: "9px",
-            color: "#f0d9b5",
-            fontFamily: "Trebuchet MS, sans-serif",
-          })
-          .setOrigin(0.5)
-          .setDepth(6);
       }
 
       // One collider body covering the whole footprint
@@ -189,19 +199,9 @@ export class TownScene extends Phaser.Scene {
       void body;
     }
 
-    // Title sits in world space below the HUD band
-    this.add
-      .text(MAP_W * TILE * 0.5, TILE + 8, "Dustwell · Frontier Town", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "16px",
-        color: "#f0d9b5",
-        backgroundColor: "#00000066",
-        padding: { x: 8, y: 4 },
-      })
-      .setOrigin(0.5)
-      .setDepth(5);
+    // No permanent world title chip — HUD / toasts carry place names
 
-    // D5: sky strip + wash first so Day/Evening/Night is felt (tint is the hero)
+    // D5: sky strip + wash (+ local light cutouts) so Day/Evening/Night is felt
     this.createPeriodOverlay();
 
     // Small period chip — top-right under DEBUG, clear of long HUD hints
@@ -347,12 +347,16 @@ export class TownScene extends Phaser.Scene {
     }
   }
 
-  /** Screen-fixed dual strip + wash — depth below HUD so stick / pack stay crisp. */
+  /**
+   * Screen-fixed dual sky strip + world-space wash RTs with light cutouts.
+   * Depth stays below HUD so stick / pack stay crisp.
+   */
   private createPeriodOverlay(): void {
     const w = this.scale.width;
-    const h = this.scale.height;
     const half = SKY_STRIP_H / 2;
     const d = PERIOD_OVERLAY_DEPTH;
+    const worldW = MAP_W * TILE;
+    const worldH = MAP_H * TILE;
 
     const makeStrip = (y: number, color: number) =>
       this.add
@@ -364,9 +368,8 @@ export class TownScene extends Phaser.Scene {
 
     const makeWash = () =>
       this.add
-        .rectangle(0, 0, w, h, 0x1a1410, 1)
+        .renderTexture(0, 0, worldW, worldH)
         .setOrigin(0, 0)
-        .setScrollFactor(0)
         .setDepth(d + 1)
         .setAlpha(0);
 
@@ -379,9 +382,86 @@ export class TownScene extends Phaser.Scene {
     this.washLayers = [makeWash(), makeWash()];
     this.periodLayer = 0;
     this.appliedPeriod = null;
+    this.createWindowGlows();
   }
 
-  private periodOverlayTargets(): Phaser.GameObjects.Rectangle[] {
+  /** Warm accent pools on enterable south faces (visible through wash holes). */
+  private createWindowGlows(): void {
+    this.windowGlows = [];
+    for (const light of this.collectTownLights()) {
+      if (!light.warm) continue;
+      const glow = this.add
+        .circle(light.x, light.y, light.radius * 0.55, Theme.accent, 0)
+        .setDepth(PERIOD_OVERLAY_DEPTH - 1);
+      this.windowGlows.push(glow);
+    }
+  }
+
+  private collectTownLights(): TownLight[] {
+    const lights: TownLight[] = [];
+    for (const placed of GameState.data.placements) {
+      const { w, h } = GameState.footprintFor(
+        placed.buildingId,
+        placed.rotation,
+      );
+      const cx = (placed.gx + w / 2) * TILE;
+      const cy = (placed.gy + h / 2) * TILE;
+      if (placed.buildingId === "campfire") {
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: LIGHT_RADIUS_CAMPFIRE,
+          warm: false,
+        });
+        continue;
+      }
+      if (isEnterable(placed.buildingId)) {
+        lights.push({
+          x: cx,
+          y: (placed.gy + h) * TILE - 10,
+          radius: LIGHT_RADIUS_WINDOW,
+          warm: true,
+        });
+      }
+    }
+    return lights;
+  }
+
+  private lightStrengthFor(period: TownPeriod): number {
+    if (period === "night") return 1;
+    if (period === "evening") return LIGHT_STRENGTH_EVENING;
+    return 0;
+  }
+
+  /** Fill a wash RT with period color, then erase soft holes at light sources. */
+  private paintWashLayer(slot: 0 | 1, look: TownPeriodLook): void {
+    const rt = this.washLayers[slot];
+    rt.clear();
+    if (look.washAlpha <= 0) return;
+
+    const worldW = MAP_W * TILE;
+    const worldH = MAP_H * TILE;
+    rt.fill(0, 0, worldW, worldH, look.washColor);
+
+    const strength = this.lightStrengthFor(look.period);
+    if (strength <= 0 || !this.textures.exists("light-mask")) return;
+
+    const eraser = this.make.image({
+      x: 0,
+      y: 0,
+      key: "light-mask",
+      add: false,
+    });
+    for (const light of this.collectTownLights()) {
+      const diameter = light.radius * 2 * strength;
+      eraser.setDisplaySize(diameter, diameter);
+      eraser.setPosition(light.x, light.y);
+      rt.erase(eraser);
+    }
+    eraser.destroy();
+  }
+
+  private periodOverlayTargets(): Phaser.GameObjects.GameObject[] {
     return [
       this.stripTopLayers[0],
       this.stripTopLayers[1],
@@ -389,6 +469,7 @@ export class TownScene extends Phaser.Scene {
       this.stripBottomLayers[1],
       this.washLayers[0],
       this.washLayers[1],
+      ...this.windowGlows,
     ];
   }
 
@@ -399,14 +480,22 @@ export class TownScene extends Phaser.Scene {
     this.stripBottomLayers[slot]
       .setFillStyle(look.stripBottomColor, 1)
       .setAlpha(look.stripBottomAlpha * alphaScale);
-    this.washLayers[slot]
-      .setFillStyle(look.washColor, 1)
-      .setAlpha(look.washAlpha * alphaScale);
+    this.paintWashLayer(slot, look);
+    this.washLayers[slot].setAlpha(look.washAlpha * alphaScale);
+  }
+
+  private syncWindowGlowAlpha(look: TownPeriodLook, alphaScale = 1): void {
+    const strength = this.lightStrengthFor(look.period) * alphaScale;
+    // Accent pools stay subtle — cutouts do the readability work
+    const a = strength * (look.period === "night" ? 0.34 : 0.22);
+    for (const glow of this.windowGlows) {
+      glow.setAlpha(a);
+    }
   }
 
   /**
-   * Apply strip + wash (+ optional chip). Instant on first paint; 500ms
-   * dual-layer cross-fade when the period changes (auto clock or DEBUG pin).
+   * Apply strip + wash (+ chip). Instant on first paint; dual-layer cross-fade
+   * when the period changes (auto clock or DEBUG pin) — no color-snap flash.
    */
   private refreshPeriodChrome(instant = false): void {
     const look = getTownPeriodLook();
@@ -426,6 +515,7 @@ export class TownScene extends Phaser.Scene {
       const other = (1 - slot) as 0 | 1;
       this.applyLookToLayer(slot, look, 1);
       this.applyLookToLayer(other, look, 0);
+      this.syncWindowGlowAlpha(look, 1);
       return;
     }
 
@@ -463,6 +553,15 @@ export class TownScene extends Phaser.Scene {
     this.tweens.add({
       targets: this.washLayers[to],
       alpha: look.washAlpha,
+      duration,
+      ease,
+    });
+    const glowTarget =
+      this.lightStrengthFor(look.period) *
+      (look.period === "night" ? 0.34 : 0.22);
+    this.tweens.add({
+      targets: this.windowGlows,
+      alpha: glowTarget,
       duration,
       ease,
     });
