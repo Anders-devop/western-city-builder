@@ -121,7 +121,7 @@ export class TownScene extends Phaser.Scene {
       const site = GameState.isConstructionSite(placed);
       const finished = !site;
 
-      // Sites: scaffold silhouette, dashed stroke, NO permanent name label
+      // Sites: scaffold silhouette + X, NO permanent name label (phone-readable)
       const rect = this.add
         .rectangle(
           cx,
@@ -129,15 +129,20 @@ export class TownScene extends Phaser.Scene {
           w * TILE - 8,
           h * TILE - 8,
           def.color,
-          site ? 0.4 : 1,
+          site ? 0.32 : 1,
         )
-        .setStrokeStyle(2, site ? 0xc4a574 : 0xf0d9b5)
+        .setStrokeStyle(3, site ? 0xe8a050 : 0xf0d9b5)
         .setDepth(3);
       if (site) {
         rect.setData("lureSite", placed.id);
-        // Corner scaffold marks (no text tags)
-        const hw = (w * TILE - 8) / 2 - 4;
-        const hh = (h * TILE - 8) / 2 - 4;
+        // Dashed-feel frame via inset stroke + corner nails + scaffold X
+        this.add
+          .rectangle(cx, cy, w * TILE - 18, h * TILE - 18)
+          .setStrokeStyle(1, 0xc4a574, 0.85)
+          .setFillStyle()
+          .setDepth(3);
+        const hw = (w * TILE - 8) / 2 - 3;
+        const hh = (h * TILE - 8) / 2 - 3;
         for (const [ox, oy] of [
           [-hw, -hh],
           [hw, -hh],
@@ -145,9 +150,17 @@ export class TownScene extends Phaser.Scene {
           [hw, hh],
         ] as const) {
           this.add
-            .rectangle(cx + ox, cy + oy, 6, 6, 0xc4a574, 0.9)
+            .rectangle(cx + ox, cy + oy, 8, 8, 0xe8a050, 0.95)
             .setDepth(4);
         }
+        this.add
+          .text(cx, cy, "╳", {
+            fontSize: "22px",
+            color: "#e8a050",
+            fontFamily: "Trebuchet MS, sans-serif",
+          })
+          .setOrigin(0.5)
+          .setDepth(4);
       } else {
         this.add
           .text(

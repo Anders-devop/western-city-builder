@@ -198,7 +198,11 @@ export function formatLureBoardBody(status: LureStatus): string {
     lines.push(`${mark} ${row.label}${extra}`);
   }
   lines.push("");
-  lines.push(`Still short: ${status.stillShort}`);
+  lines.push(
+    status.settled
+      ? status.stillShort
+      : `Still short: ${status.stillShort}`,
+  );
   return lines.join("\n");
 }
 
