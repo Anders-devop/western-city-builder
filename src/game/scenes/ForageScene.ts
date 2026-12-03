@@ -31,7 +31,7 @@ import {
   type TownPeriodLook,
 } from "../systems/townTime";
 import { ForageToast } from "../ui/ForageToast";
-import { Hud } from "../ui/Hud";
+import { Hud, HUD_SAFE_TOP } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { Theme } from "../ui/theme";
 
@@ -567,7 +567,15 @@ export class ForageScene extends Phaser.Scene {
     );
     const atPortal = distHome < 48;
     if (atPortal) {
-      this.prompt.showAt(this.homePortal.x, this.homePortal.y, -34);
+      // NW portal sits under the HP/pack HUD when the camera clamps to the
+      // top edge (playtest: A at ~screen y=26). Anchor to the player and
+      // clamp so the badge clears HUD_SAFE_TOP (same intent as PR #33).
+      const cam = this.cameras.main;
+      const playerScreenY = this.player.y - cam.scrollY;
+      const abovePlayer = -40;
+      const minScreenY = HUD_SAFE_TOP + 18;
+      const offsetY = Math.max(abovePlayer, minScreenY - playerScreenY);
+      this.prompt.showAt(this.player.x, this.player.y, offsetY);
       if (this.controls.consumeAction()) {
         if (GameState.totalItems() > this.entryPackTotal) {
           GameState.markFirstForestReturn();
