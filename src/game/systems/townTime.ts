@@ -120,7 +120,7 @@ export function getTownPeriodLook(
         stripBottomColor: 0xa63d2e,
         stripBottomAlpha: 0.18,
         washColor: 0x8a4020,
-        washAlpha: 0.22,
+        washAlpha: 0.28,
       };
     case "night":
       // panel wood → bg cool dust; keep playable contrast
