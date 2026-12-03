@@ -53,11 +53,11 @@ class DebugPanel {
   private makeToggle(): void {
     const { width } = this.scene.scale;
     // Top-right, inside HUD_SAFE_TOP so the virtual stick ignores it
-    const cx = width - 36;
-    const cy = 28;
+    const cx = width - 42;
+    const cy = 30;
 
     this.btnBg = this.scene.add
-      .rectangle(cx, cy, 56, 28, 0x3a2010, 0.92)
+      .rectangle(cx, cy, 68, 34, 0x3a2010, 0.92)
       .setStrokeStyle(1, 0xe8a050, 0.9)
       .setScrollFactor(0)
       .setDepth(DEPTH)
@@ -66,7 +66,7 @@ class DebugPanel {
     this.scene.add
       .text(cx, cy, "DEBUG", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "11px",
+        fontSize: "12px",
         color: "#ffe0a0",
       })
       .setOrigin(0.5)
@@ -107,8 +107,9 @@ class DebugPanel {
     });
     this.panelRoot.push(bg);
 
+    const floorNow = GameState.data.dungeon.currentFloor;
     const title = this.scene.add
-      .text(x + 12, y + 10, "DEBUG · test seeds", {
+      .text(x + 12, y + 10, `DEBUG · floor ${floorNow}`, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "15px",
         color: "#ffe0a0",
@@ -230,8 +231,8 @@ class DebugPanel {
     if (key === "Dungeon") {
       this.flash(`Jumping to floor ${floor}…`);
       this.closePanel();
-      // Restart dungeon on the new floor (same HP — intentional for testing)
-      this.scene.time.delayedCall(80, () => {
+      // Hold long enough to read the toast, then restart on the new floor
+      this.scene.time.delayedCall(450, () => {
         this.scene.scene.restart();
       });
       return;
