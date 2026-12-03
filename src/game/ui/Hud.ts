@@ -3,11 +3,18 @@
  *
  * Why a backpack button? The old always-on "Pack 29/60: Wood…" line cluttered
  * the screen. Capacity and counts now live in a panel you open on purpose.
+ *
+ * Interactive HUD pieces are plain GameObjects with scrollFactor(0) — not
+ * Containers. Phaser Container hit-testing drifts when the camera scrolls
+ * (same reason TouchControls uses a real Arc for the A button).
  */
 
 import Phaser from "phaser";
 import { GameState } from "../GameState";
 import { MATERIALS, type MaterialId } from "../data/materials";
+
+/** Screen band reserved for HUD taps so the virtual stick does not steal them. */
+export const HUD_SAFE_TOP = 88;
 
 export class Hud {
   private scene: Phaser.Scene;
@@ -15,8 +22,10 @@ export class Hud {
   private hintText!: Phaser.GameObjects.Text;
   private barFill!: Phaser.GameObjects.Rectangle;
   private packBadge!: Phaser.GameObjects.Text;
-  private panel!: Phaser.GameObjects.Container;
+  private panelBg!: Phaser.GameObjects.Rectangle;
+  private panelTitle!: Phaser.GameObjects.Text;
   private panelLines!: Phaser.GameObjects.Text;
+  private panelClose!: Phaser.GameObjects.Text;
   private panelOpen = false;
   private readonly depth = 900;
 
@@ -46,9 +55,8 @@ export class Hud {
       .setScrollFactor(0)
       .setDepth(this.depth);
 
-    this.makePackButton(pad, pad + 28);
-    this.panel = this.makeInventoryPanel(pad, pad + 72);
-    this.panel.setVisible(false);
+    this.makePackButton(pad + 22, pad + 48);
+    this.makeInventoryPanel(pad, pad + 72);
 
     // Sit to the right of the backpack so the icon stays clear
     this.hintText = scene.add
@@ -66,80 +74,86 @@ export class Hud {
     this.refresh();
   }
 
-  private makePackButton(x: number, y: number): Phaser.GameObjects.Container {
+  private makePackButton(cx: number, cy: number): void {
     const bg = this.scene.add
-      .rectangle(0, 0, 44, 40, 0x1a1410, 0.9)
+      .rectangle(cx, cy, 44, 40, 0x1a1410, 0.9)
       .setStrokeStyle(1, 0xc4a574, 0.7)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 2)
       .setInteractive({ useHandCursor: true });
 
-    const icon = this.scene.add.image(0, -2, "icon-backpack").setDisplaySize(28, 28);
+    this.scene.add
+      .image(cx, cy - 2, "icon-backpack")
+      .setDisplaySize(28, 28)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 3);
 
     this.packBadge = this.scene.add
-      .text(14, 12, "", {
+      .text(cx + 14, cy + 12, "", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "10px",
         color: "#f0d9b5",
         backgroundColor: "#000000aa",
         padding: { x: 3, y: 1 },
       })
-      .setOrigin(0.5);
-
-    const container = this.scene.add
-      .container(x + 22, y + 20, [bg, icon, this.packBadge])
+      .setOrigin(0.5)
       .setScrollFactor(0)
-      .setDepth(this.depth + 2);
+      .setDepth(this.depth + 4);
 
-    bg.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-      // Stop the world / joystick from also eating this tap
-      pointer.event.stopPropagation?.();
-      this.togglePanel();
-    });
-
-    return container;
+    bg.on("pointerdown", () => this.togglePanel());
   }
 
-  private makeInventoryPanel(x: number, y: number): Phaser.GameObjects.Container {
+  private makeInventoryPanel(x: number, y: number): void {
     const width = Math.min(220, this.scene.scale.width - 24);
-    const bg = this.scene.add
-      .rectangle(0, 0, width, 168, 0x1a1410, 0.94)
+    const height = 168;
+
+    this.panelBg = this.scene.add
+      .rectangle(x, y, width, height, 0x1a1410, 0.94)
       .setOrigin(0, 0)
       .setStrokeStyle(1, 0xc4a574, 0.75)
-      .setInteractive();
+      .setScrollFactor(0)
+      .setDepth(this.depth + 5)
+      .setInteractive()
+      .setVisible(false);
 
-    const title = this.scene.add
-      .text(10, 8, "Backpack", {
+    this.panelTitle = this.scene.add
+      .text(x + 10, y + 8, "Backpack", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "15px",
         color: "#f0d9b5",
-      });
+      })
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setVisible(false);
 
     this.panelLines = this.scene.add
-      .text(10, 32, "", {
+      .text(x + 10, y + 32, "", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "13px",
         color: "#e8d5b5",
         lineSpacing: 4,
         wordWrap: { width: width - 20 },
-      });
+      })
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setVisible(false);
 
-    const closeHint = this.scene.add
-      .text(width - 10, 8, "✕", {
+    this.panelClose = this.scene.add
+      .text(x + width - 10, y + 8, "✕", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "14px",
         color: "#c4a574",
       })
       .setOrigin(1, 0)
-      .setInteractive({ useHandCursor: true });
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setInteractive({ useHandCursor: true })
+      .setVisible(false);
 
-    closeHint.on("pointerdown", () => this.setPanelOpen(false));
-    bg.on("pointerdown", () => {
+    this.panelClose.on("pointerdown", () => this.setPanelOpen(false));
+    this.panelBg.on("pointerdown", () => {
       /* swallow taps so they don't hit the world */
     });
-
-    return this.scene.add
-      .container(x, y, [bg, title, this.panelLines, closeHint])
-      .setScrollFactor(0)
-      .setDepth(this.depth + 3);
   }
 
   private togglePanel(): void {
@@ -148,7 +162,10 @@ export class Hud {
 
   private setPanelOpen(open: boolean): void {
     this.panelOpen = open;
-    this.panel.setVisible(open);
+    this.panelBg.setVisible(open);
+    this.panelTitle.setVisible(open);
+    this.panelLines.setVisible(open);
+    this.panelClose.setVisible(open);
     // Keep the floating hint from sitting under the open panel
     this.hintText.setVisible(!open);
     if (open) this.refreshPanelBody();

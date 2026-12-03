@@ -7,6 +7,7 @@
  */
 
 import Phaser from "phaser";
+import { HUD_SAFE_TOP } from "../ui/Hud";
 
 export interface StickState {
   x: number; // -1..1
@@ -77,6 +78,8 @@ export class TouchControls {
   private bind(): void {
     this.scene.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
       const { width } = this.scene.scale;
+      // Leave the top HUD band alone (backpack / inventory panel taps)
+      if (p.y < HUD_SAFE_TOP) return;
       // Left half drives stick; A button has its own interactive
       if (p.x < width * 0.45 && this.pointerId === null) {
         this.pointerId = p.id;
