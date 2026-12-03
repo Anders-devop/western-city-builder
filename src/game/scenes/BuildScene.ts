@@ -89,6 +89,15 @@ export class BuildScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor("#241910");
 
+    // Phaser keeps class fields across scene.restart — always clear, then
+    // re-apply only what the resume payload explicitly asks for.
+    this.selected = null;
+    this.editing = null;
+    this.relocating = false;
+    this.ghostGx = 3;
+    this.ghostGy = 3;
+    this.ghostRotation = 0;
+
     this.add
       .rectangle(0, 0, width, height, 0x1a1410, 0.92)
       .setOrigin(0)
@@ -172,9 +181,10 @@ export class BuildScene extends Phaser.Scene {
     this.rotateBtn = this.makeActionBtn(width * 0.18, btnY, "ROTATE", "#4a3a28");
     this.placeBtn = this.makeActionBtn(width * 0.5, btnY, "PLACE", "#3a5a28");
     this.moveBtn = this.makeActionBtn(width * 0.82, btnY, "MOVE", "#2a4a5a");
+    // Sit beside BACK-ish strip, not over the catalog (playtest overlap)
     this.cancelBtn = this.makeActionBtn(
-      width * 0.82,
-      btnY + 36,
+      width * 0.18,
+      btnY + 38,
       "CANCEL",
       "#5a3a22",
     );
@@ -566,7 +576,8 @@ export class BuildScene extends Phaser.Scene {
       this.placeBtn.setAlpha(1);
       this.placeBtn.setBackgroundColor("#3a5a28");
       this.moveBtn.setVisible(true).setAlpha(0.3);
-      this.cancelBtn.setVisible(false);
+      // Always offer a way out of placing mode (phone thumbs need CANCEL)
+      this.cancelBtn.setVisible(true).setAlpha(1);
     } else {
       this.placeBtn.setText("PLACE");
       this.placeBtn.setAlpha(0.35);
@@ -745,7 +756,13 @@ export class BuildScene extends Phaser.Scene {
         return;
       }
       const def = getPlaceable(this.editing.placeableId);
+      // Stay on the piece as "selected" so the next rotate/move is one tap away
       this.scene.restart({
+        resumeEdit: this.editing,
+        relocating: false,
+        ghostGx: this.ghostGx,
+        ghostGy: this.ghostGy,
+        ghostRotation: this.ghostRotation,
         flash: `Moved ${def.name} to (${this.ghostGx},${this.ghostGy}).`,
       } satisfies BuildResumeData);
       return;
