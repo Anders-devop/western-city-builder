@@ -4,6 +4,7 @@
 
 import Phaser from "phaser";
 import { GameState } from "../GameState";
+import { APP_VERSION } from "../../version";
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -40,11 +41,16 @@ export class BootScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(width / 2, height / 2 + 8, "Dusty frontier · rebuild your town", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "15px",
-        color: "#a89070",
-      })
+      .text(
+        width / 2,
+        height / 2 + 8,
+        `Dusty frontier · rebuild your town · v${APP_VERSION}`,
+        {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "15px",
+          color: "#a89070",
+        },
+      )
       .setOrigin(0.5);
 
     const seeded = matsParam && Number.parseInt(matsParam, 10) > 0;
