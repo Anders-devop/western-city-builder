@@ -1,17 +1,32 @@
 /**
  * Foreman Mae — wanders the open center of town.
+ * When Mae's Foreman Hut is placed she mostly stays at/inside it,
+ * with occasional short walks outside nearby (daily-routine seed).
  * Talk range uses her live tile (Chebyshev ≤ 1), same idea as gates.
  */
 
 import Phaser from "phaser";
 import { BUILDINGS } from "../data/buildings";
-import { isBorder, isReservedPortal, MAP_H, MAP_W, TILE } from "../data/townGrid";
+import {
+  footprintTiles,
+  inBounds,
+  isBorder,
+  isReservedPortal,
+  MAP_H,
+  MAP_W,
+  TILE,
+} from "../data/townGrid";
 import { GameState } from "../GameState";
 
 const WALK_SPEED = 42;
-/** Pause between steps so she feels like she's inspecting the yard */
+/** Pause between plaza steps */
 const IDLE_MS_MIN = 900;
 const IDLE_MS_MAX = 2200;
+/** Longer linger when she's home at the hut */
+const HUT_IDLE_MS_MIN = 2800;
+const HUT_IDLE_MS_MAX = 5500;
+/** Chance to step outside nearby instead of staying on the hut */
+const OUTSIDE_WALK_CHANCE = 0.22;
 
 export class TownNpc {
   readonly sprite: Phaser.GameObjects.Image;
@@ -22,7 +37,9 @@ export class TownNpc {
   private paused = false;
 
   constructor(scene: Phaser.Scene) {
-    const start = this.pickWalkableNearCenter() ?? { gx: 5, gy: 5 };
+    const start =
+      this.pickHutHomeTile() ??
+      this.pickWalkableNearCenter() ?? { gx: 5, gy: 5 };
     this.targetGx = start.gx;
     this.targetGy = start.gy;
     const x = (start.gx + 0.5) * TILE;
@@ -88,7 +105,7 @@ export class TownNpc {
       return;
     }
 
-    // Arrived — idle, then pick a new center tile
+    // Arrived — idle, then pick next spot
     this.sprite.setPosition(tx, ty);
     if (time < this.idleUntil) return;
 
@@ -97,48 +114,114 @@ export class TownNpc {
       this.targetGx = next.gx;
       this.targetGy = next.gy;
     }
-    this.idleUntil =
-      time + IDLE_MS_MIN + Math.random() * (IDLE_MS_MAX - IDLE_MS_MIN);
+
+    const atHut = this.isOnHutTile(this.targetGx, this.targetGy);
+    const idleMin = atHut ? HUT_IDLE_MS_MIN : IDLE_MS_MIN;
+    const idleMax = atHut ? HUT_IDLE_MS_MAX : IDLE_MS_MAX;
+    this.idleUntil = time + idleMin + Math.random() * (idleMax - idleMin);
   }
 
+  private getHutPlacement(): { gx: number; gy: number } | null {
+    const hut = GameState.data.placements.find((p) => p.buildingId === "maes_hut");
+    return hut ? { gx: hut.gx, gy: hut.gy } : null;
+  }
+
+  private hutFootprintTiles(): Array<{ gx: number; gy: number }> {
+    const hut = this.getHutPlacement();
+    if (!hut) return [];
+    const { w, h } = BUILDINGS.maes_hut.footprint;
+    return footprintTiles(hut.gx, hut.gy, w, h);
+  }
+
+  private isOnHutTile(gx: number, gy: number): boolean {
+    return this.hutFootprintTiles().some((t) => t.gx === gx && t.gy === gy);
+  }
+
+  /**
+   * With a hut: mostly stay on hut tiles; sometimes walk a nearby outdoor tile.
+   * Without a hut: keep roaming the plaza.
+   */
   private pickNextTile(): { gx: number; gy: number } | null {
+    const hut = this.getHutPlacement();
+    if (hut) {
+      const home = this.hutFootprintTiles();
+      const outside = this.tilesNearHut(hut.gx, hut.gy, 2).filter(
+        (t) => !this.isOnHutTile(t.gx, t.gy),
+      );
+
+      const goOutside =
+        outside.length > 0 && Math.random() < OUTSIDE_WALK_CHANCE;
+      const pool = goOutside ? outside : home.length > 0 ? home : outside;
+      if (pool.length === 0) return null;
+
+      const others = pool.filter(
+        (c) => c.gx !== this.targetGx || c.gy !== this.targetGy,
+      );
+      const pick = others.length > 0 ? others : pool;
+      return pick[Math.floor(Math.random() * pick.length)] ?? null;
+    }
+
     const candidates = this.walkableCenterTiles();
     if (candidates.length === 0) return null;
-
-    // Prefer a different tile than the one she's on
     const others = candidates.filter(
       (c) => c.gx !== this.targetGx || c.gy !== this.targetGy,
     );
     const pool = others.length > 0 ? others : candidates;
+    return pool[Math.floor(Math.random() * pool.length)] ?? null;
+  }
 
-    // If Mae's hut exists, bias toward tiles near it (still center-ish)
-    const hut = GameState.data.placements.find((p) => p.buildingId === "maes_hut");
-    if (hut) {
-      const def = BUILDINGS.maes_hut;
-      const hx = hut.gx + def.footprint.w / 2;
-      const hy = hut.gy + def.footprint.h / 2;
-      pool.sort(
-        (a, b) =>
-          Math.hypot(a.gx + 0.5 - hx, a.gy + 0.5 - hy) -
-          Math.hypot(b.gx + 0.5 - hx, b.gy + 0.5 - hy),
-      );
-      // Pick among the closer half so she still moves
-      const near = pool.slice(0, Math.max(3, Math.ceil(pool.length / 2)));
-      return near[Math.floor(Math.random() * near.length)] ?? null;
-    }
-
+  private pickHutHomeTile(): { gx: number; gy: number } | null {
+    const home = this.hutFootprintTiles();
+    if (home.length === 0) return null;
+    // Prefer a "door" tile — bottom row of the footprint
+    const hut = this.getHutPlacement()!;
+    const { h } = BUILDINGS.maes_hut.footprint;
+    const doorRow = home.filter((t) => t.gy === hut.gy + h - 1);
+    const pool = doorRow.length > 0 ? doorRow : home;
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 
   private pickWalkableNearCenter(): { gx: number; gy: number } | null {
     const tiles = this.walkableCenterTiles();
     if (tiles.length === 0) return null;
-    // Prefer true center
     tiles.sort(
       (a, b) =>
         Math.hypot(a.gx - 5, a.gy - 5) - Math.hypot(b.gx - 5, b.gy - 5),
     );
     return tiles[0] ?? null;
+  }
+
+  /** Outdoor tiles within Chebyshev radius of the hut (not other buildings). */
+  private tilesNearHut(
+    hutGx: number,
+    hutGy: number,
+    radius: number,
+  ): Array<{ gx: number; gy: number }> {
+    const { w, h } = BUILDINGS.maes_hut.footprint;
+    const cx = hutGx + w / 2;
+    const cy = hutGy + h / 2;
+    const out: Array<{ gx: number; gy: number }> = [];
+    for (let gy = hutGy - radius; gy < hutGy + h + radius; gy++) {
+      for (let gx = hutGx - radius; gx < hutGx + w + radius; gx++) {
+        if (!inBounds(gx, gy)) continue;
+        if (isBorder(gx, gy)) continue;
+        if (isReservedPortal(gx, gy)) continue;
+        // Allow hut footprint; skip other buildings
+        if (
+          GameState.isBuildingTile(gx, gy) &&
+          !this.isOnHutTile(gx, gy)
+        ) {
+          continue;
+        }
+        const cheb = Math.max(
+          Math.abs(gx + 0.5 - cx),
+          Math.abs(gy + 0.5 - cy),
+        );
+        if (cheb > radius + 0.5) continue;
+        out.push({ gx, gy });
+      }
+    }
+    return out;
   }
 
   /** Open tiles in the town plaza (not fence, gates, or buildings). */
