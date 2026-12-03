@@ -180,18 +180,29 @@ export class TownScene extends Phaser.Scene {
     ) as Phaser.Physics.Arcade.Sprite;
     zone.setDisplaySize(TILE, TILE).setTint(color).refreshBody();
     zone.setData("kind", kind);
+    zone.setData("gx", gx);
+    zone.setData("gy", gy);
     this.add.image(x, y, iconKey).setDisplaySize(34, 34).setDepth(4);
   }
 
-  update(): void {
-    const move = this.controls.getMoveVector();
-    this.player.move(move);
-    this.hud.refresh();
-
+  /**
+   * Phone thumbs often approach gates from a diagonal / side tile.
+   * Old Euclidean radius (56px) was barely one TILE (52) and missed those.
+   * Chebyshev ≤ 1 = stand on the gate tile or any adjacent tile.
+   */
+  private nearestAdjacentGate(): Phaser.Physics.Arcade.Sprite | null {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
     let nearest: Phaser.Physics.Arcade.Sprite | null = null;
-    let best = 56;
+    let best = Number.POSITIVE_INFINITY;
+
     this.portals.children.each((child) => {
       const s = child as Phaser.Physics.Arcade.Sprite;
+      const gx = s.getData("gx") as number;
+      const gy = s.getData("gy") as number;
+      const chebyshev = Math.max(Math.abs(pgx - gx), Math.abs(pgy - gy));
+      if (chebyshev > 1) return true;
+
       const d = Phaser.Math.Distance.Between(
         this.player.x,
         this.player.y,
@@ -205,10 +216,18 @@ export class TownScene extends Phaser.Scene {
       return true;
     });
 
+    return nearest;
+  }
+
+  update(): void {
+    const move = this.controls.getMoveVector();
+    this.player.move(move);
+    this.hud.refresh();
+
+    const nearest = this.nearestAdjacentGate();
+
     if (nearest) {
-      const kind = (nearest as Phaser.Physics.Arcade.Sprite).getData(
-        "kind",
-      ) as string;
+      const kind = nearest.getData("kind") as string;
       if (this.nearLabel !== kind) {
         this.nearLabel = kind;
         const name = PORTAL_NAMES[kind] ?? kind;
