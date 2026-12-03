@@ -111,9 +111,11 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     color: 0x4a6572,
     footprint: { w: 1, h: 1 },
     recipe: { wood: 5, ore: 4, herbs: 2 },
+    // healBonus is deprecated (passive town-return heal removed). Well stays
+    // placeable for Georama; full rest is the center campfire.
     benefit: "healBonus",
-    benefitText: "Heal +15 when returning to town",
-    description: "Cool water for weary prospectors.",
+    benefitText: "Marks the watering hole · rest at the campfire",
+    description: "Cool water for weary prospectors. Rest fully at the center campfire.",
     unique: true,
   },
   saloon: {

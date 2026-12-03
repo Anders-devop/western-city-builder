@@ -48,7 +48,7 @@ export function missingMaterials(
     .filter((m) => m.short > 0);
 }
 
-/** Player-facing "need 3 more Wood, 1 more Ore" line for Build UI. */
+/** Player-facing shortage line: "3 Wood (have 0), 1 Ore (have 2)". */
 export function formatMissingMaterials(
   inv: Inventory,
   cost: Partial<Inventory>,
@@ -56,9 +56,24 @@ export function formatMissingMaterials(
   const miss = missingMaterials(inv, cost);
   if (miss.length === 0) return "";
   return miss
-    .map((m) => `${m.short} more ${MATERIALS[m.id].name}`)
+    .map((m) => {
+      const need = cost[m.id] ?? 0;
+      const have = inv[m.id] ?? 0;
+      const name = MATERIALS[m.id].name;
+      return `${m.short} ${name} (need ${need}, have ${have})`;
+    })
     .join(", ");
 }
+
+/** Short material names for the Build yard mats strip (fits 390px). */
+export const MATERIAL_SHORT: Record<MaterialId, string> = {
+  wood: "W",
+  ore: "O",
+  hide: "H",
+  herbs: "Hb",
+  relics: "R",
+  scrap: "Sc",
+};
 
 export function payCost(inv: Inventory, cost: Partial<Inventory>): Inventory {
   const next = { ...inv };

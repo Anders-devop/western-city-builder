@@ -268,10 +268,9 @@ class DebugPanel {
   }
 
   private fullHeal(): void {
-    GameState.recomputeMaxHp();
-    GameState.data.hp = GameState.data.maxHp;
-    GameState.save();
-    this.flash(`Full heal · HP ${GameState.data.hp}/${GameState.data.maxHp}`);
+    const { healedTo, clearedStatus } = GameState.restAtCampfire();
+    const statusBit = clearedStatus ? ` · cleared ${clearedStatus}` : "";
+    this.flash(`Full heal · HP ${healedTo}/${GameState.data.maxHp}${statusBit}`);
     this.closePanel();
     this.hooks.onRefresh?.();
   }

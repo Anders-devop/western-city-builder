@@ -9,7 +9,13 @@
 import Phaser from "phaser";
 import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
 import { isEnterable } from "../data/interiors";
-import { MAP_H, MAP_W, TILE, footprintTiles } from "../data/townGrid";
+import {
+  CAMPFIRE_TILE,
+  MAP_H,
+  MAP_W,
+  TILE,
+  footprintTiles,
+} from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
@@ -51,6 +57,8 @@ export class TownScene extends Phaser.Scene {
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
   private periodText!: Phaser.GameObjects.Text;
+  /** Walk-on rest fires once per visit onto the campfire tile until you leave it. */
+  private campfireWalkRestDone = false;
 
   constructor() {
     super("Town");
@@ -64,9 +72,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   create(): void {
-    if (!this.enterData.skipHeal) {
-      GameState.healOnTownReturn();
-    }
+    // Passive town-return heal removed — rest at the center campfire instead.
     // Returning from a door: brief lock so a held A doesn't re-enter
     this.actionUnlockAt = this.enterData.skipHeal ? this.time.now + 450 : 0;
     this.nearLabel = "";
@@ -84,6 +90,8 @@ export class TownScene extends Phaser.Scene {
           .setDisplaySize(TILE, TILE);
       }
     }
+
+    this.drawCampfire();
 
     // Roads under buildings (rotation flips straight / corner art)
     for (const road of GameState.data.roads) {
@@ -198,7 +206,7 @@ export class TownScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     this.hud = new Hud(
       this,
-      "Stick to move · A near Mae, a door, or a gate",
+      "Stick to move · A near campfire, Mae, a door, or a gate",
     );
     this.dialogue = new NpcDialogue(this);
 
@@ -215,7 +223,71 @@ export class TownScene extends Phaser.Scene {
       const roads = GameState.data.roads.length;
       const period = townPeriodLabel();
       this.hud.flash(
-        `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
+        `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Rest at the campfire. Floor ${d.currentFloor}.`,
+      );
+    }
+  }
+
+  /** Center rest point: glow + short "Rest" label so phones can spot it. */
+  private drawCampfire(): void {
+    const cx = CAMPFIRE_TILE.gx * TILE + TILE / 2;
+    const cy = CAMPFIRE_TILE.gy * TILE + TILE / 2;
+
+    const glow = this.add
+      .circle(cx, cy, 28, 0xff8a3a, 0.35)
+      .setDepth(2);
+    this.tweens.add({
+      targets: glow,
+      scale: 1.18,
+      alpha: 0.55,
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+
+    this.add
+      .circle(cx, cy + 2, 14, 0x3a2418, 0.95)
+      .setStrokeStyle(2, 0x6b3a1a, 1)
+      .setDepth(3);
+    this.add.circle(cx, cy - 2, 10, 0xff6a1a, 1).setDepth(4);
+    this.add.circle(cx - 3, cy - 6, 5, 0xffc04a, 0.95).setDepth(5);
+    this.add.circle(cx + 3, cy - 8, 4, 0xffe08a, 0.9).setDepth(5);
+
+    this.add
+      .text(cx, cy + 18, "Rest", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "12px",
+        color: "#ffe0a0",
+        backgroundColor: "#00000099",
+        padding: { x: 5, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setDepth(6);
+  }
+
+  private nearCampfire(): boolean {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    return (
+      Math.max(
+        Math.abs(pgx - CAMPFIRE_TILE.gx),
+        Math.abs(pgy - CAMPFIRE_TILE.gy),
+      ) <= 1
+    );
+  }
+
+  private restAtCampfire(): void {
+    const before = GameState.data.hp;
+    const { healedTo, clearedStatus } = GameState.restAtCampfire();
+    this.hud.refresh();
+    const gained = healedTo - before;
+    const statusBit = clearedStatus ? ` · cleared ${clearedStatus}` : "";
+    if (gained <= 0 && !clearedStatus) {
+      this.hud.flash(`Campfire · already rested · HP ${healedTo}/${GameState.data.maxHp}`);
+    } else {
+      this.hud.flash(
+        `Campfire rest · HP ${healedTo}/${GameState.data.maxHp}${gained > 0 ? ` (+${gained})` : ""}${statusBit}`,
       );
     }
   }
@@ -403,6 +475,30 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
+    const onCampfire =
+      Math.floor(this.player.x / TILE) === CAMPFIRE_TILE.gx &&
+      Math.floor(this.player.y / TILE) === CAMPFIRE_TILE.gy;
+    const besideCampfire = this.nearCampfire();
+
+    // Standing on the fire: walk-on rest + A. Mae yields so the square always works.
+    if (onCampfire) {
+      if (this.nearLabel !== "campfire") {
+        this.nearLabel = "campfire";
+        this.hud.setHint("Press A (or walk onto) to rest — full heal");
+      }
+      if (!this.campfireWalkRestDone) {
+        this.campfireWalkRestDone = true;
+        this.restAtCampfire();
+        this.controls.consumeAction();
+        return;
+      }
+      if (this.controls.consumeAction()) {
+        this.restAtCampfire();
+      }
+      return;
+    }
+    this.campfireWalkRestDone = false;
+
     // Outdoor Mae talk / Build (daytime only when hut exists)
     if (this.mae.isNear(this.player.x, this.player.y)) {
       if (this.nearLabel !== "npc") {
@@ -411,6 +507,18 @@ export class TownScene extends Phaser.Scene {
       }
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
+      }
+      return;
+    }
+
+    // Adjacent to campfire (not on it): A to rest without blocking Mae on other tiles
+    if (besideCampfire) {
+      if (this.nearLabel !== "campfire") {
+        this.nearLabel = "campfire";
+        this.hud.setHint("Press A to rest at the campfire (full heal)");
+      }
+      if (this.controls.consumeAction()) {
+        this.restAtCampfire();
       }
       return;
     }
@@ -430,7 +538,9 @@ export class TownScene extends Phaser.Scene {
     } else {
       if (this.nearLabel) {
         this.nearLabel = "";
-        this.hud.setHint("Stick to move · A near Mae, a door, or a gate");
+        this.hud.setHint(
+          "Stick to move · A near campfire, Mae, a door, or a gate",
+        );
       }
       this.controls.consumeAction();
     }
@@ -456,7 +566,9 @@ export class TownScene extends Phaser.Scene {
         this.scene.start("Build");
       } else {
         this.nearLabel = "";
-        this.hud.setHint("Stick to move · A near Mae, a door, or a gate");
+        this.hud.setHint(
+          "Stick to move · A near campfire, Mae, a door, or a gate",
+        );
       }
     });
   }

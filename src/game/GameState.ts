@@ -22,6 +22,7 @@ import {
   footprintTiles,
   inBounds,
   isBorder,
+  isCampfireTile,
   isReservedPortal,
   rectsOverlap,
 } from "./data/townGrid";
@@ -94,6 +95,11 @@ export interface SaveData {
   hp: number;
   maxHp: number;
   nextPlacementId: number;
+  /**
+   * Optional wound / ailment label (future combat). Cleared by campfire rest.
+   * null = healthy.
+   */
+  status: string | null;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -129,7 +135,13 @@ function defaultSave(): SaveData {
     hp: 100,
     maxHp: 100,
     nextPlacementId: 1,
+    status: null,
   };
+}
+
+function normalizeStatus(raw: unknown): string | null {
+  if (typeof raw === "string" && raw.trim().length > 0) return raw.trim();
+  return null;
 }
 
 /** Keep dungeon progress fields complete across old saves / partial merges. */
@@ -248,6 +260,7 @@ class GameStateStore {
         dungeon: normalizeDungeon(v2.dungeon),
         nextPlacementId:
           typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
+        status: normalizeStatus(v2.status),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -397,9 +410,29 @@ class GameStateStore {
     return 10 + (this.hasBenefit("damageBonus") ? 4 : 0);
   }
 
+  /**
+   * Deprecated: passive +5/+15 town-return heal replaced by center campfire rest.
+   * Kept as a no-op so old scene calls / saves stay harmless.
+   */
   healOnTownReturn(): void {
-    const heal = this.hasBenefit("healBonus") ? 15 : 5;
-    this.data.hp = Math.min(this.data.maxHp, this.data.hp + heal);
+    /* no passive heal — use restAtCampfire() */
+  }
+
+  /**
+   * Full rest at the town center campfire: max HP + clear any status label.
+   */
+  restAtCampfire(): { healedTo: number; clearedStatus: string | null } {
+    this.recomputeMaxHp();
+    const clearedStatus = this.data.status;
+    this.data.hp = this.data.maxHp;
+    this.data.status = null;
+    this.save();
+    return { healedTo: this.data.hp, clearedStatus };
+  }
+
+  /** Debug / future combat: set a status label the campfire can clear. */
+  setStatus(label: string | null): void {
+    this.data.status = normalizeStatus(label);
     this.save();
   }
 
@@ -437,6 +470,7 @@ class GameStateStore {
       if (!inBounds(t.gx, t.gy)) return "Footprint goes off the map.";
       if (isBorder(t.gx, t.gy)) return "Can't build on the fence.";
       if (isReservedPortal(t.gx, t.gy)) return "That tile is a town gate.";
+      if (isCampfireTile(t.gx, t.gy)) return "That's the town campfire.";
     }
 
     if (def.kind === "building") {
@@ -498,8 +532,8 @@ class GameStateStore {
     if (!canAfford(this.data.inventory, recipe)) {
       const missing = formatMissingMaterials(this.data.inventory, recipe);
       return missing
-        ? `Can't afford — need ${missing}.`
-        : "Can't afford — not enough materials.";
+        ? `Can't afford — short ${missing}.`
+        : "Can't afford — short on materials.";
     }
 
     this.data.inventory = payCost(this.data.inventory, recipe);
