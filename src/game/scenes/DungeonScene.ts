@@ -1,17 +1,33 @@
 /**
  * Generative canyon dungeon: melee combat, chests, floor exit.
- * Seed comes from save so floors are reproducible per run.
+ *
+ * A3  — floors 3/5/7 boss-lite + milestone caches
+ * A3b — after clear: Leave (town) or Continue (next floor, same HP, loot streak)
+ * A3c — local vision fog; minimap of explored tiles; floor-map unlocks full minimap
  */
 
 import Phaser from "phaser";
 import { GameState } from "../GameState";
 import { MATERIALS, type MaterialId } from "../data/materials";
+import {
+  CONTINUE_LOOT_BONUS_PER_FLOOR,
+  continueLootBonusPercent,
+  DUNGEON_VISION_TILES,
+  getMilestone,
+  type MilestoneDef,
+} from "../data/dungeonDepth";
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
-import { generateDungeon } from "../systems/DungeonGenerator";
+import {
+  generateDungeon,
+  type DungeonMap,
+  type Tile,
+} from "../systems/DungeonGenerator";
 
 const TILE = 36;
+const FOG_DEPTH = 80;
+const UI_DEPTH = 1000;
 
 export class DungeonScene extends Phaser.Scene {
   private player!: Player;
@@ -21,9 +37,28 @@ export class DungeonScene extends Phaser.Scene {
   private enemies!: Phaser.Physics.Arcade.Group;
   private chests!: Phaser.Physics.Arcade.StaticGroup;
   private exit!: Phaser.Physics.Arcade.Image;
+  private exitLabel!: Phaser.GameObjects.Text;
   private floor = 1;
+  private milestone: MilestoneDef | null = null;
+  private bossAlive = false;
+  private leaving = false;
+  private choosing = false;
+  private idleHint = "";
+  private hintHoldUntil = 0;
   private hintArrow?: Phaser.GameObjects.Triangle;
+  private bossLabel?: Phaser.GameObjects.Text;
   private attackCooldown = 0;
+
+  // A3c fog / minimap
+  private mapTiles: Tile[][] = [];
+  private mapW = 0;
+  private mapH = 0;
+  private fogCells: Phaser.GameObjects.Rectangle[][] = [];
+  private explored: boolean[][] = [];
+  private minimapFull = false;
+  private minimapGfx?: Phaser.GameObjects.Graphics;
+  private minimapTitle?: Phaser.GameObjects.Text;
+  private mapPickup?: Phaser.Physics.Arcade.Image;
 
   constructor() {
     super("Dungeon");
@@ -31,8 +66,21 @@ export class DungeonScene extends Phaser.Scene {
 
   create(): void {
     this.floor = GameState.data.dungeon.currentFloor;
+    this.milestone = getMilestone(this.floor);
+    this.bossAlive = false;
+    this.leaving = false;
+    this.choosing = false;
+    this.minimapFull = false;
+
     const map = generateDungeon(GameState.data.dungeon.seed, this.floor);
-    this.cameras.main.setBackgroundColor("#1a1210");
+    this.mapTiles = map.tiles;
+    this.mapW = map.width;
+    this.mapH = map.height;
+    this.explored = Array.from({ length: map.height }, () =>
+      Array.from({ length: map.width }, () => false),
+    );
+
+    this.cameras.main.setBackgroundColor("#050403");
 
     this.walls = this.physics.add.staticGroup();
     this.enemies = this.physics.add.group();
@@ -48,11 +96,10 @@ export class DungeonScene extends Phaser.Scene {
             .setDisplaySize(TILE, TILE)
             .setAlpha(0.95);
         } else {
-          const wall = this.walls
+          this.walls
             .create(px, py, "tile-wall")
             .setDisplaySize(TILE, TILE)
             .refreshBody();
-          void wall;
         }
       }
     }
@@ -63,7 +110,7 @@ export class DungeonScene extends Phaser.Scene {
       "exit",
     );
     this.exit.setDisplaySize(28, 28).refreshBody();
-    this.add
+    this.exitLabel = this.add
       .text(this.exit.x, this.exit.y - 20, "EXIT", {
         fontSize: "11px",
         color: "#d8ffe8",
@@ -90,9 +137,36 @@ export class DungeonScene extends Phaser.Scene {
       ) as Phaser.Physics.Arcade.Sprite;
       enemy.setDisplaySize(26, 26);
       enemy.setData("hp", isBandit ? 20 + this.floor * 3 : 12 + this.floor * 2);
-      enemy.setData("dmg", isBandit ? 8 + Math.floor(this.floor / 2) : 5 + Math.floor(this.floor / 3));
+      enemy.setData(
+        "dmg",
+        isBandit ? 8 + Math.floor(this.floor / 2) : 5 + Math.floor(this.floor / 3),
+      );
       enemy.setData("kind", isBandit ? "bandit" : "coyote");
+      enemy.setData("isBoss", false);
       enemy.setCollideWorldBounds(true);
+    }
+
+    if (this.milestone && map.boss) {
+      this.spawnBoss(map.boss.x, map.boss.y, this.milestone);
+    }
+
+    if (map.mapPickup) {
+      this.mapPickup = this.physics.add.staticImage(
+        map.mapPickup.x * TILE + TILE / 2,
+        map.mapPickup.y * TILE + TILE / 2,
+        "floor-map",
+      );
+      this.mapPickup.setDisplaySize(22, 22).refreshBody();
+      this.add
+        .text(this.mapPickup.x, this.mapPickup.y - 16, "MAP", {
+          fontSize: "10px",
+          color: "#ffe6b0",
+          backgroundColor: "#00000088",
+          padding: { x: 2, y: 1 },
+        })
+        .setOrigin(0.5)
+        .setDepth(12)
+        .setName("mapPickupLabel");
     }
 
     this.player = new Player(
@@ -113,13 +187,15 @@ export class DungeonScene extends Phaser.Scene {
 
     this.physics.add.overlap(this.player, this.enemies, (_p, obj) => {
       const enemy = obj as Phaser.Physics.Arcade.Sprite;
-      if (!enemy.active) return;
+      if (!enemy.active || this.leaving || this.choosing) return;
       const dead = this.player.tryHurt(
         enemy.getData("dmg") as number,
         this.time.now,
       );
       this.hud.refresh();
       if (dead) {
+        this.leaving = true;
+        GameState.resetContinueStreak();
         this.hud.flash("You collapsed… waking in town.");
         GameState.data.hp = Math.max(20, Math.floor(GameState.data.maxHp * 0.35));
         GameState.save();
@@ -130,22 +206,40 @@ export class DungeonScene extends Phaser.Scene {
       }
     });
 
+    this.buildFogLayer(map);
+    this.buildMinimap();
+
     this.controls = new TouchControls(this);
-    this.hud = new Hud(
-      this,
-      `Canyon floor ${this.floor} · A to strike / open chests · find EXIT`,
-    );
+    const streak = GameState.data.dungeon.continueStreak;
+    const bonusPct = continueLootBonusPercent(streak);
+    const bonusBit = bonusPct > 0 ? ` · loot +${bonusPct}%` : "";
+    const goalBit = this.milestone
+      ? ` · BOSS: ${this.milestone.boss.name}`
+      : ` · ${GameState.depthGoalText()}`;
+    this.idleHint = `Canyon floor ${this.floor}${goalBit}${bonusBit} · A strike / chests`;
+    this.hud = new Hud(this, this.idleHint);
 
     if (GameState.hasBenefit("dungeonHint")) {
       this.hintArrow = this.add
         .triangle(0, 0, 0, 12, 20, 0, 0, -12, 0x5ad4a0, 0.85)
         .setScrollFactor(0)
         .setDepth(950);
-      this.hintArrow.setPosition(this.scale.width - 40, 70);
+      this.hintArrow.setPosition(this.scale.width - 40, 118);
+    }
+
+    if (this.milestone) {
+      const first = GameState.canClaimMilestone(this.floor);
+      this.hud.flash(
+        first
+          ? `Milestone! Defeat ${this.milestone.boss.name}, then EXIT.`
+          : `${this.milestone.boss.name} again — beat them to clear.`,
+      );
+    } else if (bonusPct > 0) {
+      this.hud.flash(`Continue streak · loot +${bonusPct}% this floor.`);
+    } else if (GameState.hasBenefit("dungeonHint")) {
       this.hud.flash("Watchtower tip: arrow points toward the exit.");
     }
 
-    // Escape hatch back to town without clearing
     const flee = this.add
       .text(12, this.scale.height - 160, "FLEE", {
         fontFamily: "Trebuchet MS, sans-serif",
@@ -155,21 +249,129 @@ export class DungeonScene extends Phaser.Scene {
         padding: { x: 10, y: 8 },
       })
       .setScrollFactor(0)
-      .setDepth(1001)
+      .setDepth(UI_DEPTH + 1)
       .setInteractive({ useHandCursor: true });
     flee.on("pointerdown", () => {
+      if (this.leaving || this.choosing) return;
+      this.leaving = true;
+      GameState.resetContinueStreak();
       this.controls.destroy();
       this.scene.start("Town");
     });
+
+    this.revealAroundPlayer(true);
+  }
+
+  private buildFogLayer(map: DungeonMap): void {
+    this.fogCells = [];
+    for (let y = 0; y < map.height; y++) {
+      const row: Phaser.GameObjects.Rectangle[] = [];
+      for (let x = 0; x < map.width; x++) {
+        const fog = this.add
+          .rectangle(
+            x * TILE + TILE / 2,
+            y * TILE + TILE / 2,
+            TILE + 1,
+            TILE + 1,
+            0x050403,
+            1,
+          )
+          .setDepth(FOG_DEPTH);
+        row.push(fog);
+      }
+      this.fogCells.push(row);
+    }
+  }
+
+  private buildMinimap(): void {
+    const pad = 10;
+    const w = 112;
+    const h = 84;
+    const x = this.scale.width - w - pad;
+    const y = pad + 96;
+
+    this.add
+      .rectangle(x + w / 2, y + h / 2, w + 6, h + 20, 0x1a1410, 0.88)
+      .setStrokeStyle(1, 0xc4a574, 0.7)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH);
+
+    this.minimapTitle = this.add
+      .text(x + w / 2, y - 2, "Map", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "11px",
+        color: "#c4a574",
+      })
+      .setOrigin(0.5, 1)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH + 1);
+
+    this.minimapGfx = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH + 1);
+    this.minimapGfx.setData("ox", x);
+    this.minimapGfx.setData("oy", y);
+    this.minimapGfx.setData("w", w);
+    this.minimapGfx.setData("h", h);
+  }
+
+  private spawnBoss(tx: number, ty: number, milestone: MilestoneDef): void {
+    const b = milestone.boss;
+    const enemy = this.enemies.create(
+      tx * TILE + TILE / 2,
+      ty * TILE + TILE / 2,
+      b.texture,
+    ) as Phaser.Physics.Arcade.Sprite;
+    enemy.setDisplaySize(b.size, b.size);
+    enemy.setData("hp", b.hp + this.floor * 4);
+    enemy.setData("dmg", b.dmg);
+    enemy.setData("kind", "boss");
+    enemy.setData("isBoss", true);
+    enemy.setData("bossSpeed", b.speed);
+    enemy.setData("bossName", b.name);
+    enemy.setCollideWorldBounds(true);
+    this.bossAlive = true;
+
+    this.bossLabel = this.add
+      .text(enemy.x, enemy.y - b.size / 2 - 10, b.name, {
+        fontSize: "12px",
+        color: "#ffd28a",
+        backgroundColor: "#000000aa",
+        padding: { x: 4, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
   }
 
   update(_t: number, dt: number): void {
-    if (!this.player.active) return;
+    if (!this.player?.active || this.leaving) return;
+    if (this.choosing) {
+      this.controls.getMoveVector();
+      this.controls.consumeAction();
+      return;
+    }
+
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.player.move(this.controls.getMoveVector(), 155);
     this.hud.refresh();
     this.chasePlayer();
     this.updateHintArrow();
+    this.updateBossLabel();
+    this.revealAroundPlayer(false);
+    this.redrawMinimap();
+    this.updateEntityFogVisibility();
+
+    // Floor map pickup (walk onto it)
+    if (this.mapPickup?.active) {
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        this.mapPickup.x,
+        this.mapPickup.y,
+      );
+      if (d < 36) this.collectFloorMap();
+    }
 
     const nearExit =
       Phaser.Math.Distance.Between(
@@ -179,26 +381,64 @@ export class DungeonScene extends Phaser.Scene {
         this.exit.y,
       ) < 42;
 
+    const canOverwriteHint = this.time.now >= this.hintHoldUntil;
+
     if (nearExit) {
-      this.hud.setHint("Press A to clear floor & return richer");
-      if (this.controls.consumeAction()) {
-        this.clearFloor();
+      if (this.bossAlive) {
+        if (canOverwriteHint) {
+          this.hud.setHint(
+            `Defeat ${this.milestone?.boss.name ?? "the boss"} before the EXIT opens`,
+          );
+        }
+      } else {
+        if (canOverwriteHint) {
+          this.hud.setHint(
+            this.milestone
+              ? "Press A to claim milestone — then Leave or Continue"
+              : "Press A to clear floor — then Leave or Continue",
+          );
+        }
+        if (this.controls.consumeAction()) {
+          this.clearFloor();
+        }
+        return;
       }
-      return;
+    } else if (canOverwriteHint && (!this.bossAlive || !this.milestone)) {
+      this.hud.setHint(this.idleHint);
     }
 
-    // Chest open
+    let nearBoss: Phaser.Physics.Arcade.Sprite | null = null;
+    this.enemies.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active || !s.getData("isBoss") || !s.visible) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
+      if (d < 52) nearBoss = s;
+      return true;
+    });
+
     let nearChest: Phaser.Physics.Arcade.Sprite | null = null;
     this.chests.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
-      if (s.getData("opened")) return true;
-      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, s.x, s.y);
+      if (s.getData("opened") || !s.visible) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
       if (d < 40) nearChest = s;
       return true;
     });
 
     if (this.controls.consumeAction()) {
-      if (nearChest) {
+      if (nearBoss && this.attackCooldown <= 0) {
+        this.swingAttack();
+      } else if (nearChest && !nearBoss) {
         this.openChest(nearChest);
       } else if (this.attackCooldown <= 0) {
         this.swingAttack();
@@ -206,13 +446,180 @@ export class DungeonScene extends Phaser.Scene {
     }
   }
 
+  private revealAroundPlayer(_force: boolean): void {
+    const r = DUNGEON_VISION_TILES;
+    const r2 = r * r;
+    const soft = r + 0.85;
+    const soft2 = soft * soft;
+    const px = this.player.x / TILE;
+    const py = this.player.y / TILE;
+
+    // True fog: only the current vision circle is clear on the main view
+    for (let y = 0; y < this.mapH; y++) {
+      for (let x = 0; x < this.mapW; x++) {
+        const dx = x + 0.5 - px;
+        const dy = y + 0.5 - py;
+        const dist2 = dx * dx + dy * dy;
+        if (dist2 <= r2) {
+          this.fogCells[y]![x]!.setAlpha(0);
+          this.explored[y]![x] = true;
+        } else if (dist2 <= soft2) {
+          const t = (Math.sqrt(dist2) - r) / 0.85;
+          this.fogCells[y]![x]!.setAlpha(Phaser.Math.Clamp(t, 0, 1));
+          if (t < 0.55) this.explored[y]![x] = true;
+        } else {
+          this.fogCells[y]![x]!.setAlpha(1);
+        }
+      }
+    }
+  }
+
+  private updateEntityFogVisibility(): void {
+    const rPx = DUNGEON_VISION_TILES * TILE;
+    const inVision = (x: number, y: number) =>
+      Phaser.Math.Distance.Between(this.player.x, this.player.y, x, y) <= rPx + 8;
+
+    this.exit.setVisible(inVision(this.exit.x, this.exit.y));
+    this.exitLabel.setVisible(this.exit.visible);
+
+    this.chests.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      s.setVisible(inVision(s.x, s.y));
+      return true;
+    });
+
+    this.enemies.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      s.setVisible(inVision(s.x, s.y));
+      return true;
+    });
+
+    if (this.mapPickup?.active) {
+      this.mapPickup.setVisible(inVision(this.mapPickup.x, this.mapPickup.y));
+      const label = this.children.getByName(
+        "mapPickupLabel",
+      ) as Phaser.GameObjects.Text | null;
+      if (label) label.setVisible(this.mapPickup.visible);
+    }
+
+    if (this.bossLabel) {
+      this.bossLabel.setVisible(
+        Boolean(
+          this.bossAlive &&
+            this.enemies
+              .getChildren()
+              .some(
+                (c) =>
+                  (c as Phaser.Physics.Arcade.Sprite).active &&
+                  (c as Phaser.Physics.Arcade.Sprite).getData("isBoss") &&
+                  (c as Phaser.Physics.Arcade.Sprite).visible,
+              ),
+        ),
+      );
+    }
+  }
+
+  private redrawMinimap(): void {
+    const g = this.minimapGfx;
+    if (!g) return;
+    const ox = g.getData("ox") as number;
+    const oy = g.getData("oy") as number;
+    const w = g.getData("w") as number;
+    const h = g.getData("h") as number;
+    const cellW = w / this.mapW;
+    const cellH = h / this.mapH;
+
+    g.clear();
+    g.fillStyle(0x0a0806, 1);
+    g.fillRect(ox, oy, w, h);
+
+    for (let y = 0; y < this.mapH; y++) {
+      for (let x = 0; x < this.mapW; x++) {
+        if (this.mapTiles[y]![x] !== 1) continue;
+        if (!this.minimapFull && !this.explored[y]![x]) continue;
+        g.fillStyle(this.minimapFull ? 0x6b5344 : 0x5a4632, 1);
+        g.fillRect(ox + x * cellW, oy + y * cellH, cellW + 0.5, cellH + 0.5);
+      }
+    }
+
+    // Exit marker if explored or map unlocked
+    const ex = Math.floor(this.exit.x / TILE);
+    const ey = Math.floor(this.exit.y / TILE);
+    if (this.minimapFull || this.explored[ey]?.[ex]) {
+      g.fillStyle(0x5ad4a0, 1);
+      g.fillRect(ox + ex * cellW, oy + ey * cellH, cellW + 0.5, cellH + 0.5);
+    }
+
+    // Player
+    const px = Math.floor(this.player.x / TILE);
+    const py = Math.floor(this.player.y / TILE);
+    g.fillStyle(0xf0d9b5, 1);
+    g.fillRect(ox + px * cellW, oy + py * cellH, cellW + 0.5, cellH + 0.5);
+
+    if (this.minimapTitle) {
+      this.minimapTitle.setText(this.minimapFull ? "Map (full)" : "Map");
+    }
+  }
+
+  private collectFloorMap(): void {
+    if (!this.mapPickup?.active || this.minimapFull) return;
+    this.minimapFull = true;
+    this.mapPickup.destroy();
+    this.mapPickup = undefined;
+    const label = this.children.getByName(
+      "mapPickupLabel",
+    ) as Phaser.GameObjects.Text | null;
+    label?.destroy();
+    // Hold so update()'s idle hint doesn't eat the toast same frame
+    this.flashHeld(
+      "Floor map! Minimap shows the full layout (vision stays local).",
+    );
+    this.redrawMinimap();
+  }
+
+  /** Flash a HUD toast and keep update() from overwriting it briefly. */
+  private flashHeld(message: string, holdMs = 1800): void {
+    this.hintHoldUntil = this.time.now + holdMs;
+    this.hud.flash(message);
+  }
+
+  private updateBossLabel(): void {
+    if (!this.bossLabel) return;
+    let boss: Phaser.Physics.Arcade.Sprite | null = null;
+    this.enemies.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (s.active && s.getData("isBoss")) boss = s;
+      return true;
+    });
+    if (!boss) {
+      this.bossLabel.destroy();
+      this.bossLabel = undefined;
+      return;
+    }
+    const b = boss as Phaser.Physics.Arcade.Sprite;
+    const size = (this.milestone?.boss.size ?? 36) / 2;
+    this.bossLabel.setPosition(b.x, b.y - size - 10);
+  }
+
   private chasePlayer(): void {
     this.enemies.children.each((c) => {
       const e = c as Phaser.Physics.Arcade.Sprite;
       if (!e.active) return true;
-      const dist = Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y);
-      if (dist < 200) {
-        this.physics.moveToObject(e, this.player, 48 + this.floor * 3);
+      const dist = Phaser.Math.Distance.Between(
+        e.x,
+        e.y,
+        this.player.x,
+        this.player.y,
+      );
+      const isBoss = Boolean(e.getData("isBoss"));
+      const aggro = isBoss ? 280 : 200;
+      if (dist < aggro) {
+        const speed = isBoss
+          ? (e.getData("bossSpeed") as number)
+          : 48 + this.floor * 3;
+        this.physics.moveToObject(e, this.player, speed);
       } else {
         e.setVelocity(0, 0);
       }
@@ -235,7 +642,6 @@ export class DungeonScene extends Phaser.Scene {
     this.attackCooldown = 280;
     const reach = 46;
     const dmg = GameState.playerDamage();
-    // Visual swipe
     const swipe = this.add
       .circle(this.player.x, this.player.y, 18, 0xf0d9b5, 0.35)
       .setDepth(11);
@@ -249,13 +655,20 @@ export class DungeonScene extends Phaser.Scene {
 
     this.enemies.children.each((c) => {
       const e = c as Phaser.Physics.Arcade.Sprite;
-      if (!e.active) return true;
-      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y);
+      if (!e.active || !e.visible) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        e.x,
+        e.y,
+      );
       if (d <= reach) {
         const hp = (e.getData("hp") as number) - dmg;
         e.setData("hp", hp);
         e.setTintFill(0xffffff);
-        this.time.delayedCall(80, () => e.clearTint());
+        this.time.delayedCall(80, () => {
+          if (e.active) e.clearTint();
+        });
         if (hp <= 0) this.killEnemy(e);
       }
       return true;
@@ -264,6 +677,36 @@ export class DungeonScene extends Phaser.Scene {
 
   private killEnemy(e: Phaser.Physics.Arcade.Sprite): void {
     const kind = e.getData("kind") as string;
+    if (kind === "boss") {
+      this.bossAlive = false;
+      const name = (e.getData("bossName") as string) || "Boss";
+      const loot: Partial<Record<MaterialId, number>> = {
+        relics: 1,
+        ore: 1,
+        scrap: 1,
+      };
+      const gained = GameState.gainDungeonLoot(loot);
+      const parts = (Object.keys(gained) as MaterialId[])
+        .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
+        .join(" ");
+      if (this.bossLabel) {
+        this.bossLabel.destroy();
+        this.bossLabel = undefined;
+      }
+      const heal = 20;
+      GameState.data.hp = Math.min(
+        GameState.data.maxHp,
+        GameState.data.hp + heal,
+      );
+      GameState.save();
+      this.hud.refresh();
+      this.flashHeld(
+        `${name} down! ${parts || ""} +${heal} HP → EXIT is open.`.trim(),
+      );
+      e.destroy();
+      return;
+    }
+
     const loot =
       kind === "bandit"
         ? ({ ore: 1, scrap: 1, relics: Math.random() < 0.15 ? 1 : 0 } as Partial<
@@ -272,11 +715,11 @@ export class DungeonScene extends Phaser.Scene {
         : ({ hide: 1, herbs: Math.random() < 0.4 ? 1 : 0 } as Partial<
             Record<MaterialId, number>
           >);
-    const gained = GameState.gainMaterials(loot);
+    const gained = GameState.gainDungeonLoot(loot);
     const parts = (Object.keys(gained) as MaterialId[])
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
-    if (parts) this.hud.flash(parts);
+    if (parts) this.flashHeld(parts);
     e.destroy();
   }
 
@@ -289,25 +732,154 @@ export class DungeonScene extends Phaser.Scene {
       scrap: Math.random() < 0.5 ? 2 : 1,
     };
     if (Math.random() < 0.25 + this.floor * 0.05) loot.relics = 1;
-    const gained = GameState.gainMaterials(loot);
+    const gained = GameState.gainDungeonLoot(loot);
     const parts = (Object.keys(gained) as MaterialId[])
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
-    this.hud.flash(parts || "Chest empty — pack full?");
+    this.flashHeld(parts || "Chest empty — pack full?");
   }
 
   private clearFloor(): void {
-    // Bonus for clearing
-    GameState.gainMaterials({
-      ore: 1,
-      scrap: 1,
-      relics: this.floor % 3 === 0 ? 1 : 0,
-    });
+    this.leaving = true;
+    this.choosing = true;
+
+    let clearLoot: Partial<Record<MaterialId, number>>;
+    let banner: string;
+
+    if (this.milestone) {
+      const result = GameState.milestoneClearLoot(this.floor);
+      clearLoot = result.loot;
+      banner = result.firstClear
+        ? `Milestone claimed! ${result.title}`
+        : `Floor ${this.floor} cleared again`;
+    } else {
+      clearLoot = { ore: 1, scrap: 1 };
+      banner = `Floor ${this.floor} cleared!`;
+    }
+
+    const gained = GameState.gainDungeonLoot(clearLoot);
+    const parts = (Object.keys(gained) as MaterialId[])
+      .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
+      .join(" ");
     GameState.markFloorCleared(this.floor);
-    this.hud.flash(`Floor ${this.floor} cleared! Heading home.`);
-    this.time.delayedCall(500, () => {
+    this.hud.flash(`${banner}${parts ? ` ${parts}` : ""}`);
+    this.showLeaveOrContinue();
+  }
+
+  /** A3b: Leave → town (reset streak). Continue → next floor, same HP, bump streak. */
+  private showLeaveOrContinue(): void {
+    const nextFloor = GameState.data.dungeon.currentFloor;
+    const nextBonus = continueLootBonusPercent(
+      GameState.data.dungeon.continueStreak + 1,
+    );
+    const pctLabel = Math.round(CONTINUE_LOOT_BONUS_PER_FLOOR * 100);
+
+    const w = Math.min(300, this.scale.width - 24);
+    const h = 168;
+    const cx = this.scale.width / 2;
+    const cy = this.scale.height / 2 - 20;
+
+    const root = this.add.container(0, 0).setDepth(UI_DEPTH + 20).setScrollFactor(0);
+
+    const dim = this.add
+      .rectangle(
+        this.scale.width / 2,
+        this.scale.height / 2,
+        this.scale.width,
+        this.scale.height,
+        0x000000,
+        0.55,
+      )
+      .setScrollFactor(0)
+      .setInteractive();
+    root.add(dim);
+
+    const panel = this.add
+      .rectangle(cx, cy, w, h, 0x1a1410, 0.96)
+      .setStrokeStyle(1, 0xc4a574, 0.85)
+      .setScrollFactor(0);
+    root.add(panel);
+
+    const title = this.add
+      .text(cx, cy - 58, "Floor cleared", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "18px",
+        color: "#f0d9b5",
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0);
+    root.add(title);
+
+    const sub = this.add
+      .text(
+        cx,
+        cy - 32,
+        `HP ${GameState.data.hp}/${GameState.data.maxHp} kept if you Continue`,
+        {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "12px",
+          color: "#a89070",
+          align: "center",
+          wordWrap: { width: w - 24 },
+        },
+      )
+      .setOrigin(0.5)
+      .setScrollFactor(0);
+    root.add(sub);
+
+    const leaveBtn = this.add
+      .text(cx - 70, cy + 28, "LEAVE", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "15px",
+        color: "#f0d9b5",
+        backgroundColor: "#3d2a1a",
+        padding: { x: 14, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    root.add(leaveBtn);
+
+    const contBtn = this.add
+      .text(cx + 70, cy + 18, "CONTINUE", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "15px",
+        color: "#1a1410",
+        backgroundColor: "#d4a017",
+        padding: { x: 12, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    root.add(contBtn);
+
+    const contHint = this.add
+      .text(
+        cx + 70,
+        cy + 48,
+        `Floor ${nextFloor} · +${nextBonus}% loot\n(+${pctLabel}% per push)`,
+        {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "11px",
+          color: "#ffe6b0",
+          align: "center",
+        },
+      )
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0);
+    root.add(contHint);
+
+    leaveBtn.on("pointerdown", () => {
+      GameState.resetContinueStreak();
       this.controls.destroy();
       this.scene.start("Town");
+    });
+
+    contBtn.on("pointerdown", () => {
+      GameState.bumpContinueStreak();
+      this.controls.destroy();
+      // Same HP / wounds — just restart the dungeon scene on the next floor
+      this.scene.restart();
     });
   }
 }

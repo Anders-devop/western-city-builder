@@ -16,7 +16,7 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
    - Press **A** (or Space) near:
      - **Foreman Mae** (wanders the town center) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**). You can also place **Mae's Foreman Hut** in the Build yard.
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
-     - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT.
+     - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT. Floors **3 / 5 / 7** are depth milestones with a boss-lite fight and a relic cache. After a clear: **Leave** (town) or **Continue** (next floor, same HP, stacking loot bonus). Local fog of war + explored minimap; a **floor map** scrap unlocks the full minimap only.
 4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement).
 5. Progress **autosaves** to `localStorage` (inventory, placements, roads, dungeon floor/seed). Old Vacant-plot saves migrate automatically.
 
@@ -88,6 +88,9 @@ To wipe progress, open DevTools → Application → Local Storage → delete tha
 - **Scenes** are like levels/screens. Phaser only runs the active ones.
 - **GameState** is a singleton so Town / Forage / Dungeon / Build all share one backpack.
 - **Seedable dungeon**: same seed + floor number always rebuilds the same map — handy when hunting bugs.
+- **Depth goals (A3)**: milestone tables live in `src/game/data/dungeonDepth.ts` (boss stats + first-clear loot). Claimed milestones are saved on `dungeon.milestonesClaimed`.
+- **Continue streak (A3b)**: `CONTINUE_LOOT_BONUS_PER_FLOOR` (default 0.2 additive). Streak on `dungeon.continueStreak`; resets on Leave / Flee / death.
+- **Fog + minimap (A3c)**: main view uses `DUNGEON_VISION_TILES`; minimap shows explored tiles until you pick up the floor map.
 - **Placeholder textures** are colored squares drawn in `BootScene` so we can ship gameplay before art.
 
 ## Scripts
