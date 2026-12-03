@@ -1,11 +1,15 @@
 /**
  * Generative canyon dungeon: melee combat, chests, floor exit.
  * Seed comes from save so floors are reproducible per run.
+ *
+ * A3 depth goals: floors 3 / 5 / 7 spawn a boss-lite and pay a relic
+ * milestone cache. You must defeat the boss before EXIT clears.
  */
 
 import Phaser from "phaser";
 import { GameState } from "../GameState";
 import { MATERIALS, type MaterialId } from "../data/materials";
+import { getMilestone, type MilestoneDef } from "../data/dungeonDepth";
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
@@ -22,6 +26,9 @@ export class DungeonScene extends Phaser.Scene {
   private chests!: Phaser.Physics.Arcade.StaticGroup;
   private exit!: Phaser.Physics.Arcade.Image;
   private floor = 1;
+  private milestone: MilestoneDef | null = null;
+  private bossAlive = false;
+  private leaving = false;
   private hintArrow?: Phaser.GameObjects.Triangle;
   private attackCooldown = 0;
 
@@ -31,6 +38,9 @@ export class DungeonScene extends Phaser.Scene {
 
   create(): void {
     this.floor = GameState.data.dungeon.currentFloor;
+    this.milestone = getMilestone(this.floor);
+    this.bossAlive = false;
+    this.leaving = false;
     const map = generateDungeon(GameState.data.dungeon.seed, this.floor);
     this.cameras.main.setBackgroundColor("#1a1210");
 
@@ -92,7 +102,12 @@ export class DungeonScene extends Phaser.Scene {
       enemy.setData("hp", isBandit ? 20 + this.floor * 3 : 12 + this.floor * 2);
       enemy.setData("dmg", isBandit ? 8 + Math.floor(this.floor / 2) : 5 + Math.floor(this.floor / 3));
       enemy.setData("kind", isBandit ? "bandit" : "coyote");
+      enemy.setData("isBoss", false);
       enemy.setCollideWorldBounds(true);
+    }
+
+    if (this.milestone && map.boss) {
+      this.spawnBoss(map.boss.x, map.boss.y, this.milestone);
     }
 
     this.player = new Player(
@@ -113,13 +128,14 @@ export class DungeonScene extends Phaser.Scene {
 
     this.physics.add.overlap(this.player, this.enemies, (_p, obj) => {
       const enemy = obj as Phaser.Physics.Arcade.Sprite;
-      if (!enemy.active) return;
+      if (!enemy.active || this.leaving) return;
       const dead = this.player.tryHurt(
         enemy.getData("dmg") as number,
         this.time.now,
       );
       this.hud.refresh();
       if (dead) {
+        this.leaving = true;
         this.hud.flash("You collapsed… waking in town.");
         GameState.data.hp = Math.max(20, Math.floor(GameState.data.maxHp * 0.35));
         GameState.save();
@@ -131,9 +147,12 @@ export class DungeonScene extends Phaser.Scene {
     });
 
     this.controls = new TouchControls(this);
+    const goalBit = this.milestone
+      ? ` · BOSS: ${this.milestone.boss.name}`
+      : ` · ${GameState.depthGoalText()}`;
     this.hud = new Hud(
       this,
-      `Canyon floor ${this.floor} · A to strike / open chests · find EXIT`,
+      `Canyon floor ${this.floor}${goalBit} · A to strike / open chests`,
     );
 
     if (GameState.hasBenefit("dungeonHint")) {
@@ -142,6 +161,17 @@ export class DungeonScene extends Phaser.Scene {
         .setScrollFactor(0)
         .setDepth(950);
       this.hintArrow.setPosition(this.scale.width - 40, 70);
+    }
+
+    // Milestone flash last so it isn't overwritten by the watchtower tip
+    if (this.milestone) {
+      const first = GameState.canClaimMilestone(this.floor);
+      this.hud.flash(
+        first
+          ? `Milestone! Defeat ${this.milestone.boss.name}, then EXIT for the relic cache.`
+          : `${this.milestone.boss.name} again — beat them to clear this floor.`,
+      );
+    } else if (GameState.hasBenefit("dungeonHint")) {
       this.hud.flash("Watchtower tip: arrow points toward the exit.");
     }
 
@@ -158,13 +188,43 @@ export class DungeonScene extends Phaser.Scene {
       .setDepth(1001)
       .setInteractive({ useHandCursor: true });
     flee.on("pointerdown", () => {
+      if (this.leaving) return;
+      this.leaving = true;
       this.controls.destroy();
       this.scene.start("Town");
     });
   }
 
+  private spawnBoss(tx: number, ty: number, milestone: MilestoneDef): void {
+    const b = milestone.boss;
+    const enemy = this.enemies.create(
+      tx * TILE + TILE / 2,
+      ty * TILE + TILE / 2,
+      b.texture,
+    ) as Phaser.Physics.Arcade.Sprite;
+    enemy.setDisplaySize(b.size, b.size);
+    enemy.setData("hp", b.hp + this.floor * 4);
+    enemy.setData("dmg", b.dmg);
+    enemy.setData("kind", "boss");
+    enemy.setData("isBoss", true);
+    enemy.setData("bossSpeed", b.speed);
+    enemy.setData("bossName", b.name);
+    enemy.setCollideWorldBounds(true);
+    this.bossAlive = true;
+
+    this.add
+      .text(enemy.x, enemy.y - b.size / 2 - 10, b.name, {
+        fontSize: "12px",
+        color: "#ffd28a",
+        backgroundColor: "#000000aa",
+        padding: { x: 4, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+  }
+
   update(_t: number, dt: number): void {
-    if (!this.player.active) return;
+    if (!this.player.active || this.leaving) return;
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.player.move(this.controls.getMoveVector(), 155);
     this.hud.refresh();
@@ -180,11 +240,22 @@ export class DungeonScene extends Phaser.Scene {
       ) < 42;
 
     if (nearExit) {
-      this.hud.setHint("Press A to clear floor & return richer");
-      if (this.controls.consumeAction()) {
-        this.clearFloor();
+      if (this.bossAlive) {
+        this.hud.setHint(
+          `Defeat ${this.milestone?.boss.name ?? "the boss"} before the EXIT opens`,
+        );
+        // Still allow combat / chests near exit while boss lives
+      } else {
+        this.hud.setHint(
+          this.milestone
+            ? "Press A to claim milestone & return richer"
+            : "Press A to clear floor & return richer",
+        );
+        if (this.controls.consumeAction()) {
+          this.clearFloor();
+        }
+        return;
       }
-      return;
     }
 
     // Chest open
@@ -211,8 +282,13 @@ export class DungeonScene extends Phaser.Scene {
       const e = c as Phaser.Physics.Arcade.Sprite;
       if (!e.active) return true;
       const dist = Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y);
-      if (dist < 200) {
-        this.physics.moveToObject(e, this.player, 48 + this.floor * 3);
+      const isBoss = Boolean(e.getData("isBoss"));
+      const aggro = isBoss ? 280 : 200;
+      if (dist < aggro) {
+        const speed = isBoss
+          ? (e.getData("bossSpeed") as number)
+          : 48 + this.floor * 3;
+        this.physics.moveToObject(e, this.player, speed);
       } else {
         e.setVelocity(0, 0);
       }
@@ -255,7 +331,9 @@ export class DungeonScene extends Phaser.Scene {
         const hp = (e.getData("hp") as number) - dmg;
         e.setData("hp", hp);
         e.setTintFill(0xffffff);
-        this.time.delayedCall(80, () => e.clearTint());
+        this.time.delayedCall(80, () => {
+          if (e.active) e.clearTint();
+        });
         if (hp <= 0) this.killEnemy(e);
       }
       return true;
@@ -264,6 +342,25 @@ export class DungeonScene extends Phaser.Scene {
 
   private killEnemy(e: Phaser.Physics.Arcade.Sprite): void {
     const kind = e.getData("kind") as string;
+    if (kind === "boss") {
+      this.bossAlive = false;
+      const name = (e.getData("bossName") as string) || "Boss";
+      const loot: Partial<Record<MaterialId, number>> = {
+        relics: 1,
+        ore: 1,
+        scrap: 1,
+      };
+      const gained = GameState.gainMaterials(loot);
+      const parts = (Object.keys(gained) as MaterialId[])
+        .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
+        .join(" ");
+      this.hud.flash(
+        `${name} down! ${parts || ""} → EXIT is open.`.trim(),
+      );
+      e.destroy();
+      return;
+    }
+
     const loot =
       kind === "bandit"
         ? ({ ore: 1, scrap: 1, relics: Math.random() < 0.15 ? 1 : 0 } as Partial<
@@ -297,15 +394,35 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   private clearFloor(): void {
-    // Bonus for clearing
-    GameState.gainMaterials({
-      ore: 1,
-      scrap: 1,
-      relics: this.floor % 3 === 0 ? 1 : 0,
-    });
+    this.leaving = true;
+
+    let clearLoot: Partial<Record<MaterialId, number>>;
+    let banner: string;
+
+    if (this.milestone) {
+      const result = GameState.milestoneClearLoot(this.floor);
+      clearLoot = result.loot;
+      banner = result.firstClear
+        ? `Milestone claimed! ${result.title}`
+        : `Floor ${this.floor} cleared again`;
+    } else {
+      // Normal floors: light clear bonus (milestones own the big relic beats)
+      clearLoot = {
+        ore: 1,
+        scrap: 1,
+      };
+      banner = `Floor ${this.floor} cleared!`;
+    }
+
+    const gained = GameState.gainMaterials(clearLoot);
+    const parts = (Object.keys(gained) as MaterialId[])
+      .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
+      .join(" ");
     GameState.markFloorCleared(this.floor);
-    this.hud.flash(`Floor ${this.floor} cleared! Heading home.`);
-    this.time.delayedCall(500, () => {
+    this.hud.flash(
+      `${banner}${parts ? ` ${parts}` : ""} Heading home.`,
+    );
+    this.time.delayedCall(900, () => {
       this.controls.destroy();
       this.scene.start("Town");
     });

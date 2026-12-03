@@ -31,6 +31,12 @@ import {
   formatMissingMaterials,
   payCost,
 } from "./data/materials";
+import {
+  depthGoalHint,
+  getMilestone,
+  isMilestoneFloor,
+  type MilestoneFloor,
+} from "./data/dungeonDepth";
 
 const SAVE_KEY = "western-city-builder-v1";
 
@@ -54,6 +60,8 @@ export interface DungeonProgress {
   deepestFloor: number;
   /** Next floor to enter when you leave town for the dungeon */
   currentFloor: number;
+  /** Milestone floors (3/5/7) whose first-clear cache was already claimed */
+  milestonesClaimed: MilestoneFloor[];
 }
 
 export interface SaveData {
@@ -94,10 +102,29 @@ function defaultSave(): SaveData {
       seed: Math.floor(Math.random() * 1_000_000),
       deepestFloor: 0,
       currentFloor: 1,
+      milestonesClaimed: [],
     },
     hp: 100,
     maxHp: 100,
     nextPlacementId: 1,
+  };
+}
+
+/** Keep dungeon progress fields complete across old saves / partial merges. */
+function normalizeDungeon(
+  raw: Partial<DungeonProgress> | undefined,
+): DungeonProgress {
+  const base = defaultSave().dungeon;
+  const claimed = Array.isArray(raw?.milestonesClaimed)
+    ? raw!.milestonesClaimed.filter(isMilestoneFloor)
+    : [];
+  return {
+    seed: typeof raw?.seed === "number" ? raw.seed : base.seed,
+    deepestFloor:
+      typeof raw?.deepestFloor === "number" ? raw.deepestFloor : base.deepestFloor,
+    currentFloor:
+      typeof raw?.currentFloor === "number" ? raw.currentFloor : base.currentFloor,
+    milestonesClaimed: claimed,
   };
 }
 
@@ -106,7 +133,12 @@ function migrateV1(legacy: LegacySaveV1): SaveData {
   if (legacy.inventory) {
     next.inventory = { ...emptyInventory(), ...legacy.inventory };
   }
-  if (legacy.dungeon) next.dungeon = { ...next.dungeon, ...legacy.dungeon };
+  if (legacy.dungeon) {
+    next.dungeon = normalizeDungeon({
+      ...next.dungeon,
+      ...legacy.dungeon,
+    });
+  }
   if (typeof legacy.hp === "number") next.hp = legacy.hp;
   if (typeof legacy.maxHp === "number") next.maxHp = legacy.maxHp;
 
@@ -157,6 +189,7 @@ class GameStateStore {
         inventory: { ...emptyInventory(), ...v2.inventory },
         placements: Array.isArray(v2.placements) ? v2.placements : [],
         roads: Array.isArray(v2.roads) ? v2.roads : [],
+        dungeon: normalizeDungeon(v2.dungeon),
         nextPlacementId:
           typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
       };
@@ -341,6 +374,53 @@ class GameStateStore {
     );
     this.data.dungeon.currentFloor = floor + 1;
     this.save();
+  }
+
+  /** True if this floor's first-clear milestone cache is still available. */
+  canClaimMilestone(floor: number): boolean {
+    return (
+      isMilestoneFloor(floor) &&
+      !this.data.dungeon.milestonesClaimed.includes(floor)
+    );
+  }
+
+  /**
+   * Claim first-clear milestone (or return repeat loot). Does not mark the floor
+   * cleared — call markFloorCleared after applying loot in the scene.
+   */
+  milestoneClearLoot(floor: number): {
+    loot: Partial<Inventory>;
+    firstClear: boolean;
+    title: string | null;
+  } {
+    const milestone = getMilestone(floor);
+    if (!milestone) {
+      return { loot: {}, firstClear: false, title: null };
+    }
+    const firstClear = this.canClaimMilestone(milestone.floor);
+    if (firstClear) {
+      this.data.dungeon.milestonesClaimed = [
+        ...this.data.dungeon.milestonesClaimed,
+        milestone.floor,
+      ];
+      this.save();
+      return {
+        loot: { ...milestone.firstClearLoot },
+        firstClear: true,
+        title: milestone.title,
+      };
+    }
+    return {
+      loot: { ...milestone.repeatClearLoot },
+      firstClear: false,
+      title: milestone.title,
+    };
+  }
+
+  /** Town / cave toast: what depth goal is next. */
+  depthGoalText(): string {
+    const d = this.data.dungeon;
+    return depthGoalHint(d.deepestFloor, d.milestonesClaimed, d.currentFloor);
   }
 
   inventorySummary(): string {

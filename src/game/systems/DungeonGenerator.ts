@@ -1,7 +1,11 @@
 /**
  * Seedable room/corridor dungeon generator.
  * Same seed + floor => same layout (good for debugging and save consistency).
+ *
+ * Milestone floors (3 / 5 / 7) also get a boss spawn in the exit room.
  */
+
+import { getMilestone } from "../data/dungeonDepth";
 
 export type Tile = 0 | 1; // 0 wall, 1 floor
 
@@ -28,6 +32,8 @@ export interface DungeonMap {
   exit: SpawnPoint;
   enemies: SpawnPoint[];
   chests: SpawnPoint[];
+  /** Present on milestone floors — fight before EXIT clears */
+  boss: SpawnPoint | null;
 }
 
 /** Tiny mulberry32 PRNG — deterministic from a seed */
@@ -150,7 +156,11 @@ export function generateDungeon(
 
   const enemies: SpawnPoint[] = [];
   const chests: SpawnPoint[] = [];
-  const enemyBudget = 3 + floor + Math.floor(rand() * 3);
+  const milestone = getMilestone(floor);
+  // Milestone floors lean a little leaner on trash mobs — the boss is the beat
+  const enemyBudget = milestone
+    ? 2 + Math.floor(floor / 2) + Math.floor(rand() * 2)
+    : 3 + floor + Math.floor(rand() * 3);
 
   const farEnough = (x: number, y: number, min = 5): boolean =>
     Math.abs(x - start.x) + Math.abs(y - start.y) >= min;
@@ -182,5 +192,33 @@ export function generateDungeon(
     }
   }
 
-  return { width, height, tiles, rooms, start, exit, enemies, chests };
+  // Boss-lite: park in the exit room, offset from the EXIT tile itself
+  let boss: SpawnPoint | null = null;
+  if (milestone) {
+    const room = exitRoom;
+    const candidates: SpawnPoint[] = [];
+    for (let y = room.y + 1; y < room.y + room.h - 1; y++) {
+      for (let x = room.x + 1; x < room.x + room.w - 1; x++) {
+        if (x === exit.x && y === exit.y) continue;
+        if (tiles[y]![x] === 1) candidates.push({ x, y });
+      }
+    }
+    if (candidates.length > 0) {
+      // Prefer a tile a step away from exit so the fight reads clearly
+      candidates.sort(
+        (a, b) =>
+          Math.abs(b.x - exit.x) +
+          Math.abs(b.y - exit.y) -
+          (Math.abs(a.x - exit.x) + Math.abs(a.y - exit.y)),
+      );
+      boss = candidates[Math.min(2, candidates.length - 1)]!;
+    } else {
+      boss = {
+        x: Math.max(room.x + 1, exit.x - 1),
+        y: Math.max(room.y + 1, exit.y - 1),
+      };
+    }
+  }
+
+  return { width, height, tiles, rooms, start, exit, enemies, chests, boss };
 }

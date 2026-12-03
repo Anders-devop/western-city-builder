@@ -73,8 +73,27 @@ export class BootScene extends Phaser.Scene {
     mk("exit", 0x5ad4a0, 28);
     mk("enemy-coyote", 0x8b5a2b, 28);
     mk("enemy-bandit", 0x6b3030, 28);
+    this.makeBossTexture();
 
     this.makeIconTextures();
+  }
+
+  /** Bigger silhouette + gold rim so milestone bosses read at a glance. */
+  private makeBossTexture(): void {
+    if (this.textures.exists("enemy-boss")) return;
+    const g = this.make.graphics({ x: 0, y: 0 });
+    g.fillStyle(0x4a1010, 1);
+    g.fillRoundedRect(2, 2, 44, 44, 6);
+    g.fillStyle(0x8b2020, 1);
+    g.fillRoundedRect(8, 8, 32, 32, 4);
+    g.lineStyle(3, 0xd4a017, 1);
+    g.strokeRoundedRect(4, 4, 40, 40, 6);
+    // Simple "horns" so it doesn't look like a chest
+    g.fillStyle(0xd4a017, 1);
+    g.fillTriangle(10, 10, 16, 2, 18, 12);
+    g.fillTriangle(38, 10, 32, 2, 30, 12);
+    g.generateTexture("enemy-boss", 48, 48);
+    g.destroy();
   }
 
   /** Packed-dirt roads with a clear mark so Straight vs Corner read at a glance. */
