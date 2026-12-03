@@ -341,17 +341,23 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
-    // Hide — pelt oval + ear nubs + belly notch
+    // Hide — stretched pelt: darker fill + short corner nubs (reads on tan grass)
     if (!this.textures.exists("icon-mat-hide")) {
       const g = this.make.graphics({ x: 0, y: 0 });
+      // Outline so it doesn't melt into dust tiles
+      g.fillStyle(0x5a3a22, 1);
+      g.fillEllipse(16, 17, 24, 20);
+      g.fillEllipse(9, 7, 7, 8);
+      g.fillEllipse(23, 7, 7, 8);
+      // Pelt body (catalog hide brown)
       g.fillStyle(0xa67c52, 1);
-      g.fillEllipse(16, 18, 22, 18);
-      // Ear nubs
-      g.fillEllipse(10, 8, 6, 7);
-      g.fillEllipse(22, 8, 6, 7);
-      // Belly notch (bg cut)
-      g.fillStyle(0x1a1410, 1);
-      g.fillTriangle(16, 26, 12, 30, 20, 30);
+      g.fillEllipse(16, 17, 20, 16);
+      // Corner nubs (hide corners, not animal ears)
+      g.fillEllipse(9, 8, 5, 6);
+      g.fillEllipse(23, 8, 5, 6);
+      // Soft fold line (not a bg cut — those read as a black chin)
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillEllipse(16, 18, 10, 6);
       g.generateTexture("icon-mat-hide", 32, 32);
       g.destroy();
     }
