@@ -302,9 +302,10 @@ export class TownScene extends Phaser.Scene {
   }
 
   private openBuilderTalk(): void {
+    // RPG flow: Mae greets → player picks what to ask → answers / Build / goodbye
     const advice = buildAdvice();
-    this.dialogue.show(advice, (choice) => {
-      if (choice === "build") {
+    this.dialogue.show(advice, (result) => {
+      if (result === "build") {
         this.controls.destroy();
         this.dialogue.destroy();
         this.scene.start("Build");

@@ -14,7 +14,7 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
    - Walk with the **left virtual stick** (or WASD / arrows on desktop).
    - Tap the **backpack** icon (top-left) to check inventory and pack capacity.
    - Press **A** (or Space) near:
-     - **Foreman Mae** (builder NPC, south-east) — dialogue teaches the loop, suggests a next building, and can open the **Build yard**.
+     - **Foreman Mae** (builder NPC, south-east) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**).
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT.
 4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement).
