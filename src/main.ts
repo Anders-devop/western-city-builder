@@ -12,6 +12,7 @@ import { TownScene } from "./game/scenes/TownScene";
 import { ForageScene } from "./game/scenes/ForageScene";
 import { DungeonScene } from "./game/scenes/DungeonScene";
 import { BuildScene } from "./game/scenes/BuildScene";
+import { InteriorScene } from "./game/scenes/InteriorScene";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -35,7 +36,14 @@ const config: Phaser.Types.Core.GameConfig = {
   input: {
     activePointers: 3,
   },
-  scene: [BootScene, TownScene, ForageScene, DungeonScene, BuildScene],
+  scene: [
+    BootScene,
+    TownScene,
+    ForageScene,
+    DungeonScene,
+    BuildScene,
+    InteriorScene,
+  ],
 };
 
 // eslint-disable-next-line no-new

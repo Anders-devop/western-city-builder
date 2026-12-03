@@ -1,12 +1,10 @@
 /**
- * Foreman Mae — wanders the open center of town.
- * When Mae's Foreman Hut is placed she mostly stays at/inside it,
- * with occasional short walks outside nearby (daily-routine seed).
- * Talk range uses her live tile (Chebyshev ≤ 1), same idea as gates.
+ * Foreman Mae — outdoor wanderer by day; inside her hut evenings/nights.
+ * When indoors she is hidden in the town view (visible only in Interior).
+ * Talk range uses her live outdoor tile (Chebyshev ≤ 1).
  */
 
 import Phaser from "phaser";
-import { BUILDINGS } from "../data/buildings";
 import {
   footprintTiles,
   inBounds,
@@ -17,16 +15,15 @@ import {
   TILE,
 } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
+import { maeIsIndoors } from "../systems/townTime";
 
 const WALK_SPEED = 42;
-/** Pause between plaza steps */
+/** Pause between plaza / yard steps */
 const IDLE_MS_MIN = 900;
 const IDLE_MS_MAX = 2200;
-/** Longer linger when she's home at the hut */
-const HUT_IDLE_MS_MIN = 2800;
-const HUT_IDLE_MS_MAX = 5500;
-/** Chance to step outside nearby instead of staying on the hut */
-const OUTSIDE_WALK_CHANCE = 0.22;
+/** Slightly longer linger near the hut door during daytime */
+const NEAR_HUT_IDLE_MS_MIN = 1600;
+const NEAR_HUT_IDLE_MS_MAX = 3200;
 
 export class TownNpc {
   readonly sprite: Phaser.GameObjects.Image;
@@ -35,10 +32,11 @@ export class TownNpc {
   private targetGy: number;
   private idleUntil = 0;
   private paused = false;
+  private outdoorsVisible = true;
 
   constructor(scene: Phaser.Scene) {
     const start =
-      this.pickHutHomeTile() ??
+      this.pickOutdoorStart() ??
       this.pickWalkableNearCenter() ?? { gx: 5, gy: 5 };
     this.targetGx = start.gx;
     this.targetGy = start.gy;
@@ -62,6 +60,7 @@ export class TownNpc {
       .setDepth(7);
 
     this.idleUntil = scene.time.now + 400;
+    this.applyOutdoorVisibility();
   }
 
   get gx(): number {
@@ -72,21 +71,28 @@ export class TownNpc {
     return Math.floor(this.sprite.y / TILE);
   }
 
+  /** True when Mae should appear in the outdoor town (daytime, or no hut). */
+  isOutdoorsVisible(): boolean {
+    return this.outdoorsVisible;
+  }
+
   /** Freeze while the player is talking to her. */
   setPaused(paused: boolean): void {
     this.paused = paused;
   }
 
-  /** Chebyshev ≤ 1 against Mae's current tile. */
+  /** Chebyshev ≤ 1 against Mae's outdoor tile — false when she's indoors. */
   isNear(px: number, py: number): boolean {
+    if (!this.outdoorsVisible) return false;
     const pgx = Math.floor(px / TILE);
     const pgy = Math.floor(py / TILE);
     return Math.max(Math.abs(pgx - this.gx), Math.abs(pgy - this.gy)) <= 1;
   }
 
   update(time: number, delta: number): void {
+    this.applyOutdoorVisibility();
     this.label.setPosition(this.sprite.x, this.sprite.y - 28);
-    if (this.paused) return;
+    if (!this.outdoorsVisible || this.paused) return;
 
     const tx = (this.targetGx + 0.5) * TILE;
     const ty = (this.targetGy + 0.5) * TILE;
@@ -105,7 +111,6 @@ export class TownNpc {
       return;
     }
 
-    // Arrived — idle, then pick next spot
     this.sprite.setPosition(tx, ty);
     if (time < this.idleUntil) return;
 
@@ -115,10 +120,21 @@ export class TownNpc {
       this.targetGy = next.gy;
     }
 
-    const atHut = this.isOnHutTile(this.targetGx, this.targetGy);
-    const idleMin = atHut ? HUT_IDLE_MS_MIN : IDLE_MS_MIN;
-    const idleMax = atHut ? HUT_IDLE_MS_MAX : IDLE_MS_MAX;
+    const nearHut = this.isNearHutYard(this.targetGx, this.targetGy);
+    const idleMin = nearHut ? NEAR_HUT_IDLE_MS_MIN : IDLE_MS_MIN;
+    const idleMax = nearHut ? NEAR_HUT_IDLE_MS_MAX : IDLE_MS_MAX;
     this.idleUntil = time + idleMin + Math.random() * (idleMax - idleMin);
+  }
+
+  private applyOutdoorVisibility(): void {
+    const indoors = maeIsIndoors(this.hasHut());
+    this.outdoorsVisible = !indoors;
+    this.sprite.setVisible(this.outdoorsVisible);
+    this.label.setVisible(this.outdoorsVisible);
+  }
+
+  private hasHut(): boolean {
+    return this.getHutPlacement() !== null;
   }
 
   private getHutPlacement(): PlacedBuilding | null {
@@ -139,28 +155,33 @@ export class TownNpc {
     return this.hutFootprintTiles().some((t) => t.gx === gx && t.gy === gy);
   }
 
+  /** Daytime start: outdoor tile by the hut door, else plaza. */
+  private pickOutdoorStart(): { gx: number; gy: number } | null {
+    const hut = this.getHutPlacement();
+    if (!hut) return null;
+    const yard = this.outdoorTilesNearHut(2);
+    if (yard.length === 0) return null;
+    const { h } = GameState.footprintFor(hut.buildingId, hut.rotation);
+    const doorGy = hut.gy + h;
+    const doorSide = yard.filter((t) => t.gy === doorGy || t.gy === doorGy - 1);
+    const pool = doorSide.length > 0 ? doorSide : yard;
+    return pool[Math.floor(Math.random() * pool.length)] ?? null;
+  }
+
   /**
-   * With a hut: mostly stay on hut tiles; sometimes walk a nearby outdoor tile.
-   * Without a hut: keep roaming the plaza.
+   * With a hut (day): wander outdoor tiles near the hut — never on the footprint.
+   * Without a hut: roam the plaza.
    */
   private pickNextTile(): { gx: number; gy: number } | null {
     const hut = this.getHutPlacement();
     if (hut) {
-      const home = this.hutFootprintTiles();
-      const outside = this.tilesNearHut(hut.gx, hut.gy, 2).filter(
-        (t) => !this.isOnHutTile(t.gx, t.gy),
-      );
-
-      const goOutside =
-        outside.length > 0 && Math.random() < OUTSIDE_WALK_CHANCE;
-      const pool = goOutside ? outside : home.length > 0 ? home : outside;
-      if (pool.length === 0) return null;
-
-      const others = pool.filter(
+      const yard = this.outdoorTilesNearHut(3);
+      if (yard.length === 0) return this.pickWalkableNearCenter();
+      const others = yard.filter(
         (c) => c.gx !== this.targetGx || c.gy !== this.targetGy,
       );
-      const pick = others.length > 0 ? others : pool;
-      return pick[Math.floor(Math.random() * pick.length)] ?? null;
+      const pool = others.length > 0 ? others : yard;
+      return pool[Math.floor(Math.random() * pool.length)] ?? null;
     }
 
     const candidates = this.walkableCenterTiles();
@@ -172,15 +193,8 @@ export class TownNpc {
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 
-  private pickHutHomeTile(): { gx: number; gy: number } | null {
-    const home = this.hutFootprintTiles();
-    if (home.length === 0) return null;
-    // Prefer a "door" tile — bottom row of the (rotated) footprint
-    const hut = this.getHutPlacement()!;
-    const { h } = GameState.footprintFor(hut.buildingId, hut.rotation);
-    const doorRow = home.filter((t) => t.gy === hut.gy + h - 1);
-    const pool = doorRow.length > 0 ? doorRow : home;
-    return pool[Math.floor(Math.random() * pool.length)] ?? null;
+  private isNearHutYard(gx: number, gy: number): boolean {
+    return this.outdoorTilesNearHut(2).some((t) => t.gx === gx && t.gy === gy);
   }
 
   private pickWalkableNearCenter(): { gx: number; gy: number } | null {
@@ -193,31 +207,23 @@ export class TownNpc {
     return tiles[0] ?? null;
   }
 
-  /** Outdoor tiles within Chebyshev radius of the hut (not other buildings). */
-  private tilesNearHut(
-    hutGx: number,
-    hutGy: number,
+  /** Outdoor tiles within Chebyshev radius of the hut (not buildings / fence). */
+  private outdoorTilesNearHut(
     radius: number,
   ): Array<{ gx: number; gy: number }> {
     const hut = this.getHutPlacement();
-    const { w, h } = hut
-      ? GameState.footprintFor(hut.buildingId, hut.rotation)
-      : BUILDINGS.maes_hut.footprint;
-    const cx = hutGx + w / 2;
-    const cy = hutGy + h / 2;
+    if (!hut) return [];
+    const { w, h } = GameState.footprintFor(hut.buildingId, hut.rotation);
+    const cx = hut.gx + w / 2;
+    const cy = hut.gy + h / 2;
     const out: Array<{ gx: number; gy: number }> = [];
-    for (let gy = hutGy - radius; gy < hutGy + h + radius; gy++) {
-      for (let gx = hutGx - radius; gx < hutGx + w + radius; gx++) {
+    for (let gy = hut.gy - radius; gy < hut.gy + h + radius; gy++) {
+      for (let gx = hut.gx - radius; gx < hut.gx + w + radius; gx++) {
         if (!inBounds(gx, gy)) continue;
         if (isBorder(gx, gy)) continue;
         if (isReservedPortal(gx, gy)) continue;
-        // Allow hut footprint; skip other buildings
-        if (
-          GameState.isBuildingTile(gx, gy) &&
-          !this.isOnHutTile(gx, gy)
-        ) {
-          continue;
-        }
+        if (this.isOnHutTile(gx, gy)) continue;
+        if (GameState.isBuildingTile(gx, gy)) continue;
         const cheb = Math.max(
           Math.abs(gx + 0.5 - cx),
           Math.abs(gy + 0.5 - cy),
@@ -229,7 +235,6 @@ export class TownNpc {
     return out;
   }
 
-  /** Open tiles in the town plaza (not fence, gates, or buildings). */
   private walkableCenterTiles(): Array<{ gx: number; gy: number }> {
     const out: Array<{ gx: number; gy: number }> = [];
     for (let gy = 3; gy <= MAP_H - 4; gy++) {

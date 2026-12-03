@@ -270,6 +270,65 @@ class GameStateStore {
     this.save();
   }
 
+  /**
+   * Phone / Try Live helper (?interiors=1): free-place Mae's hut + Saloon + Stash
+   * if missing, so enter/exit can be tested without a full Build-yard loop.
+   * Does not touch materials, roads, or dungeon progress.
+   */
+  seedEnterableBuildings(): void {
+    const spots: Array<{
+      buildingId: BuildingId;
+      candidates: Array<{ gx: number; gy: number }>;
+    }> = [
+      {
+        buildingId: "maes_hut",
+        candidates: [
+          { gx: 2, gy: 2 },
+          { gx: 1, gy: 2 },
+          { gx: 3, gy: 3 },
+        ],
+      },
+      {
+        buildingId: "saloon",
+        candidates: [
+          { gx: 5, gy: 2 },
+          { gx: 6, gy: 2 },
+          { gx: 4, gy: 3 },
+        ],
+      },
+      {
+        buildingId: "stash",
+        candidates: [
+          { gx: 8, gy: 3 },
+          { gx: 8, gy: 4 },
+          { gx: 7, gy: 5 },
+        ],
+      },
+    ];
+    let changed = false;
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      // Bypass recipes — this is a debug seed, not a normal placeAt
+      const open = spot.candidates.find(
+        (c) => this.canPlace(spot.buildingId, c.gx, c.gy) === null,
+      );
+      if (!open) continue;
+      this.data.placements.push({
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+      });
+      changed = true;
+    }
+    if (changed) {
+      this.recomputeMaxHp();
+      this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+      this.save();
+    }
+  }
+
   save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
   }

@@ -1,0 +1,79 @@
+/**
+ * Which placed buildings can be entered, plus stub interior flavor.
+ * Keep this separate from BuildScene / placement math so rotate-relocate PRs stay clean.
+ */
+
+import type { BuildingId } from "./buildings";
+
+export interface InteriorProp {
+  /** Tile coords inside the interior map (not the town grid) */
+  gx: number;
+  gy: number;
+  label: string;
+  color: number;
+}
+
+export interface InteriorDef {
+  buildingId: BuildingId;
+  /** Short title shown in the interior HUD band */
+  title: string;
+  /** One-line flavor under the title */
+  blurb: string;
+  /** Warm room tint for floor tiles */
+  floorColor: number;
+  props: InteriorProp[];
+}
+
+/** First-pass enterable set: Mae's hut + two starter buildings. */
+export type EnterableBuildingId = "maes_hut" | "saloon" | "stash";
+
+export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
+  "maes_hut",
+  "saloon",
+  "stash",
+];
+
+export function isEnterable(buildingId: BuildingId): buildingId is EnterableBuildingId {
+  return (ENTERABLE_BUILDINGS as readonly string[]).includes(buildingId);
+}
+
+export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
+  maes_hut: {
+    buildingId: "maes_hut",
+    title: "Mae's Foreman Hut",
+    blurb: "Spare crates, a coffee pot, and dusty blueprints.",
+    floorColor: 0x6a4e32,
+    // Keep clear of HUD blurb (top) and south door / spawn row
+    props: [
+      { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22 },
+      { gx: 6, gy: 4, label: "Crates", color: 0x7a5a38 },
+      { gx: 4, gy: 6, label: "Pot", color: 0x4a5560 },
+    ],
+  },
+  saloon: {
+    buildingId: "saloon",
+    title: "Frontier Saloon",
+    blurb: "A quiet barroom. Stories wait for louder nights.",
+    floorColor: 0x5a3828,
+    props: [
+      { gx: 2, gy: 4, label: "Bar", color: 0x3d2418 },
+      { gx: 6, gy: 4, label: "Stools", color: 0x6b4030 },
+      { gx: 4, gy: 6, label: "Piano", color: 0x2a1a12 },
+    ],
+  },
+  stash: {
+    buildingId: "stash",
+    title: "Stash Shed",
+    blurb: "Dry shelves for wood, scrap, and whatever else you haul.",
+    floorColor: 0x5a4a32,
+    props: [
+      { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820 },
+      { gx: 6, gy: 5, label: "Barrel", color: 0x6b542e },
+    ],
+  },
+};
+
+export function getInterior(buildingId: BuildingId): InteriorDef | null {
+  if (!isEnterable(buildingId)) return null;
+  return INTERIORS[buildingId];
+}

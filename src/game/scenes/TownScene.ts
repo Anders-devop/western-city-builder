@@ -1,17 +1,24 @@
 /**
  * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
  * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
+ * Enterable buildings (Mae's hut, Saloon, Stash) open a stub Interior scene.
  *
  * Buildings block walking (so roads matter). Roads are visual walkable dirt.
  */
 
 import Phaser from "phaser";
-import { BUILDINGS, ROADS } from "../data/buildings";
-import { MAP_H, MAP_W, TILE } from "../data/townGrid";
-import { GameState } from "../GameState";
+import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
+import { isEnterable } from "../data/interiors";
+import { MAP_H, MAP_W, TILE, footprintTiles } from "../data/townGrid";
+import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
 import { buildAdvice } from "../systems/buildAdvisor";
+import {
+  getTownPeriod,
+  maeIsIndoors,
+  townPeriodLabel,
+} from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
@@ -23,6 +30,14 @@ const PORTAL_NAMES: Record<string, string> = {
 
 const NPC_NAME = "Foreman Mae";
 
+/** Optional handoff when returning from Interior (or future scenes). */
+export interface TownEnterData {
+  spawnX?: number;
+  spawnY?: number;
+  /** Skip heal-on-return (used when leaving an interior, not Forest/Cave). */
+  skipHeal?: boolean;
+}
+
 export class TownScene extends Phaser.Scene {
   private player!: Player;
   private controls!: TouchControls;
@@ -32,13 +47,29 @@ export class TownScene extends Phaser.Scene {
   private dialogue!: NpcDialogue;
   private mae!: TownNpc;
   private nearLabel = "";
+  private enterData: TownEnterData = {};
+  /** Ignore A briefly after returning from an interior (stops door bounce). */
+  private actionUnlockAt = 0;
+  private periodText!: Phaser.GameObjects.Text;
 
   constructor() {
     super("Town");
   }
 
+  init(data?: TownEnterData): void {
+    this.enterData = data ?? {};
+    // Phaser reuses the scene instance — clear per-visit interaction state
+    this.nearLabel = "";
+    this.actionUnlockAt = 0;
+  }
+
   create(): void {
-    GameState.healOnTownReturn();
+    if (!this.enterData.skipHeal) {
+      GameState.healOnTownReturn();
+    }
+    // Returning from a door: brief lock so a held A doesn't re-enter
+    this.actionUnlockAt = this.enterData.skipHeal ? this.time.now + 450 : 0;
+    this.nearLabel = "";
     this.cameras.main.setBackgroundColor("#2a2118");
 
     this.walls = this.physics.add.staticGroup();
@@ -77,7 +108,7 @@ export class TownScene extends Phaser.Scene {
       this.placeWall(MAP_W - 1, y);
     }
 
-    // Free-placed buildings (rotated footprints + walk blockers)
+    // Free-placed buildings (rotated footprints + walk blockers + door markers)
     for (const placed of GameState.data.placements) {
       const def = BUILDINGS[placed.buildingId];
       const { w, h } = GameState.footprintFor(
@@ -91,7 +122,7 @@ export class TownScene extends Phaser.Scene {
         .setStrokeStyle(2, 0xf0d9b5)
         .setDepth(3);
       this.add
-        .text(cx, cy, def.name.split(" ")[0]!, {
+        .text(cx, cy - (isEnterable(placed.buildingId) ? 6 : 0), def.name.split(" ")[0]!, {
           fontSize: w > 1 || h > 1 ? "12px" : "11px",
           color: "#fff8e7",
           fontFamily: "Trebuchet MS, sans-serif",
@@ -99,6 +130,24 @@ export class TownScene extends Phaser.Scene {
         })
         .setOrigin(0.5)
         .setDepth(4);
+
+      if (isEnterable(placed.buildingId)) {
+        // South-edge door hint so phones can spot "walk up and press A"
+        const doorX = cx;
+        const doorY = (placed.gy + h) * TILE - 10;
+        this.add
+          .rectangle(doorX, doorY, Math.min(28, w * TILE - 16), 8, 0x1a1410, 0.85)
+          .setStrokeStyle(1, 0xc4a574, 0.9)
+          .setDepth(5);
+        this.add
+          .text(doorX, doorY, "IN", {
+            fontSize: "9px",
+            color: "#f0d9b5",
+            fontFamily: "Trebuchet MS, sans-serif",
+          })
+          .setOrigin(0.5)
+          .setDepth(6);
+      }
 
       // One collider body covering the whole footprint
       const body = this.walls
@@ -121,35 +170,79 @@ export class TownScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
 
+    // Screen-space so the period stays readable while the camera follows
+    this.periodText = this.add
+      .text(this.scale.width * 0.5, 72, "", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "12px",
+        color: "#d4c4a0",
+        backgroundColor: "#00000055",
+        padding: { x: 6, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setDepth(8)
+      .setScrollFactor(0);
+    this.refreshPeriodLabel();
+
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
     this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
 
-    // Mae wanders the plaza (talk with A when adjacent)
+    // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
 
-    // Spawn: prefer a clear tile near center
-    const spawn = this.findSpawn();
+    const spawn = this.resolveSpawn();
     this.player = new Player(this, spawn.x, spawn.y);
     this.physics.add.collider(this.player, this.walls);
 
     this.controls = new TouchControls(this);
     this.hud = new Hud(
       this,
-      "Stick to move · A near Mae or a gate",
+      "Stick to move · A near Mae, a door, or a gate",
     );
     this.dialogue = new NpcDialogue(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    // Snap first when coming back from an interior so the view doesn't ease
+    this.cameras.main.centerOn(this.player.x, this.player.y);
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
 
-    const d = GameState.data.dungeon;
-    const built = GameState.data.placements.length;
-    const roads = GameState.data.roads.length;
-    this.hud.flash(
-      `Town: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
-    );
+    // Don't bury the door hint under the arrival toast after an interior exit
+    if (!this.enterData.skipHeal) {
+      const d = GameState.data.dungeon;
+      const built = GameState.data.placements.length;
+      const roads = GameState.data.roads.length;
+      const period = townPeriodLabel();
+      this.hud.flash(
+        `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
+      );
+    }
+  }
+
+  private hasMaeHut(): boolean {
+    return GameState.data.placements.some((p) => p.buildingId === "maes_hut");
+  }
+
+  private refreshPeriodLabel(): void {
+    const period = getTownPeriod();
+    const maeNote =
+      this.hasMaeHut() && maeIsIndoors(true)
+        ? " · Mae inside hut"
+        : this.hasMaeHut()
+          ? " · Mae outside"
+          : "";
+    this.periodText.setText(`${townPeriodLabel(period)}${maeNote}`);
+  }
+
+  private resolveSpawn(): { x: number; y: number } {
+    if (
+      typeof this.enterData.spawnX === "number" &&
+      typeof this.enterData.spawnY === "number"
+    ) {
+      return { x: this.enterData.spawnX, y: this.enterData.spawnY };
+    }
+    return this.findSpawn();
   }
 
   /** Avoid spawning inside a newly placed building footprint. */
@@ -233,10 +326,45 @@ export class TownScene extends Phaser.Scene {
     return nearest;
   }
 
+  /**
+   * Nearest enterable building whose footprint is within Chebyshev ≤ 1 of the player.
+   * Prefer buildings over Mae when both are in range so hut doors stay usable
+   * even when Mae is standing on her home tiles.
+   */
+  private nearestEnterableBuilding(): PlacedBuilding | null {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    let best: PlacedBuilding | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+
+    for (const placed of GameState.data.placements) {
+      if (!isEnterable(placed.buildingId)) continue;
+      const { w, h } = GameState.footprintFor(
+        placed.buildingId,
+        placed.rotation,
+      );
+      const tiles = footprintTiles(placed.gx, placed.gy, w, h);
+      const adjacent = tiles.some(
+        (t) => Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)) <= 1,
+      );
+      if (!adjacent) continue;
+
+      const cx = (placed.gx + w / 2) * TILE;
+      const cy = (placed.gy + h / 2) * TILE;
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, cx, cy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = placed;
+      }
+    }
+    return best;
+  }
+
   update(_time: number, delta: number): void {
     const talking = this.dialogue.isOpen();
     this.mae.setPaused(talking);
     this.mae.update(this.time.now, delta);
+    this.refreshPeriodLabel();
 
     if (talking) {
       // Freeze player while talking; still refresh HP/pack badge
@@ -250,7 +378,32 @@ export class TownScene extends Phaser.Scene {
     this.player.move(move);
     this.hud.refresh();
 
-    // Mae wins if both are in range
+    const actionReady = this.time.now >= this.actionUnlockAt;
+
+    // Doors win over outdoor Mae — evenings she's only reachable inside
+    const enterable = this.nearestEnterableBuilding();
+    if (enterable) {
+      const label = `enter:${enterable.buildingId}`;
+      if (this.nearLabel !== label) {
+        this.nearLabel = label;
+        const name = BUILDINGS[enterable.buildingId].name;
+        const maeHome =
+          enterable.buildingId === "maes_hut" && maeIsIndoors(true);
+        this.hud.setHint(
+          maeHome
+            ? `Press A to enter ${name} · Mae is inside`
+            : `Press A to enter ${name}`,
+        );
+      }
+      if (actionReady && this.controls.consumeAction()) {
+        this.enterBuilding(enterable.buildingId);
+      } else if (!actionReady) {
+        this.controls.consumeAction();
+      }
+      return;
+    }
+
+    // Outdoor Mae talk / Build (daytime only when hut exists)
     if (this.mae.isNear(this.player.x, this.player.y)) {
       if (this.nearLabel !== "npc") {
         this.nearLabel = "npc";
@@ -277,10 +430,20 @@ export class TownScene extends Phaser.Scene {
     } else {
       if (this.nearLabel) {
         this.nearLabel = "";
-        this.hud.setHint("Stick to move · A near Mae or a gate");
+        this.hud.setHint("Stick to move · A near Mae, a door, or a gate");
       }
       this.controls.consumeAction();
     }
+  }
+
+  private enterBuilding(buildingId: BuildingId): void {
+    this.controls.destroy();
+    this.dialogue.destroy();
+    this.scene.start("Interior", {
+      buildingId,
+      returnX: this.player.x,
+      returnY: this.player.y,
+    });
   }
 
   private openBuilderTalk(): void {
@@ -293,7 +456,7 @@ export class TownScene extends Phaser.Scene {
         this.scene.start("Build");
       } else {
         this.nearLabel = "";
-        this.hud.setHint("Stick to move · A near Mae or a gate");
+        this.hud.setHint("Stick to move · A near Mae, a door, or a gate");
       }
     });
   }
