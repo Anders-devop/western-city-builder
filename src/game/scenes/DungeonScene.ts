@@ -31,6 +31,8 @@ import {
 const TILE = 36;
 const FOG_DEPTH = 80;
 const UI_DEPTH = 1000;
+/** Interact radius for OUT gate / deeper EXIT (px). */
+const GATE_REACH = 48;
 
 export class DungeonScene extends Phaser.Scene {
   private player!: Player;
@@ -412,9 +414,13 @@ export class DungeonScene extends Phaser.Scene {
 
   update(_t: number, dt: number): void {
     if (!this.player?.active || this.leaving) return;
+
+    // While a modal is up: A confirms OUT leave; otherwise ignore A (no combat)
     if (this.choosing) {
       this.controls.getMoveVector();
-      this.controls.consumeAction();
+      if (this.controls.consumeAction() && this.choiceRoot?.getData("kind") === "leaveConfirm") {
+        this.leaveDungeonToTown();
+      }
       return;
     }
 
@@ -445,7 +451,7 @@ export class DungeonScene extends Phaser.Scene {
         this.player.y,
         this.entryGate.x,
         this.entryGate.y,
-      ) < 42;
+      ) < GATE_REACH;
 
     const nearExit =
       Phaser.Math.Distance.Between(
@@ -453,18 +459,17 @@ export class DungeonScene extends Phaser.Scene {
         this.player.y,
         this.exit.x,
         this.exit.y,
-      ) < 42;
+      ) < GATE_REACH;
 
     const canOverwriteHint = this.time.now >= this.hintHoldUntil;
+    const pressedA = this.controls.consumeAction();
 
-    // Start gate (bail to town) — takes priority over deeper EXIT when overlapping
+    // Hard rule: at OUT, A is leave-only — never attack / open chests
     if (nearEntry) {
       if (canOverwriteHint) {
         this.hud.setHint("Press A — leave dungeon?");
       }
-      if (this.controls.consumeAction()) {
-        this.showLeaveDungeonConfirm();
-      }
+      if (pressedA) this.showLeaveDungeonConfirm();
       return;
     }
 
@@ -475,22 +480,26 @@ export class DungeonScene extends Phaser.Scene {
             `Defeat ${this.milestone?.boss.name ?? "the boss"} before the EXIT opens`,
           );
         }
-      } else {
-        if (canOverwriteHint) {
-          this.hud.setHint(
-            this.milestone
-              ? "Press A to claim milestone — then Leave or Continue"
-              : "Press A to clear floor — then Leave or Continue",
-          );
-        }
-        if (this.controls.consumeAction()) {
-          this.clearFloor();
-        }
+        // Fall through only to allow swinging the boss — not chests under EXIT
+        if (pressedA && this.attackCooldown <= 0) this.swingAttack();
         return;
       }
-    } else if (canOverwriteHint && (!this.bossAlive || !this.milestone)) {
+      if (canOverwriteHint) {
+        this.hud.setHint(
+          this.milestone
+            ? "Press A to claim milestone — then Leave or Continue"
+            : "Press A to clear floor — then Leave or Continue",
+        );
+      }
+      if (pressedA) this.clearFloor();
+      return;
+    }
+
+    if (canOverwriteHint && (!this.bossAlive || !this.milestone)) {
       this.hud.setHint(this.idleHint);
     }
+
+    if (!pressedA) return;
 
     let nearBoss: Phaser.Physics.Arcade.Sprite | null = null;
     this.enemies.children.each((c) => {
@@ -520,14 +529,12 @@ export class DungeonScene extends Phaser.Scene {
       return true;
     });
 
-    if (this.controls.consumeAction()) {
-      if (nearBoss && this.attackCooldown <= 0) {
-        this.swingAttack();
-      } else if (nearChest && !nearBoss) {
-        this.openChest(nearChest);
-      } else if (this.attackCooldown <= 0) {
-        this.swingAttack();
-      }
+    if (nearBoss && this.attackCooldown <= 0) {
+      this.swingAttack();
+    } else if (nearChest && !nearBoss) {
+      this.openChest(nearChest);
+    } else if (this.attackCooldown <= 0) {
+      this.swingAttack();
     }
   }
 
@@ -870,6 +877,7 @@ export class DungeonScene extends Phaser.Scene {
     const cx = this.scale.width / 2;
     const cy = this.scale.height / 2 - 20;
     const root = this.add.container(0, 0).setDepth(UI_DEPTH + 20).setScrollFactor(0);
+    root.setData("kind", "leaveConfirm");
     this.choiceRoot = root;
 
     root.add(
@@ -887,13 +895,13 @@ export class DungeonScene extends Phaser.Scene {
     );
     root.add(
       this.add
-        .rectangle(cx, cy, w, 140, 0x1a1410, 0.96)
+        .rectangle(cx, cy, w, 150, 0x1a1410, 0.96)
         .setStrokeStyle(1, 0xc4a574, 0.85)
         .setScrollFactor(0),
     );
     root.add(
       this.add
-        .text(cx, cy - 40, "Leave dungeon?", {
+        .text(cx, cy - 48, "Leave dungeon?", {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "18px",
           color: "#f0d9b5",
@@ -903,7 +911,7 @@ export class DungeonScene extends Phaser.Scene {
     );
     root.add(
       this.add
-        .text(cx, cy - 12, "Return to Dustwell with what you found.", {
+        .text(cx, cy - 18, "Return to Dustwell with what you found.\nPress A again to confirm.", {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "12px",
           color: "#a89070",
@@ -915,7 +923,7 @@ export class DungeonScene extends Phaser.Scene {
     );
 
     const yes = this.add
-      .text(cx - 60, cy + 36, "YES", {
+      .text(cx - 60, cy + 42, "YES", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "15px",
         color: "#f0d9b5",
@@ -926,7 +934,7 @@ export class DungeonScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setInteractive({ useHandCursor: true });
     const no = this.add
-      .text(cx + 60, cy + 36, "NO", {
+      .text(cx + 60, cy + 42, "NO", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "15px",
         color: "#1a1410",
