@@ -15,7 +15,11 @@
 import Phaser from "phaser";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
-import { MATERIALS, type MaterialId } from "../data/materials";
+import {
+  MATERIALS,
+  materialIconKey,
+  type MaterialId,
+} from "../data/materials";
 
 /** Screen band reserved for HUD taps so the virtual stick does not steal them. */
 export const HUD_SAFE_TOP = 88;
@@ -28,8 +32,14 @@ export class Hud {
   private packBadge!: Phaser.GameObjects.Text;
   private panelBg!: Phaser.GameObjects.Rectangle;
   private panelTitle!: Phaser.GameObjects.Text;
-  private panelLines!: Phaser.GameObjects.Text;
+  private panelCap!: Phaser.GameObjects.Text;
   private panelClose!: Phaser.GameObjects.Text;
+  private panelRows: Array<
+    Phaser.GameObjects.Image | Phaser.GameObjects.Text
+  > = [];
+  private panelX = 0;
+  private panelY = 0;
+  private panelW = 220;
   private panelOpen = false;
   private readonly depth = 900;
   /** Clears toast/hint text after a short beat so nothing stays on-screen. */
@@ -122,7 +132,10 @@ export class Hud {
 
   private makeInventoryPanel(x: number, y: number): void {
     const width = Math.min(220, this.scene.scale.width - 24);
-    const height = 168;
+    const height = 188;
+    this.panelX = x;
+    this.panelY = y;
+    this.panelW = width;
 
     this.panelBg = this.scene.add
       .rectangle(x, y, width, height, 0x1a1410, 0.94)
@@ -143,13 +156,11 @@ export class Hud {
       .setDepth(this.depth + 6)
       .setVisible(false);
 
-    this.panelLines = this.scene.add
-      .text(x + 10, y + 32, "", {
+    this.panelCap = this.scene.add
+      .text(x + 10, y + 30, "", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "13px",
-        color: "#e8d5b5",
-        lineSpacing: 4,
-        wordWrap: { width: width - 20 },
+        fontSize: "12px",
+        color: "#c4a574",
       })
       .setScrollFactor(0)
       .setDepth(this.depth + 6)
@@ -181,26 +192,64 @@ export class Hud {
     this.panelOpen = open;
     this.panelBg.setVisible(open);
     this.panelTitle.setVisible(open);
-    this.panelLines.setVisible(open);
+    this.panelCap.setVisible(open);
     this.panelClose.setVisible(open);
+    for (const row of this.panelRows) row.setVisible(open);
     // Keep the floating hint from sitting under the open panel
     this.hintText.setVisible(!open);
     if (open) this.refreshPanelBody();
+  }
+
+  private clearPanelRows(): void {
+    for (const row of this.panelRows) row.destroy();
+    this.panelRows = [];
   }
 
   private refreshPanelBody(): void {
     const { inventory } = GameState.data;
     const cap = GameState.inventoryCap();
     const used = GameState.totalItems();
-    const lines = [`Capacity ${used}/${cap}`, ""];
+    this.panelCap.setText(`Capacity ${used}/${cap}`);
+    this.clearPanelRows();
 
-    for (const k of Object.keys(MATERIALS) as MaterialId[]) {
-      const n = inventory[k];
-      if (n > 0) lines.push(`${MATERIALS[k].name}  ${n}`);
+    const held = (Object.keys(MATERIALS) as MaterialId[]).filter(
+      (k) => inventory[k] > 0,
+    );
+    if (held.length === 0) {
+      const empty = this.scene.add
+        .text(this.panelX + 10, this.panelY + 52, "Empty — go forage or delve.", {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "13px",
+          color: "#e8d5b5",
+          wordWrap: { width: this.panelW - 20 },
+        })
+        .setScrollFactor(0)
+        .setDepth(this.depth + 6)
+        .setVisible(this.panelOpen);
+      this.panelRows.push(empty);
+      return;
     }
-    if (lines.length === 2) lines.push("Empty — go forage or delve.");
 
-    this.panelLines.setText(lines.join("\n"));
+    let rowY = this.panelY + 50;
+    for (const k of held) {
+      const icon = this.scene.add
+        .image(this.panelX + 18, rowY + 8, materialIconKey(k))
+        .setDisplaySize(16, 16)
+        .setScrollFactor(0)
+        .setDepth(this.depth + 6)
+        .setVisible(this.panelOpen);
+      const label = this.scene.add
+        .text(this.panelX + 32, rowY, `${MATERIALS[k].name}  ${inventory[k]}`, {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "13px",
+          color: "#e8d5b5",
+        })
+        .setScrollFactor(0)
+        .setDepth(this.depth + 6)
+        .setVisible(this.panelOpen);
+      this.panelRows.push(icon, label);
+      rowY += 20;
+    }
   }
 
   /**

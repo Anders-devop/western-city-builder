@@ -13,7 +13,11 @@ import {
   FORAGE_TILE,
 } from "../data/forageMap";
 import { GameState } from "../GameState";
-import { MATERIALS, type MaterialId } from "../data/materials";
+import {
+  MATERIALS,
+  materialIconKey,
+  type MaterialId,
+} from "../data/materials";
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import {
@@ -120,14 +124,24 @@ export class ForageScene extends Phaser.Scene {
     this.pickups = this.physics.add.group();
     this.coyotes = this.physics.add.group();
     const nodes: NodeSpec[] = this.spawnNodes();
+    const night = this.period === "night";
     for (const n of nodes) {
+      const wx = n.x * TILE + TILE / 2;
+      const wy = n.y * TILE + TILE / 2;
+      // Soft accent under-glow at night so silhouettes still read under dark wash
+      if (night) {
+        this.add
+          .circle(wx, wy, 14, Theme.accent, 0.2)
+          .setDepth(5);
+      }
       const spr = this.pickups.create(
-        n.x * TILE + TILE / 2,
-        n.y * TILE + TILE / 2,
-        "pickup",
+        wx,
+        wy,
+        materialIconKey(n.mat),
       ) as Phaser.Physics.Arcade.Sprite;
-      spr.setDisplaySize(22, 22);
-      spr.setTint(MATERIALS[n.mat].color);
+      // Spec: ~24–28px silhouette, no tinted square / letter chip
+      spr.setDisplaySize(26, 26);
+      spr.setDepth(6);
       spr.setData("id", n.id);
       spr.setData("mat", n.mat);
       spr.setData("amount", n.amount);
@@ -135,7 +149,7 @@ export class ForageScene extends Phaser.Scene {
       (spr.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
       this.tweens.add({
         targets: spr,
-        scale: 1.25,
+        scale: 1.18,
         duration: 650,
         yoyo: true,
         repeat: -1,

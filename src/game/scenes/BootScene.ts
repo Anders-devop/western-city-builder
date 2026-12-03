@@ -102,6 +102,7 @@ export class BootScene extends Phaser.Scene {
     this.makeFloorMapTexture();
 
     this.makeIconTextures();
+    this.makeMaterialIconTextures();
   }
 
   /** Paper scrap with a tiny grid — floor map pickup (A3c). */
@@ -300,6 +301,109 @@ export class BootScene extends Phaser.Scene {
         ctx.fillRect(0, 0, size, size);
         tex.refresh();
       }
+    }
+  }
+
+  /**
+   * Forage / loot mat silhouettes (WES-42) — flat Saloon Board shapes, no letters.
+   * Spec: docs/design/forage-pickup-icons-ui.md in Project store.
+   */
+  private makeMaterialIconTextures(): void {
+    // Wood — 3 stacked logs + end-circle on middle
+    if (!this.textures.exists("icon-mat-wood")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRoundedRect(4, 6, 22, 6, 2);
+      g.fillRoundedRect(5, 13, 22, 6, 2);
+      g.fillRoundedRect(3, 20, 22, 6, 2);
+      g.fillStyle(0x5a3a22, 1);
+      g.fillCircle(25, 16, 3);
+      g.fillStyle(0xa67c52, 1);
+      g.fillCircle(25, 16, 1.5);
+      g.generateTexture("icon-mat-wood", 32, 32);
+      g.destroy();
+    }
+
+    // Herbs — short stem + 3 teardrop leaves
+    if (!this.textures.exists("icon-mat-herbs")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x3d5a2a, 1);
+      g.fillRect(15, 14, 2, 14);
+      g.fillStyle(0x5a8f4a, 1);
+      // Center leaf
+      g.fillEllipse(16, 10, 8, 14);
+      // Left / right fan leaves
+      g.fillEllipse(9, 14, 7, 12);
+      g.fillEllipse(23, 14, 7, 12);
+      g.fillStyle(0x7aaf5a, 1);
+      g.fillEllipse(16, 9, 4, 8);
+      g.generateTexture("icon-mat-herbs", 32, 32);
+      g.destroy();
+    }
+
+    // Hide — pelt oval + ear nubs + belly notch
+    if (!this.textures.exists("icon-mat-hide")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0xa67c52, 1);
+      g.fillEllipse(16, 18, 22, 18);
+      // Ear nubs
+      g.fillEllipse(10, 8, 6, 7);
+      g.fillEllipse(22, 8, 6, 7);
+      // Belly notch (bg cut)
+      g.fillStyle(0x1a1410, 1);
+      g.fillTriangle(16, 26, 12, 30, 20, 30);
+      g.generateTexture("icon-mat-hide", 32, 32);
+      g.destroy();
+    }
+
+    // Scrap — L-bracket plate + brass rivet
+    if (!this.textures.exists("icon-mat-scrap")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x6b6b6b, 1);
+      // Bent plate as L
+      g.fillRoundedRect(6, 6, 18, 8, 1);
+      g.fillRoundedRect(6, 6, 8, 20, 1);
+      g.fillStyle(0x4a4a4a, 1);
+      g.fillRect(8, 14, 14, 3);
+      // Rivet
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRect(18, 8, 3, 3);
+      g.generateTexture("icon-mat-scrap", 32, 32);
+      g.destroy();
+    }
+
+    // Ore — faceted 5-sided crystal chunk
+    if (!this.textures.exists("icon-mat-ore")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x7a8a9a, 1);
+      g.beginPath();
+      g.moveTo(16, 4);
+      g.lineTo(28, 12);
+      g.lineTo(24, 28);
+      g.lineTo(8, 28);
+      g.lineTo(4, 12);
+      g.closePath();
+      g.fillPath();
+      // Lighter facet
+      g.fillStyle(0xa8b4c0, 1);
+      g.fillTriangle(16, 4, 28, 12, 16, 16);
+      g.generateTexture("icon-mat-ore", 32, 32);
+      g.destroy();
+    }
+
+    // Relics — tall kite shard + cross-bar
+    if (!this.textures.exists("icon-mat-relics")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0xd4a017, 1);
+      g.fillTriangle(16, 2, 26, 16, 16, 30);
+      g.fillTriangle(16, 2, 6, 16, 16, 30);
+      // Cross-bar
+      g.fillStyle(0xe8b86d, 1);
+      g.fillRect(8, 14, 16, 4);
+      g.fillStyle(0xb8860b, 1);
+      g.fillRect(14, 10, 4, 12);
+      g.generateTexture("icon-mat-relics", 32, 32);
+      g.destroy();
     }
   }
 }
