@@ -23,17 +23,17 @@ Only **one** major gameplay feature should be *Assigned* at a time unless the wo
 | ID | Concept | Status | Artifact |
 |----|---------|--------|----------|
 | D1 | Shared visual language (*Saloon Board*) | **In PR #16** — playtest | `cursor/d1-saloon-board-ui-5c89` |
-| WES-23 | **Lure three-way playtest** (director order) | **A / B / C — no winner yet** | Project `docs/wes-23-lure-three-way-playtest.md` |
+| WES-23 | **Lure three-way playtest** (Anders confirmed — actively testing) | **A / B / C prototypes — no winner** | Project `docs/wes-23-lure-three-way-playtest.md` |
 
-### WES-23 variants (three builders → three PRs)
+### WES-23 variants (three builders → three prototype PRs)
 
 | Track | Fantasy | Collapse? |
 |-------|---------|-----------|
-| **Lure A** | Catalog places **finished** building; resident moves in when conditions met | Wait for Game testing |
-| **Lure B** | **Sized lot** only; specialist arrives and builds | Wait for Game testing |
-| **Lure C** | Catalog places **site** only; gather; resident finishes | Wait for Game testing |
+| **Lure A** | Catalog places **finished** building; resident moves in when conditions met | Wait for Game testing comparison |
+| **Lure B** | **Sized lot** only; specialist arrives and builds | Wait for Game testing comparison |
+| **Lure C** | Catalog stakes **site**; player gathers; resident finishes | Wait for Game testing comparison |
 
-Do **not** merge a single lure rule to live until Anders picks after reports. Fun-recommendation single verdict is **suspended**.
+Do **not** pick a winner, merge one rule to live, or collapse the pipeline until Game testing compares all three. Fun-recommendation single verdict stays **suspended**.
 
 ## Next wave (after merges / after lure pick)
 
