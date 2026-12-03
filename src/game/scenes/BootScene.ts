@@ -344,32 +344,34 @@ export class BootScene extends Phaser.Scene {
     // Hide — hanging stretched pelt (4 corner stubs, no ear-head silhouette)
     if (!this.textures.exists("icon-mat-hide")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Dark outline body
+      // Full dark outline (incl. stubs) so tan pelt doesn't melt into grass
       g.fillStyle(0x5a3a22, 1);
       g.beginPath();
-      g.moveTo(16, 4);
-      g.lineTo(26, 10);
-      g.lineTo(28, 22);
-      g.lineTo(22, 30);
-      g.lineTo(10, 30);
-      g.lineTo(4, 22);
-      g.lineTo(6, 10);
+      g.moveTo(16, 3);
+      g.lineTo(27, 9);
+      g.lineTo(29, 22);
+      g.lineTo(23, 31);
+      g.lineTo(9, 31);
+      g.lineTo(3, 22);
+      g.lineTo(5, 9);
       g.closePath();
       g.fillPath();
-      // Inner pelt
-      g.fillStyle(0xa67c52, 1);
+      g.fillRect(4, 7, 6, 7);
+      g.fillRect(22, 7, 6, 7);
+      g.fillRect(6, 25, 6, 7);
+      g.fillRect(20, 25, 6, 7);
+      // Inner pelt (slightly warmer than dust tiles)
+      g.fillStyle(0xb07a48, 1);
       g.beginPath();
-      g.moveTo(16, 6);
-      g.lineTo(24, 11);
-      g.lineTo(26, 21);
-      g.lineTo(21, 28);
-      g.lineTo(11, 28);
-      g.lineTo(6, 21);
-      g.lineTo(8, 11);
+      g.moveTo(16, 5);
+      g.lineTo(25, 10);
+      g.lineTo(27, 21);
+      g.lineTo(22, 29);
+      g.lineTo(10, 29);
+      g.lineTo(5, 21);
+      g.lineTo(7, 10);
       g.closePath();
       g.fillPath();
-      // Four corner stubs (legs / hide corners) — not top "ears"
-      g.fillStyle(0xa67c52, 1);
       g.fillRect(5, 8, 4, 5);
       g.fillRect(23, 8, 4, 5);
       g.fillRect(7, 26, 4, 5);
