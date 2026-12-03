@@ -1,6 +1,8 @@
 /**
- * Town hub: empty/filled plots, doors to Forage / Dungeon / Build.
+ * Town hub: vacant/filled plots, icon gates to Forest / Cave / Build.
  * Returning here heals a little (more with the Well).
+ *
+ * Labels are icons/signs on purpose — ALL-CAPS world text was too noisy.
  */
 
 import Phaser from "phaser";
@@ -13,6 +15,12 @@ import { Hud } from "../ui/Hud";
 const TILE = 52;
 const MAP_W = 11;
 const MAP_H = 11;
+
+const PORTAL_NAMES: Record<string, string> = {
+  forest: "Forest",
+  cave: "Cave",
+  build: "Build yard",
+};
 
 export class TownScene extends Phaser.Scene {
   private player!: Player;
@@ -51,7 +59,7 @@ export class TownScene extends Phaser.Scene {
       this.placeWall(MAP_W - 1, y);
     }
 
-    // Building plots
+    // Building plots — vacant ones get a wooden "Vacant" sign, not "PLOT"
     for (const plot of GameState.data.plots) {
       const px = plot.gx * TILE + TILE / 2;
       const py = plot.gy * TILE + TILE / 2;
@@ -69,10 +77,11 @@ export class TownScene extends Phaser.Scene {
           })
           .setOrigin(0.5);
       } else {
+        this.add.image(px, py - 2, "sign-wood").setDisplaySize(36, 36);
         this.add
-          .text(px, py, "PLOT", {
-            fontSize: "12px",
-            color: "#c4a574",
+          .text(px, py - 6, "Vacant", {
+            fontSize: "9px",
+            color: "#fff8e7",
             fontFamily: "Trebuchet MS, sans-serif",
           })
           .setOrigin(0.5);
@@ -91,9 +100,10 @@ export class TownScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
 
-    this.makePortal(2, 9, "FORAGE", "forage", 0x5a8f4a);
-    this.makePortal(5, 9, "DUNGEON", "dungeon", 0x8b3a2a);
-    this.makePortal(8, 9, "BUILD", "build", 0xd4a017);
+    // Icon gates (no FORAGE / DUNGEON / BUILD text floating in the world)
+    this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
+    this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
+    this.makePortal(8, 9, "build", 0xd4a017, "icon-hammer");
 
     this.player = new Player(this, 5.5 * TILE, 5 * TILE);
     this.physics.add.collider(this.player, this.walls);
@@ -101,7 +111,7 @@ export class TownScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     this.hud = new Hud(
       this,
-      "Stick to move · A near a gate · Build to place buildings",
+      "Stick to move · A near a gate · Build yard for buildings",
     );
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
@@ -126,24 +136,16 @@ export class TownScene extends Phaser.Scene {
   private makePortal(
     gx: number,
     gy: number,
-    label: string,
     kind: string,
     color: number,
+    iconKey: string,
   ): void {
     const x = gx * TILE + TILE / 2;
     const y = gy * TILE + TILE / 2;
     const zone = this.portals.create(x, y, "tile-adobe") as Phaser.Physics.Arcade.Sprite;
     zone.setDisplaySize(TILE, TILE).setTint(color).refreshBody();
     zone.setData("kind", kind);
-    this.add
-      .text(x, y - 22, label, {
-        fontSize: "12px",
-        color: "#fff8e7",
-        fontFamily: "Trebuchet MS, sans-serif",
-        backgroundColor: "#00000088",
-        padding: { x: 4, y: 2 },
-      })
-      .setOrigin(0.5);
+    this.add.image(x, y, iconKey).setDisplaySize(34, 34).setDepth(4);
   }
 
   update(): void {
@@ -168,7 +170,8 @@ export class TownScene extends Phaser.Scene {
       const kind = (nearest as Phaser.Physics.Arcade.Sprite).getData("kind") as string;
       if (this.nearLabel !== kind) {
         this.nearLabel = kind;
-        this.hud.setHint(`Press A to enter ${kind.toUpperCase()}`);
+        const name = PORTAL_NAMES[kind] ?? kind;
+        this.hud.setHint(`Press A to enter ${name}`);
       }
       if (this.controls.consumeAction()) {
         this.leaveTo(kind);
@@ -185,8 +188,8 @@ export class TownScene extends Phaser.Scene {
 
   private leaveTo(kind: string): void {
     this.controls.destroy();
-    if (kind === "forage") this.scene.start("Forage");
-    else if (kind === "dungeon") this.scene.start("Dungeon");
+    if (kind === "forest") this.scene.start("Forage");
+    else if (kind === "cave") this.scene.start("Dungeon");
     else if (kind === "build") this.scene.start("Build");
   }
 }

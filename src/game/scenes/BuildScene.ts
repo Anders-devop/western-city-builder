@@ -131,7 +131,7 @@ export class BuildScene extends Phaser.Scene {
         bg.on("pointerdown", () => {
           this.selected = b.id;
           this.status.setText(
-            `${b.name}: ${b.description}\nTap a free PLOT button below.`,
+            `${b.name}: ${b.description}\nTap a vacant plot button below.`,
           );
           this.refreshPlotButtons();
           this.highlightCatalog();
@@ -162,7 +162,7 @@ export class BuildScene extends Phaser.Scene {
   private drawPlots(): void {
     const y = 100 + BUILDING_LIST.length * 46 + 10;
     this.add
-      .text(16, y, "Empty plots:", {
+      .text(16, y, "Vacant plots:", {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "14px",
         color: "#c4a574",
@@ -179,7 +179,7 @@ export class BuildScene extends Phaser.Scene {
         .setStrokeStyle(2, 0xc4a574)
         .setInteractive({ useHandCursor: true });
       const label = this.add
-        .text(x + 50, py + 20, `Plot ${plot.id + 1}`, {
+        .text(x + 50, py + 20, `Vacant ${plot.id + 1}`, {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "14px",
           color: "#f0d9b5",

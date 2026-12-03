@@ -1,35 +1,50 @@
 /**
- * Thumb-friendly top HUD: HP + inventory snapshot + hint line.
+ * Thumb-friendly top HUD: HP + backpack button (tap for inventory) + hint line.
+ *
+ * Why a backpack button? The old always-on "Pack 29/60: Wood…" line cluttered
+ * the screen. Capacity and counts now live in a panel you open on purpose.
+ *
+ * Interactive HUD pieces are plain GameObjects with scrollFactor(0) — not
+ * Containers. Phaser Container hit-testing drifts when the camera scrolls
+ * (same reason TouchControls uses a real Arc for the A button).
  */
 
 import Phaser from "phaser";
 import { GameState } from "../GameState";
 import { MATERIALS, type MaterialId } from "../data/materials";
 
+/** Screen band reserved for HUD taps so the virtual stick does not steal them. */
+export const HUD_SAFE_TOP = 88;
+
 export class Hud {
   private scene: Phaser.Scene;
   private hpText!: Phaser.GameObjects.Text;
-  private invText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private barFill!: Phaser.GameObjects.Rectangle;
+  private packBadge!: Phaser.GameObjects.Text;
+  private panelBg!: Phaser.GameObjects.Rectangle;
+  private panelTitle!: Phaser.GameObjects.Text;
+  private panelLines!: Phaser.GameObjects.Text;
+  private panelClose!: Phaser.GameObjects.Text;
+  private panelOpen = false;
+  private readonly depth = 900;
 
   constructor(scene: Phaser.Scene, hint = "") {
     this.scene = scene;
-    const depth = 900;
     const pad = 12;
 
     scene.add
       .rectangle(pad, pad + 8, 140, 14, 0x1a1410, 0.85)
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
-      .setDepth(depth)
+      .setDepth(this.depth)
       .setStrokeStyle(1, 0xc4a574, 0.5);
 
     this.barFill = scene.add
       .rectangle(pad + 2, pad + 8, 136, 10, 0xb85c38, 1)
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
-      .setDepth(depth + 1);
+      .setDepth(this.depth + 1);
 
     this.hpText = scene.add
       .text(pad + 148, pad, "", {
@@ -38,31 +53,137 @@ export class Hud {
         color: "#f0d9b5",
       })
       .setScrollFactor(0)
-      .setDepth(depth);
+      .setDepth(this.depth);
 
-    this.invText = scene.add
-      .text(pad, pad + 22, "", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "13px",
-        color: "#e8d5b5",
-        wordWrap: { width: scene.scale.width - 24 },
-      })
-      .setScrollFactor(0)
-      .setDepth(depth);
+    this.makePackButton(pad + 22, pad + 48);
+    this.makeInventoryPanel(pad, pad + 72);
 
+    // Sit to the right of the backpack so the icon stays clear
     this.hintText = scene.add
-      .text(pad, pad + 42, hint, {
+      .text(pad + 52, pad + 30, hint, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "13px",
         color: "#f0e6d0",
         backgroundColor: "#00000099",
         padding: { x: 6, y: 3 },
-        wordWrap: { width: scene.scale.width - 24 },
+        wordWrap: { width: scene.scale.width - pad - 64 },
       })
       .setScrollFactor(0)
-      .setDepth(depth);
+      .setDepth(this.depth);
 
     this.refresh();
+  }
+
+  private makePackButton(cx: number, cy: number): void {
+    const bg = this.scene.add
+      .rectangle(cx, cy, 44, 40, 0x1a1410, 0.9)
+      .setStrokeStyle(1, 0xc4a574, 0.7)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 2)
+      .setInteractive({ useHandCursor: true });
+
+    this.scene.add
+      .image(cx, cy - 2, "icon-backpack")
+      .setDisplaySize(28, 28)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 3);
+
+    this.packBadge = this.scene.add
+      .text(cx + 14, cy + 12, "", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "10px",
+        color: "#f0d9b5",
+        backgroundColor: "#000000aa",
+        padding: { x: 3, y: 1 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 4);
+
+    bg.on("pointerdown", () => this.togglePanel());
+  }
+
+  private makeInventoryPanel(x: number, y: number): void {
+    const width = Math.min(220, this.scene.scale.width - 24);
+    const height = 168;
+
+    this.panelBg = this.scene.add
+      .rectangle(x, y, width, height, 0x1a1410, 0.94)
+      .setOrigin(0, 0)
+      .setStrokeStyle(1, 0xc4a574, 0.75)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 5)
+      .setInteractive()
+      .setVisible(false);
+
+    this.panelTitle = this.scene.add
+      .text(x + 10, y + 8, "Backpack", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "15px",
+        color: "#f0d9b5",
+      })
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setVisible(false);
+
+    this.panelLines = this.scene.add
+      .text(x + 10, y + 32, "", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "13px",
+        color: "#e8d5b5",
+        lineSpacing: 4,
+        wordWrap: { width: width - 20 },
+      })
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setVisible(false);
+
+    this.panelClose = this.scene.add
+      .text(x + width - 10, y + 8, "✕", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "14px",
+        color: "#c4a574",
+      })
+      .setOrigin(1, 0)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setInteractive({ useHandCursor: true })
+      .setVisible(false);
+
+    this.panelClose.on("pointerdown", () => this.setPanelOpen(false));
+    this.panelBg.on("pointerdown", () => {
+      /* swallow taps so they don't hit the world */
+    });
+  }
+
+  private togglePanel(): void {
+    this.setPanelOpen(!this.panelOpen);
+  }
+
+  private setPanelOpen(open: boolean): void {
+    this.panelOpen = open;
+    this.panelBg.setVisible(open);
+    this.panelTitle.setVisible(open);
+    this.panelLines.setVisible(open);
+    this.panelClose.setVisible(open);
+    // Keep the floating hint from sitting under the open panel
+    this.hintText.setVisible(!open);
+    if (open) this.refreshPanelBody();
+  }
+
+  private refreshPanelBody(): void {
+    const { inventory } = GameState.data;
+    const cap = GameState.inventoryCap();
+    const used = GameState.totalItems();
+    const lines = [`Capacity ${used}/${cap}`, ""];
+
+    for (const k of Object.keys(MATERIALS) as MaterialId[]) {
+      const n = inventory[k];
+      if (n > 0) lines.push(`${MATERIALS[k].name}  ${n}`);
+    }
+    if (lines.length === 2) lines.push("Empty — go forage or delve.");
+
+    this.panelLines.setText(lines.join("\n"));
   }
 
   setHint(text: string): void {
@@ -70,6 +191,8 @@ export class Hud {
   }
 
   flash(message: string): void {
+    if (this.panelOpen) this.setPanelOpen(false);
+    this.hintText.setVisible(true);
     this.hintText.setText(message);
     this.scene.tweens.add({
       targets: this.hintText,
@@ -82,19 +205,16 @@ export class Hud {
   }
 
   refresh(): void {
-    const { hp, maxHp, inventory } = GameState.data;
+    const { hp, maxHp } = GameState.data;
     const ratio = maxHp > 0 ? hp / maxHp : 0;
     this.barFill.width = Math.max(0, 136 * ratio);
     this.hpText.setText(`HP ${hp}/${maxHp}`);
 
-    const bits = (Object.keys(MATERIALS) as MaterialId[])
-      .filter((k) => inventory[k] > 0)
-      .map((k) => `${MATERIALS[k].name} ${inventory[k]}`);
     const cap = GameState.inventoryCap();
-    this.invText.setText(
-      bits.length
-        ? `Pack ${GameState.totalItems()}/${cap}: ${bits.join(" · ")}`
-        : `Pack 0/${cap}: empty`,
-    );
+    const used = GameState.totalItems();
+    this.packBadge.setText(`${used}`);
+    this.packBadge.setColor(used >= cap ? "#e8a090" : "#f0d9b5");
+
+    if (this.panelOpen) this.refreshPanelBody();
   }
 }
