@@ -674,8 +674,9 @@ export class DungeonScene extends Phaser.Scene {
       if (dist >= aggro) {
         e.setVelocity(0, 0);
         e.setData("stuckMs", 0);
-        e.setData("lastX", e.x);
-        e.setData("lastY", e.y);
+        e.setData("stuckSampleMs", 0);
+        e.setData("stuckSampleX", e.x);
+        e.setData("stuckSampleY", e.y);
         return true;
       }
 
@@ -687,6 +688,9 @@ export class DungeonScene extends Phaser.Scene {
       if (dist < TILE * 0.85) {
         this.physics.moveToObject(e, this.player, speed);
         e.setData("stuckMs", 0);
+        e.setData("stuckSampleMs", 0);
+        e.setData("stuckSampleX", e.x);
+        e.setData("stuckSampleY", e.y);
         return true;
       }
 
@@ -705,16 +709,29 @@ export class DungeonScene extends Phaser.Scene {
         targetY = step.y * TILE + TILE / 2;
       }
 
-      // Stuck detection — if we barely moved while chasing, sidestep
-      const lastX = (e.getData("lastX") as number) ?? e.x;
-      const lastY = (e.getData("lastY") as number) ?? e.y;
-      const moved = Phaser.Math.Distance.Between(e.x, e.y, lastX, lastY);
+      // Stuck detection: do NOT compare per-frame px (chase is ~1px/frame at
+      // 60fps, so a 2.5px gate always fired and sidestep ate real BFS pathing).
+      // Accumulate displacement over ~250ms, then compare to expected travel.
+      const STUCK_WINDOW_MS = 250;
+      const sampleX = (e.getData("stuckSampleX") as number) ?? e.x;
+      const sampleY = (e.getData("stuckSampleY") as number) ?? e.y;
+      let sampleMs = (e.getData("stuckSampleMs") as number) ?? 0;
+      sampleMs += dt;
+
       let stuckMs = (e.getData("stuckMs") as number) ?? 0;
-      if (moved < 2.5) stuckMs += dt;
-      else stuckMs = 0;
+      if (sampleMs >= STUCK_WINDOW_MS) {
+        const moved = Phaser.Math.Distance.Between(e.x, e.y, sampleX, sampleY);
+        const expected = speed * (sampleMs / 1000);
+        // Real progress = at least ~35% of expected; walls/corners fall short
+        if (moved < expected * 0.35) stuckMs += sampleMs;
+        else stuckMs = 0;
+        e.setData("stuckSampleX", e.x);
+        e.setData("stuckSampleY", e.y);
+        e.setData("stuckSampleMs", 0);
+      } else {
+        e.setData("stuckSampleMs", sampleMs);
+      }
       e.setData("stuckMs", stuckMs);
-      e.setData("lastX", e.x);
-      e.setData("lastY", e.y);
 
       if (stuckMs > 450) {
         const opens = openNeighbors(this.mapTiles, ex, ey);
