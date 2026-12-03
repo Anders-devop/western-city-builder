@@ -43,10 +43,11 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Mae's Foreman Hut",
     blurb: "Spare crates, a coffee pot, and dusty blueprints.",
     floorColor: 0x6a4e32,
+    // Keep clear of HUD blurb (top) and south door / spawn row
     props: [
-      { gx: 2, gy: 2, label: "Desk", color: 0x5a3a22 },
-      { gx: 4, gy: 2, label: "Crates", color: 0x7a5a38 },
-      { gx: 3, gy: 3, label: "Pot", color: 0x4a5560 },
+      { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22 },
+      { gx: 6, gy: 4, label: "Crates", color: 0x7a5a38 },
+      { gx: 4, gy: 6, label: "Pot", color: 0x4a5560 },
     ],
   },
   saloon: {
@@ -55,9 +56,9 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "A quiet barroom. Stories wait for louder nights.",
     floorColor: 0x5a3828,
     props: [
-      { gx: 2, gy: 2, label: "Bar", color: 0x3d2418 },
-      { gx: 4, gy: 2, label: "Stools", color: 0x6b4030 },
-      { gx: 3, gy: 4, label: "Piano", color: 0x2a1a12 },
+      { gx: 2, gy: 4, label: "Bar", color: 0x3d2418 },
+      { gx: 6, gy: 4, label: "Stools", color: 0x6b4030 },
+      { gx: 4, gy: 6, label: "Piano", color: 0x2a1a12 },
     ],
   },
   stash: {
@@ -66,8 +67,8 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "Dry shelves for wood, scrap, and whatever else you haul.",
     floorColor: 0x5a4a32,
     props: [
-      { gx: 2, gy: 2, label: "Shelves", color: 0x4a3820 },
-      { gx: 4, gy: 3, label: "Barrel", color: 0x6b542e },
+      { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820 },
+      { gx: 6, gy: 5, label: "Barrel", color: 0x6b542e },
     ],
   },
 };

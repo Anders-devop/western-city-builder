@@ -43,6 +43,8 @@ export class TownScene extends Phaser.Scene {
   private mae!: TownNpc;
   private nearLabel = "";
   private enterData: TownEnterData = {};
+  /** Ignore A briefly after returning from an interior (stops door bounce). */
+  private actionUnlockAt = 0;
 
   constructor() {
     super("Town");
@@ -50,12 +52,18 @@ export class TownScene extends Phaser.Scene {
 
   init(data?: TownEnterData): void {
     this.enterData = data ?? {};
+    // Phaser reuses the scene instance — clear per-visit interaction state
+    this.nearLabel = "";
+    this.actionUnlockAt = 0;
   }
 
   create(): void {
     if (!this.enterData.skipHeal) {
       GameState.healOnTownReturn();
     }
+    // Returning from a door: brief lock so a held A doesn't re-enter
+    this.actionUnlockAt = this.enterData.skipHeal ? this.time.now + 450 : 0;
+    this.nearLabel = "";
     this.cameras.main.setBackgroundColor("#2a2118");
 
     this.walls = this.physics.add.staticGroup();
@@ -169,15 +177,20 @@ export class TownScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    // Snap first when coming back from an interior so the view doesn't ease
+    this.cameras.main.centerOn(this.player.x, this.player.y);
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
 
-    const d = GameState.data.dungeon;
-    const built = GameState.data.placements.length;
-    const roads = GameState.data.roads.length;
-    this.hud.flash(
-      `Town: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
-    );
+    // Don't bury the door hint under the arrival toast after an interior exit
+    if (!this.enterData.skipHeal) {
+      const d = GameState.data.dungeon;
+      const built = GameState.data.placements.length;
+      const roads = GameState.data.roads.length;
+      this.hud.flash(
+        `Town: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
+      );
+    }
   }
 
   private resolveSpawn(): { x: number; y: number } {
@@ -319,6 +332,8 @@ export class TownScene extends Phaser.Scene {
     this.player.move(move);
     this.hud.refresh();
 
+    const actionReady = this.time.now >= this.actionUnlockAt;
+
     // Doors win over Mae so you can enter her hut while she's "home"
     const enterable = this.nearestEnterableBuilding();
     if (enterable) {
@@ -328,8 +343,10 @@ export class TownScene extends Phaser.Scene {
         const name = BUILDINGS[enterable.buildingId].name;
         this.hud.setHint(`Press A to enter ${name}`);
       }
-      if (this.controls.consumeAction()) {
+      if (actionReady && this.controls.consumeAction()) {
         this.enterBuilding(enterable.buildingId);
+      } else if (!actionReady) {
+        this.controls.consumeAction();
       }
       return;
     }
