@@ -212,6 +212,19 @@ class GameStateStore {
     }
   }
 
+  /**
+   * Phone / Try Live test helper: set every material to `amount`.
+   * Keeps placements, roads, dungeon progress, and HP as-is.
+   */
+  seedAllMaterials(amount: number): void {
+    const inv = emptyInventory();
+    for (const k of Object.keys(inv) as MaterialId[]) {
+      inv[k] = amount;
+    }
+    this.data.inventory = inv;
+    this.save();
+  }
+
   save(): void {
     localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
   }

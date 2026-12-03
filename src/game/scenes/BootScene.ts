@@ -12,6 +12,14 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     GameState.load();
+    // Test seed for phone / Try Live: ?mats=100 keeps town, fills every resource
+    const matsParam = new URLSearchParams(window.location.search).get("mats");
+    if (matsParam) {
+      const n = Number.parseInt(matsParam, 10);
+      if (Number.isFinite(n) && n > 0) {
+        GameState.seedAllMaterials(n);
+      }
+    }
     this.makeTextures();
 
     const { width, height } = this.scale;
@@ -34,12 +42,18 @@ export class BootScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    const seeded = matsParam && Number.parseInt(matsParam, 10) > 0;
     this.add
-      .text(width / 2, height / 2 + 50, "Tap to ride out", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "18px",
-        color: "#c4a574",
-      })
+      .text(
+        width / 2,
+        height / 2 + 50,
+        seeded ? `Tap to ride out · pack seeded ×${matsParam}` : "Tap to ride out",
+        {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "18px",
+          color: "#c4a574",
+        },
+      )
       .setOrigin(0.5);
 
     this.input.once("pointerdown", () => {
