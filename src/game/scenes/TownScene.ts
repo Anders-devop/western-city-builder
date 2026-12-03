@@ -1,6 +1,6 @@
 /**
  * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
- * Build yard opens by talking to Foreman Mae (not a Build gate).
+ * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
  *
  * Buildings block walking (so roads matter). Roads are visual walkable dirt.
  */
@@ -10,6 +10,7 @@ import { BUILDINGS, ROADS } from "../data/buildings";
 import { MAP_H, MAP_W, TILE } from "../data/townGrid";
 import { GameState } from "../GameState";
 import { Player } from "../entities/Player";
+import { TownNpc } from "../entities/TownNpc";
 import { buildAdvice } from "../systems/buildAdvisor";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
@@ -20,9 +21,6 @@ const PORTAL_NAMES: Record<string, string> = {
   cave: "Cave",
 };
 
-/** Builder NPC stand — same tile the old Build gate used. */
-const NPC_GX = 8;
-const NPC_GY = 9;
 const NPC_NAME = "Foreman Mae";
 
 export class TownScene extends Phaser.Scene {
@@ -32,9 +30,8 @@ export class TownScene extends Phaser.Scene {
   private portals!: Phaser.Physics.Arcade.StaticGroup;
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private dialogue!: NpcDialogue;
+  private mae!: TownNpc;
   private nearLabel = "";
-  private npcX = 0;
-  private npcY = 0;
 
   constructor() {
     super("Town");
@@ -121,7 +118,9 @@ export class TownScene extends Phaser.Scene {
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
     this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
-    this.placeBuilderNpc();
+
+    // Mae wanders the plaza (talk with A when adjacent)
+    this.mae = new TownNpc(this);
 
     // Spawn: prefer a clear tile near center
     const spawn = this.findSpawn();
@@ -145,26 +144,6 @@ export class TownScene extends Phaser.Scene {
     this.hud.flash(
       `Town: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
     );
-  }
-
-  /** Western silhouette + nameplate where the Build hammer gate used to be. */
-  private placeBuilderNpc(): void {
-    this.npcX = NPC_GX * TILE + TILE / 2;
-    this.npcY = NPC_GY * TILE + TILE / 2;
-    this.add
-      .image(this.npcX, this.npcY, "npc-builder")
-      .setDisplaySize(40, 44)
-      .setDepth(4);
-    this.add
-      .text(this.npcX, this.npcY - 28, "Mae", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "11px",
-        color: "#f0d9b5",
-        backgroundColor: "#00000088",
-        padding: { x: 4, y: 2 },
-      })
-      .setOrigin(0.5)
-      .setDepth(5);
   }
 
   /** Avoid spawning inside a newly placed building footprint. */
@@ -248,16 +227,13 @@ export class TownScene extends Phaser.Scene {
     return nearest;
   }
 
-  /** Same wide Chebyshev ≤ 1 adjacency as Forest/Cave gates. */
-  private nearBuilderNpc(): boolean {
-    const pgx = Math.floor(this.player.x / TILE);
-    const pgy = Math.floor(this.player.y / TILE);
-    return Math.max(Math.abs(pgx - NPC_GX), Math.abs(pgy - NPC_GY)) <= 1;
-  }
+  update(_time: number, delta: number): void {
+    const talking = this.dialogue.isOpen();
+    this.mae.setPaused(talking);
+    this.mae.update(this.time.now, delta);
 
-  update(): void {
-    if (this.dialogue.isOpen()) {
-      // Freeze movement while talking; still refresh HP/pack badge
+    if (talking) {
+      // Freeze player while talking; still refresh HP/pack badge
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
       this.controls.consumeAction();
@@ -268,8 +244,8 @@ export class TownScene extends Phaser.Scene {
     this.player.move(move);
     this.hud.refresh();
 
-    // NPC wins if both are in range (she stands next to Cave)
-    if (this.nearBuilderNpc()) {
+    // Mae wins if both are in range
+    if (this.mae.isNear(this.player.x, this.player.y)) {
       if (this.nearLabel !== "npc") {
         this.nearLabel = "npc";
         this.hud.setHint(`Press A to talk to ${NPC_NAME}`);

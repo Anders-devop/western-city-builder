@@ -12,14 +12,10 @@ export function isBorder(gx: number, gy: number): boolean {
   return gx <= 0 || gy <= 0 || gx >= MAP_W - 1 || gy >= MAP_H - 1;
 }
 
-/**
- * Tiles that must stay clear of placements:
- * Forest + Cave icon gates, and Foreman Mae's stand (old Build gate spot).
- */
+/** Forest + Cave icon gates that must stay clear (Mae wanders; no fixed stand). */
 export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
   { gx: 2, gy: 9 }, // Forest
   { gx: 5, gy: 9 }, // Cave
-  { gx: 8, gy: 9 }, // Builder NPC
 ];
 
 export function isReservedPortal(gx: number, gy: number): boolean {

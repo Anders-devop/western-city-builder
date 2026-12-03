@@ -11,7 +11,8 @@ export type BuildingId =
   | "saloon"
   | "workshop"
   | "watchtower"
-  | "trading_post";
+  | "trading_post"
+  | "maes_hut";
 
 export type RoadId = "road_straight" | "road_corner";
 
@@ -23,7 +24,8 @@ export type BenefitId =
   | "maxHpBonus"
   | "damageBonus"
   | "dungeonHint"
-  | "tradeDiscount";
+  | "tradeDiscount"
+  | "foremanHome";
 
 export interface Footprint {
   w: number;
@@ -133,6 +135,18 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "tradeDiscount",
     benefitText: "Cheaper rebuild recipes (−1 cheapest mat)",
     description: "Swap goods with passing caravans.",
+    unique: true,
+  },
+  maes_hut: {
+    id: "maes_hut",
+    kind: "building",
+    name: "Mae's Foreman Hut",
+    color: 0x8a6a3a,
+    footprint: { w: 2, h: 2 },
+    recipe: { wood: 8, scrap: 3, hide: 2 },
+    benefit: "foremanHome",
+    benefitText: "+5 pack capacity (Mae keeps spare crates)",
+    description: "A small adobe hut so the foreman has a roof in Dustwell.",
     unique: true,
   },
 };

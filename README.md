@@ -14,7 +14,7 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
    - Walk with the **left virtual stick** (or WASD / arrows on desktop).
    - Tap the **backpack** icon (top-left) to check inventory and pack capacity.
    - Press **A** (or Space) near:
-     - **Foreman Mae** (builder NPC, south-east) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**).
+     - **Foreman Mae** (wanders the town center) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**). You can also place **Mae's Foreman Hut** in the Build yard.
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT.
 4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement).
@@ -71,6 +71,7 @@ npm run preview
 | Tinker Workshop | 2×1 | wood + ore + scrap | +4 melee damage |
 | Watchtower | 1×2 | wood + ore + hide | Exit direction arrow in dungeon |
 | Trading Post | 2×1 | wood + hide + relics | Slightly cheaper recipes |
+| Mae's Foreman Hut | 2×2 | wood + scrap + hide | +5 pack capacity |
 | Straight Road | 1×1 | wood | Walkable dirt track |
 | Corner Road | 1×1 | wood + scrap | Walkable corner |
 

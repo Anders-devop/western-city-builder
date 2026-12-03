@@ -22,6 +22,7 @@ const STARTER_ORDER: BuildingId[] = [
   "stash",
   "workshop",
   "watchtower",
+  "maes_hut",
   "well",
   "saloon",
   "trading_post",
