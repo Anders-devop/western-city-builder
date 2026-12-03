@@ -7,6 +7,7 @@
 import type { Inventory, MaterialId } from "./materials";
 
 export type BuildingId =
+  | "campfire"
   | "stash"
   | "well"
   | "saloon"
@@ -46,6 +47,7 @@ export function rotatedFootprint(
 }
 
 export type BenefitId =
+  | "campfireRest"
   | "stashBonus"
   | "healBonus"
   | "maxHpBonus"
@@ -91,13 +93,26 @@ export interface RoadDef {
 export type PlaceableDef = BuildingDef | RoadDef;
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
+  campfire: {
+    id: "campfire",
+    kind: "building",
+    name: "Campfire",
+    color: 0xc45a28,
+    footprint: { w: 1, h: 1 },
+    // Cheapest first build — one short Forest trip funds it
+    recipe: { wood: 3, scrap: 1 },
+    benefit: "campfireRest",
+    benefitText: "Full heal at the fire (A / walk-on)",
+    description: "First thing Dustwell needs — a fire to rest by after the trail.",
+    unique: true,
+  },
   stash: {
     id: "stash",
     kind: "building",
     name: "Stash Shed",
     color: 0x6b4f2a,
     footprint: { w: 1, h: 1 },
-    // Cheap first build so one forage trip can almost unlock it
+    // Second cheap build after the campfire
     recipe: { wood: 6, scrap: 2 },
     benefit: "stashBonus",
     benefitText: "+20 inventory capacity",
@@ -111,11 +126,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     color: 0x4a6572,
     footprint: { w: 1, h: 1 },
     recipe: { wood: 5, ore: 4, herbs: 2 },
-    // healBonus is deprecated (passive town-return heal removed). Well stays
-    // placeable for Georama; full rest is the center campfire.
+    // healBonus unused for passive return heal; Well is a Georama landmark
     benefit: "healBonus",
-    benefitText: "Marks the watering hole · rest at the campfire",
-    description: "Cool water for weary prospectors. Rest fully at the center campfire.",
+    benefitText: "Marks the watering hole",
+    description: "Cool water for weary prospectors.",
     unique: true,
   },
   saloon: {

@@ -18,13 +18,6 @@ export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
   { gx: 5, gy: 9 }, // Cave
 ];
 
-/** Center campfire — walkable rest tile; buildings/roads may not cover it. */
-export const CAMPFIRE_TILE = { gx: 5, gy: 5 } as const;
-
-export function isCampfireTile(gx: number, gy: number): boolean {
-  return gx === CAMPFIRE_TILE.gx && gy === CAMPFIRE_TILE.gy;
-}
-
 export function isReservedPortal(gx: number, gy: number): boolean {
   return RESERVED_PORTALS.some((p) => p.gx === gx && p.gy === gy);
 }

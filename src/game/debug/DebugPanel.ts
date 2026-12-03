@@ -268,9 +268,18 @@ class DebugPanel {
   }
 
   private fullHeal(): void {
-    const { healedTo, clearedStatus } = GameState.restAtCampfire();
-    const statusBit = clearedStatus ? ` · cleared ${clearedStatus}` : "";
-    this.flash(`Full heal · HP ${healedTo}/${GameState.data.maxHp}${statusBit}`);
+    // DEBUG always heals even before the campfire is built
+    const rested = GameState.restAtCampfire();
+    if (!rested) {
+      GameState.recomputeMaxHp();
+      GameState.data.hp = GameState.data.maxHp;
+      GameState.setStatus(null);
+    }
+    const cleared = rested?.clearedStatus;
+    const statusBit = cleared ? ` · cleared ${cleared}` : "";
+    this.flash(
+      `Full heal · HP ${GameState.data.hp}/${GameState.data.maxHp}${statusBit}`,
+    );
     this.closePanel();
     this.hooks.onRefresh?.();
   }

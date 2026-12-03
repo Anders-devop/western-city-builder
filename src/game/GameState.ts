@@ -22,7 +22,6 @@ import {
   footprintTiles,
   inBounds,
   isBorder,
-  isCampfireTile,
   isReservedPortal,
   rectsOverlap,
 } from "./data/townGrid";
@@ -284,15 +283,23 @@ class GameStateStore {
   }
 
   /**
-   * Phone / Try Live helper (?interiors=1): free-place Mae's hut + Saloon + Stash
-   * if missing, so enter/exit can be tested without a full Build-yard loop.
-   * Does not touch materials, roads, or dungeon progress.
+   * Phone / Try Live helper (?interiors=1): free-place Campfire + Mae's hut +
+   * Saloon + Stash if missing, so enter/exit can be tested without a full
+   * Build-yard loop. Does not touch materials, roads, or dungeon progress.
    */
   seedEnterableBuildings(): void {
     const spots: Array<{
       buildingId: BuildingId;
       candidates: Array<{ gx: number; gy: number }>;
     }> = [
+      {
+        buildingId: "campfire",
+        candidates: [
+          { gx: 5, gy: 5 },
+          { gx: 4, gy: 5 },
+          { gx: 6, gy: 5 },
+        ],
+      },
       {
         buildingId: "maes_hut",
         candidates: [
@@ -321,10 +328,19 @@ class GameStateStore {
     let changed = false;
     for (const spot of spots) {
       if (this.ownedBuildings().includes(spot.buildingId)) continue;
-      // Bypass recipes — this is a debug seed, not a normal placeAt
-      const open = spot.candidates.find(
-        (c) => this.canPlace(spot.buildingId, c.gx, c.gy) === null,
-      );
+      // Bypass recipes — this is a debug seed, not a normal placeAt.
+      // Still respect geometry; campfire-first gate is skipped by placing fire first.
+      const open = spot.candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedPortal(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
       if (!open) continue;
       this.data.placements.push({
         id: this.data.nextPlacementId++,
@@ -411,17 +427,32 @@ class GameStateStore {
   }
 
   /**
-   * Deprecated: passive +5/+15 town-return heal replaced by center campfire rest.
+   * Deprecated: passive +5/+15 town-return heal replaced by a built campfire.
    * Kept as a no-op so old scene calls / saves stay harmless.
    */
   healOnTownReturn(): void {
-    /* no passive heal — use restAtCampfire() */
+    /* no passive heal — build + use restAtCampfire() */
+  }
+
+  /** True once the player has placed the Campfire (first Mae-guided build). */
+  hasCampfire(): boolean {
+    return this.ownedBuildings().includes("campfire");
+  }
+
+  /** Placement of the unique campfire, if built. */
+  campfirePlacement(): PlacedBuilding | null {
+    return this.data.placements.find((p) => p.buildingId === "campfire") ?? null;
   }
 
   /**
-   * Full rest at the town center campfire: max HP + clear any status label.
+   * Full rest at a placed campfire: max HP + clear any status label.
+   * No-op (returns null) until the campfire exists.
    */
-  restAtCampfire(): { healedTo: number; clearedStatus: string | null } {
+  restAtCampfire(): {
+    healedTo: number;
+    clearedStatus: string | null;
+  } | null {
+    if (!this.hasCampfire()) return null;
     this.recomputeMaxHp();
     const clearedStatus = this.data.status;
     this.data.hp = this.data.maxHp;
@@ -470,7 +501,6 @@ class GameStateStore {
       if (!inBounds(t.gx, t.gy)) return "Footprint goes off the map.";
       if (isBorder(t.gx, t.gy)) return "Can't build on the fence.";
       if (isReservedPortal(t.gx, t.gy)) return "That tile is a town gate.";
-      if (isCampfireTile(t.gx, t.gy)) return "That's the town campfire.";
     }
 
     if (def.kind === "building") {
@@ -480,6 +510,14 @@ class GameStateStore {
         this.ownedBuildings().includes(def.id)
       ) {
         return "You already built that.";
+      }
+      // Campfire is the first build — Mae won't green-light other landmarks yet
+      if (
+        options.ignorePlacementId === undefined &&
+        def.id !== "campfire" &&
+        !this.hasCampfire()
+      ) {
+        return "Mae wants a campfire first — forage, then plant the fire.";
       }
       for (const other of this.data.placements) {
         if (other.id === options.ignorePlacementId) continue;

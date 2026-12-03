@@ -30,12 +30,10 @@ import {
   type MaterialId,
 } from "../data/materials";
 import {
-  CAMPFIRE_TILE,
   MAP_H,
   MAP_W,
   footprintTiles,
   isBorder,
-  isCampfireTile,
   isReservedPortal,
 } from "../data/townGrid";
 import { mountDebugPanel } from "../debug/DebugPanel";
@@ -341,23 +339,11 @@ export class BuildScene extends Phaser.Scene {
         let color = (x + y) % 2 === 0 ? 0xb89a6a : 0x8a6e45;
         if (isBorder(x, y)) color = 0x3d2a1a;
         if (isReservedPortal(x, y)) color = 0xd4a017;
-        if (isCampfireTile(x, y)) color = 0xc45a28;
         this.add
           .rectangle(px, py, GRID - 1, GRID - 1, color, 1)
           .setStrokeStyle(1, 0x000000, 0.2);
       }
     }
-    // Tiny Rest mark so the reserved campfire reads on the dollhouse map
-    const cpx = GRID_OX + CAMPFIRE_TILE.gx * GRID + GRID / 2;
-    const cpy = GRID_OY + CAMPFIRE_TILE.gy * GRID + GRID / 2;
-    this.add.circle(cpx, cpy, 5, 0xff8a3a, 0.95);
-    this.add
-      .text(cpx, cpy, "R", {
-        fontSize: "8px",
-        color: "#1a1410",
-        fontFamily: "Trebuchet MS, sans-serif",
-      })
-      .setOrigin(0.5);
   }
 
   private roadGlyph(variant: "straight" | "corner", rotation: Rotation): string {
@@ -401,14 +387,7 @@ export class BuildScene extends Phaser.Scene {
       this.add
         .rectangle(cx, cy, w * GRID - 3, h * GRID - 3, def.color, 1)
         .setStrokeStyle(selected ? 3 : 2, selected ? 0xffe08a : 0xf0d9b5);
-      this.add
-        .text(cx, cy, def.name.split(" ")[0]!, {
-          fontSize: "8px",
-          color: "#fff8e7",
-          fontFamily: "Trebuchet MS, sans-serif",
-          align: "center",
-        })
-        .setOrigin(0.5);
+      // No permanent name tags — selection status + catalog carry the names
       if (p.rotation !== 0) {
         this.add
           .text(cx, cy - (h * GRID) / 2 + 6, `${p.rotation}°`, {
@@ -486,6 +465,8 @@ export class BuildScene extends Phaser.Scene {
     const colW = (width - 28) / 2;
     const rowH = 36;
 
+    const hasFire = GameState.hasCampfire();
+
     PLACEABLE_LIST.forEach((b, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
@@ -496,26 +477,34 @@ export class BuildScene extends Phaser.Scene {
         .map((k) => `${recipe[k]}${MATERIALS[k].name[0]}`)
         .join(" ");
       const already = b.unique && owned.has(b.id as never);
+      const needsFireFirst =
+        b.kind === "building" && b.id !== "campfire" && !hasFire;
+      const locked = already || needsFireFirst;
       const afford = canAfford(GameState.data.inventory, recipe);
       const bgColor =
-        already ? 0x333333 : this.selected === b.id ? 0x6b4a28 : 0x3a2a1a;
+        locked ? 0x333333 : this.selected === b.id ? 0x6b4a28 : 0x3a2a1a;
 
       const bg = this.add
         .rectangle(x, y, colW, rowH - 4, bgColor, 0.95)
         .setOrigin(0, 0)
-        .setStrokeStyle(2, already ? 0x555555 : b.color)
-        .setInteractive({ useHandCursor: !already });
+        .setStrokeStyle(2, locked ? 0x555555 : b.color)
+        .setInteractive({ useHandCursor: !locked });
 
       const fp = `${b.footprint.w}×${b.footprint.h}`;
-      const title = already ? `${b.name} ✓` : `${b.name} ${fp}`;
+      const title = already
+        ? `${b.name} ✓`
+        : needsFireFirst
+          ? `${b.name} · after fire`
+          : `${b.name} ${fp}`;
 
       this.add.text(x + 6, y + 2, title, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "11px",
-        color: already ? "#888" : "#f0d9b5",
+        color: locked ? "#888" : "#f0d9b5",
       });
-      const tip =
-        b.kind === "road"
+      const tip = needsFireFirst
+        ? "Build the campfire first"
+        : b.kind === "road"
           ? b.benefitText
           : b.benefitText.length > 28
             ? `${b.benefitText.slice(0, 26)}…`
@@ -523,11 +512,11 @@ export class BuildScene extends Phaser.Scene {
       this.add.text(x + 6, y + 17, `${recipeText} · ${tip}`, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "9px",
-        color: afford && !already ? "#a8c090" : "#8a7060",
+        color: afford && !locked ? "#a8c090" : "#8a7060",
         wordWrap: { width: colW - 14 },
       });
 
-      if (!already) {
+      if (!locked) {
         bg.on("pointerdown", () => {
           const short = formatMissingMaterials(
             GameState.data.inventory,
@@ -543,6 +532,13 @@ export class BuildScene extends Phaser.Scene {
             ghostRotation: 0,
             flash,
           } satisfies BuildResumeData);
+        });
+      } else if (needsFireFirst) {
+        bg.on("pointerdown", () => {
+          this.status.setColor("#f0c060");
+          this.status.setText(
+            "Mae wants a campfire first — forage, then plant the fire.",
+          );
         });
       }
       bg.setData("placeableId", b.id);

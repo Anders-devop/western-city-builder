@@ -17,8 +17,9 @@ import {
 } from "../data/materials";
 import { GameState } from "../GameState";
 
-/** Prefer these early rebuilds when the town is still empty / thin. */
+/** Prefer these early rebuilds — campfire is always first. */
 const STARTER_ORDER: BuildingId[] = [
+  "campfire",
   "stash",
   "workshop",
   "watchtower",
@@ -47,9 +48,11 @@ export function buildAdvice(): BuildAdvice {
   const inv = GameState.data.inventory;
   const hasTrade = GameState.hasBenefit("tradeDiscount");
   const packUsed = GameState.totalItems();
+  const hasFire = owned.has("campfire");
 
-  const howToPlay =
-    "Loop: Forest (quick mats) → Cave (deeper haul) → talk to me → rebuild the town.";
+  const howToPlay = hasFire
+    ? "Loop: Forest (quick mats) → Cave (deeper haul) → talk to me → rebuild the town. Rest at your campfire when you're hurt."
+    : "First job: hit the Forest for wood and scrap, then open the Build yard and plant a campfire. No fire, no full rest.";
 
   const missing = STARTER_ORDER.filter((id) => !owned.has(id));
   // Any catalog building not in starter order (future-proof)
@@ -64,39 +67,41 @@ export function buildAdvice(): BuildAdvice {
     suggestText =
       "Town's looking proud — every landmark's up. Lay more roads if you like, or delve deeper.";
   } else {
-    suggestId = pickSuggestion(missing, inv, hasTrade, owned.size === 0);
+    suggestId = pickSuggestion(missing, inv, hasTrade, !hasFire);
     const def = BUILDINGS[suggestId];
     const recipe = effectiveRecipe(def, hasTrade);
     if (canAfford(inv, recipe)) {
-      suggestText = `Next up: ${def.name}. You've got the mats — open the yard and plant it. (${def.benefitText})`;
+      suggestText = hasFire
+        ? `Next up: ${def.name}. You've got the mats — open the yard and plant it. (${def.benefitText})`
+        : `Plant the Campfire first — you've got the mats. Open the yard and drop it somewhere central. That's our rest fire.`;
     } else {
       const short = formatMissingMaterials(inv, recipe);
-      suggestText = `I'd chase ${def.name} next (${def.benefitText}). Still short: ${short}.`;
+      suggestText = hasFire
+        ? `I'd chase ${def.name} next (${def.benefitText}). Still short: ${short}.`
+        : `We need a campfire before anything else. Forage the Forest — still short: ${short}. Then open the yard and plant the fire.`;
     }
   }
 
   const forageNudge =
-    packUsed <= THIN_PACK
-      ? "Pack's thin — hit the Forest gate for wood/scrap, or the Cave for ore and rarer finds."
-      : null;
+    !hasFire
+      ? "No campfire yet — Forest gate for wood and scrap, then talk to me and open the Build yard."
+      : packUsed <= THIN_PACK
+        ? "Pack's thin — hit the Forest gate for wood/scrap, or the Cave for ore and rarer finds."
+        : null;
 
   return { howToPlay, suggestId, suggestText, forageNudge };
 }
 
 /**
- * Prefer: affordable starters → nearly affordable → first missing starter.
- * Empty town biases hard toward Stash, then Workshop.
+ * Prefer: campfire if missing → affordable starters → nearly affordable → first missing.
  */
 function pickSuggestion(
   missing: BuildingId[],
   inv: Inventory,
   hasTrade: boolean,
-  emptyTown: boolean,
+  needCampfire: boolean,
 ): BuildingId {
-  if (emptyTown) {
-    if (missing.includes("stash")) return "stash";
-    if (missing.includes("workshop")) return "workshop";
-  }
+  if (needCampfire && missing.includes("campfire")) return "campfire";
 
   const affordable = missing.filter((id) =>
     canAfford(inv, effectiveRecipe(BUILDINGS[id], hasTrade)),
