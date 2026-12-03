@@ -116,15 +116,7 @@ export class InteriorScene extends Phaser.Scene {
         .rectangle(px, py, TILE - 14, TILE - 14, prop.color)
         .setStrokeStyle(2, 0xf0d9b5, 0.85)
         .setDepth(3);
-      this.add
-        .text(px, py, prop.label, {
-          fontFamily: "Trebuchet MS, sans-serif",
-          fontSize: "11px",
-          color: "#fff8e7",
-          align: "center",
-        })
-        .setOrigin(0.5)
-        .setDepth(4);
+      // No permanent prop name tags — color blocks only
     }
 
     this.add

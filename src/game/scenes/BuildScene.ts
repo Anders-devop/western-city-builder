@@ -24,6 +24,7 @@ import {
 } from "../data/buildings";
 import {
   MATERIALS,
+  MATERIAL_SHORT,
   canAfford,
   formatMissingMaterials,
   type MaterialId,
@@ -41,7 +42,8 @@ import { GameState } from "../GameState";
 /** Compact tile size so the full town fits in the build UI */
 const GRID = 24;
 const GRID_OX = 48;
-const GRID_OY = 88;
+/** Leave room for title + hint + single-line mats strip above the map */
+const GRID_OY = 78;
 
 type EditKind = "building" | "road";
 
@@ -115,8 +117,8 @@ export class BuildScene extends Phaser.Scene {
     this.hint = this.add
       .text(
         width / 2,
-        36,
-        "Pick below · or tap a placed piece to rotate / move",
+        34,
+        "List under the map · or tap a placed piece to rotate / move",
         {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "10px",
@@ -127,12 +129,13 @@ export class BuildScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
 
-    this.add.text(12, 52, this.invLine(), {
+    // Compact one-line mats so Scrap never wraps/clips on 390px phones
+    this.add.text(width / 2, 52, this.invLine(), {
       fontFamily: "Trebuchet MS, sans-serif",
       fontSize: "11px",
       color: "#e8d5b5",
-      wordWrap: { width: width - 24 },
-    });
+      align: "center",
+    }).setOrigin(0.5, 0);
 
     // Restore edit/place selection before drawing so strokes match state
     if (data?.resumeEdit) {
@@ -166,15 +169,20 @@ export class BuildScene extends Phaser.Scene {
 
     const gridBottom = GRID_OY + MAP_H * GRID;
     this.status = this.add
-      .text(width / 2, gridBottom + 4, "Select a building or road below", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "11px",
-        color: "#c4a574",
-        align: "center",
-        wordWrap: { width: width - 32 },
-        backgroundColor: "#00000088",
-        padding: { x: 6, y: 3 },
-      })
+      .text(
+        width / 2,
+        gridBottom + 4,
+        "Pick a piece from the list under the map",
+        {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "11px",
+          color: "#c4a574",
+          align: "center",
+          wordWrap: { width: width - 32 },
+          backgroundColor: "#00000088",
+          padding: { x: 6, y: 3 },
+        },
+      )
       .setOrigin(0.5, 0);
 
     // Phone action row: ROTATE · PLACE/CONFIRM · MOVE — large tap targets
@@ -252,7 +260,7 @@ export class BuildScene extends Phaser.Scene {
       const def = getPlaceable(this.editing.placeableId);
       this.hint.setText(
         this.relocating
-          ? "Relocate · tap grid · CONFIRM (free, no mats)"
+          ? "Relocate · tap map · CONFIRM (free, no mats)"
           : "Editing placed piece · ROTATE / MOVE / CANCEL",
       );
       if (!data?.flash) {
@@ -263,7 +271,7 @@ export class BuildScene extends Phaser.Scene {
         );
       }
     } else if (this.selected) {
-      this.hint.setText("Placing new · ROTATE · PLACE / A");
+      this.hint.setText("Placing on map · ROTATE · PLACE / A");
     }
 
     this.highlightCatalog();
@@ -306,9 +314,9 @@ export class BuildScene extends Phaser.Scene {
   private invLine(): string {
     const inv = GameState.data.inventory;
     const bits = (Object.keys(MATERIALS) as MaterialId[])
-      .map((k) => `${MATERIALS[k].name} ${inv[k]}`)
-      .join(" · ");
-    return `Materials: ${bits}`;
+      .map((k) => `${MATERIAL_SHORT[k]}${inv[k]}`)
+      .join(" ");
+    return `Mats ${bits}`;
   }
 
   private syncGhostFromEdit(): void {
@@ -379,14 +387,7 @@ export class BuildScene extends Phaser.Scene {
       this.add
         .rectangle(cx, cy, w * GRID - 3, h * GRID - 3, def.color, 1)
         .setStrokeStyle(selected ? 3 : 2, selected ? 0xffe08a : 0xf0d9b5);
-      this.add
-        .text(cx, cy, def.name.split(" ")[0]!, {
-          fontSize: "8px",
-          color: "#fff8e7",
-          fontFamily: "Trebuchet MS, sans-serif",
-          align: "center",
-        })
-        .setOrigin(0.5);
+      // No permanent name tags — selection status + catalog carry the names
       if (p.rotation !== 0) {
         this.add
           .text(cx, cy - (h * GRID) / 2 + 6, `${p.rotation}°`, {
@@ -464,6 +465,8 @@ export class BuildScene extends Phaser.Scene {
     const colW = (width - 28) / 2;
     const rowH = 36;
 
+    const hasFire = GameState.hasCampfire();
+
     PLACEABLE_LIST.forEach((b, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
@@ -474,26 +477,34 @@ export class BuildScene extends Phaser.Scene {
         .map((k) => `${recipe[k]}${MATERIALS[k].name[0]}`)
         .join(" ");
       const already = b.unique && owned.has(b.id as never);
+      const needsFireFirst =
+        b.kind === "building" && b.id !== "campfire" && !hasFire;
+      const locked = already || needsFireFirst;
       const afford = canAfford(GameState.data.inventory, recipe);
       const bgColor =
-        already ? 0x333333 : this.selected === b.id ? 0x6b4a28 : 0x3a2a1a;
+        locked ? 0x333333 : this.selected === b.id ? 0x6b4a28 : 0x3a2a1a;
 
       const bg = this.add
         .rectangle(x, y, colW, rowH - 4, bgColor, 0.95)
         .setOrigin(0, 0)
-        .setStrokeStyle(2, already ? 0x555555 : b.color)
-        .setInteractive({ useHandCursor: !already });
+        .setStrokeStyle(2, locked ? 0x555555 : b.color)
+        .setInteractive({ useHandCursor: !locked });
 
       const fp = `${b.footprint.w}×${b.footprint.h}`;
-      const title = already ? `${b.name} ✓` : `${b.name} ${fp}`;
+      const title = already
+        ? `${b.name} ✓`
+        : needsFireFirst
+          ? `${b.name} · after fire`
+          : `${b.name} ${fp}`;
 
       this.add.text(x + 6, y + 2, title, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "11px",
-        color: already ? "#888" : "#f0d9b5",
+        color: locked ? "#888" : "#f0d9b5",
       });
-      const tip =
-        b.kind === "road"
+      const tip = needsFireFirst
+        ? "Build the campfire first"
+        : b.kind === "road"
           ? b.benefitText
           : b.benefitText.length > 28
             ? `${b.benefitText.slice(0, 26)}…`
@@ -501,19 +512,33 @@ export class BuildScene extends Phaser.Scene {
       this.add.text(x + 6, y + 17, `${recipeText} · ${tip}`, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "9px",
-        color: afford && !already ? "#a8c090" : "#8a7060",
+        color: afford && !locked ? "#a8c090" : "#8a7060",
         wordWrap: { width: colW - 14 },
       });
 
-      if (!already) {
+      if (!locked) {
         bg.on("pointerdown", () => {
+          const short = formatMissingMaterials(
+            GameState.data.inventory,
+            recipe,
+          );
+          const flash = short
+            ? `${b.name}: short ${short}. Gather more, or pick another.`
+            : `${b.name} ${fp}: tap map tiles (${this.ghostGx},${this.ghostGy}), ROTATE, then PLACE.`;
           this.scene.restart({
             resumePlaceable: b.id,
             ghostGx: this.ghostGx,
             ghostGy: this.ghostGy,
             ghostRotation: 0,
-            flash: `${b.name}: tap grid, ROTATE, then PLACE.`,
+            flash,
           } satisfies BuildResumeData);
+        });
+      } else if (needsFireFirst) {
+        bg.on("pointerdown", () => {
+          this.status.setColor("#f0c060");
+          this.status.setText(
+            "Mae wants a campfire first — forage, then plant the fire.",
+          );
         });
       }
       bg.setData("placeableId", b.id);
@@ -649,25 +674,28 @@ export class BuildScene extends Phaser.Scene {
     let statusText: string;
     const rotLabel = `${this.ghostRotation}°`;
 
+    const fpLabel = `${w}×${h}`;
+    const tileLabel = `tiles (${this.ghostGx},${this.ghostGy}) ${fpLabel}`;
+
     if (geomErr) {
       fill = 0xb85c38;
       stroke = 0xe8a090;
       statusColor = "#e8a090";
-      statusText = `${def.name} (${rotLabel}): ${geomErr}`;
+      statusText = `${def.name} ${tileLabel} ${rotLabel}: ${geomErr}`;
     } else if (!afford) {
       fill = 0xc4893a;
       stroke = 0xf0c060;
       statusColor = "#f0c060";
       statusText = missing
-        ? `${def.name}: Can't afford — need ${missing}.`
-        : `${def.name}: Can't afford — not enough materials.`;
+        ? `${def.name}: short ${missing}.`
+        : `${def.name}: short on materials.`;
     } else {
       fill = 0x5a8f4a;
       stroke = 0xa8c090;
       statusColor = "#c4a574";
       statusText = freeMove
-        ? `Move ${def.name} → (${this.ghostGx},${this.ghostGy}) ${rotLabel} · CONFIRM`
-        : `${def.name} at (${this.ghostGx},${this.ghostGy}) ${rotLabel} · PLACE / A`;
+        ? `Move ${def.name} → ${tileLabel} ${rotLabel} · CONFIRM`
+        : `${def.name} → ${tileLabel} ${rotLabel} · PLACE / A`;
     }
 
     for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
@@ -784,7 +812,7 @@ export class BuildScene extends Phaser.Scene {
       this.status.setText(
         this.editing
           ? "Tap MOVE to relocate, or ROTATE in place."
-          : "Pick a building or road from the list first.",
+          : "Pick a building or road from the list under the map.",
       );
       return;
     }
@@ -841,8 +869,8 @@ export class BuildScene extends Phaser.Scene {
       ghostGy: nextGy,
       ghostRotation: this.ghostRotation,
       flash: keepGoing
-        ? `Placed ${def.name}! Tap next tile — still placing.`
-        : `Placed ${def.name}! Pick another piece or back to town.`,
+        ? `Placed ${def.name} at (${gx},${gy})! Tap next tile — still placing.`
+        : `Placed ${def.name} at (${gx},${gy}) ${GameState.footprintFor(placeableId, this.ghostRotation).w}×${GameState.footprintFor(placeableId, this.ghostRotation).h}. Pick another or back to town.`,
     } satisfies BuildResumeData);
   }
 

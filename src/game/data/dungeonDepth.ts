@@ -2,9 +2,10 @@
  * A3 dungeon depth goals — floors 3 / 5 / 7 are milestones with boss-lite fights
  * and first-clear relic caches so going deeper feels purposeful.
  *
- * A3b continue-or-leave: after clearing a floor you can push deeper without a
- * town heal. Each continue in a dive adds CONTINUE_LOOT_BONUS_PER_FLOOR to loot
- * (additive stacking — streak 1 = +20%, streak 2 = +40%, …).
+ * A3b continue-or-leave: after clearing a floor you can push deeper without
+ * returning to the town campfire. Each continue in a dive adds
+ * CONTINUE_LOOT_BONUS_PER_FLOOR to loot (additive stacking — streak 1 = +20%,
+ * streak 2 = +40%, …).
  *
  * Tunable here (not buried in the scene) so a balance pass can tweak without
  * hunting through combat code.

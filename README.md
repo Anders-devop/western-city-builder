@@ -14,7 +14,8 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
    - Walk with the **left virtual stick** (or WASD / arrows on desktop).
    - Tap the **backpack** icon (top-left) to check inventory and pack capacity.
    - Press **A** (or Space) near:
-     - **Foreman Mae** (wanders the town center) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**). You can also place **Mae's Foreman Hut** in the Build yard.
+     - **Foreman Mae** (wanders the town) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**). First she wants a **Campfire**: forage the Forest for wood/scrap, then place it in the yard. Until then, other landmarks stay locked.
+     - **Campfire** (once built — glowing walkable pad) — full HP heal and clears any status. Press **A** beside it or walk onto it. No free starter fire; no weak +5 heal just for returning to town.
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT. Floors **3 / 5 / 7** are depth milestones with a boss-lite fight and a relic cache. After a clear: **Leave** (town) or **Continue** (next floor, same HP, stacking loot bonus). Local fog of war + explored minimap; a **floor map** scrap unlocks the full minimap only.
      - **Doors** on enterable buildings (**Mae's Foreman Hut**, **Frontier Saloon**, **Stash Shed**) — press **A** beside the building (look for the **IN** mark) to step into a simple interior; **OUT** / **A** returns you to the same spot in town.
@@ -68,8 +69,9 @@ npm run preview
 
 | Piece | Footprint | Recipe idea | Benefit |
 |-------|-----------|-------------|---------|
+| Campfire | 1×1 | wood + scrap | Full heal at the fire (first build) |
 | Stash Shed | 1×1 | wood + scrap | +20 pack capacity |
-| Town Well | 1×1 | wood + ore + herbs | +15 heal when returning to town |
+| Town Well | 1×1 | wood + ore + herbs | Watering-hole landmark |
 | Frontier Saloon | 2×2 | wood + hide + herbs | +20 max HP |
 | Tinker Workshop | 2×1 | wood + ore + scrap | +4 melee damage |
 | Watchtower | 1×2 | wood + ore + hide | Exit direction arrow in dungeon |

@@ -1,6 +1,8 @@
 /**
  * Nearby forage zone — peaceful pickups (wood, herbs, hide, light scrap).
- * Soft-capped vs Cave: no ore/relics here so deeper builds need a dungeon trip.
+ * Soft-cap vs Cave: no ore/relics here so deeper builds need a dungeon trip.
+ * Early scrap is padded so Mae's first quest (Campfire) plus Stash still fit
+ * in one Forest sweep.
  * Walk over nodes or press A when close; return portal takes you home.
  */
 
@@ -115,7 +117,7 @@ export class ForageScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     this.hud = new Hud(
       this,
-      "Flats: wood/hide/herbs · metal is in the Cave · Town NW",
+      "Flats: wood/hide/herbs + light scrap · metal depth is Cave · Town NW",
     );
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
@@ -127,8 +129,8 @@ export class ForageScene extends Phaser.Scene {
   }
 
   private spawnNodes(): NodeSpec[] {
-    // Soft-cap vs Cave: Forest funds the first shed (wood/scrap/hide/herbs)
-    // but never ore/relics — those stay canyon-only so Workshop/Well need a dive.
+    // Soft-cap vs Cave: no ore/relics. Scrap totals 3 so Campfire (1) + Stash (2)
+    // clear in one trip; wood totals 10 for campfire+stash wood costs.
     const pool: Array<{ mat: MaterialId; amount: number }> = [
       { mat: "wood", amount: 2 },
       { mat: "wood", amount: 3 },
@@ -136,11 +138,10 @@ export class ForageScene extends Phaser.Scene {
       { mat: "herbs", amount: 1 },
       { mat: "hide", amount: 1 },
       { mat: "hide", amount: 2 },
-      // Just enough scrap for Stash Shed (recipe needs 2) — not a metal farm
       { mat: "scrap", amount: 2 },
+      { mat: "scrap", amount: 1 },
+      { mat: "wood", amount: 3 },
       { mat: "wood", amount: 2 },
-      { mat: "wood", amount: 1 },
-      { mat: "herbs", amount: 1 },
     ];
     const spots = [
       [4, 3], [7, 2], [10, 4], [13, 3],

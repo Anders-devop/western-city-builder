@@ -7,6 +7,7 @@
 import type { Inventory, MaterialId } from "./materials";
 
 export type BuildingId =
+  | "campfire"
   | "stash"
   | "well"
   | "saloon"
@@ -46,6 +47,7 @@ export function rotatedFootprint(
 }
 
 export type BenefitId =
+  | "campfireRest"
   | "stashBonus"
   | "healBonus"
   | "maxHpBonus"
@@ -91,13 +93,26 @@ export interface RoadDef {
 export type PlaceableDef = BuildingDef | RoadDef;
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
+  campfire: {
+    id: "campfire",
+    kind: "building",
+    name: "Campfire",
+    color: 0xc45a28,
+    footprint: { w: 1, h: 1 },
+    // Cheapest first build — one Forest trip (even after Forest soft-cap)
+    recipe: { wood: 2, scrap: 1 },
+    benefit: "campfireRest",
+    benefitText: "Full heal at the fire (A / walk-on)",
+    description: "First thing Dustwell needs — a fire to rest by after the trail.",
+    unique: true,
+  },
   stash: {
     id: "stash",
     kind: "building",
     name: "Stash Shed",
     color: 0x6b4f2a,
     footprint: { w: 1, h: 1 },
-    // Cheap first build so one forage trip can almost unlock it
+    // Second cheap build after the campfire (Forest still funds wood+scrap)
     recipe: { wood: 6, scrap: 2 },
     benefit: "stashBonus",
     benefitText: "+20 inventory capacity",
@@ -112,8 +127,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     footprint: { w: 1, h: 1 },
     // Ore is canyon-only — Well is the first "you need the Cave" heal upgrade
     recipe: { wood: 5, ore: 4, herbs: 2 },
+    // healBonus unused for passive return heal; rest is the built campfire
     benefit: "healBonus",
-    benefitText: "Heal +15 when returning to town",
+    benefitText: "Marks the watering hole",
     description: "Cool water for weary prospectors. Needs canyon ore.",
     unique: true,
   },

@@ -128,8 +128,11 @@ export class NpcDialogue {
   }
 
   private showGreeting(): void {
+    const needsFire = this.advice?.suggestId === "campfire";
     this.body.setText(
-      "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?",
+      needsFire
+        ? "Mae: First things first — Dustwell needs a campfire. Forage the Forest, then open the yard and plant the fire."
+        : "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?",
     );
     this.setOptions([
       {
