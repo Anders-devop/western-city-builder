@@ -12,13 +12,18 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     GameState.load();
+    const params = new URLSearchParams(window.location.search);
     // Test seed for phone / Try Live: ?mats=100 keeps town, fills every resource
-    const matsParam = new URLSearchParams(window.location.search).get("mats");
+    const matsParam = params.get("mats");
     if (matsParam) {
       const n = Number.parseInt(matsParam, 10);
       if (Number.isFinite(n) && n > 0) {
         GameState.seedAllMaterials(n);
       }
+    }
+    // ?interiors=1 places Mae's hut + Saloon + Stash (if missing) for door playtests
+    if (params.get("interiors") === "1") {
+      GameState.seedEnterableBuildings();
     }
     this.makeTextures();
 

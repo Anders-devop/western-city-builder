@@ -17,8 +17,11 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
      - **Foreman Mae** (wanders the town center) — RPG talk: she greets you, then you choose what to ask (how to play / what to build / open the **Build yard**). You can also place **Mae's Foreman Hut** in the Build yard.
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT. Floors **3 / 5 / 7** are depth milestones with a boss-lite fight and a relic cache. After a clear: **Leave** (town) or **Continue** (next floor, same HP, stacking loot bonus). Local fog of war + explored minimap; a **floor map** scrap unlocks the full minimap only.
+     - **Doors** on enterable buildings (**Mae's Foreman Hut**, **Frontier Saloon**, **Stash Shed**) — press **A** beside the building (look for the **IN** mark) to step into a simple interior; **OUT** / **A** returns you to the same spot in town.
 4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement).
 5. Progress **autosaves** to `localStorage` (inventory, placements, roads, dungeon floor/seed). Old Vacant-plot saves migrate automatically.
+
+Quick playtest seeds (title screen URL query): `?mats=100` fills the pack; `?interiors=1` free-places the three enterable buildings if missing (`?mats=100&interiors=1` does both).
 
 ### Success path (v1 checklist)
 
@@ -31,7 +34,7 @@ Forage a little → clear a dungeon floor → return home → place at least one
 | `src/main.ts` | Starts Phaser with a phone-tall canvas |
 | `src/game/GameState.ts` | Shared save data + localStorage |
 | `src/game/data/` | Materials & building recipes (easy to tweak balance) |
-| `src/game/scenes/` | Boot → Town ↔ Forage ↔ Dungeon ↔ Build |
+| `src/game/scenes/` | Boot → Town ↔ Forage ↔ Dungeon ↔ Build ↔ Interior |
 | `src/game/systems/` | Touch stick + seedable dungeon generator |
 | `src/game/entities/` | Player sprite helper |
 | `src/game/ui/` | HP bar + backpack inventory panel |
