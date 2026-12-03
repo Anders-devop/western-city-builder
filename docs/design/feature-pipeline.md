@@ -23,19 +23,19 @@ Only **one** major gameplay feature should be *Assigned* at a time unless the wo
 | ID | Concept | Status | Artifact |
 |----|---------|--------|----------|
 | D1 | Shared visual language (*Saloon Board*) | **In PR #16** — playtest | `cursor/d1-saloon-board-ui-5c89` |
-| WES-23 | **Lure three-way playtest** (Anders confirmed — actively testing) | **A / B / C prototypes — no winner** | Project `docs/wes-23-lure-three-way-playtest.md` |
+| WES-23 / A1d | **Georama lure** | **Game testing: C > B > A — C recommended**; await **Anders confirm** before merge | Project `docs/wes-23-lure-three-way-result.md` |
 
-### WES-23 variants (three builders → three prototype PRs)
+### WES-23 variants (prototypes shipped for compare)
 
-| Track | Fantasy | Collapse? |
-|-------|---------|-----------|
-| **Lure A** | Catalog places **finished** building; resident moves in when conditions met | Wait for Game testing comparison |
-| **Lure B** | **Sized lot** only; specialist arrives and builds | Wait for Game testing comparison |
-| **Lure C** | Catalog stakes **site**; player gathers; resident finishes | Wait for Game testing comparison |
+| Track | Fantasy | Rank / next |
+|-------|---------|-------------|
+| **Lure A** #20 | Catalog places **finished** building; resident moves in | 3rd — keep celebration polish for hybrid |
+| **Lure B** #24 | **Sized lot** only; specialist builds | 2nd — checklist explicitness for hybrid |
+| **Lure C** #23 | Catalog **scaffold** → gather → resident finishes | **1st — recommended live rule** after Anders confirms |
 
-Do **not** pick a winner, merge one rule to live, or collapse the pipeline until Game testing compares all three. Fun-recommendation single verdict stays **suspended**.
+Optional hybrid (not blocking): C’s site+actor + B’s checklist clarity + A’s toast polish. **Do not merge** until Anders confirms.
 
-## Next wave (after merges / after lure pick)
+## Next wave (after merges / after Anders confirms Lure C)
 
 | ID | Concept | Priority | Agent |
 |----|---------|----------|-------|
