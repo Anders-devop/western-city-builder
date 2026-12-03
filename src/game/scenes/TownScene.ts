@@ -25,16 +25,13 @@ import {
   PERIOD_OVERLAY_DEPTH,
   SKY_STRIP_H,
   TOWN_PERIOD_TRANSITION_MS,
-  townPeriodLabel,
   type TownPeriod,
   type TownPeriodLook,
 } from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
-import { CoachMark, type CoachMarkId } from "../ui/CoachMark";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
-import { showSceneIntroOnce } from "../ui/SceneIntro";
-import { Fonts, Theme } from "../ui/theme";
+import { Theme } from "../ui/theme";
 
 /** Natural light pool used to punch holes in the night/evening wash. */
 interface TownLight {
@@ -44,15 +41,6 @@ interface TownLight {
   /** Warm glow under the cutout (campfire already draws its own). */
   warm: boolean;
 }
-
-const PORTAL_NAMES: Record<string, string> = {
-  forest: "Forest",
-  cave: "Cave",
-};
-
-const NPC_NAME = "Foreman Mae";
-/** Match buildAdvisor thin-pack so coach #2 goes obsolete the same way. */
-const THIN_PACK = 6;
 
 /** Optional handoff when returning from Interior (or future scenes). */
 export interface TownEnterData {
@@ -74,10 +62,10 @@ export class TownScene extends Phaser.Scene {
   private enterData: TownEnterData = {};
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
-  private periodText!: Phaser.GameObjects.Text;
   /**
    * D5: dual-layer strip + wash so period changes true-crossfade.
    * Colors never swap under the previous period’s alpha (no white flash).
+   * No period chip / world title — DEBUG panel shows time if needed.
    */
   private stripTopLayers!: [
     Phaser.GameObjects.Rectangle,
@@ -102,9 +90,6 @@ export class TownScene extends Phaser.Scene {
   private appliedPeriod: TownPeriod | null = null;
   /** Walk-on rest fires once per visit onto the campfire tile until you leave it. */
   private campfireWalkRestDone = false;
-  private coach!: CoachMark;
-  private forestGateWx = 0;
-  private forestGateWy = 0;
 
   constructor() {
     super("Town");
@@ -204,26 +189,11 @@ export class TownScene extends Phaser.Scene {
 
     // D5: sky strip + wash (+ local light cutouts) so Day/Evening/Night is felt
     this.createPeriodOverlay();
-
-    // Small period chip — top-right under DEBUG, clear of long HUD hints
-    this.periodText = this.add
-      .text(this.scale.width - 16, 78, "", {
-        fontFamily: Fonts.body,
-        fontSize: "12px",
-        color: Theme.ink,
-        backgroundColor: Theme.panelCss,
-        padding: { x: 6, y: 2 },
-      })
-      .setOrigin(1, 0.5)
-      .setDepth(PERIOD_OVERLAY_DEPTH + 20)
-      .setScrollFactor(0);
     this.refreshPeriodChrome(true);
 
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
     this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
-    this.forestGateWx = 2 * TILE + TILE / 2;
-    this.forestGateWy = 9 * TILE + TILE / 2;
 
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
@@ -233,12 +203,9 @@ export class TownScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.walls);
 
     this.controls = new TouchControls(this);
-    this.hud = new Hud(this, this.idleHint());
+    // No idle banner / period chip / scene title — HP, pack, DEBUG, stick, A only
+    this.hud = new Hud(this, "");
     this.dialogue = new NpcDialogue(this);
-    this.coach = new CoachMark(this);
-    this.coach.setSoftSkipHandler((id) => this.onCoachSoftSkip(id));
-    // First visit only — no permanent Dustwell world title chip
-    showSceneIntroOnce(this, "town", "Dustwell · Frontier Town");
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Snap first when coming back from an interior so the view doesn't ease
@@ -246,45 +213,17 @@ export class TownScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
 
-    // D2: after first Forest return with mats, flash once then idle
-    const tut = GameState.data.tutorial;
-    if (
-      !this.enterData.skipHeal &&
-      tut.firstForestReturn &&
-      !tut.coachReturnMae &&
-      !GameState.hasCampfire()
-    ) {
-      this.hud.flash("Talk to Mae — plant a Campfire");
-    } else if (!this.enterData.skipHeal) {
-      const d = GameState.data.dungeon;
-      const built = GameState.data.placements.length;
-      const roads = GameState.data.roads.length;
-      const period = townPeriodLabel();
-      const restBit = GameState.hasCampfire()
-        ? "Rest at your campfire when hurt."
-        : "Talk to Mae — forage, then build a campfire.";
-      this.hud.flash(
-        `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. ${restBit} Floor ${d.currentFloor}.`,
-      );
+    // Short toast only (auto-clears) — never a permanent Stick-to-move banner
+    if (!this.enterData.skipHeal) {
+      const tut = GameState.data.tutorial;
+      if (
+        tut.firstForestReturn &&
+        !tut.coachReturnMae &&
+        !GameState.hasCampfire()
+      ) {
+        this.hud.flash("Talk to Mae — plant a Campfire");
+      }
     }
-
-    // Fresh save: soft "Talk to Mae" hint for 2s alongside coach #1
-    if (!tut.coachMae && !GameState.hasCampfire()) {
-      this.hud.setHint("Talk to Mae");
-      this.time.delayedCall(2000, () => {
-        if (!this.dialogue.isOpen() && this.coach.isShowing()) {
-          this.hud.setHint("");
-        }
-      });
-    }
-
-    this.refreshCoach();
-  }
-
-  private idleHint(): string {
-    return GameState.hasCampfire()
-      ? "Stick to move · A near fire, Mae, a door, or a gate"
-      : "Stick to move · Talk to Mae · Forest for mats";
   }
 
   /** Glow-only campfire (no permanent Rest text tag). */
@@ -505,8 +444,6 @@ export class TownScene extends Phaser.Scene {
     const look = getTownPeriodLook();
     if (this.appliedPeriod === look.period) return;
 
-    this.stylePeriodChip(look);
-
     const prev = this.appliedPeriod;
     this.appliedPeriod = look.period;
     const duration =
@@ -569,21 +506,6 @@ export class TownScene extends Phaser.Scene {
       duration,
       ease,
     });
-  }
-
-  private stylePeriodChip(look: TownPeriodLook): void {
-    // Chip stays tiny — strip + tint tell the story; Mae note dropped for size
-    this.periodText.setText(townPeriodLabel(look.period));
-    if (look.period === "day") {
-      this.periodText.setColor(Theme.ink);
-      this.periodText.setBackgroundColor("#00000055");
-    } else if (look.period === "evening") {
-      this.periodText.setColor(Theme.inkMutedCss);
-      this.periodText.setBackgroundColor("#00000066");
-    } else {
-      this.periodText.setColor(Theme.ink);
-      this.periodText.setBackgroundColor(Theme.panelCss);
-    }
   }
 
   private resolveSpawn(): { x: number; y: number } {
@@ -724,15 +646,12 @@ export class TownScene extends Phaser.Scene {
     this.mae.setPaused(talking);
     this.mae.update(this.time.now, delta);
     this.refreshPeriodChrome();
-    this.refreshCoach();
 
     if (talking) {
       // Freeze player while talking; still refresh HP/pack badge
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
       this.controls.consumeAction();
-      // Hide coach while Mae Board is open
-      if (this.coach.isShowing()) this.coach.hideImmediate();
       return;
     }
 
@@ -750,11 +669,7 @@ export class TownScene extends Phaser.Scene {
     if (onFire || besideFire) {
       if (this.nearLabel !== "campfire") {
         this.nearLabel = "campfire";
-        this.hud.setHint(
-          onFire
-            ? "Press A (or walk onto) to rest — full heal"
-            : "Press A to rest at the campfire (full heal)",
-        );
+        this.hud.setHint(onFire ? "A · rest" : "A · rest");
       }
       if (onFire && !this.campfireWalkRestDone) {
         this.campfireWalkRestDone = true;
@@ -776,14 +691,9 @@ export class TownScene extends Phaser.Scene {
       const label = `enter:${enterable.buildingId}`;
       if (this.nearLabel !== label) {
         this.nearLabel = label;
-        const name = BUILDINGS[enterable.buildingId].name;
         const maeHome =
           enterable.buildingId === "maes_hut" && maeIsIndoors(true);
-        this.hud.setHint(
-          maeHome
-            ? `Press A to enter ${name} · Mae is inside`
-            : `Press A to enter ${name}`,
-        );
+        this.hud.setHint(maeHome ? "A · enter (Mae inside)" : "A · enter");
       }
       if (actionReady && this.controls.consumeAction()) {
         this.enterBuilding(enterable.buildingId);
@@ -797,7 +707,7 @@ export class TownScene extends Phaser.Scene {
     if (this.mae.isNear(this.player.x, this.player.y)) {
       if (this.nearLabel !== "npc") {
         this.nearLabel = "npc";
-        this.hud.setHint(`Press A to talk to ${NPC_NAME}`);
+        this.hud.setHint("A · talk");
       }
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
@@ -811,8 +721,9 @@ export class TownScene extends Phaser.Scene {
       const kind = nearest.getData("kind") as string;
       if (this.nearLabel !== kind) {
         this.nearLabel = kind;
-        const name = PORTAL_NAMES[kind] ?? kind;
-        this.hud.setHint(`Press A to enter ${name}`);
+        this.hud.setHint(
+          kind === "forest" ? "A · Forest" : kind === "cave" ? "A · Cave" : "A · go",
+        );
       }
       if (this.controls.consumeAction()) {
         this.leaveTo(kind);
@@ -820,7 +731,7 @@ export class TownScene extends Phaser.Scene {
     } else {
       if (this.nearLabel) {
         this.nearLabel = "";
-        this.hud.setHint(this.idleHint());
+        this.hud.setHint("");
       }
       this.controls.consumeAction();
     }
@@ -829,7 +740,6 @@ export class TownScene extends Phaser.Scene {
   private enterBuilding(buildingId: BuildingId): void {
     this.controls.destroy();
     this.dialogue.destroy();
-    this.coach.destroy();
     this.scene.start("Interior", {
       buildingId,
       returnX: this.player.x,
@@ -838,12 +748,6 @@ export class TownScene extends Phaser.Scene {
   }
 
   private openBuilderTalk(): void {
-    // D2 success: talking to Mae clears coach #1 and #3
-    const towardX = this.mae.sprite.x;
-    const towardY = this.mae.sprite.y;
-    if (this.coach.isShowing()) {
-      this.coach.dismissSuccess(towardX, towardY);
-    }
     GameState.markCoachMae();
     if (GameState.data.tutorial.firstForestReturn) {
       GameState.markCoachReturnMae();
@@ -855,11 +759,10 @@ export class TownScene extends Phaser.Scene {
         GameState.markCoachReturnMae();
         this.controls.destroy();
         this.dialogue.destroy();
-        this.coach.destroy();
         this.scene.start("Build");
       } else {
         this.nearLabel = "";
-        this.hud.setHint(this.idleHint());
+        this.hud.setHint("");
       }
     });
   }
@@ -867,112 +770,7 @@ export class TownScene extends Phaser.Scene {
   private leaveTo(kind: string): void {
     this.controls.destroy();
     this.dialogue.destroy();
-    this.coach.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
-  }
-
-  private onCoachSoftSkip(id: CoachMarkId): void {
-    if (id === "mae") GameState.markCoachMae();
-    else if (id === "forest") GameState.markCoachForest();
-    else if (id === "return") GameState.markCoachReturnMae();
-  }
-
-  /**
-   * D2: at most one coach scrap. Priority return (#3) > Mae (#1) > Forest (#2).
-   * Repositions every frame; only re-pulses when the active mark id changes.
-   */
-  private refreshCoach(): void {
-    if (!this.coach || this.dialogue.isOpen()) return;
-
-    const tut = GameState.data.tutorial;
-    const hasFire = GameState.hasCampfire();
-    const packUsed = GameState.totalItems();
-
-    type Desired = {
-      id: CoachMarkId;
-      title: string;
-      body: string;
-      chip: string;
-      x: number;
-      y: number;
-    };
-    let desired: Desired | null = null;
-
-    // #3 — Talk to Mae to rebuild (after first Forest return, before campfire)
-    if (tut.firstForestReturn && !tut.coachReturnMae && !hasFire) {
-      const anchor = this.coachMaeOrHutAnchor();
-      if (anchor) {
-        desired = {
-          id: "return",
-          title: "Rebuild",
-          body: "Talk to Mae · plant a Campfire",
-          chip: "M",
-          x: anchor.x,
-          y: anchor.y,
-        };
-      }
-    } else if (
-      !tut.coachMae &&
-      !hasFire &&
-      this.mae.isOutdoorsVisible()
-    ) {
-      // #1 — Talk to Mae (fresh save / no campfire yet — don't nag mid-saves)
-      desired = {
-        id: "mae",
-        title: "Start here",
-        body: "Walk to Mae · press A",
-        chip: "M",
-        x: this.mae.sprite.x,
-        y: this.mae.sprite.y - 48,
-      };
-    } else {
-      // #2 — Forest gate (after Mae, before fire / while pack empty)
-      const forestObsolete = hasFire && packUsed > THIN_PACK;
-      if (tut.coachMae && !tut.coachForest && !forestObsolete) {
-        desired = {
-          id: "forest",
-          title: "Gather mats",
-          body: "Forest gate · press A",
-          chip: "F",
-          x: this.forestGateWx,
-          y: this.forestGateWy - 40,
-        };
-      }
-    }
-
-    if (!desired) {
-      if (this.coach.isShowing()) this.coach.hideImmediate();
-      return;
-    }
-
-    // Follow Mae as she walks without re-triggering the spawn pulse
-    if (this.coach.current() === desired.id && this.coach.isShowing()) {
-      this.coach.reposition(desired.x, desired.y);
-      return;
-    }
-
-    this.coach.show(
-      {
-        id: desired.id,
-        title: desired.title,
-        body: desired.body,
-        chip: desired.chip,
-      },
-      desired.x,
-      desired.y,
-    );
-  }
-
-  private coachMaeOrHutAnchor(): { x: number; y: number } | null {
-    if (this.mae.isOutdoorsVisible()) {
-      return { x: this.mae.sprite.x, y: this.mae.sprite.y - 48 };
-    }
-    const hut = GameState.data.placements.find((p) => p.buildingId === "maes_hut");
-    if (!hut) return null;
-    const { w, h } = GameState.footprintFor(hut.buildingId, hut.rotation);
-    const cx = (hut.gx + w / 2) * TILE;
-    const doorY = (hut.gy + h) * TILE - 10;
-    return { x: cx, y: doorY - 36 };
   }
 }

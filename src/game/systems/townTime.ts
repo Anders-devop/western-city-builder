@@ -22,8 +22,22 @@ export type TownPeriod = "day" | "evening" | "night";
  */
 export const TOWN_DAY_CYCLE_MS = 9 * 60 * 1000;
 
+/**
+ * Full day→night loops before a harvested forage node respawns.
+ * Anders: trees/herbs must not come back quickly — several in-game days.
+ */
+export const FORAGE_REGROW_CYCLES = 3;
+
 /** Cross-fade strip + wash when the period changes (incl. DEBUG pin). */
 export const TOWN_PERIOD_TRANSITION_MS = 650;
+
+/**
+ * Monotonic in-game day index from wall clock (independent of DEBUG pin).
+ * Used for forage regrowth: harvested cycle + FORAGE_REGROW_CYCLES.
+ */
+export function getTownCycleIndex(nowMs: number = Date.now()): number {
+  return Math.floor(nowMs / TOWN_DAY_CYCLE_MS);
+}
 
 /** Thin full-bleed sky band (logical px) at screen top under HUD chrome. */
 export const SKY_STRIP_H = 36;

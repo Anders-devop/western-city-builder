@@ -22,7 +22,6 @@ import {
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { NpcDialogue } from "../ui/NpcDialogue";
-import { showSceneIntroOnce } from "../ui/SceneIntro";
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
 const MAP_W = 9;
@@ -171,17 +170,8 @@ export class InteriorScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
 
     this.controls = new TouchControls(this);
-    const hint = this.maePresent
-      ? "Stick to move · A near Mae to talk · door to leave"
-      : "Stick to look around · A at the door to leave";
-    this.hud = new Hud(this, hint);
+    this.hud = new Hud(this, "");
     this.dialogue = new NpcDialogue(this);
-    // First visit per building — no permanent room title chip
-    showSceneIntroOnce(
-      this,
-      `interior:${this.buildingId}`,
-      interior.title,
-    );
 
     // D5: soft indoor wash under HUD/stick (no sky strip indoors)
     const makeWash = () =>
@@ -201,14 +191,11 @@ export class InteriorScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
 
     this.time.delayedCall(ACTION_LOCK_MS, () => {
-      const maeAway =
-        this.buildingId === "maes_hut" && !maeIsIndoors(true);
-      const who = this.maePresent
-        ? `Mae is home · ${townPeriodLabel()}`
-        : maeAway
-          ? "Mae is out working the yard. Come back evening or night."
-          : `Inside: ${interior.title}`;
-      this.hud.flash(who);
+      if (this.maePresent) {
+        this.hud.flash(`Mae is home · ${townPeriodLabel()}`);
+      } else if (this.buildingId === "maes_hut" && !maeIsIndoors(true)) {
+        this.hud.flash("Mae is out — evening or night.");
+      }
     });
   }
 
@@ -308,7 +295,7 @@ export class InteriorScene extends Phaser.Scene {
       if (!this.nearMae) {
         this.nearMae = true;
         this.nearExit = false;
-        this.hud.setHint("Press A to talk to Foreman Mae");
+        this.hud.setHint("A · talk");
       }
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
@@ -327,7 +314,7 @@ export class InteriorScene extends Phaser.Scene {
     if (close) {
       if (!this.nearExit) {
         this.nearExit = true;
-        this.hud.setHint("Press A to return to town");
+        this.hud.setHint("A · town");
       }
       if (this.controls.consumeAction()) {
         this.leaveToTown();
@@ -335,18 +322,13 @@ export class InteriorScene extends Phaser.Scene {
     } else {
       if (this.nearExit) {
         this.nearExit = false;
-        this.hud.setHint(
-          this.maePresent
-            ? "Stick to move · A near Mae to talk · door to leave"
-            : "Stick to look around · A at the door to leave",
-        );
+        this.hud.setHint("");
       }
       this.controls.consumeAction();
     }
   }
 
   private openBuilderTalk(): void {
-    // D2: indoor Mae talk also clears coach #1 / #3
     GameState.markCoachMae();
     if (GameState.data.tutorial.firstForestReturn) {
       GameState.markCoachReturnMae();
@@ -360,11 +342,7 @@ export class InteriorScene extends Phaser.Scene {
         this.scene.start("Build");
       } else {
         this.nearMae = false;
-        this.hud.setHint(
-          this.maePresent
-            ? "Stick to move · A near Mae to talk · door to leave"
-            : "Stick to look around · A at the door to leave",
-        );
+        this.hud.setHint("");
       }
     });
   }

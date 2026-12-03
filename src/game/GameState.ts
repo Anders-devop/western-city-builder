@@ -121,6 +121,11 @@ export interface SaveData {
   tutorial: TutorialFlags;
   /** Scene title intros already played (brief banner, not permanent labels). */
   sceneIntros: SceneIntroFlags;
+  /**
+   * Forage node id → town cycle index when harvested.
+   * Respawns after FORAGE_REGROW_CYCLES full day loops.
+   */
+  forageHarvests: Record<string, number>;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -170,6 +175,18 @@ function normalizeSceneIntros(raw: unknown): SceneIntroFlags {
   return out;
 }
 
+/** nodeId → cycle index (number). Drop junk. */
+function normalizeForageHarvests(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k === "string" && typeof v === "number" && Number.isFinite(v)) {
+      out[k] = Math.floor(v);
+    }
+  }
+  return out;
+}
+
 function defaultSave(): SaveData {
   return {
     version: 2,
@@ -189,6 +206,7 @@ function defaultSave(): SaveData {
     status: null,
     tutorial: defaultTutorial(),
     sceneIntros: {},
+    forageHarvests: {},
   };
 }
 
@@ -320,6 +338,9 @@ class GameStateStore {
         sceneIntros: normalizeSceneIntros(
           (v2 as SaveData & { sceneIntros?: unknown }).sceneIntros,
         ),
+        forageHarvests: normalizeForageHarvests(
+          (v2 as SaveData & { forageHarvests?: unknown }).forageHarvests,
+        ),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -444,6 +465,24 @@ class GameStateStore {
     this.data.sceneIntros[key] = true;
     this.save();
     return true;
+  }
+
+  /** True when a forage node may appear (never harvested, or regrown). */
+  isForageNodeReady(
+    nodeId: string,
+    cycleIndex: number,
+    regrowCycles: number,
+  ): boolean {
+    const harvestedAt = this.data.forageHarvests[nodeId];
+    if (harvestedAt === undefined) return true;
+    return cycleIndex - harvestedAt >= regrowCycles;
+  }
+
+  /** Mark a forage node harvested on the given town cycle index. */
+  markForageHarvested(nodeId: string, cycleIndex: number): void {
+    if (!nodeId) return;
+    this.data.forageHarvests[nodeId] = cycleIndex;
+    this.save();
   }
 
   private setTutorialFlag(key: keyof TutorialFlags): void {

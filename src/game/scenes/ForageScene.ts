@@ -1,34 +1,38 @@
 /**
  * Nearby forage zone — peaceful pickups (wood, herbs, hide, light scrap)
  * with A6 light risk/reward: day/night drop variance + coyote dens.
- * Soft-cap vs Cave: no ore/relics here so deeper builds need a dungeon trip.
- * Early scrap is padded so Mae's first quest (Campfire) plus Stash still fit
- * in one Forest sweep.
- * Walk over nodes or press A when close; return portal takes you home.
+ * Larger map + slow regrowth (several day cycles). No world letter tags.
  */
 
 import Phaser from "phaser";
+import {
+  FORAGE_DEN_SPOTS,
+  FORAGE_MAP_H,
+  FORAGE_MAP_W,
+  FORAGE_NODE_DEFS,
+  FORAGE_TILE,
+} from "../data/forageMap";
 import { GameState } from "../GameState";
 import { MATERIALS, type MaterialId } from "../data/materials";
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import {
+  FORAGE_REGROW_CYCLES,
+  getTownCycleIndex,
   getTownPeriod,
   getTownPeriodLook,
   PERIOD_OVERLAY_DEPTH,
   TOWN_PERIOD_TRANSITION_MS,
-  townPeriodLabel,
   type TownPeriod,
   type TownPeriodLook,
 } from "../systems/townTime";
 import { ForageToast } from "../ui/ForageToast";
 import { Hud } from "../ui/Hud";
-import { showSceneIntroOnce } from "../ui/SceneIntro";
-import { Fonts, Theme } from "../ui/theme";
+import { Theme } from "../ui/theme";
 
-const TILE = 40;
-const MAP_W = 16;
-const MAP_H = 12;
+const TILE = FORAGE_TILE;
+const MAP_W = FORAGE_MAP_W;
+const MAP_H = FORAGE_MAP_H;
 
 /** Den proximity: warn toast + wake check. */
 const DEN_WARN_R = 110;
@@ -41,6 +45,7 @@ const ATTACK_REACH = 42;
 const ATTACK_COOLDOWN_MS = 320;
 
 interface NodeSpec {
+  id: string;
   x: number;
   y: number;
   mat: MaterialId;
@@ -70,11 +75,9 @@ export class ForageScene extends Phaser.Scene {
   private bonusToasted = false;
   /** Don't re-queue the same nip scrap while one is still "fresh". */
   private nipToastUntil = 0;
-  /** HUD period chip — updates when DEBUG pins / cycle advances. */
-  private periodChip!: Phaser.GameObjects.Text;
   /**
    * Same townTime wash as Town (Anders: Forest must read Day/Evening/Night).
-   * Dual-layer crossfade; no local light cutouts yet (no campfire/windows here).
+   * Dual-layer crossfade; no local light cutouts / no period chip / no titles.
    */
   private washLayers!: [
     Phaser.GameObjects.Rectangle,
@@ -88,7 +91,6 @@ export class ForageScene extends Phaser.Scene {
   }
 
   create(): void {
-    // Phaser reuses this scene — clear per-outing flags so re-entry toasts fire
     this.denWarned = false;
     this.densQuiet = false;
     this.bonusToasted = false;
@@ -96,7 +98,6 @@ export class ForageScene extends Phaser.Scene {
     this.nipToastUntil = 0;
     this.dens = [];
 
-    // D2 coach #2 success: entering Forest
     GameState.markCoachForest();
     this.entryPackTotal = GameState.totalItems();
     this.period = getTownPeriod();
@@ -112,20 +113,7 @@ export class ForageScene extends Phaser.Scene {
       }
     }
 
-    // No permanent map title / material letter / TOWN tags — HUD + toasts name things
-
-    // Period chip — tiny HUD (A6 time feel; not a world label)
-    this.periodChip = this.add
-      .text(this.scale.width - 12, 64, townPeriodLabel(this.period), {
-        fontFamily: Fonts.body,
-        fontSize: "11px",
-        color: Theme.ink,
-        backgroundColor: "#2E2118cc",
-        padding: { x: 5, y: 2 },
-      })
-      .setScrollFactor(0)
-      .setOrigin(1, 0.5)
-      .setDepth(PERIOD_OVERLAY_DEPTH + 20);
+    // No Sagebrush title, period chip, TOWN tag, or W/H/S letter tags
 
     this.pickups = this.physics.add.group();
     this.coyotes = this.physics.add.group();
@@ -138,11 +126,11 @@ export class ForageScene extends Phaser.Scene {
       ) as Phaser.Physics.Arcade.Sprite;
       spr.setDisplaySize(22, 22);
       spr.setTint(MATERIALS[n.mat].color);
+      spr.setData("id", n.id);
       spr.setData("mat", n.mat);
       spr.setData("amount", n.amount);
       spr.setImmovable(true);
       (spr.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
-      // Soft pulse so nodes read as "pick me up" on phone screens
       this.tweens.add({
         targets: spr,
         scale: 1.25,
@@ -167,18 +155,12 @@ export class ForageScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
 
     this.controls = new TouchControls(this);
-    this.hud = new Hud(
-      this,
-      "Flats: wood/hide/herbs + light scrap · metal depth is Cave · Town NW",
-    );
+    this.hud = new Hud(this, "");
     this.toast = new ForageToast(this);
-    // First visit only — never a permanent Sagebrush banner / letter tags
-    showSceneIntroOnce(this, "forage", "Sagebrush Flats · Forage");
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
-    // D5 / Anders: Forest uses the same period wash as Town (Day clear → dark Night)
     const makeWash = () =>
       this.add
         .rectangle(0, 0, this.scale.width, this.scale.height, 0x1a1410, 1)
@@ -198,17 +180,11 @@ export class ForageScene extends Phaser.Scene {
       this.nipFrom(obj as Phaser.Physics.Arcade.Sprite);
     });
 
-    // Toast once when period boosts this outing (not every pickup)
     this.time.delayedCall(350, () => this.toastPeriodBonus());
   }
 
-  /**
-   * Full outdoor wash (same alphas as Town). No light cutouts — flats have no
-   * campfire/windows; night should feel dark until you return to town fire.
-   */
   private refreshPeriodWash(instant = false): void {
     const look = getTownPeriodLook();
-    this.periodChip.setText(townPeriodLabel(look.period));
     if (this.appliedPeriod === look.period) return;
 
     const prev = this.appliedPeriod;
@@ -257,49 +233,38 @@ export class ForageScene extends Phaser.Scene {
   }
 
   /**
-   * Soft-cap vs Cave: no ore/relics. Scrap totals 3 so Campfire (1) + Stash (2)
-   * clear in one trip; wood totals 10 for campfire+stash wood costs.
-   * Evening/night add light +1 on herbs/hide (and night +1 scrap on one node)
-   * without introducing Cave mats.
+   * Stable catalog + regrowth filter. Evening/night bump herbs/hide/(night scrap).
    */
   private spawnNodes(): NodeSpec[] {
     const dusk = this.period === "evening" || this.period === "night";
     const night = this.period === "night";
-    const pool: Array<{ mat: MaterialId; amount: number }> = [
-      { mat: "wood", amount: 2 },
-      { mat: "wood", amount: 3 },
-      { mat: "herbs", amount: 2 + (dusk ? 1 : 0) },
-      { mat: "herbs", amount: 1 + (dusk ? 1 : 0) },
-      { mat: "hide", amount: 1 + (dusk ? 1 : 0) },
-      { mat: "hide", amount: 2 + (dusk ? 1 : 0) },
-      { mat: "scrap", amount: 2 },
-      { mat: "scrap", amount: 1 + (night ? 1 : 0) },
-      { mat: "wood", amount: 3 },
-      { mat: "wood", amount: 2 },
-    ];
-    const spots = [
-      [4, 3], [7, 2], [10, 4], [13, 3],
-      [5, 6], [8, 7], [12, 6], [14, 8],
-      [3, 9], [9, 10], [6, 4], [11, 9],
-    ];
-    return spots.slice(0, pool.length).map(([x, y], i) => ({
-      x: x!,
-      y: y!,
-      mat: pool[i]!.mat,
-      amount: pool[i]!.amount,
-    }));
+    const cycle = getTownCycleIndex();
+    const out: NodeSpec[] = [];
+    for (const def of FORAGE_NODE_DEFS) {
+      if (
+        !GameState.isForageNodeReady(def.id, cycle, FORAGE_REGROW_CYCLES)
+      ) {
+        continue;
+      }
+      let amount = def.amount;
+      if (dusk && (def.mat === "herbs" || def.mat === "hide")) amount += 1;
+      if (night && def.mat === "scrap" && def.id === "n13") amount += 1;
+      out.push({
+        id: def.id,
+        x: def.gx,
+        y: def.gy,
+        mat: def.mat,
+        amount,
+      });
+    }
+    return out;
   }
 
-  /** Two dens on the east flats — clear of the NW town portal + HUD band. */
   private spawnDens(): void {
-    this.dens = [
-      { x: 12.5, y: 5.5 },
-      { x: 13.5, y: 9.5 },
-    ];
+    this.dens = FORAGE_DEN_SPOTS.map((d) => ({ ...d }));
     for (const d of this.dens) {
       const wx = d.x * TILE;
       const wy = d.y * TILE;
-      // Brush pile / den marker (matte, no glow)
       const g = this.add.graphics().setDepth(4);
       g.fillStyle(0x4a3828, 0.95);
       g.fillCircle(wx, wy, 16);
@@ -308,7 +273,6 @@ export class ForageScene extends Phaser.Scene {
       g.fillCircle(wx + 5, wy - 3, 8);
       g.lineStyle(1, Theme.inkMuted, 0.55);
       g.strokeCircle(wx, wy, 16);
-      // Brush silhouette only — no permanent DEN text (risk toast warns)
     }
   }
 
@@ -355,9 +319,7 @@ export class ForageScene extends Phaser.Scene {
       });
     }
 
-    // Evening/night: wake on warn radius. Day: only if you linger in the den.
-    const wakeR =
-      this.period === "day" ? 48 : DEN_WARN_R;
+    const wakeR = this.period === "day" ? 48 : DEN_WARN_R;
     if (near < wakeR) {
       this.ensureCoyoteAwake();
     }
@@ -366,7 +328,6 @@ export class ForageScene extends Phaser.Scene {
   private ensureCoyoteAwake(): void {
     if (this.coyotes.countActive(true) > 0) return;
     if (this.densQuiet) return;
-    // Spawn from nearest den
     let best = this.dens[0]!;
     let bestD = Infinity;
     for (const d of this.dens) {
@@ -415,7 +376,6 @@ export class ForageScene extends Phaser.Scene {
 
   private nipFrom(enemy: Phaser.Physics.Arcade.Sprite): void {
     if (!enemy.active) return;
-    // Only toast when damage actually lands (invuln frames return early).
     const hpBefore = GameState.data.hp;
     const dead = this.player.tryHurt(
       enemy.getData("dmg") as number,
@@ -431,8 +391,6 @@ export class ForageScene extends Phaser.Scene {
       });
     }
     if (dead) {
-      // Soft death on flats — bounce home rather than softlock.
-      // Mirror portal exit so D2 coach #3 still fires if mats were gained.
       if (GameState.totalItems() > this.entryPackTotal) {
         GameState.markFirstForestReturn();
       }
@@ -482,20 +440,17 @@ export class ForageScene extends Phaser.Scene {
 
   private killCoyote(e: Phaser.Physics.Arcade.Sprite): void {
     e.destroy();
-    // Small hide drip — still Forest soft-cap (no ore/relics)
     const gained = GameState.gainMaterials({ hide: 1 });
     const got = gained.hide ?? 0;
     if (got > 0) {
       this.hud.flash(`+${got} Hide`);
     }
     this.hud.refresh();
-    // Clear beats a queued nip toast so the kill read isn't delayed
     this.toast.show({
       severity: "clear",
       message: "Trail goes quiet",
       interrupt: true,
     });
-    // Brief quiet so a dens linger doesn't instantly re-wake
     this.densQuiet = true;
     this.time.delayedCall(4500, () => {
       this.densQuiet = false;
@@ -504,18 +459,18 @@ export class ForageScene extends Phaser.Scene {
 
   private collect(spr: Phaser.Physics.Arcade.Sprite): void {
     if (!spr.active) return;
+    const id = spr.getData("id") as string;
     const mat = spr.getData("mat") as MaterialId;
     const amount = spr.getData("amount") as number;
     const gained = GameState.gainMaterials({ [mat]: amount });
     const got = gained[mat] ?? 0;
+    GameState.markForageHarvested(id, getTownCycleIndex());
     spr.destroy();
     if (got > 0) {
       this.hud.flash(`+${got} ${MATERIALS[mat].name}`);
     } else {
       this.hud.flash("Pack full — build a Stash Shed!");
     }
-    // After the flats are nearly empty, nudge the Cave so Forest doesn't
-    // feel like the whole economy (phone-friendly one-liner, not a softlock).
     const left = this.pickups.countActive(true);
     if (left <= 2 && GameState.data.dungeon.deepestFloor < 1) {
       this.time.delayedCall(700, () => {
@@ -563,9 +518,8 @@ export class ForageScene extends Phaser.Scene {
       this.homePortal.y,
     );
     if (distHome < 48) {
-      this.hud.setHint("Press A to return to town");
+      this.hud.setHint("A · town");
       if (this.controls.consumeAction()) {
-        // D2: first Forest → Town with any mats gained this outing
         if (GameState.totalItems() > this.entryPackTotal) {
           GameState.markFirstForestReturn();
         }
@@ -574,7 +528,7 @@ export class ForageScene extends Phaser.Scene {
         this.scene.start("Town");
       }
     } else {
-      // A priority: coyote in reach > nearby node pickup
+      this.hud.setHint("");
       const foe = this.nearestCoyoteInReach();
       if (foe && this.controls.consumeAction()) {
         if (this.attackCooldown <= 0) this.swingAttack();
@@ -601,7 +555,6 @@ export class ForageScene extends Phaser.Scene {
       if (nearest && this.controls.consumeAction()) {
         this.collect(nearest);
       } else if (this.controls.consumeAction()) {
-        // Swing into empty air / wake dens if a coyote is nearby but out of reach
         if (this.attackCooldown <= 0 && this.coyotes.countActive(true) > 0) {
           this.swingAttack();
         }

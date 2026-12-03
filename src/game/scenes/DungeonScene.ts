@@ -22,7 +22,6 @@ import {
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
-import { showSceneIntroOnce } from "../ui/SceneIntro";
 import {
   generateDungeon,
   type DungeonMap,
@@ -222,19 +221,8 @@ export class DungeonScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     const streak = GameState.data.dungeon.continueStreak;
     const bonusPct = continueLootBonusPercent(streak);
-    const bonusBit = bonusPct > 0 ? ` · loot +${bonusPct}%` : "";
-    const goalBit = this.milestone
-      ? ` · BOSS: ${this.milestone.boss.name}`
-      : ` · ${GameState.depthGoalText()}`;
-    // Context line: what A does when nothing is specially nearby
-    this.idleHint = `Canyon floor ${this.floor}${goalBit}${bonusBit} · A = attack`;
-    this.hud = new Hud(this, this.idleHint);
-    // First visit per floor — no permanent EXIT/OUT/MAP letter tags
-    showSceneIntroOnce(
-      this,
-      `dungeon:${this.floor}`,
-      `Redrock Canyon · Floor ${this.floor}`,
-    );
+    this.idleHint = "";
+    this.hud = new Hud(this, "");
 
     if (GameState.hasBenefit("dungeonHint")) {
       this.hintArrow = this.add
@@ -248,15 +236,11 @@ export class DungeonScene extends Phaser.Scene {
       const first = GameState.canClaimMilestone(this.floor);
       this.hud.flash(
         first
-          ? `Milestone! Defeat ${this.milestone.boss.name}, then EXIT.`
-          : `${this.milestone.boss.name} again — beat them to clear.`,
+          ? `Boss: ${this.milestone.boss.name}`
+          : `${this.milestone.boss.name} again`,
       );
     } else if (bonusPct > 0) {
-      this.hud.flash(`Continue streak · loot +${bonusPct}% this floor.`);
-    } else if (GameState.hasBenefit("dungeonHint")) {
-      this.hud.flash("Watchtower tip: arrow points toward the deeper EXIT.");
-    } else {
-      this.hud.flash("OUT gate at the entrance returns to town.");
+      this.hud.flash(`Loot +${bonusPct}% this floor`);
     }
 
     this.revealAroundPlayer(true);
@@ -353,15 +337,8 @@ export class DungeonScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(UI_DEPTH);
 
-    this.minimapTitle = this.add
-      .text(x + w / 2, y - 2, "Map", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "11px",
-        color: "#c4a574",
-      })
-      .setOrigin(0.5, 1)
-      .setScrollFactor(0)
-      .setDepth(UI_DEPTH + 1);
+    // No "Map" title chip — minimap graphic only
+    this.minimapTitle = undefined;
 
     this.minimapGfx = this.add
       .graphics()
@@ -482,11 +459,11 @@ export class DungeonScene extends Phaser.Scene {
               : kind === "coyote"
                 ? "coyote"
                 : "foe";
-        this.hud.setHint(`A = attack ${label}`);
+        this.hud.setHint(`A · ${label}`);
       } else if (chestInRange) {
-        this.hud.setHint("A = open chest");
+        this.hud.setHint("A · chest");
       } else if (!(nearExit && this.bossAlive)) {
-        this.hud.setHint(this.idleHint);
+        this.hud.setHint("");
       }
     }
 
