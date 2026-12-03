@@ -1,6 +1,6 @@
 # Feature pipeline
 
-Updated: 2026-12-03 (Europe/Copenhagen) ~21:45
+Updated: 2026-12-03 (Europe/Copenhagen) ~23:55
 
 ## Stages
 
@@ -23,19 +23,19 @@ Only **one** major gameplay feature should be *Assigned* at a time unless the wo
 | ID | Concept | Status | Artifact |
 |----|---------|--------|----------|
 | D1 | Shared visual language (*Saloon Board*) | **In PR #16** — playtest | `cursor/d1-saloon-board-ui-5c89` |
-| WES-23 / A1d | **Georama lure** | **Game testing: C > B > A — C recommended**; await **Anders confirm** before merge | Project `docs/wes-23-lure-three-way-result.md` |
+| WES-23 / A1d | **Georama lure** | **Anders confirmed Lure C** — hold raw #23; ship-gate polish | Project `docs/lure-c-post-confirm-consult.md` + `wes-23-lure-three-way-result.md` |
 
-### WES-23 variants (prototypes shipped for compare)
+### WES-23 variants (prototypes)
 
 | Track | Fantasy | Rank / next |
 |-------|---------|-------------|
-| **Lure A** #20 | Catalog places **finished** building; resident moves in | 3rd — keep celebration polish for hybrid |
-| **Lure B** #24 | **Sized lot** only; specialist builds | 2nd — checklist explicitness for hybrid |
-| **Lure C** #23 | Catalog **scaffold** → gather → resident finishes | **1st — recommended live rule** after Anders confirms |
+| **Lure A** #20 | Catalog places **finished** building; resident moves in | 3rd — **close/cancel** (keep toast polish for hybrid backlog) |
+| **Lure B** #24 | **Sized lot** only; specialist builds | 2nd — **close/cancel** (keep checklist explicitness for hybrid) |
+| **Lure C** #23 | Catalog **scaffold** → gather → resident finishes | **Winner** — **do not merge raw**; open ship-gate PR (slow day-aware build · all ops buildings · resident routines) |
 
-Optional hybrid (not blocking): C’s site+actor + B’s checklist clarity + A’s toast polish. **Do not merge** until Anders confirms.
+Optional hybrid (not blocking ship-gate): C’s site+actor + B’s checklist clarity + A’s toast polish timed after a construction stage.
 
-## Next wave (after merges / after Anders confirms Lure C)
+## Next wave (after merges / after Lure C ship-gate)
 
 | ID | Concept | Priority | Agent |
 |----|---------|----------|-------|
