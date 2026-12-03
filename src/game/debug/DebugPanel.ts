@@ -231,7 +231,40 @@ class DebugPanel {
     });
     rowY += 52;
 
+    addBtn("Force barkeeper lure", 0x5a3a22, () => this.forceLure());
+    addBtn("Clear lure lots", 0x4a3a28, () => this.clearLureLots());
+
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+  }
+
+  private forceLure(): void {
+    const msg = GameState.debugForceLure();
+    this.flash(msg);
+    this.closePanel();
+    const key = this.scene.scene.key;
+    this.scene.time.delayedCall(80, () => {
+      if (key === "Build") {
+        this.scene.scene.restart({ flash: msg });
+      } else {
+        this.scene.scene.start("Town", { skipHeal: true });
+      }
+    });
+  }
+
+  private clearLureLots(): void {
+    const msg = GameState.debugResetLure();
+    this.flash(msg);
+    this.closePanel();
+    const key = this.scene.scene.key;
+    this.scene.time.delayedCall(80, () => {
+      if (key === "Build") {
+        this.scene.scene.restart({ flash: msg });
+      } else if (key === "Town" || key === "Interior") {
+        this.scene.scene.start("Town", { skipHeal: true });
+      } else {
+        this.hooks.onRefresh?.();
+      }
+    });
   }
 
   private setTownPeriod(period: TownPeriod): void {

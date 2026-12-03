@@ -20,11 +20,11 @@ import { GameState } from "../GameState";
 /** Prefer these early rebuilds when the town is still empty / thin. */
 const STARTER_ORDER: BuildingId[] = [
   "stash",
+  "well",
   "workshop",
   "watchtower",
   "maes_hut",
-  "well",
-  "saloon",
+  // Saloon is Lure B locked — Mae coaches the lot path instead of catalog place
   "trading_post",
 ];
 
@@ -52,8 +52,9 @@ export function buildAdvice(): BuildAdvice {
     "Loop: Forest (quick mats) → Cave (deeper haul) → talk to me → rebuild the town.";
 
   const missing = STARTER_ORDER.filter((id) => !owned.has(id));
-  // Any catalog building not in starter order (future-proof)
+  // Any catalog building not in starter order (future-proof) — skip lure-locked
   for (const def of BUILDING_LIST) {
+    if (def.id === "saloon") continue;
     if (!owned.has(def.id) && !missing.includes(def.id)) missing.push(def.id);
   }
 

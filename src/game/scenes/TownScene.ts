@@ -9,6 +9,7 @@
 import Phaser from "phaser";
 import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
 import { isEnterable } from "../data/interiors";
+import { lotFootprint } from "../data/lureRecipes";
 import { MAP_H, MAP_W, TILE, footprintTiles } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
@@ -51,6 +52,10 @@ export class TownScene extends Phaser.Scene {
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
   private periodText!: Phaser.GameObjects.Text;
+  /** Dashed lot outlines + construction staging graphics (Lure B). */
+  private lotGfx!: Phaser.GameObjects.Graphics;
+  private constructionGfx!: Phaser.GameObjects.Graphics;
+  private lastLureToastAt = 0;
 
   constructor() {
     super("Town");
@@ -97,6 +102,11 @@ export class TownScene extends Phaser.Scene {
         .setDisplaySize(TILE - 2, TILE - 2)
         .setAngle(road.rotation);
     }
+
+    // Lure B lots — dashed outline only in live Town (no nails, no "Lot" label)
+    this.lotGfx = this.add.graphics().setDepth(2);
+    this.constructionGfx = this.add.graphics().setDepth(7);
+    this.drawLots();
 
     // Border fence
     for (let x = 0; x < MAP_W; x++) {
@@ -218,6 +228,148 @@ export class TownScene extends Phaser.Scene {
         `Town · ${period}: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
       );
     }
+
+    // Finish mid-build on return; delay *starting* a new lure so the arrival
+    // toast isn't immediately overwritten by the Mae proximity hint.
+    this.bootstrapLure();
+  }
+
+  /** Soft dashed lot outlines — WES-22: no permanent world labels. */
+  private drawLots(): void {
+    this.lotGfx.clear();
+    for (const lot of GameState.data.lots) {
+      const { w, h } = lotFootprint(lot.size, lot.rotation);
+      const x = lot.gx * TILE + 4;
+      const y = lot.gy * TILE + 4;
+      const ww = w * TILE - 8;
+      const hh = h * TILE - 8;
+      this.lotGfx.lineStyle(2, 0xc4893a, 0.85);
+      // Phaser 3 dashed rect via short segments
+      this.strokeDashedRect(this.lotGfx, x, y, ww, hh, 6, 4);
+      if (lot.reservedFor) {
+        const def = BUILDINGS[lot.reservedFor];
+        this.lotGfx.fillStyle(def.color, 0.35);
+        this.lotGfx.fillRect(x + 4, y + 4, ww - 8, hh - 8);
+      }
+    }
+  }
+
+  private strokeDashedRect(
+    g: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    dash: number,
+    gap: number,
+  ): void {
+    const drawEdge = (
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+    ): void => {
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      const steps = Math.max(1, Math.floor(len / (dash + gap)));
+      for (let i = 0; i < steps; i++) {
+        const a = i / steps;
+        const b = Math.min(1, (i + dash / (dash + gap)) / steps);
+        g.lineBetween(
+          x0 + dx * a,
+          y0 + dy * a,
+          x0 + dx * b,
+          y0 + dy * b,
+        );
+      }
+    };
+    drawEdge(x, y, x + w, y);
+    drawEdge(x + w, y, x + w, y + h);
+    drawEdge(x + w, y + h, x, y + h);
+    drawEdge(x, y + h, x, y);
+  }
+
+  private bootstrapLure(): void {
+    const c = GameState.data.lure.construction;
+    if (c && Date.now() - c.startedAt >= 5000) {
+      const done = GameState.finishLureConstruction();
+      if (done.toast) this.hud.flash(done.toast);
+      // Rebuild scene so the new Saloon collider/sprite appears
+      if (done.completed) {
+        this.time.delayedCall(400, () => {
+          this.controls.destroy();
+          this.dialogue.destroy();
+          this.scene.restart({ skipHeal: true });
+        });
+      }
+      this.drawLots();
+      this.drawConstruction();
+      return;
+    }
+    this.drawLots();
+    this.drawConstruction();
+    // Brief delay so HUD flash isn't eaten by "Press A to talk to Mae"
+    this.time.delayedCall(600, () => {
+      if (GameState.data.lure.construction) return;
+      const started = GameState.tryStartLureConstruction();
+      if (started) {
+        this.hud.flash(started);
+        this.lastLureToastAt = this.time.now;
+        this.pulseConstructionLot();
+        this.drawLots();
+        this.drawConstruction();
+      }
+    });
+  }
+
+  private pulseConstructionLot(): void {
+    const c = GameState.data.lure.construction;
+    if (!c) return;
+    const lot = GameState.data.lots.find((l) => l.id === c.lotId);
+    if (!lot) return;
+    const { w, h } = lotFootprint(lot.size, lot.rotation);
+    const cx = (lot.gx + w / 2) * TILE;
+    const cy = (lot.gy + h / 2) * TILE;
+    const flash = this.add
+      .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, 0xe8a050, 0.35)
+      .setDepth(8);
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 400,
+      yoyo: true,
+      repeat: 2,
+      onComplete: () => flash.destroy(),
+    });
+  }
+
+  private drawConstruction(): void {
+    this.constructionGfx.clear();
+    const c = GameState.data.lure.construction;
+    if (!c) return;
+    const lot = GameState.data.lots.find((l) => l.id === c.lotId);
+    if (!lot) return;
+    const { w, h } = lotFootprint(lot.size, lot.rotation);
+    const cx = (lot.gx + w / 2) * TILE;
+    const cy = (lot.gy + h / 2) * TILE;
+    // Grow silhouette in 3 stages
+    const scale = 0.35 + c.stage * 0.25;
+    const color = BUILDINGS.saloon.color;
+    this.constructionGfx.fillStyle(color, 0.55 + c.stage * 0.15);
+    this.constructionGfx.fillRect(
+      cx - (w * TILE * scale) / 2,
+      cy - (h * TILE * scale) / 2,
+      w * TILE * scale,
+      h * TILE * scale,
+    );
+    this.constructionGfx.lineStyle(2, 0xe8a050, 0.9);
+    this.constructionGfx.strokeRect(
+      lot.gx * TILE + 4,
+      lot.gy * TILE + 4,
+      w * TILE - 8,
+      h * TILE - 8,
+    );
   }
 
   private hasMaeHut(): boolean {
@@ -366,6 +518,9 @@ export class TownScene extends Phaser.Scene {
     this.mae.update(this.time.now, delta);
     this.refreshPeriodLabel();
 
+    // Lure B construction tick (even while talking so staging continues)
+    this.tickLure();
+
     if (talking) {
       // Freeze player while talking; still refresh HP/pack badge
       this.player.move(new Phaser.Math.Vector2(0, 0));
@@ -444,6 +599,41 @@ export class TownScene extends Phaser.Scene {
       returnX: this.player.x,
       returnY: this.player.y,
     });
+  }
+
+  private tickLure(): void {
+    // Try start when conditions flip (e.g. after Build yard return)
+    if (!GameState.data.lure.construction) {
+      const started = GameState.tryStartLureConstruction();
+      if (started && this.time.now - this.lastLureToastAt > 800) {
+        this.hud.flash(started);
+        this.lastLureToastAt = this.time.now;
+        this.pulseConstructionLot();
+        this.drawLots();
+      }
+    }
+
+    const before = GameState.data.lure.construction?.stage;
+    const result = GameState.tickLureConstruction();
+    if (result.stageChanged) {
+      this.drawConstruction();
+      this.drawLots();
+    }
+    if (result.completed) {
+      if (result.toast) this.hud.flash(result.toast);
+      this.time.delayedCall(350, () => {
+        this.controls.destroy();
+        this.dialogue.destroy();
+        this.scene.restart({ skipHeal: true });
+      });
+      return;
+    }
+    if (
+      GameState.data.lure.construction &&
+      before !== GameState.data.lure.construction.stage
+    ) {
+      this.drawConstruction();
+    }
   }
 
   private openBuilderTalk(): void {

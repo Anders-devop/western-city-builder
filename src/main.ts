@@ -18,9 +18,9 @@ const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: "game-root",
   backgroundColor: "#1a1410",
-  // Portrait-ish logical size; Scale.FIT letterboxes on any phone
+  // Portrait phone canvas (WES-23 playtest constant 390×780)
   width: 390,
-  height: 700,
+  height: 780,
   pixelArt: true,
   physics: {
     default: "arcade",

@@ -19,9 +19,16 @@ import {
   effectiveRecipe,
   getPlaceable,
   nextRotation,
+  type BuildingId,
   type PlaceableId,
   type Rotation,
 } from "../data/buildings";
+import {
+  isLureLockedBuilding,
+  lotFootprint,
+  lotSizeLabel,
+  type LotSize,
+} from "../data/lureRecipes";
 import {
   MATERIALS,
   canAfford,
@@ -37,23 +44,31 @@ import {
 } from "../data/townGrid";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
+import { focusLure } from "../systems/lureAdvisor";
 
 /** Compact tile size so the full town fits in the build UI */
 const GRID = 24;
 const GRID_OX = 48;
-const GRID_OY = 88;
+/** Room for title + hint + lot size chips above the dollhouse grid */
+const GRID_OY = 102;
 
-type EditKind = "building" | "road";
+const LOT_SIZES: LotSize[] = ["1x1", "2x1", "2x2"];
+
+type EditKind = "building" | "road" | "lot";
 
 interface EditingTarget {
   kind: EditKind;
   id: number;
-  placeableId: PlaceableId;
+  placeableId?: PlaceableId;
+  lotSize?: LotSize;
 }
 
 /** Passed through scene.restart so keep-placing / edit selection survive a redraw. */
 interface BuildResumeData {
   resumePlaceable?: PlaceableId;
+  /** Enter Lot stake mode (sized empty footprint). */
+  resumeLotStake?: boolean;
+  resumeLotSize?: LotSize;
   resumeEdit?: EditingTarget;
   relocating?: boolean;
   ghostGx?: number;
@@ -65,6 +80,9 @@ interface BuildResumeData {
 export class BuildScene extends Phaser.Scene {
   /** Catalog pick for brand-new placement */
   private selected: PlaceableId | null = null;
+  /** Lot stake mode — place a sized empty footprint (Lure B) */
+  private lotStaking = false;
+  private lotSize: LotSize = "2x2";
   /** Already-placed piece under edit / move */
   private editing: EditingTarget | null = null;
   /** True while dragging an existing piece to a new cell */
@@ -80,7 +98,9 @@ export class BuildScene extends Phaser.Scene {
   private rotateBtn!: Phaser.GameObjects.Text;
   private moveBtn!: Phaser.GameObjects.Text;
   private cancelBtn!: Phaser.GameObjects.Text;
+  private clearLotBtn!: Phaser.GameObjects.Text;
   private hint!: Phaser.GameObjects.Text;
+  private sizeChipTexts: Phaser.GameObjects.Text[] = [];
 
   constructor() {
     super("Build");
@@ -93,11 +113,14 @@ export class BuildScene extends Phaser.Scene {
     // Phaser keeps class fields across scene.restart — always clear, then
     // re-apply only what the resume payload explicitly asks for.
     this.selected = null;
+    this.lotStaking = false;
+    this.lotSize = "2x2";
     this.editing = null;
     this.relocating = false;
     this.ghostGx = 3;
     this.ghostGy = 3;
     this.ghostRotation = 0;
+    this.sizeChipTexts = [];
 
     this.add
       .rectangle(0, 0, width, height, 0x1a1410, 0.92)
@@ -116,7 +139,7 @@ export class BuildScene extends Phaser.Scene {
       .text(
         width / 2,
         36,
-        "Pick below · or tap a placed piece to rotate / move",
+        "Pick below · Lot stake · or tap a placed piece / lot",
         {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "10px",
@@ -127,18 +150,24 @@ export class BuildScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
 
-    this.add.text(12, 52, this.invLine(), {
+    // Compact pack line — chips sit on the next row so they don't overlap mats
+    this.add.text(12, 48, this.invLine(), {
       fontFamily: "Trebuchet MS, sans-serif",
-      fontSize: "11px",
+      fontSize: "10px",
       color: "#e8d5b5",
       wordWrap: { width: width - 24 },
     });
+
+    // Size chips for Lot stake (under header Board strip — not over the grid)
+    this.drawSizeChips(width);
 
     // Restore edit/place selection before drawing so strokes match state
     if (data?.resumeEdit) {
       this.editing = data.resumeEdit;
       this.relocating = !!data.relocating;
       this.selected = null;
+      this.lotStaking = data.resumeEdit.kind === "lot";
+      if (data.resumeEdit.lotSize) this.lotSize = data.resumeEdit.lotSize;
       if (typeof data.ghostGx === "number") this.ghostGx = data.ghostGx;
       if (typeof data.ghostGy === "number") this.ghostGy = data.ghostGy;
       if (typeof data.ghostRotation === "number") {
@@ -146,10 +175,21 @@ export class BuildScene extends Phaser.Scene {
       } else {
         this.syncGhostFromEdit();
       }
+    } else if (data?.resumeLotStake) {
+      this.lotStaking = true;
+      this.lotSize = data.resumeLotSize ?? "2x2";
+      if (typeof data.ghostGx === "number") this.ghostGx = data.ghostGx;
+      if (typeof data.ghostGy === "number") this.ghostGy = data.ghostGy;
+      if (typeof data.ghostRotation === "number") {
+        this.ghostRotation = data.ghostRotation;
+      }
     } else if (data?.resumePlaceable) {
       const def = getPlaceable(data.resumePlaceable);
+      const locked =
+        def.kind === "building" && isLureLockedBuilding(def.id as BuildingId);
       const stillOk =
-        !def.unique || !GameState.ownedBuildings().includes(def.id as never);
+        !locked &&
+        (!def.unique || !GameState.ownedBuildings().includes(def.id as never));
       if (stillOk) {
         this.selected = data.resumePlaceable;
         if (typeof data.ghostGx === "number") this.ghostGx = data.ghostGx;
@@ -190,11 +230,19 @@ export class BuildScene extends Phaser.Scene {
       "#5a3a22",
     );
     this.cancelBtn.setVisible(false);
+    this.clearLotBtn = this.makeActionBtn(
+      width * 0.55,
+      btnY + 38,
+      "CLEAR stake",
+      "#6b2020",
+    );
+    this.clearLotBtn.setVisible(false);
 
     this.rotateBtn.on("pointerdown", () => this.tryRotate());
     this.placeBtn.on("pointerdown", () => this.tryConfirm());
     this.moveBtn.on("pointerdown", () => this.beginRelocate());
     this.cancelBtn.on("pointerdown", () => this.cancelEdit());
+    this.clearLotBtn.on("pointerdown", () => this.clearSelectedLot());
 
     // Extra gap so CANCEL (btnY+38) does not cover the first catalog row
     this.drawCatalog(gridBottom + 108);
@@ -218,7 +266,7 @@ export class BuildScene extends Phaser.Scene {
       if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return;
       if (p.y > gridBottom) return;
 
-      if (this.selected || this.relocating) {
+      if (this.selected || this.lotStaking || this.relocating) {
         this.ghostGx = gx;
         this.ghostGy = gy;
         this.refreshGhost();
@@ -249,24 +297,32 @@ export class BuildScene extends Phaser.Scene {
     }
 
     if (this.editing) {
-      const def = getPlaceable(this.editing.placeableId);
+      const label =
+        this.editing.kind === "lot"
+          ? `Lot ${lotSizeLabel(this.editing.lotSize ?? this.lotSize)}`
+          : getPlaceable(this.editing.placeableId!).name;
       this.hint.setText(
         this.relocating
           ? "Relocate · tap grid · CONFIRM (free, no mats)"
-          : "Editing placed piece · ROTATE / MOVE / CANCEL",
+          : this.editing.kind === "lot"
+            ? "Editing lot · ROTATE / MOVE / CLEAR stake"
+            : "Editing placed piece · ROTATE / MOVE / CANCEL",
       );
       if (!data?.flash) {
         this.status.setText(
           this.relocating
-            ? `Moving ${def.name}: tap a new tile, ROTATE, then CONFIRM.`
-            : `${def.name}: ROTATE in place, or MOVE to a new tile (free).`,
+            ? `Moving ${label}: tap a new tile, ROTATE, then CONFIRM.`
+            : `${label}: ROTATE in place, or MOVE to a new tile (free).`,
         );
       }
+    } else if (this.lotStaking) {
+      this.hint.setText("Lot stake · pick size · ROTATE · PLACE stake");
     } else if (this.selected) {
       this.hint.setText("Placing new · ROTATE · PLACE / A");
     }
 
     this.highlightCatalog();
+    this.refreshSizeChips();
     this.refreshActionButtons();
     this.refreshGhost();
 
@@ -311,8 +367,81 @@ export class BuildScene extends Phaser.Scene {
     return `Materials: ${bits}`;
   }
 
+  private drawSizeChips(width: number): void {
+    // Sit below the materials line (y≈48–58) and above GRID_OY
+    const y = 78;
+    this.add
+      .text(10, y, "Lot", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "11px",
+        color: "#a89070",
+      })
+      .setOrigin(0, 0.5);
+
+    LOT_SIZES.forEach((size, i) => {
+      const x = 48 + i * 70;
+      const chip = this.add
+        .text(x, y, lotSizeLabel(size), {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "12px",
+          color: "#f0d9b5",
+          backgroundColor: "#2a2118",
+          padding: { x: 12, y: 7 },
+        })
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+      chip.setData("lotSize", size);
+      chip.on("pointerdown", () => {
+        this.lotSize = size;
+        if (this.lotStaking || this.editing?.kind === "lot") {
+          this.refreshSizeChips();
+          this.refreshGhost();
+        } else {
+          // Enter stake mode with this size
+          this.scene.restart({
+            resumeLotStake: true,
+            resumeLotSize: size,
+            ghostGx: this.ghostGx,
+            ghostGy: this.ghostGy,
+            ghostRotation: 0,
+            flash: `Lot stake ${lotSizeLabel(size)} — tap grid, then PLACE stake.`,
+          } satisfies BuildResumeData);
+        }
+      });
+      this.sizeChipTexts.push(chip);
+    });
+    void width;
+  }
+
+  private refreshSizeChips(): void {
+    for (const chip of this.sizeChipTexts) {
+      const size = chip.getData("lotSize") as LotSize;
+      const selected =
+        size === this.lotSize &&
+        (this.lotStaking || this.editing?.kind === "lot");
+      chip.setStyle({
+        color: selected ? "#fff8e7" : "#f0d9b5",
+        backgroundColor: selected ? "#6b4a28" : "#2a2118",
+      });
+      if (selected) {
+        chip.setStroke("#c4893a", 2);
+      } else {
+        chip.setStroke("#00000000", 0);
+      }
+    }
+  }
+
   private syncGhostFromEdit(): void {
     if (!this.editing) return;
+    if (this.editing.kind === "lot") {
+      const live = GameState.data.lots.find((l) => l.id === this.editing!.id);
+      if (!live) return;
+      this.ghostGx = live.gx;
+      this.ghostGy = live.gy;
+      this.ghostRotation = live.rotation;
+      this.lotSize = live.size;
+      return;
+    }
     const live =
       this.editing.kind === "building"
         ? GameState.data.placements.find((p) => p.id === this.editing!.id)
@@ -349,6 +478,38 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private drawExistingPieces(): void {
+    // Lots under buildings — dashed accent outline + corner nails (Build only)
+    for (const lot of GameState.data.lots) {
+      const { w, h } = lotFootprint(lot.size, lot.rotation);
+      const cx = GRID_OX + (lot.gx + w / 2) * GRID;
+      const cy = GRID_OY + (lot.gy + h / 2) * GRID;
+      const selected =
+        this.editing?.kind === "lot" && this.editing.id === lot.id;
+      if (selected && this.relocating) continue;
+      this.add
+        .rectangle(cx, cy, w * GRID - 3, h * GRID - 3, 0x2a2118, 0.35)
+        .setStrokeStyle(selected ? 3 : 2, selected ? 0xffe08a : 0xc4893a);
+      // Corner nails (edit context only)
+      const left = GRID_OX + lot.gx * GRID + 3;
+      const top = GRID_OY + lot.gy * GRID + 3;
+      const right = GRID_OX + (lot.gx + w) * GRID - 3;
+      const bottom = GRID_OY + (lot.gy + h) * GRID - 3;
+      for (const [nx, ny] of [
+        [left, top],
+        [right, top],
+        [left, bottom],
+        [right, bottom],
+      ] as const) {
+        this.add.circle(nx, ny, 2, 0xc4893a, 0.95);
+      }
+      if (lot.reservedFor) {
+        const def = BUILDINGS[lot.reservedFor];
+        this.add
+          .rectangle(cx, cy, w * GRID - 10, h * GRID - 10, def.color, 0.45)
+          .setStrokeStyle(1, def.color, 0.6);
+      }
+    }
+
     for (const road of GameState.data.roads) {
       const def = ROADS[road.roadId];
       const px = GRID_OX + road.gx * GRID + GRID / 2;
@@ -412,17 +573,35 @@ export class BuildScene extends Phaser.Scene {
     if (road) {
       return { kind: "road", id: road.id, placeableId: road.roadId };
     }
+    const lot = GameState.lotAt(gx, gy);
+    if (lot) {
+      return { kind: "lot", id: lot.id, lotSize: lot.size };
+    }
     return null;
   }
 
   /** Select a placed piece and redraw so the gold stroke is reliable. */
   private selectExisting(target: EditingTarget): void {
+    if (target.kind === "lot") {
+      const live = GameState.data.lots.find((l) => l.id === target.id);
+      if (!live) return;
+      this.scene.restart({
+        resumeEdit: target,
+        relocating: false,
+        ghostGx: live.gx,
+        ghostGy: live.gy,
+        ghostRotation: live.rotation,
+        resumeLotSize: live.size,
+        flash: `Lot ${lotSizeLabel(live.size)} selected — ROTATE, MOVE, or CLEAR.`,
+      } satisfies BuildResumeData);
+      return;
+    }
     const live =
       target.kind === "building"
         ? GameState.data.placements.find((p) => p.id === target.id)
         : GameState.data.roads.find((r) => r.id === target.id);
     if (!live) return;
-    const def = getPlaceable(target.placeableId);
+    const def = getPlaceable(target.placeableId!);
     this.scene.restart({
       resumeEdit: target,
       relocating: false,
@@ -436,24 +615,42 @@ export class BuildScene extends Phaser.Scene {
   private beginRelocate(): void {
     if (!this.editing) {
       this.status.setColor("#e8a090");
-      this.status.setText("Tap a placed building or road first.");
+      this.status.setText("Tap a placed building, road, or lot first.");
       return;
     }
-    const def = getPlaceable(this.editing.placeableId);
+    const label =
+      this.editing.kind === "lot"
+        ? `Lot ${lotSizeLabel(this.editing.lotSize ?? this.lotSize)}`
+        : getPlaceable(this.editing.placeableId!).name;
     this.scene.restart({
       resumeEdit: this.editing,
       relocating: true,
       ghostGx: this.ghostGx,
       ghostGy: this.ghostGy,
       ghostRotation: this.ghostRotation,
-      flash: `Moving ${def.name}: tap a new tile, ROTATE, then CONFIRM.`,
+      resumeLotSize: this.editing.lotSize ?? this.lotSize,
+      flash: `Moving ${label}: tap a new tile, ROTATE, then CONFIRM.`,
     } satisfies BuildResumeData);
   }
 
   private cancelEdit(): void {
-    const wasPlacing = !!this.selected && !this.editing;
+    const wasPlacing =
+      (!!this.selected || this.lotStaking) && !this.editing;
     this.scene.restart({
       flash: wasPlacing ? "Placement cancelled." : "Edit cancelled.",
+    } satisfies BuildResumeData);
+  }
+
+  private clearSelectedLot(): void {
+    if (!this.editing || this.editing.kind !== "lot") return;
+    const err = GameState.clearLot(this.editing.id);
+    if (err) {
+      this.status.setColor("#e8a090");
+      this.status.setText(err);
+      return;
+    }
+    this.scene.restart({
+      flash: "Lot stake cleared.",
     } satisfies BuildResumeData);
   }
 
@@ -464,9 +661,43 @@ export class BuildScene extends Phaser.Scene {
     const colW = (width - 28) / 2;
     const rowH = 36;
 
+    // Lot stake row first — free mode, not a building recipe
+    {
+      const x = 12;
+      const y = startY;
+      const selected = this.lotStaking && !this.editing;
+      const bg = this.add
+        .rectangle(x, y, colW * 2 + 4, rowH - 4, selected ? 0x6b4a28 : 0x3a2a1a, 0.95)
+        .setOrigin(0, 0)
+        .setStrokeStyle(2, 0xc4893a)
+        .setInteractive({ useHandCursor: true });
+      this.add.text(x + 6, y + 2, "Lot stake", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "12px",
+        color: "#f0d9b5",
+      });
+      this.add.text(x + 6, y + 17, "Reserve ground for a neighbor · free", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "9px",
+        color: "#a8c090",
+      });
+      bg.on("pointerdown", () => {
+        this.scene.restart({
+          resumeLotStake: true,
+          resumeLotSize: this.lotSize,
+          ghostGx: this.ghostGx,
+          ghostGy: this.ghostGy,
+          ghostRotation: 0,
+          flash: `Lot stake ${lotSizeLabel(this.lotSize)} — tap grid, then PLACE stake.`,
+        } satisfies BuildResumeData);
+      });
+      bg.setData("lotStake", true);
+      bg.setData("catalog", true);
+    }
+
     PLACEABLE_LIST.forEach((b, i) => {
       const col = i % 2;
-      const row = Math.floor(i / 2);
+      const row = Math.floor(i / 2) + 1; // +1 for Lot stake row
       const x = 12 + col * (colW + 4);
       const y = startY + row * rowH;
       const recipe = effectiveRecipe(b, hasTrade);
@@ -474,38 +705,67 @@ export class BuildScene extends Phaser.Scene {
         .map((k) => `${recipe[k]}${MATERIALS[k].name[0]}`)
         .join(" ");
       const already = b.unique && owned.has(b.id as never);
+      const lureLocked =
+        b.kind === "building" &&
+        isLureLockedBuilding(b.id) &&
+        !already;
       const afford = canAfford(GameState.data.inventory, recipe);
       const bgColor =
-        already ? 0x333333 : this.selected === b.id ? 0x6b4a28 : 0x3a2a1a;
+        already || lureLocked
+          ? 0x333333
+          : this.selected === b.id
+            ? 0x6b4a28
+            : 0x3a2a1a;
 
       const bg = this.add
         .rectangle(x, y, colW, rowH - 4, bgColor, 0.95)
         .setOrigin(0, 0)
-        .setStrokeStyle(2, already ? 0x555555 : b.color)
+        .setStrokeStyle(2, already || lureLocked ? 0x555555 : b.color)
         .setInteractive({ useHandCursor: !already });
 
       const fp = `${b.footprint.w}×${b.footprint.h}`;
-      const title = already ? `${b.name} ✓` : `${b.name} ${fp}`;
+      const title = already
+        ? `${b.name} ✓`
+        : lureLocked
+          ? `${b.name} (lure)`
+          : `${b.name} ${fp}`;
 
       this.add.text(x + 6, y + 2, title, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "11px",
-        color: already ? "#888" : "#f0d9b5",
+        color: already || lureLocked ? "#888" : "#f0d9b5",
       });
-      const tip =
-        b.kind === "road"
+      const tip = lureLocked
+        ? "Raised by barkeeper lure"
+        : b.kind === "road"
           ? b.benefitText
           : b.benefitText.length > 28
             ? `${b.benefitText.slice(0, 26)}…`
             : b.benefitText;
-      this.add.text(x + 6, y + 17, `${recipeText} · ${tip}`, {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "9px",
-        color: afford && !already ? "#a8c090" : "#8a7060",
-        wordWrap: { width: colW - 14 },
-      });
+      this.add.text(
+        x + 6,
+        y + 17,
+        lureLocked ? tip : `${recipeText} · ${tip}`,
+        {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "9px",
+          color: lureLocked
+            ? "#8a7060"
+            : afford && !already
+              ? "#a8c090"
+              : "#8a7060",
+          wordWrap: { width: colW - 14 },
+        },
+      );
 
-      if (!already) {
+      if (lureLocked) {
+        bg.on("pointerdown", () => {
+          this.status.setColor("#c4a574");
+          this.status.setText(
+            "Frontier Saloon is raised by the barkeeper — stake a 2×2 lot.",
+          );
+        });
+      } else if (!already) {
         bg.on("pointerdown", () => {
           this.scene.restart({
             resumePlaceable: b.id,
@@ -527,11 +787,23 @@ export class BuildScene extends Phaser.Scene {
         child instanceof Phaser.GameObjects.Rectangle &&
         child.getData("catalog")
       ) {
+        if (child.getData("lotStake")) {
+          child.setFillStyle(
+            this.lotStaking && !this.editing ? 0x6b4a28 : 0x3a2a1a,
+            0.95,
+          );
+          return true;
+        }
         const id = child.getData("placeableId") as PlaceableId;
+        if (!id) return true;
         const def = getPlaceable(id);
         const owned =
           def.unique && GameState.ownedBuildings().includes(def.id as never);
-        if (owned) child.setFillStyle(0x333333, 0.95);
+        const lureLocked =
+          def.kind === "building" &&
+          isLureLockedBuilding(def.id) &&
+          !owned;
+        if (owned || lureLocked) child.setFillStyle(0x333333, 0.95);
         else if (id === this.selected) child.setFillStyle(0x6b4a28, 0.95);
         else child.setFillStyle(0x3a2a1a, 0.95);
       }
@@ -541,12 +813,12 @@ export class BuildScene extends Phaser.Scene {
 
   private activePlaceableId(): PlaceableId | null {
     if (this.selected) return this.selected;
-    if (this.editing) return this.editing.placeableId;
+    if (this.editing?.placeableId) return this.editing.placeableId;
     return null;
   }
 
   private placeOptions() {
-    if (this.editing && (this.relocating || !this.selected)) {
+    if (this.editing && this.editing.kind !== "lot" && (this.relocating || !this.selected)) {
       return this.editing.kind === "building"
         ? {
             rotation: this.ghostRotation,
@@ -561,14 +833,17 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private refreshActionButtons(): void {
-    const placing = !!this.selected;
+    const placing = !!this.selected || (this.lotStaking && !this.editing);
     const editing = !!this.editing && !this.relocating;
     const moving = !!this.editing && this.relocating;
+    const editingLot = editing && this.editing?.kind === "lot";
 
     this.rotateBtn.setAlpha(placing || editing || moving ? 1 : 0.35);
     this.rotateBtn.setBackgroundColor(
       placing || editing || moving ? "#4a3a28" : "#2a2018",
     );
+
+    this.clearLotBtn.setVisible(false);
 
     if (moving) {
       this.placeBtn.setText("CONFIRM");
@@ -576,11 +851,24 @@ export class BuildScene extends Phaser.Scene {
       this.placeBtn.setBackgroundColor("#3a5a28");
       this.moveBtn.setVisible(false);
       this.cancelBtn.setVisible(true).setAlpha(1);
+    } else if (editingLot) {
+      this.placeBtn.setText("PLACE");
+      this.placeBtn.setAlpha(0.3);
+      this.placeBtn.setBackgroundColor("#2a2018");
+      this.moveBtn.setVisible(true).setAlpha(1);
+      this.cancelBtn.setVisible(true).setAlpha(1);
+      this.clearLotBtn.setVisible(true).setAlpha(1);
     } else if (editing) {
       this.placeBtn.setText("PLACE");
       this.placeBtn.setAlpha(0.3);
       this.placeBtn.setBackgroundColor("#2a2018");
       this.moveBtn.setVisible(true).setAlpha(1);
+      this.cancelBtn.setVisible(true).setAlpha(1);
+    } else if (this.lotStaking) {
+      this.placeBtn.setText("PLACE stake");
+      this.placeBtn.setAlpha(1);
+      this.placeBtn.setBackgroundColor("#3a5a28");
+      this.moveBtn.setVisible(true).setAlpha(0.3);
       this.cancelBtn.setVisible(true).setAlpha(1);
     } else if (placing) {
       this.placeBtn.setText("PLACE");
@@ -607,6 +895,88 @@ export class BuildScene extends Phaser.Scene {
    */
   private refreshGhost(): void {
     this.ghostGfx.clear();
+
+    // Lot stake ghost (new stake or move lot)
+    const lotMode =
+      (this.lotStaking && !this.editing) ||
+      (this.editing?.kind === "lot" && this.relocating);
+    if (lotMode || (this.editing?.kind === "lot" && !this.relocating)) {
+      const size =
+        this.editing?.kind === "lot"
+          ? (this.editing.lotSize ?? this.lotSize)
+          : this.lotSize;
+      const { w, h } = lotFootprint(size, this.ghostRotation);
+
+      if (this.editing?.kind === "lot" && !this.relocating) {
+        for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
+          const px = GRID_OX + t.gx * GRID;
+          const py = GRID_OY + t.gy * GRID;
+          this.ghostGfx.lineStyle(2, 0xffe08a, 0.95);
+          this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+        }
+        return;
+      }
+
+      const ignoreId =
+        this.editing?.kind === "lot" ? this.editing.id : undefined;
+      const geomErr = GameState.canStakeLot(
+        size,
+        this.ghostGx,
+        this.ghostGy,
+        this.ghostRotation,
+        ignoreId,
+      );
+
+      // Soft hint when lot is valid but too small for Barkeeper
+      const focus = focusLure(0);
+      const need2x2 =
+        !geomErr &&
+        focus &&
+        focus.gapKind !== "done" &&
+        (w < 2 || h < 2) &&
+        focus.recipe.requiresLotSize === "2x2";
+
+      let fill: number;
+      let stroke: number;
+      let statusColor: string;
+      let statusText: string;
+      if (geomErr) {
+        fill = 0xb85c38;
+        stroke = 0xe8a090;
+        statusColor = "#e8a090";
+        statusText = `Blocked — ${geomErr}`;
+      } else if (need2x2) {
+        fill = 0x6a5a48;
+        stroke = 0xa89070;
+        statusColor = "#a89070";
+        statusText = `Fits ${lotSizeLabel(size)} — Barkeeper needs 2×2`;
+      } else {
+        fill = 0xc4893a;
+        stroke = 0xe8a050;
+        statusColor = "#c4a574";
+        statusText = this.relocating
+          ? `Move lot → (${this.ghostGx},${this.ghostGy}) · CONFIRM`
+          : `Lot OK — PLACE stake (${lotSizeLabel(size)})`;
+      }
+
+      for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
+        const px = GRID_OX + t.gx * GRID;
+        const py = GRID_OY + t.gy * GRID;
+        this.ghostGfx.fillStyle(fill, geomErr ? 0.3 : 0.25);
+        this.ghostGfx.fillRect(px + 1, py + 1, GRID - 2, GRID - 2);
+        this.ghostGfx.lineStyle(2, stroke, 0.95);
+        this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+      }
+
+      this.status.setColor(statusColor);
+      this.status.setText(statusText);
+      if (this.lotStaking || this.relocating) {
+        this.placeBtn.setAlpha(geomErr ? 0.45 : 1);
+        this.placeBtn.setBackgroundColor(geomErr ? "#5a3a22" : "#3a5a28");
+      }
+      return;
+    }
+
     const placeableId = this.activePlaceableId();
     if (!placeableId) return;
 
@@ -691,8 +1061,8 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private tryRotate(): void {
-    // New place or relocate ghost: spin without committing
-    if (this.selected || this.relocating) {
+    // New place / lot stake / relocate ghost: spin without committing
+    if (this.selected || this.lotStaking || this.relocating) {
       this.ghostRotation = nextRotation(this.ghostRotation);
       this.refreshGhost();
       return;
@@ -701,9 +1071,11 @@ export class BuildScene extends Phaser.Scene {
     // Edit in place: commit +90° if the new footprint fits
     if (this.editing) {
       const err =
-        this.editing.kind === "building"
-          ? GameState.rotateBuilding(this.editing.id)
-          : GameState.rotateRoad(this.editing.id);
+        this.editing.kind === "lot"
+          ? GameState.rotateLot(this.editing.id)
+          : this.editing.kind === "building"
+            ? GameState.rotateBuilding(this.editing.id)
+            : GameState.rotateRoad(this.editing.id);
       if (err) {
         this.status.setColor("#e8a090");
         this.status.setText(err);
@@ -716,12 +1088,25 @@ export class BuildScene extends Phaser.Scene {
         });
         return;
       }
+      if (this.editing.kind === "lot") {
+        const live = GameState.data.lots.find((l) => l.id === this.editing!.id);
+        this.scene.restart({
+          resumeEdit: this.editing,
+          relocating: false,
+          ghostGx: live?.gx ?? this.ghostGx,
+          ghostGy: live?.gy ?? this.ghostGy,
+          ghostRotation: live?.rotation ?? 0,
+          resumeLotSize: live?.size ?? this.lotSize,
+          flash: `Rotated lot to ${live?.rotation ?? 0}°.`,
+        } satisfies BuildResumeData);
+        return;
+      }
       const live =
         this.editing.kind === "building"
           ? GameState.data.placements.find((p) => p.id === this.editing!.id)
           : GameState.data.roads.find((r) => r.id === this.editing!.id);
       const rot = live?.rotation ?? 0;
-      const def = getPlaceable(this.editing.placeableId);
+      const def = getPlaceable(this.editing.placeableId!);
       this.scene.restart({
         resumeEdit: this.editing,
         relocating: false,
@@ -734,25 +1119,32 @@ export class BuildScene extends Phaser.Scene {
     }
 
     this.status.setColor("#e8a090");
-    this.status.setText("Pick a catalog piece or tap a placed one first.");
+    this.status.setText("Pick a catalog piece, Lot stake, or tap a placed one first.");
   }
 
   private tryConfirm(): void {
     if (this.editing && this.relocating) {
       const err =
-        this.editing.kind === "building"
-          ? GameState.moveBuilding(
+        this.editing.kind === "lot"
+          ? GameState.moveLot(
               this.editing.id,
               this.ghostGx,
               this.ghostGy,
               this.ghostRotation,
             )
-          : GameState.moveRoad(
-              this.editing.id,
-              this.ghostGx,
-              this.ghostGy,
-              this.ghostRotation,
-            );
+          : this.editing.kind === "building"
+            ? GameState.moveBuilding(
+                this.editing.id,
+                this.ghostGx,
+                this.ghostGy,
+                this.ghostRotation,
+              )
+            : GameState.moveRoad(
+                this.editing.id,
+                this.ghostGx,
+                this.ghostGy,
+                this.ghostRotation,
+              );
       if (err) {
         this.refreshGhost();
         this.status.setColor("#e8a090");
@@ -766,7 +1158,10 @@ export class BuildScene extends Phaser.Scene {
         });
         return;
       }
-      const def = getPlaceable(this.editing.placeableId);
+      const label =
+        this.editing.kind === "lot"
+          ? `Lot ${lotSizeLabel(this.editing.lotSize ?? this.lotSize)}`
+          : getPlaceable(this.editing.placeableId!).name;
       // Stay on the piece as "selected" so the next rotate/move is one tap away
       this.scene.restart({
         resumeEdit: this.editing,
@@ -774,7 +1169,40 @@ export class BuildScene extends Phaser.Scene {
         ghostGx: this.ghostGx,
         ghostGy: this.ghostGy,
         ghostRotation: this.ghostRotation,
-        flash: `Moved ${def.name} to (${this.ghostGx},${this.ghostGy}).`,
+        resumeLotSize: this.editing.lotSize ?? this.lotSize,
+        flash: `Moved ${label} to (${this.ghostGx},${this.ghostGy}).`,
+      } satisfies BuildResumeData);
+      return;
+    }
+
+    // New lot stake
+    if (this.lotStaking && !this.editing) {
+      const err = GameState.stakeLot(
+        this.lotSize,
+        this.ghostGx,
+        this.ghostGy,
+        this.ghostRotation,
+      );
+      if (err) {
+        this.refreshGhost();
+        this.status.setColor("#e8a090");
+        this.status.setText(err);
+        this.tweens.add({
+          targets: this.placeBtn,
+          alpha: 0.2,
+          yoyo: true,
+          duration: 90,
+          repeat: 1,
+        });
+        return;
+      }
+      this.scene.restart({
+        resumeLotStake: true,
+        resumeLotSize: this.lotSize,
+        ghostGx: this.ghostGx,
+        ghostGy: this.ghostGy,
+        ghostRotation: this.ghostRotation,
+        flash: `Lot ${lotSizeLabel(this.lotSize)} staked! Ask Mae who might move in.`,
       } satisfies BuildResumeData);
       return;
     }
@@ -784,7 +1212,7 @@ export class BuildScene extends Phaser.Scene {
       this.status.setText(
         this.editing
           ? "Tap MOVE to relocate, or ROTATE in place."
-          : "Pick a building or road from the list first.",
+          : "Pick a building, road, or Lot stake first.",
       );
       return;
     }

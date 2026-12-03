@@ -29,6 +29,9 @@ export class Hud {
   private panelClose!: Phaser.GameObjects.Text;
   private panelOpen = false;
   private readonly depth = 900;
+  /** Ignore setHint until this scene time — keeps flash toasts readable (Lure B). */
+  private hintHoldUntil = 0;
+  private heldHint = "";
 
   constructor(scene: Phaser.Scene, hint = "") {
     this.scene = scene;
@@ -194,6 +197,9 @@ export class Hud {
   }
 
   setHint(text: string): void {
+    // Remember the steady hint so we can restore it after a flash hold
+    this.heldHint = text;
+    if (this.scene.time.now < this.hintHoldUntil) return;
     this.hintText.setText(text);
   }
 
@@ -201,6 +207,8 @@ export class Hud {
     if (this.panelOpen) this.setPanelOpen(false);
     this.hintText.setVisible(true);
     this.hintText.setText(message);
+    // Spec: arrival toast ~2.5s — don't let proximity hints eat it
+    this.hintHoldUntil = this.scene.time.now + 2500;
     this.scene.tweens.add({
       targets: this.hintText,
       alpha: 0.35,
@@ -208,6 +216,11 @@ export class Hud {
       duration: 180,
       repeat: 2,
       onComplete: () => this.hintText.setAlpha(1),
+    });
+    this.scene.time.delayedCall(2500, () => {
+      if (this.scene.time.now >= this.hintHoldUntil - 16) {
+        this.hintText.setText(this.heldHint || message);
+      }
     });
   }
 

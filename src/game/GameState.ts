@@ -19,6 +19,14 @@ import {
   type Rotation,
 } from "./data/buildings";
 import {
+  LURE_RECIPES,
+  isLureLockedBuilding,
+  lotFitsRecipe,
+  lotFootprint,
+  type LotSize,
+  type MarkedLot,
+} from "./data/lureRecipes";
+import {
   footprintTiles,
   inBounds,
   isBorder,
@@ -43,6 +51,23 @@ import {
 } from "./data/dungeonDepth";
 
 const SAVE_KEY = "western-city-builder-v1";
+
+/** Active specialist construction on a staked lot (Lure B). */
+export interface LureConstruction {
+  recipeId: string;
+  lotId: number;
+  /** Wall-clock ms when staging began (Date.now). */
+  startedAt: number;
+  /** 0–2 visual build steps before the landmark appears. */
+  stage: 0 | 1 | 2;
+}
+
+export interface LureSave {
+  completedRecipeIds: string[];
+  construction: LureConstruction | null;
+  /** Barkeeper (or future specialists) counts toward population. */
+  barkeeperPresent: boolean;
+}
 
 export interface PlacedBuilding {
   id: number;
@@ -90,10 +115,14 @@ export interface SaveData {
   inventory: Inventory;
   placements: PlacedBuilding[];
   roads: PlacedRoad[];
+  /** Lure B — sized empty lots waiting for a specialist build. */
+  lots: MarkedLot[];
+  lure: LureSave;
   dungeon: DungeonProgress;
   hp: number;
   maxHp: number;
   nextPlacementId: number;
+  nextLotId: number;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -113,12 +142,22 @@ interface LegacySaveV1 {
   maxHp?: number;
 }
 
+function defaultLure(): LureSave {
+  return {
+    completedRecipeIds: [],
+    construction: null,
+    barkeeperPresent: false,
+  };
+}
+
 function defaultSave(): SaveData {
   return {
     version: 2,
     inventory: emptyInventory(),
     placements: [],
     roads: [],
+    lots: [],
+    lure: defaultLure(),
     dungeon: {
       seed: Math.floor(Math.random() * 1_000_000),
       deepestFloor: 0,
@@ -129,6 +168,7 @@ function defaultSave(): SaveData {
     hp: 100,
     maxHp: 100,
     nextPlacementId: 1,
+    nextLotId: 1,
   };
 }
 
@@ -213,6 +253,66 @@ function normalizeRoads(raw: PlacedRoad[] | undefined): PlacedRoad[] {
     }));
 }
 
+const LOT_SIZES: LotSize[] = ["1x1", "2x1", "2x2"];
+
+function normalizeLots(raw: MarkedLot[] | undefined): MarkedLot[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (l) =>
+        l &&
+        typeof l.gx === "number" &&
+        typeof l.gy === "number" &&
+        LOT_SIZES.includes(l.size),
+    )
+    .map((l) => ({
+      id: typeof l.id === "number" ? l.id : 0,
+      gx: l.gx,
+      gy: l.gy,
+      size: l.size,
+      rotation: normalizeRotation(l.rotation),
+      reservedFor: l.reservedFor ?? null,
+    }));
+}
+
+function normalizeLure(
+  raw: Partial<LureSave> | undefined,
+  placements: PlacedBuilding[],
+): LureSave {
+  const completed = Array.isArray(raw?.completedRecipeIds)
+    ? raw!.completedRecipeIds.filter((id) => typeof id === "string")
+    : [];
+  // Old saves that already placed Saloon from catalog: treat barkeeper lure as done
+  const ownedSaloon = placements.some((p) => p.buildingId === "saloon");
+  if (ownedSaloon && !completed.includes("lure_barkeeper")) {
+    completed.push("lure_barkeeper");
+  }
+  let construction: LureConstruction | null = null;
+  const c = raw?.construction;
+  if (
+    c &&
+    typeof c.recipeId === "string" &&
+    typeof c.lotId === "number" &&
+    typeof c.startedAt === "number"
+  ) {
+    const stage = c.stage === 1 || c.stage === 2 ? c.stage : 0;
+    construction = {
+      recipeId: c.recipeId,
+      lotId: c.lotId,
+      startedAt: c.startedAt,
+      stage,
+    };
+  }
+  return {
+    completedRecipeIds: completed,
+    construction,
+    barkeeperPresent:
+      typeof raw?.barkeeperPresent === "boolean"
+        ? raw.barkeeperPresent
+        : ownedSaloon,
+  };
+}
+
 class GameStateStore {
   data: SaveData = defaultSave();
 
@@ -238,16 +338,23 @@ class GameStateStore {
         return;
       }
       const v2 = parsed as SaveData;
+      const placements = normalizePlacements(v2.placements);
       this.data = {
         ...defaultSave(),
         ...v2,
         version: 2,
         inventory: { ...emptyInventory(), ...v2.inventory },
-        placements: normalizePlacements(v2.placements),
+        placements,
         roads: normalizeRoads(v2.roads),
+        lots: normalizeLots(v2.lots),
+        lure: normalizeLure(v2.lure, placements),
         dungeon: normalizeDungeon(v2.dungeon),
         nextPlacementId:
           typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
+        nextLotId:
+          typeof v2.nextLotId === "number"
+            ? v2.nextLotId
+            : Math.max(1, ...(normalizeLots(v2.lots).map((l) => l.id + 1) || [1])),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -447,11 +554,25 @@ class GameStateStore {
       ) {
         return "You already built that.";
       }
+      // Lure B: Saloon (etc.) is raised by a specialist — not catalog PLACE
+      if (
+        options.ignorePlacementId === undefined &&
+        isLureLockedBuilding(def.id)
+      ) {
+        return "Raised by barkeeper lure — stake a lot instead.";
+      }
       for (const other of this.data.placements) {
         if (other.id === options.ignorePlacementId) continue;
         const o = this.footprintFor(other.buildingId, other.rotation);
         if (rectsOverlap(gx, gy, w, h, other.gx, other.gy, o.w, o.h)) {
           return "Overlaps another building.";
+        }
+      }
+      // Don't plant on a marked lure lot (lots are reserved ground)
+      for (const lot of this.data.lots) {
+        const lf = lotFootprint(lot.size, lot.rotation);
+        if (rectsOverlap(gx, gy, w, h, lot.gx, lot.gy, lf.w, lf.h)) {
+          return "Overlaps a staked lot.";
         }
       }
       // Buildings may sit on roads (cover them) — roads stay under for look
@@ -693,6 +814,383 @@ class GameStateStore {
       .filter((k) => inv[k] > 0)
       .map((k) => `${k}:${inv[k]}`)
       .join("  ") || "empty pack";
+  }
+
+  // ─── Lure B: lot stakes + specialist construction ───────────────────
+
+  lotAt(gx: number, gy: number): MarkedLot | null {
+    for (const lot of this.data.lots) {
+      const { w, h } = lotFootprint(lot.size, lot.rotation);
+      if (rectsOverlap(gx, gy, 1, 1, lot.gx, lot.gy, w, h)) return lot;
+    }
+    return null;
+  }
+
+  /**
+   * Why a lot stake is blocked (same fence/gate/building rules as placeables).
+   * Lots also refuse overlapping other lots.
+   */
+  canStakeLot(
+    size: LotSize,
+    gx: number,
+    gy: number,
+    rotation: Rotation = 0,
+    ignoreLotId?: number,
+  ): string | null {
+    const rot = normalizeRotation(rotation);
+    const { w, h } = lotFootprint(size, rot);
+    const tiles = footprintTiles(gx, gy, w, h);
+    for (const t of tiles) {
+      if (!inBounds(t.gx, t.gy)) return "Footprint goes off the map.";
+      if (isBorder(t.gx, t.gy)) return "Can't stake on the fence.";
+      if (isReservedPortal(t.gx, t.gy)) return "That tile is a town gate.";
+    }
+    for (const other of this.data.placements) {
+      const o = this.footprintFor(other.buildingId, other.rotation);
+      if (rectsOverlap(gx, gy, w, h, other.gx, other.gy, o.w, o.h)) {
+        return "Overlaps a building.";
+      }
+    }
+    for (const road of this.data.roads) {
+      if (rectsOverlap(gx, gy, w, h, road.gx, road.gy, 1, 1)) {
+        return "Overlaps a road.";
+      }
+    }
+    for (const lot of this.data.lots) {
+      if (lot.id === ignoreLotId) continue;
+      const lf = lotFootprint(lot.size, lot.rotation);
+      if (rectsOverlap(gx, gy, w, h, lot.gx, lot.gy, lf.w, lf.h)) {
+        return "Overlaps another lot.";
+      }
+    }
+    return null;
+  }
+
+  stakeLot(
+    size: LotSize,
+    gx: number,
+    gy: number,
+    rotation: Rotation = 0,
+  ): string | null {
+    const rot = normalizeRotation(rotation);
+    const blocked = this.canStakeLot(size, gx, gy, rot);
+    if (blocked) return blocked;
+    this.data.lots.push({
+      id: this.data.nextLotId++,
+      gx,
+      gy,
+      size,
+      rotation: rot,
+      reservedFor: null,
+    });
+    this.save();
+    return null;
+  }
+
+  moveLot(
+    lotId: number,
+    gx: number,
+    gy: number,
+    rotation?: Rotation,
+  ): string | null {
+    const lot = this.data.lots.find((l) => l.id === lotId);
+    if (!lot) return "Lot not found.";
+    const rot = normalizeRotation(rotation ?? lot.rotation);
+    const blocked = this.canStakeLot(lot.size, gx, gy, rot, lotId);
+    if (blocked) return blocked;
+    lot.gx = gx;
+    lot.gy = gy;
+    lot.rotation = rot;
+    this.save();
+    return null;
+  }
+
+  rotateLot(lotId: number): string | null {
+    const lot = this.data.lots.find((l) => l.id === lotId);
+    if (!lot) return "Lot not found.";
+    const next = ((lot.rotation + 90) % 360) as Rotation;
+    return this.moveLot(lotId, lot.gx, lot.gy, next);
+  }
+
+  clearLot(lotId: number): string | null {
+    const idx = this.data.lots.findIndex((l) => l.id === lotId);
+    if (idx < 0) return "Lot not found.";
+    // Cancel in-progress construction on this lot
+    if (this.data.lure.construction?.lotId === lotId) {
+      this.data.lure.construction = null;
+    }
+    this.data.lots.splice(idx, 1);
+    this.save();
+    return null;
+  }
+
+  clearAllLots(): void {
+    this.data.lots = [];
+    this.data.lure.construction = null;
+    this.save();
+  }
+
+  /**
+   * If all Barkeeper (etc.) requirements are met and no construction is running,
+   * start staging on a fitting lot and deduct the stash tax.
+   * Returns a toast line, or null when nothing started.
+   */
+  tryStartLureConstruction(): string | null {
+    if (this.data.lure.construction) return null;
+
+    for (const recipe of LURE_RECIPES) {
+      if (this.data.lure.completedRecipeIds.includes(recipe.id)) continue;
+      if (this.ownedBuildings().includes(recipe.builds)) {
+        if (!this.data.lure.completedRecipeIds.includes(recipe.id)) {
+          this.data.lure.completedRecipeIds.push(recipe.id);
+          if (recipe.builds === "saloon") this.data.lure.barkeeperPresent = true;
+          this.save();
+        }
+        continue;
+      }
+
+      const lot =
+        this.data.lots.find(
+          (l) =>
+            (l.reservedFor === recipe.builds || !l.reservedFor) &&
+            lotFitsRecipe(l, recipe),
+        ) ?? null;
+      if (!lot) continue;
+
+      if (!recipe.requiresBuildings.every((b) => this.ownedBuildings().includes(b))) {
+        continue;
+      }
+
+      // Population: Mae = 1; barkeeper adds later — player does not count
+      const pop = 1 + (this.data.lure.barkeeperPresent ? 1 : 0);
+      if (pop < recipe.requiresPopulation) continue;
+
+      const tax = recipe.requiresStashMats ?? {};
+      if (!canAfford(this.data.inventory, tax)) continue;
+
+      this.data.inventory = payCost(this.data.inventory, tax);
+      lot.reservedFor = recipe.builds;
+      this.data.lure.construction = {
+        recipeId: recipe.id,
+        lotId: lot.id,
+        startedAt: Date.now(),
+        stage: 0,
+      };
+      this.save();
+      return `${recipe.specialistName} rode in — raising the ${BUILDINGS[recipe.builds].name.split(" ").pop()}`;
+    }
+    return null;
+  }
+
+  /**
+   * Advance construction stages. Completes after ~5s (or immediately when
+   * forceComplete / returning after a long absence).
+   */
+  tickLureConstruction(nowMs = Date.now()): {
+    stageChanged: boolean;
+    completed: BuildingId | null;
+    toast: string | null;
+  } {
+    const c = this.data.lure.construction;
+    if (!c) return { stageChanged: false, completed: null, toast: null };
+
+    const recipe = LURE_RECIPES.find((r) => r.id === c.recipeId);
+    if (!recipe) {
+      this.data.lure.construction = null;
+      this.save();
+      return { stageChanged: false, completed: null, toast: null };
+    }
+
+    const elapsed = nowMs - c.startedAt;
+    // ~5s total → stage every ~1.7s; stage 2 held briefly then complete
+    let wantStage: 0 | 1 | 2 = 0;
+    if (elapsed >= 3400) wantStage = 2;
+    else if (elapsed >= 1700) wantStage = 1;
+
+    let stageChanged = false;
+    if (wantStage !== c.stage) {
+      c.stage = wantStage;
+      stageChanged = true;
+      this.save();
+    }
+
+    // Complete after ~5s
+    if (elapsed < 5000) {
+      return { stageChanged, completed: null, toast: null };
+    }
+
+    return this.finishLureConstruction();
+  }
+
+  /** Force-complete the active construction (DEBUG / skip-with-leave). */
+  finishLureConstruction(): {
+    stageChanged: boolean;
+    completed: BuildingId | null;
+    toast: string | null;
+  } {
+    const c = this.data.lure.construction;
+    if (!c) return { stageChanged: false, completed: null, toast: null };
+    const recipe = LURE_RECIPES.find((r) => r.id === c.recipeId);
+    if (!recipe) {
+      this.data.lure.construction = null;
+      this.save();
+      return { stageChanged: false, completed: null, toast: null };
+    }
+    const lot = this.data.lots.find((l) => l.id === c.lotId);
+    if (!lot) {
+      this.data.lure.construction = null;
+      this.save();
+      return { stageChanged: false, completed: null, toast: null };
+    }
+
+    // Place the landmark free on the lot footprint
+    if (!this.ownedBuildings().includes(recipe.builds)) {
+      this.data.placements.push({
+        id: this.data.nextPlacementId++,
+        buildingId: recipe.builds,
+        gx: lot.gx,
+        gy: lot.gy,
+        rotation: 0,
+      });
+      this.recomputeMaxHp();
+      this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    }
+
+    // Consume the lot stake
+    this.data.lots = this.data.lots.filter((l) => l.id !== lot.id);
+    if (!this.data.lure.completedRecipeIds.includes(recipe.id)) {
+      this.data.lure.completedRecipeIds.push(recipe.id);
+    }
+    if (recipe.builds === "saloon") this.data.lure.barkeeperPresent = true;
+    this.data.lure.construction = null;
+    this.save();
+
+    return {
+      stageChanged: true,
+      completed: recipe.builds,
+      toast: `${recipe.specialistName} raised the ${BUILDINGS[recipe.builds].name}!`,
+    };
+  }
+
+  /**
+   * DEBUG: grant stash tax mats, ensure Stash+Well, stake a free 2×2 if needed,
+   * then start (or finish) the focus barkeeper lure.
+   */
+  debugForceLure(): string {
+    const placeFree = (
+      buildingId: BuildingId,
+      spots: Array<{ gx: number; gy: number }>,
+    ): void => {
+      if (this.ownedBuildings().includes(buildingId)) return;
+      for (const c of spots) {
+        const { w, h } = this.footprintFor(buildingId, 0);
+        const tiles = footprintTiles(c.gx, c.gy, w, h);
+        let ok = true;
+        for (const t of tiles) {
+          if (
+            !inBounds(t.gx, t.gy) ||
+            isBorder(t.gx, t.gy) ||
+            isReservedPortal(t.gx, t.gy)
+          ) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        for (const other of this.data.placements) {
+          const o = this.footprintFor(other.buildingId, other.rotation);
+          if (rectsOverlap(c.gx, c.gy, w, h, other.gx, other.gy, o.w, o.h)) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        for (const lot of this.data.lots) {
+          const lf = lotFootprint(lot.size, lot.rotation);
+          if (rectsOverlap(c.gx, c.gy, w, h, lot.gx, lot.gy, lf.w, lf.h)) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        this.data.placements.push({
+          id: this.data.nextPlacementId++,
+          buildingId,
+          gx: c.gx,
+          gy: c.gy,
+          rotation: 0,
+        });
+        return;
+      }
+    };
+
+    placeFree("stash", [
+      { gx: 2, gy: 2 },
+      { gx: 1, gy: 2 },
+      { gx: 3, gy: 2 },
+    ]);
+    placeFree("well", [
+      { gx: 4, gy: 2 },
+      { gx: 3, gy: 3 },
+      { gx: 5, gy: 2 },
+    ]);
+
+    const tax = LURE_RECIPES[0]?.requiresStashMats ?? {};
+    for (const k of Object.keys(tax) as MaterialId[]) {
+      const need = tax[k] ?? 0;
+      this.data.inventory[k] = Math.max(this.data.inventory[k], need);
+    }
+
+    const recipe = LURE_RECIPES[0];
+    if (recipe && !this.data.lots.some((l) => lotFitsRecipe(l, recipe))) {
+      const candidates = [
+        { gx: 6, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 3 },
+        { gx: 3, gy: 5 },
+        { gx: 6, gy: 6 },
+      ];
+      for (const c of candidates) {
+        if (this.canStakeLot("2x2", c.gx, c.gy, 0) === null) {
+          this.stakeLot("2x2", c.gx, c.gy, 0);
+          break;
+        }
+      }
+    }
+
+    if (!this.ownedBuildings().includes("saloon")) {
+      this.data.lure.completedRecipeIds = this.data.lure.completedRecipeIds.filter(
+        (id) => id !== "lure_barkeeper",
+      );
+      this.data.lure.construction = null;
+      this.save();
+      const toast = this.tryStartLureConstruction();
+      if (toast) {
+        const done = this.finishLureConstruction();
+        return done.toast ?? toast;
+      }
+      return "Force lure: conditions still blocked (check lot space).";
+    }
+
+    this.data.lure.barkeeperPresent = true;
+    if (!this.data.lure.completedRecipeIds.includes("lure_barkeeper")) {
+      this.data.lure.completedRecipeIds.push("lure_barkeeper");
+    }
+    this.save();
+    return "Saloon already up — barkeeper marked present.";
+  }
+
+  /** DEBUG: wipe lots + lure construction / completion (keeps buildings). */
+  debugResetLure(): string {
+    this.data.lots = [];
+    this.data.lure = defaultLure();
+    // If Saloon still stands from a prior lure, keep completion so catalog stays locked
+    if (this.ownedBuildings().includes("saloon")) {
+      this.data.lure.completedRecipeIds = ["lure_barkeeper"];
+      this.data.lure.barkeeperPresent = true;
+    }
+    this.save();
+    return "Lure lots cleared.";
   }
 }
 
