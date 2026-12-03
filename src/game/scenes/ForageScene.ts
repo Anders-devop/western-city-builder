@@ -1,5 +1,6 @@
 /**
- * Nearby forage zone — peaceful pickups (wood, herbs, hide, light scrap).
+ * Nearby forage zone — peaceful pickups (wood, herbs, hide, light scrap)
+ * with A6 light risk/reward: day/night drop variance + coyote dens.
  * Soft-cap vs Cave: no ore/relics here so deeper builds need a dungeon trip.
  * Early scrap is padded so Mae's first quest (Campfire) plus Stash still fit
  * in one Forest sweep.
@@ -11,11 +12,28 @@ import { GameState } from "../GameState";
 import { MATERIALS, type MaterialId } from "../data/materials";
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
+import {
+  getTownPeriod,
+  townPeriodLabel,
+  type TownPeriod,
+} from "../systems/townTime";
+import { ForageToast } from "../ui/ForageToast";
 import { Hud } from "../ui/Hud";
+import { Fonts, Theme } from "../ui/theme";
 
 const TILE = 40;
 const MAP_W = 16;
 const MAP_H = 12;
+
+/** Den proximity: warn toast + wake check. */
+const DEN_WARN_R = 110;
+/** Coyote aggro once awake. */
+const COYOTE_AGGRO = 160;
+const COYOTE_SPEED = 58;
+const COYOTE_DMG = 3;
+const COYOTE_HP = 10;
+const ATTACK_REACH = 42;
+const ATTACK_COOLDOWN_MS = 320;
 
 interface NodeSpec {
   x: number;
@@ -24,23 +42,47 @@ interface NodeSpec {
   amount: number;
 }
 
+interface DenSpec {
+  x: number;
+  y: number;
+}
+
 export class ForageScene extends Phaser.Scene {
   private player!: Player;
   private controls!: TouchControls;
   private hud!: Hud;
+  private toast!: ForageToast;
   private pickups!: Phaser.Physics.Arcade.Group;
+  private coyotes!: Phaser.Physics.Arcade.Group;
   private homePortal!: Phaser.Physics.Arcade.Image;
   /** Pack size when the outing started — used for D2 firstForestReturn. */
   private entryPackTotal = 0;
+  private period!: TownPeriod;
+  private dens: DenSpec[] = [];
+  private denWarned = false;
+  private densQuiet = false;
+  private attackCooldown = 0;
+  private bonusToasted = false;
+  /** Don't re-queue the same nip scrap while one is still "fresh". */
+  private nipToastUntil = 0;
 
   constructor() {
     super("Forage");
   }
 
   create(): void {
+    // Phaser reuses this scene — clear per-outing flags so re-entry toasts fire
+    this.denWarned = false;
+    this.densQuiet = false;
+    this.bonusToasted = false;
+    this.attackCooldown = 0;
+    this.nipToastUntil = 0;
+    this.dens = [];
+
     // D2 coach #2 success: entering Forest
     GameState.markCoachForest();
     this.entryPackTotal = GameState.totalItems();
+    this.period = getTownPeriod();
     this.cameras.main.setBackgroundColor("#3a4a2a");
 
     for (let y = 0; y < MAP_H; y++) {
@@ -55,7 +97,7 @@ export class ForageScene extends Phaser.Scene {
 
     this.add
       .text(this.scale.width / 2, 64, "Sagebrush Flats · Forage", {
-        fontFamily: "Trebuchet MS, sans-serif",
+        fontFamily: Fonts.body,
         fontSize: "15px",
         color: "#e8f0d0",
         backgroundColor: "#00000066",
@@ -65,7 +107,21 @@ export class ForageScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(50);
 
+    // Period chip — tiny, top-right under title band (time feel for A6)
+    this.add
+      .text(this.scale.width - 12, 64, townPeriodLabel(this.period), {
+        fontFamily: Fonts.body,
+        fontSize: "11px",
+        color: Theme.ink,
+        backgroundColor: "#2E2118cc",
+        padding: { x: 5, y: 2 },
+      })
+      .setScrollFactor(0)
+      .setOrigin(1, 0.5)
+      .setDepth(50);
+
     this.pickups = this.physics.add.group();
+    this.coyotes = this.physics.add.group();
     const nodes: NodeSpec[] = this.spawnNodes();
     for (const n of nodes) {
       const spr = this.pickups.create(
@@ -100,6 +156,8 @@ export class ForageScene extends Phaser.Scene {
       spr.setData("tag", tag);
     }
 
+    this.spawnDens();
+
     this.homePortal = this.physics.add.staticImage(
       1.5 * TILE,
       1.5 * TILE,
@@ -124,6 +182,7 @@ export class ForageScene extends Phaser.Scene {
       this,
       "Flats: wood/hide/herbs + light scrap · metal depth is Cave · Town NW",
     );
+    this.toast = new ForageToast(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
@@ -131,20 +190,32 @@ export class ForageScene extends Phaser.Scene {
     this.physics.add.overlap(this.player, this.pickups, (_p, obj) => {
       this.collect(obj as Phaser.Physics.Arcade.Sprite);
     });
+    this.physics.add.overlap(this.player, this.coyotes, (_p, obj) => {
+      this.nipFrom(obj as Phaser.Physics.Arcade.Sprite);
+    });
+
+    // Toast once when period boosts this outing (not every pickup)
+    this.time.delayedCall(350, () => this.toastPeriodBonus());
   }
 
+  /**
+   * Soft-cap vs Cave: no ore/relics. Scrap totals 3 so Campfire (1) + Stash (2)
+   * clear in one trip; wood totals 10 for campfire+stash wood costs.
+   * Evening/night add light +1 on herbs/hide (and night +1 scrap on one node)
+   * without introducing Cave mats.
+   */
   private spawnNodes(): NodeSpec[] {
-    // Soft-cap vs Cave: no ore/relics. Scrap totals 3 so Campfire (1) + Stash (2)
-    // clear in one trip; wood totals 10 for campfire+stash wood costs.
+    const dusk = this.period === "evening" || this.period === "night";
+    const night = this.period === "night";
     const pool: Array<{ mat: MaterialId; amount: number }> = [
       { mat: "wood", amount: 2 },
       { mat: "wood", amount: 3 },
-      { mat: "herbs", amount: 2 },
-      { mat: "herbs", amount: 1 },
-      { mat: "hide", amount: 1 },
-      { mat: "hide", amount: 2 },
+      { mat: "herbs", amount: 2 + (dusk ? 1 : 0) },
+      { mat: "herbs", amount: 1 + (dusk ? 1 : 0) },
+      { mat: "hide", amount: 1 + (dusk ? 1 : 0) },
+      { mat: "hide", amount: 2 + (dusk ? 1 : 0) },
       { mat: "scrap", amount: 2 },
-      { mat: "scrap", amount: 1 },
+      { mat: "scrap", amount: 1 + (night ? 1 : 0) },
       { mat: "wood", amount: 3 },
       { mat: "wood", amount: 2 },
     ];
@@ -159,6 +230,227 @@ export class ForageScene extends Phaser.Scene {
       mat: pool[i]!.mat,
       amount: pool[i]!.amount,
     }));
+  }
+
+  /** Two dens on the east flats — clear of the NW town portal + HUD band. */
+  private spawnDens(): void {
+    this.dens = [
+      { x: 12.5, y: 5.5 },
+      { x: 13.5, y: 9.5 },
+    ];
+    for (const d of this.dens) {
+      const wx = d.x * TILE;
+      const wy = d.y * TILE;
+      // Brush pile / den marker (matte, no glow)
+      const g = this.add.graphics().setDepth(4);
+      g.fillStyle(0x4a3828, 0.95);
+      g.fillCircle(wx, wy, 16);
+      g.fillStyle(0x2e2118, 0.9);
+      g.fillCircle(wx - 4, wy + 2, 10);
+      g.fillCircle(wx + 5, wy - 3, 8);
+      g.lineStyle(1, Theme.inkMuted, 0.55);
+      g.strokeCircle(wx, wy, 16);
+      this.add
+        .text(wx, wy - 22, "DEN", {
+          fontFamily: Fonts.body,
+          fontSize: "10px",
+          color: Theme.inkMutedCss,
+          backgroundColor: "#1A1410aa",
+          padding: { x: 3, y: 1 },
+        })
+        .setOrigin(0.5)
+        .setDepth(5);
+    }
+  }
+
+  private toastPeriodBonus(): void {
+    if (this.bonusToasted || !this.scene.isActive()) return;
+    if (this.period === "evening") {
+      this.bonusToasted = true;
+      this.toast.show({
+        severity: "bonus",
+        message: "Dusk haul — richer herbs",
+        sub: "Hide runs fat too",
+      });
+    } else if (this.period === "night") {
+      this.bonusToasted = true;
+      this.toast.show({
+        severity: "bonus",
+        message: "Night trail — richer haul",
+        sub: "Dens wake hungry",
+      });
+    }
+  }
+
+  private nearestDenDist(): number {
+    let best = Infinity;
+    for (const d of this.dens) {
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        d.x * TILE,
+        d.y * TILE,
+      );
+      if (dist < best) best = dist;
+    }
+    return best;
+  }
+
+  private updateDensThreat(): void {
+    const near = this.nearestDenDist();
+    if (near < DEN_WARN_R && !this.denWarned) {
+      this.denWarned = true;
+      this.toast.show({
+        severity: "risk",
+        message: "Coyote dens nearby",
+      });
+    }
+
+    // Evening/night: wake on warn radius. Day: only if you linger in the den.
+    const wakeR =
+      this.period === "day" ? 48 : DEN_WARN_R;
+    if (near < wakeR) {
+      this.ensureCoyoteAwake();
+    }
+  }
+
+  private ensureCoyoteAwake(): void {
+    if (this.coyotes.countActive(true) > 0) return;
+    if (this.densQuiet) return;
+    // Spawn from nearest den
+    let best = this.dens[0]!;
+    let bestD = Infinity;
+    for (const d of this.dens) {
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        d.x * TILE,
+        d.y * TILE,
+      );
+      if (dist < bestD) {
+        bestD = dist;
+        best = d;
+      }
+    }
+    const spr = this.coyotes.create(
+      best.x * TILE,
+      best.y * TILE,
+      "enemy-coyote",
+    ) as Phaser.Physics.Arcade.Sprite;
+    spr.setDisplaySize(24, 24);
+    spr.setData("hp", COYOTE_HP);
+    spr.setData("dmg", COYOTE_DMG);
+    spr.setCollideWorldBounds(true);
+    (spr.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+    this.densQuiet = false;
+  }
+
+  private chaseCoyotes(): void {
+    this.coyotes.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (!e.active) return true;
+      const dist = Phaser.Math.Distance.Between(
+        e.x,
+        e.y,
+        this.player.x,
+        this.player.y,
+      );
+      if (dist >= COYOTE_AGGRO) {
+        e.setVelocity(0, 0);
+        return true;
+      }
+      this.physics.moveToObject(e, this.player, COYOTE_SPEED);
+      return true;
+    });
+  }
+
+  private nipFrom(enemy: Phaser.Physics.Arcade.Sprite): void {
+    if (!enemy.active) return;
+    // Only toast when damage actually lands (invuln frames return early).
+    const hpBefore = GameState.data.hp;
+    const dead = this.player.tryHurt(
+      enemy.getData("dmg") as number,
+      this.time.now,
+    );
+    this.hud.refresh();
+    if (GameState.data.hp < hpBefore && this.time.now >= this.nipToastUntil) {
+      this.nipToastUntil = this.time.now + 1600;
+      this.toast.show({
+        severity: "hurt",
+        message: "Coyote nipped you",
+        interrupt: true,
+      });
+    }
+    if (dead) {
+      // Soft death on flats — bounce home rather than softlock.
+      // Mirror portal exit so D2 coach #3 still fires if mats were gained.
+      if (GameState.totalItems() > this.entryPackTotal) {
+        GameState.markFirstForestReturn();
+      }
+      GameState.data.hp = Math.max(1, Math.floor(GameState.data.maxHp * 0.35));
+      GameState.save();
+      this.controls.destroy();
+      this.toast.destroy();
+      this.scene.start("Town");
+    }
+  }
+
+  private swingAttack(): void {
+    this.attackCooldown = ATTACK_COOLDOWN_MS;
+    const dmg = GameState.playerDamage();
+    const swipe = this.add
+      .circle(this.player.x, this.player.y, 16, 0xf0d9b5, 0.35)
+      .setDepth(11);
+    this.tweens.add({
+      targets: swipe,
+      scale: 2,
+      alpha: 0,
+      duration: 160,
+      onComplete: () => swipe.destroy(),
+    });
+
+    this.coyotes.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (!e.active) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        e.x,
+        e.y,
+      );
+      if (d <= ATTACK_REACH) {
+        const hp = (e.getData("hp") as number) - dmg;
+        e.setData("hp", hp);
+        e.setTintFill(0xffffff);
+        this.time.delayedCall(80, () => {
+          if (e.active) e.clearTint();
+        });
+        if (hp <= 0) this.killCoyote(e);
+      }
+      return true;
+    });
+  }
+
+  private killCoyote(e: Phaser.Physics.Arcade.Sprite): void {
+    e.destroy();
+    // Small hide drip — still Forest soft-cap (no ore/relics)
+    const gained = GameState.gainMaterials({ hide: 1 });
+    const got = gained.hide ?? 0;
+    if (got > 0) {
+      this.hud.flash(`+${got} Hide`);
+    }
+    this.hud.refresh();
+    // Clear beats a queued nip toast so the kill read isn't delayed
+    this.toast.show({
+      severity: "clear",
+      message: "Trail goes quiet",
+      interrupt: true,
+    });
+    // Brief quiet so a dens linger doesn't instantly re-wake
+    this.densQuiet = true;
+    this.time.delayedCall(4500, () => {
+      this.densQuiet = false;
+    });
   }
 
   private collect(spr: Phaser.Physics.Arcade.Sprite): void {
@@ -188,9 +480,33 @@ export class ForageScene extends Phaser.Scene {
     this.hud.refresh();
   }
 
-  update(): void {
+  private nearestCoyoteInReach(): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = ATTACK_REACH;
+    this.coyotes.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+      return true;
+    });
+    return best;
+  }
+
+  update(_t: number, dt: number): void {
     this.player.move(this.controls.getMoveVector(), 170);
     this.hud.refresh();
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.updateDensThreat();
+    this.chaseCoyotes();
 
     const distHome = Phaser.Math.Distance.Between(
       this.player.x,
@@ -206,16 +522,28 @@ export class ForageScene extends Phaser.Scene {
           GameState.markFirstForestReturn();
         }
         this.controls.destroy();
+        this.toast.destroy();
         this.scene.start("Town");
       }
     } else {
-      // Manual pickup assist for nearby node
+      // A priority: coyote in reach > nearby node pickup
+      const foe = this.nearestCoyoteInReach();
+      if (foe && this.controls.consumeAction()) {
+        if (this.attackCooldown <= 0) this.swingAttack();
+        return;
+      }
+
       let nearest: Phaser.Physics.Arcade.Sprite | null = null;
       let best = 40;
       this.pickups.children.each((c) => {
         const s = c as Phaser.Physics.Arcade.Sprite;
         if (!s.active) return true;
-        const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, s.x, s.y);
+        const d = Phaser.Math.Distance.Between(
+          this.player.x,
+          this.player.y,
+          s.x,
+          s.y,
+        );
         if (d < best) {
           best = d;
           nearest = s;
@@ -224,8 +552,11 @@ export class ForageScene extends Phaser.Scene {
       });
       if (nearest && this.controls.consumeAction()) {
         this.collect(nearest);
-      } else {
-        this.controls.consumeAction();
+      } else if (this.controls.consumeAction()) {
+        // Swing into empty air / wake dens if a coyote is nearby but out of reach
+        if (this.attackCooldown <= 0 && this.coyotes.countActive(true) > 0) {
+          this.swingAttack();
+        }
       }
     }
   }
