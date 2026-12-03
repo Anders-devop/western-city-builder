@@ -317,18 +317,25 @@ export class TownScene extends Phaser.Scene {
     return this.findSpawn();
   }
 
-  /** Avoid spawning inside a newly placed building footprint. */
+  /**
+   * Avoid building footprints AND the campfire tile.
+   * Spawning on the fire would walk-on-rest every return and erase the
+   * "go rest when you're hurt" beat (playtest: free full heal on FLEE home).
+   */
   private findSpawn(): { x: number; y: number } {
     const candidates = [
-      { gx: 5, gy: 5 },
+      { gx: 5, gy: 6 },
+      { gx: 4, gy: 6 },
+      { gx: 6, gy: 6 },
       { gx: 4, gy: 5 },
       { gx: 6, gy: 5 },
-      { gx: 5, gy: 4 },
       { gx: 5, gy: 7 },
       { gx: 3, gy: 7 },
       { gx: 7, gy: 7 },
+      { gx: 5, gy: 4 },
     ];
     for (const c of candidates) {
+      if (c.gx === CAMPFIRE_TILE.gx && c.gy === CAMPFIRE_TILE.gy) continue;
       if (!GameState.isBuildingTile(c.gx, c.gy)) {
         return { x: (c.gx + 0.5) * TILE, y: (c.gy + 0.5) * TILE };
       }
@@ -480,18 +487,23 @@ export class TownScene extends Phaser.Scene {
       Math.floor(this.player.y / TILE) === CAMPFIRE_TILE.gy;
     const besideCampfire = this.nearCampfire();
 
-    // Standing on the fire: walk-on rest + A. Mae yields so the square always works.
-    if (onCampfire) {
+    // Campfire beats Mae while you're on/beside the fire so rest stays reliable.
+    if (onCampfire || besideCampfire) {
       if (this.nearLabel !== "campfire") {
         this.nearLabel = "campfire";
-        this.hud.setHint("Press A (or walk onto) to rest — full heal");
+        this.hud.setHint(
+          onCampfire
+            ? "Press A (or walk onto) to rest — full heal"
+            : "Press A to rest at the campfire (full heal)",
+        );
       }
-      if (!this.campfireWalkRestDone) {
+      if (onCampfire && !this.campfireWalkRestDone) {
         this.campfireWalkRestDone = true;
         this.restAtCampfire();
         this.controls.consumeAction();
         return;
       }
+      if (!onCampfire) this.campfireWalkRestDone = false;
       if (this.controls.consumeAction()) {
         this.restAtCampfire();
       }
@@ -507,18 +519,6 @@ export class TownScene extends Phaser.Scene {
       }
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
-      }
-      return;
-    }
-
-    // Adjacent to campfire (not on it): A to rest without blocking Mae on other tiles
-    if (besideCampfire) {
-      if (this.nearLabel !== "campfire") {
-        this.nearLabel = "campfire";
-        this.hud.setHint("Press A to rest at the campfire (full heal)");
-      }
-      if (this.controls.consumeAction()) {
-        this.restAtCampfire();
       }
       return;
     }
