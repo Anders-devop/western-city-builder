@@ -190,9 +190,9 @@ export class TownScene extends Phaser.Scene {
     // D5: sky strip + wash first so Day/Evening/Night is felt (tint is the hero)
     this.createPeriodOverlay();
 
-    // Small period chip — top-right under DEBUG, above wash, never enlarged
+    // Small period chip — top-right under DEBUG, clear of long HUD hints
     this.periodText = this.add
-      .text(this.scale.width - 16, 56, "", {
+      .text(this.scale.width - 16, 78, "", {
         fontFamily: Fonts.body,
         fontSize: "12px",
         color: Theme.ink,
@@ -340,6 +340,7 @@ export class TownScene extends Phaser.Scene {
     const half = SKY_STRIP_H / 2;
     const d = PERIOD_OVERLAY_DEPTH;
 
+    // Soft 2-stop band at screen top (behind HUD chrome; wash carries most feel)
     this.skyStripTop = this.add
       .rectangle(0, 0, w, half, 0xc4a574, 0)
       .setOrigin(0, 0)

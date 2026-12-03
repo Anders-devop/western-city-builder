@@ -17,7 +17,7 @@ export const TOWN_DAY_CYCLE_MS = 3 * 60 * 1000;
 export const TOWN_PERIOD_TRANSITION_MS = 500;
 
 /** Thin full-bleed sky band (logical px) at screen top under HUD chrome. */
-export const SKY_STRIP_H = 32;
+export const SKY_STRIP_H = 36;
 
 /** Overlay depth: above ground / sprites, below HUD (~900) and stick (~1000). */
 export const PERIOD_OVERLAY_DEPTH = 100;
@@ -111,15 +111,16 @@ export function getTownPeriodLook(
         washAlpha: 0,
       };
     case "evening":
-      // accent brass dusk → danger dried-blood; warm multiply wash
+      // accent brass dusk → danger dried-blood; dark-warm wash (pale
+      // 0xe8c090 @ low alpha lightened mid-brown tiles — use dusk umber)
       return {
         period,
         stripTopColor: 0xd4a05a,
-        stripTopAlpha: 0.35,
+        stripTopAlpha: 0.4,
         stripBottomColor: 0xa63d2e,
-        stripBottomAlpha: 0.12,
-        washColor: 0xe8c090,
-        washAlpha: 0.18,
+        stripBottomAlpha: 0.18,
+        washColor: 0x8a4020,
+        washAlpha: 0.22,
       };
     case "night":
       // panel wood → bg cool dust; keep playable contrast
