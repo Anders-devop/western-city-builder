@@ -16,9 +16,9 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
    - Press **A** (or Space) near an icon gate:
      - **Forest** (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT.
-     - **Build yard** (hammer) — Georama-lite catalog; spend materials on vacant plots.
-4. Buildings grant benefits (bigger pack, heal on return, more HP, more damage, exit hint, cheaper recipes).
-5. Progress **autosaves** to `localStorage` (inventory, town plots, dungeon floor/seed).
+     - **Build yard** (hammer) — free Georama placement: pick a piece, tap the town grid, confirm with PLACE / A.
+4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement).
+5. Progress **autosaves** to `localStorage` (inventory, placements, roads, dungeon floor/seed). Old Vacant-plot saves migrate automatically.
 
 ### Success path (v1 checklist)
 
@@ -61,22 +61,24 @@ npm run preview
 | A button / Space | Interact, attack, open chests, use gates |
 | FLEE (dungeon) | Bail back to town without clearing the floor |
 
-## Buildings (v1)
+## Buildings & roads
 
-| Building | Recipe idea | Benefit |
-|----------|-------------|---------|
-| Stash Shed | wood + scrap | +20 pack capacity |
-| Town Well | wood + ore + herbs | +15 heal when returning to town |
-| Frontier Saloon | wood + hide + herbs | +20 max HP |
-| Tinker Workshop | wood + ore + scrap | +4 melee damage |
-| Watchtower | wood + ore + hide | Exit direction arrow in dungeon |
-| Trading Post | wood + hide + relics | Slightly cheaper recipes |
+| Piece | Footprint | Recipe idea | Benefit |
+|-------|-----------|-------------|---------|
+| Stash Shed | 1×1 | wood + scrap | +20 pack capacity |
+| Town Well | 1×1 | wood + ore + herbs | +15 heal when returning to town |
+| Frontier Saloon | 2×2 | wood + hide + herbs | +20 max HP |
+| Tinker Workshop | 2×1 | wood + ore + scrap | +4 melee damage |
+| Watchtower | 1×2 | wood + ore + hide | Exit direction arrow in dungeon |
+| Trading Post | 2×1 | wood + hide + relics | Slightly cheaper recipes |
+| Straight Road | 1×1 | wood | Walkable dirt track |
+| Corner Road | 1×1 | wood + scrap | Walkable corner |
 
 Exact numbers live in `src/game/data/buildings.ts` — edit there to rebalance.
 
 ## Save data
 
-Key: `western-city-builder-v1` in the browser's localStorage.
+Key: `western-city-builder-v1` in the browser's localStorage (schema **version 2** = free placements + roads).
 
 To wipe progress, open DevTools → Application → Local Storage → delete that key (or call `localStorage.removeItem('western-city-builder-v1')`).
 

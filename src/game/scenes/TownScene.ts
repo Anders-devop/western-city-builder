@@ -1,20 +1,17 @@
 /**
- * Town hub: vacant/filled plots, icon gates to Forest / Cave / Build.
+ * Town hub: free-placed buildings + roads, icon gates to Forest / Cave / Build.
  * Returning here heals a little (more with the Well).
  *
- * Labels are icons/signs on purpose — ALL-CAPS world text was too noisy.
+ * Buildings block walking (so roads matter). Roads are visual walkable dirt.
  */
 
 import Phaser from "phaser";
-import { BUILDINGS } from "../data/buildings";
+import { BUILDINGS, ROADS } from "../data/buildings";
+import { MAP_H, MAP_W, TILE } from "../data/townGrid";
 import { GameState } from "../GameState";
 import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
-
-const TILE = 52;
-const MAP_W = 11;
-const MAP_H = 11;
 
 const PORTAL_NAMES: Record<string, string> = {
   forest: "Forest",
@@ -45,8 +42,20 @@ export class TownScene extends Phaser.Scene {
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const key = (x + y) % 2 === 0 ? "tile-dust" : "tile-dirt";
-        this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, key).setDisplaySize(TILE, TILE);
+        this.add
+          .image(x * TILE + TILE / 2, y * TILE + TILE / 2, key)
+          .setDisplaySize(TILE, TILE);
       }
+    }
+
+    // Roads under buildings
+    for (const road of GameState.data.roads) {
+      const def = ROADS[road.roadId];
+      const px = road.gx * TILE + TILE / 2;
+      const py = road.gy * TILE + TILE / 2;
+      const key =
+        def.variant === "corner" ? "tile-road-corner" : "tile-road";
+      this.add.image(px, py, key).setDisplaySize(TILE - 2, TILE - 2);
     }
 
     // Border fence
@@ -59,33 +68,33 @@ export class TownScene extends Phaser.Scene {
       this.placeWall(MAP_W - 1, y);
     }
 
-    // Building plots — vacant ones get a wooden "Vacant" sign, not "PLOT"
-    for (const plot of GameState.data.plots) {
-      const px = plot.gx * TILE + TILE / 2;
-      const py = plot.gy * TILE + TILE / 2;
-      this.add.image(px, py, "tile-plot").setDisplaySize(TILE - 4, TILE - 4).setAlpha(0.85);
-      if (plot.buildingId) {
-        const def = BUILDINGS[plot.buildingId];
-        this.add
-          .rectangle(px, py, TILE - 12, TILE - 12, def.color)
-          .setStrokeStyle(2, 0xf0d9b5);
-        this.add
-          .text(px, py, def.name.split(" ")[0]!, {
-            fontSize: "11px",
-            color: "#fff8e7",
-            fontFamily: "Trebuchet MS, sans-serif",
-          })
-          .setOrigin(0.5);
-      } else {
-        this.add.image(px, py - 2, "sign-wood").setDisplaySize(36, 36);
-        this.add
-          .text(px, py - 6, "Vacant", {
-            fontSize: "9px",
-            color: "#fff8e7",
-            fontFamily: "Trebuchet MS, sans-serif",
-          })
-          .setOrigin(0.5);
-      }
+    // Free-placed buildings (footprints + walk blockers)
+    for (const placed of GameState.data.placements) {
+      const def = BUILDINGS[placed.buildingId];
+      const { w, h } = def.footprint;
+      const cx = (placed.gx + w / 2) * TILE;
+      const cy = (placed.gy + h / 2) * TILE;
+      this.add
+        .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, def.color)
+        .setStrokeStyle(2, 0xf0d9b5)
+        .setDepth(3);
+      this.add
+        .text(cx, cy, def.name.split(" ")[0]!, {
+          fontSize: w > 1 || h > 1 ? "12px" : "11px",
+          color: "#fff8e7",
+          fontFamily: "Trebuchet MS, sans-serif",
+          align: "center",
+        })
+        .setOrigin(0.5)
+        .setDepth(4);
+
+      // One collider body covering the whole footprint
+      const body = this.walls
+        .create(cx, cy, "tile-plot")
+        .setDisplaySize(w * TILE - 10, h * TILE - 10)
+        .setVisible(false)
+        .refreshBody();
+      void body;
     }
 
     // Title sits in world space below the HUD band
@@ -100,29 +109,51 @@ export class TownScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
 
-    // Icon gates (no FORAGE / DUNGEON / BUILD text floating in the world)
+    // Icon gates
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
     this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
     this.makePortal(8, 9, "build", 0xd4a017, "icon-hammer");
 
-    this.player = new Player(this, 5.5 * TILE, 5 * TILE);
+    // Spawn: prefer a clear tile near center
+    const spawn = this.findSpawn();
+    this.player = new Player(this, spawn.x, spawn.y);
     this.physics.add.collider(this.player, this.walls);
 
     this.controls = new TouchControls(this);
     this.hud = new Hud(
       this,
-      "Stick to move · A near a gate · Build yard for buildings",
+      "Stick to move · A near a gate · Build yard places freely",
     );
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
 
-    // Soft welcome toast with dungeon progress
     const d = GameState.data.dungeon;
+    const built = GameState.data.placements.length;
+    const roads = GameState.data.roads.length;
     this.hud.flash(
-      `Saved. Deepest floor ${d.deepestFloor}. Next run: floor ${d.currentFloor}.`,
+      `Town: ${built} building${built === 1 ? "" : "s"}, ${roads} road${roads === 1 ? "" : "s"}. Floor ${d.currentFloor}.`,
     );
+  }
+
+  /** Avoid spawning inside a newly placed building footprint. */
+  private findSpawn(): { x: number; y: number } {
+    const candidates = [
+      { gx: 5, gy: 5 },
+      { gx: 4, gy: 5 },
+      { gx: 6, gy: 5 },
+      { gx: 5, gy: 4 },
+      { gx: 5, gy: 7 },
+      { gx: 3, gy: 7 },
+      { gx: 7, gy: 7 },
+    ];
+    for (const c of candidates) {
+      if (!GameState.isBuildingTile(c.gx, c.gy)) {
+        return { x: (c.gx + 0.5) * TILE, y: (c.gy + 0.5) * TILE };
+      }
+    }
+    return { x: 5.5 * TILE, y: 8 * TILE };
   }
 
   private placeWall(gx: number, gy: number): void {
@@ -142,7 +173,11 @@ export class TownScene extends Phaser.Scene {
   ): void {
     const x = gx * TILE + TILE / 2;
     const y = gy * TILE + TILE / 2;
-    const zone = this.portals.create(x, y, "tile-adobe") as Phaser.Physics.Arcade.Sprite;
+    const zone = this.portals.create(
+      x,
+      y,
+      "tile-adobe",
+    ) as Phaser.Physics.Arcade.Sprite;
     zone.setDisplaySize(TILE, TILE).setTint(color).refreshBody();
     zone.setData("kind", kind);
     this.add.image(x, y, iconKey).setDisplaySize(34, 34).setDepth(4);
@@ -153,12 +188,16 @@ export class TownScene extends Phaser.Scene {
     this.player.move(move);
     this.hud.refresh();
 
-    // Detect nearest portal
     let nearest: Phaser.Physics.Arcade.Sprite | null = null;
     let best = 56;
     this.portals.children.each((child) => {
       const s = child as Phaser.Physics.Arcade.Sprite;
-      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, s.x, s.y);
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
       if (d < best) {
         best = d;
         nearest = s;
@@ -167,7 +206,9 @@ export class TownScene extends Phaser.Scene {
     });
 
     if (nearest) {
-      const kind = (nearest as Phaser.Physics.Arcade.Sprite).getData("kind") as string;
+      const kind = (nearest as Phaser.Physics.Arcade.Sprite).getData(
+        "kind",
+      ) as string;
       if (this.nearLabel !== kind) {
         this.nearLabel = kind;
         const name = PORTAL_NAMES[kind] ?? kind;
@@ -181,7 +222,6 @@ export class TownScene extends Phaser.Scene {
         this.nearLabel = "";
         this.hud.setHint("Stick to move · A near a gate");
       }
-      // Eat stray presses so they don't linger into the next scene awkwardly
       this.controls.consumeAction();
     }
   }
