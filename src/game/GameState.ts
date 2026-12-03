@@ -234,6 +234,11 @@ function normalizeRoads(raw: PlacedRoad[] | undefined): PlacedRoad[] {
 
 class GameStateStore {
   data: SaveData = defaultSave();
+  /**
+   * Session-only: after DEBUG reset lure, skip one auto-arrive so the barkeeper
+   * doesn't instantly ride back in while the pack still holds the stash tax.
+   */
+  private skipLureArriveOnce = false;
 
   load(): void {
     try {
@@ -743,6 +748,10 @@ class GameStateStore {
    * Returns true when arrival just happened this call.
    */
   tryArriveLureResident(id: LureRecipeId): boolean {
+    if (this.skipLureArriveOnce) {
+      this.skipLureArriveOnce = false;
+      return false;
+    }
     if (this.hasLureResident(id)) return false;
     const recipe = getLureRecipe(id);
     const owned = new Set(this.ownedBuildings());
@@ -781,6 +790,8 @@ class GameStateStore {
   /** DEBUG: clear all lure residents (buildings stay). */
   debugResetLure(): void {
     this.data.lureResidents = {};
+    // Don't instantly re-complete while pack still holds the tax mats
+    this.skipLureArriveOnce = true;
     this.save();
   }
 }

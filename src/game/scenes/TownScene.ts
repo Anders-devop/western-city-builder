@@ -41,6 +41,8 @@ export interface TownEnterData {
   spawnY?: number;
   /** Skip heal-on-return (used when leaving an interior, not Forest/Cave). */
   skipHeal?: boolean;
+  /** DEBUG force-lure: replay the arrival toast even though save already marks settled. */
+  celebrateLure?: boolean;
 }
 
 export class TownScene extends Phaser.Scene {
@@ -69,6 +71,9 @@ export class TownScene extends Phaser.Scene {
     // Phaser reuses the scene instance — clear per-visit interaction state
     this.nearLabel = "";
     this.actionUnlockAt = 0;
+    // Stale BarkeeperNpc refs survive restart(); always re-spawn from save
+    this.barkeeper = null;
+    this.neighborBanner = null;
   }
 
   create(): void {
@@ -215,7 +220,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     // Don't bury the door hint under the arrival toast after an interior exit
-    if (justArrived) {
+    if (justArrived || this.enterData.celebrateLure) {
       this.celebrateBarkeeperArrival();
     } else if (!this.enterData.skipHeal) {
       const d = GameState.data.dungeon;

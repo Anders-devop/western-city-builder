@@ -249,7 +249,10 @@ class DebugPanel {
     this.flash("Barkeeper lure forced — reloading town.");
     this.closePanel();
     this.scene.time.delayedCall(120, () => {
-      this.scene.scene.start("Town", { skipHeal: true });
+      this.scene.scene.start("Town", {
+        skipHeal: true,
+        celebrateLure: true,
+      });
     });
   }
 
