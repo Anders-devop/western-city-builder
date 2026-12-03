@@ -29,6 +29,8 @@ export class Hud {
   private panelClose!: Phaser.GameObjects.Text;
   private panelOpen = false;
   private readonly depth = 900;
+  /** Clears toast/hint text after a short beat so nothing stays on-screen. */
+  private hintClearAt = 0;
 
   constructor(scene: Phaser.Scene, hint = "") {
     this.scene = scene;
@@ -193,14 +195,22 @@ export class Hud {
     this.panelLines.setText(lines.join("\n"));
   }
 
+  /** Contextual near-prompt only — empty string clears. Not a permanent banner. */
   setHint(text: string): void {
+    this.hintClearAt = 0;
+    this.hintText.setVisible(!this.panelOpen);
+    this.hintText.setAlpha(1);
     this.hintText.setText(text);
   }
 
-  flash(message: string): void {
+  /** Short toast — auto-clears so it never sits as a permanent label. */
+  flash(message: string, holdMs = 2200): void {
     if (this.panelOpen) this.setPanelOpen(false);
     this.hintText.setVisible(true);
+    this.hintText.setAlpha(1);
     this.hintText.setText(message);
+    this.hintClearAt = this.scene.time.now + holdMs;
+    this.scene.tweens.killTweensOf(this.hintText);
     this.scene.tweens.add({
       targets: this.hintText,
       alpha: 0.35,
@@ -221,6 +231,11 @@ export class Hud {
     const used = GameState.totalItems();
     this.packBadge.setText(`${used}`);
     this.packBadge.setColor(used >= cap ? "#e8a090" : "#f0d9b5");
+
+    if (this.hintClearAt > 0 && this.scene.time.now >= this.hintClearAt) {
+      this.hintClearAt = 0;
+      this.hintText.setText("");
+    }
 
     if (this.panelOpen) this.refreshPanelBody();
   }

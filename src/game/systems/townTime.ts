@@ -5,22 +5,54 @@
  * Auto-cycles for play feel; DEBUG can pin a period for Try Live checks.
  *
  * Visual tokens (Saloon Board): drive a thin sky strip + world wash so
- * Day / Evening / Night is felt, not only labeled.
+ * Day / Evening / Night is felt, not only labeled. Night uses a strong
+ * dark overlay with local light cutouts (campfire / windows) in TownScene.
  */
 
 export type TownPeriod = "day" | "evening" | "night";
 
-/** Full day→night loop length (real time). Short enough for phone playtests. */
-export const TOWN_DAY_CYCLE_MS = 3 * 60 * 1000;
+/**
+ * Full day→night loop (real time).
+ * Was 3 min on v1.5.0 — Anders playtest: too fast. Now **3×** = 9 min.
+ *
+ * At the same day/evening/night fractions (0.55 / 0.78):
+ * - Day:     0–4.95 min  (0–55%)
+ * - Evening: 4.95–7.02 min (55–78%)
+ * - Night:   7.02–9.00 min (78–100%)
+ */
+export const TOWN_DAY_CYCLE_MS = 9 * 60 * 1000;
+
+/**
+ * Full day→night loops before a harvested forage node respawns.
+ * Anders: trees/herbs must not come back quickly — several in-game days.
+ */
+export const FORAGE_REGROW_CYCLES = 3;
 
 /** Cross-fade strip + wash when the period changes (incl. DEBUG pin). */
-export const TOWN_PERIOD_TRANSITION_MS = 500;
+export const TOWN_PERIOD_TRANSITION_MS = 650;
+
+/**
+ * Monotonic in-game day index from wall clock (independent of DEBUG pin).
+ * Used for forage regrowth: harvested cycle + FORAGE_REGROW_CYCLES.
+ */
+export function getTownCycleIndex(nowMs: number = Date.now()): number {
+  return Math.floor(nowMs / TOWN_DAY_CYCLE_MS);
+}
 
 /** Thin full-bleed sky band (logical px) at screen top under HUD chrome. */
 export const SKY_STRIP_H = 36;
 
 /** Overlay depth: above ground / sprites, below HUD (~900) and stick (~1000). */
 export const PERIOD_OVERLAY_DEPTH = 100;
+
+/** Campfire light pool radius (logical px) at full night strength. */
+export const LIGHT_RADIUS_CAMPFIRE = 88;
+
+/** Window / door-face light pool radius (logical px) at full night strength. */
+export const LIGHT_RADIUS_WINDOW = 42;
+
+/** Evening local lights run at this fraction of night strength. */
+export const LIGHT_STRENGTH_EVENING = 0.65;
 
 /** Fractions of the cycle: day most of the day, then evening, then night. */
 const DAY_END = 0.55;
@@ -112,8 +144,7 @@ export function getTownPeriodLook(
         washAlpha: 0,
       };
     case "evening":
-      // accent brass dusk → danger dried-blood; dark-warm wash (pale
-      // 0xe8c090 @ low alpha lightened mid-brown tiles — use dusk umber)
+      // accent brass dusk → danger dried-blood; dusk umber wash (deepening)
       return {
         period,
         stripTopColor: 0xd4a05a,
@@ -121,18 +152,18 @@ export function getTownPeriodLook(
         stripBottomColor: 0xa63d2e,
         stripBottomAlpha: 0.18,
         washColor: 0x8a4020,
-        washAlpha: 0.28,
+        washAlpha: 0.26,
       };
     case "night":
-      // panel wood → bg cool dust; keep playable contrast
+      // Near-black Board bg — quite dark; local lights punch pockets in Town
       return {
         period,
         stripTopColor: 0x2e2118,
-        stripTopAlpha: 0.85,
+        stripTopAlpha: 0.9,
         stripBottomColor: 0x1a1410,
-        stripBottomAlpha: 0.55,
+        stripBottomAlpha: 0.7,
         washColor: 0x1a1410,
-        washAlpha: 0.32,
+        washAlpha: 0.64,
       };
   }
 }

@@ -50,10 +50,8 @@ export class DungeonScene extends Phaser.Scene {
   private enemies!: Phaser.Physics.Arcade.Group;
   private chests!: Phaser.Physics.Arcade.StaticGroup;
   private exit!: Phaser.Physics.Arcade.Image;
-  private exitLabel!: Phaser.GameObjects.Text;
   /** Natural gate at floor start — confirm to return to town */
   private entryGate!: Phaser.Physics.Arcade.Image;
-  private entryLabel!: Phaser.GameObjects.Text;
   private floor = 1;
   private milestone: MilestoneDef | null = null;
   private bossAlive = false;
@@ -62,7 +60,6 @@ export class DungeonScene extends Phaser.Scene {
   private idleHint = "";
   private hintHoldUntil = 0;
   private hintArrow?: Phaser.GameObjects.Triangle;
-  private bossLabel?: Phaser.GameObjects.Text;
   private attackCooldown = 0;
   private choiceRoot?: Phaser.GameObjects.Container;
 
@@ -127,14 +124,7 @@ export class DungeonScene extends Phaser.Scene {
       "exit",
     );
     this.exit.setDisplaySize(28, 28).refreshBody();
-    this.exitLabel = this.add
-      .text(this.exit.x, this.exit.y - 20, "EXIT", {
-        fontSize: "11px",
-        color: "#d8ffe8",
-        backgroundColor: "#00000088",
-        padding: { x: 3, y: 1 },
-      })
-      .setOrigin(0.5);
+    // Icon only — no permanent EXIT text (HUD hints)
 
     for (const c of map.chests) {
       const chest = this.chests
@@ -174,16 +164,7 @@ export class DungeonScene extends Phaser.Scene {
         "floor-map",
       );
       this.mapPickup.setDisplaySize(22, 22).refreshBody();
-      this.add
-        .text(this.mapPickup.x, this.mapPickup.y - 16, "MAP", {
-          fontSize: "10px",
-          color: "#ffe6b0",
-          backgroundColor: "#00000088",
-          padding: { x: 2, y: 1 },
-        })
-        .setOrigin(0.5)
-        .setDepth(12)
-        .setName("mapPickupLabel");
+      // Icon only — no permanent MAP letter tag
     }
 
     // Entry gate sits on the generator start tile; player spawns one step deeper
@@ -194,15 +175,7 @@ export class DungeonScene extends Phaser.Scene {
       "icon-cave",
     );
     this.entryGate.setDisplaySize(30, 30).refreshBody();
-    this.entryLabel = this.add
-      .text(this.entryGate.x, this.entryGate.y - 20, "OUT", {
-        fontSize: "11px",
-        color: "#f0d9b5",
-        backgroundColor: "#00000088",
-        padding: { x: 3, y: 1 },
-      })
-      .setOrigin(0.5)
-      .setDepth(12);
+    // Icon only — no permanent OUT text (HUD confirms leave)
 
     const spawn = this.findSpawnNearStart(map);
     this.player = new Player(
@@ -248,13 +221,8 @@ export class DungeonScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     const streak = GameState.data.dungeon.continueStreak;
     const bonusPct = continueLootBonusPercent(streak);
-    const bonusBit = bonusPct > 0 ? ` · loot +${bonusPct}%` : "";
-    const goalBit = this.milestone
-      ? ` · BOSS: ${this.milestone.boss.name}`
-      : ` · ${GameState.depthGoalText()}`;
-    // Context line: what A does when nothing is specially nearby
-    this.idleHint = `Canyon floor ${this.floor}${goalBit}${bonusBit} · A = attack`;
-    this.hud = new Hud(this, this.idleHint);
+    this.idleHint = "";
+    this.hud = new Hud(this, "");
 
     if (GameState.hasBenefit("dungeonHint")) {
       this.hintArrow = this.add
@@ -268,15 +236,11 @@ export class DungeonScene extends Phaser.Scene {
       const first = GameState.canClaimMilestone(this.floor);
       this.hud.flash(
         first
-          ? `Milestone! Defeat ${this.milestone.boss.name}, then EXIT.`
-          : `${this.milestone.boss.name} again — beat them to clear.`,
+          ? `Boss: ${this.milestone.boss.name}`
+          : `${this.milestone.boss.name} again`,
       );
     } else if (bonusPct > 0) {
-      this.hud.flash(`Continue streak · loot +${bonusPct}% this floor.`);
-    } else if (GameState.hasBenefit("dungeonHint")) {
-      this.hud.flash("Watchtower tip: arrow points toward the deeper EXIT.");
-    } else {
-      this.hud.flash("OUT gate at the entrance returns to town.");
+      this.hud.flash(`Loot +${bonusPct}% this floor`);
     }
 
     this.revealAroundPlayer(true);
@@ -373,15 +337,8 @@ export class DungeonScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(UI_DEPTH);
 
-    this.minimapTitle = this.add
-      .text(x + w / 2, y - 2, "Map", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "11px",
-        color: "#c4a574",
-      })
-      .setOrigin(0.5, 1)
-      .setScrollFactor(0)
-      .setDepth(UI_DEPTH + 1);
+    // No "Map" title chip — minimap graphic only
+    this.minimapTitle = undefined;
 
     this.minimapGfx = this.add
       .graphics()
@@ -409,16 +366,7 @@ export class DungeonScene extends Phaser.Scene {
     enemy.setData("bossName", b.name);
     enemy.setCollideWorldBounds(true);
     this.bossAlive = true;
-
-    this.bossLabel = this.add
-      .text(enemy.x, enemy.y - b.size / 2 - 10, b.name, {
-        fontSize: "12px",
-        color: "#ffd28a",
-        backgroundColor: "#000000aa",
-        padding: { x: 4, y: 2 },
-      })
-      .setOrigin(0.5)
-      .setDepth(12);
+    // No floating boss nameplate — HUD / toast names them
   }
 
   update(_t: number, dt: number): void {
@@ -438,7 +386,6 @@ export class DungeonScene extends Phaser.Scene {
     this.hud.refresh();
     this.chasePlayer(dt);
     this.updateHintArrow();
-    this.updateBossLabel();
     this.revealAroundPlayer(false);
     this.redrawMinimap();
     this.updateEntityFogVisibility();
@@ -512,11 +459,11 @@ export class DungeonScene extends Phaser.Scene {
               : kind === "coyote"
                 ? "coyote"
                 : "foe";
-        this.hud.setHint(`A = attack ${label}`);
+        this.hud.setHint(`A · ${label}`);
       } else if (chestInRange) {
-        this.hud.setHint("A = open chest");
+        this.hud.setHint("A · chest");
       } else if (!(nearExit && this.bossAlive)) {
-        this.hud.setHint(this.idleHint);
+        this.hud.setHint("");
       }
     }
 
@@ -612,9 +559,7 @@ export class DungeonScene extends Phaser.Scene {
       Phaser.Math.Distance.Between(this.player.x, this.player.y, x, y) <= rPx + 8;
 
     this.exit.setVisible(inVision(this.exit.x, this.exit.y));
-    this.exitLabel.setVisible(this.exit.visible);
     this.entryGate.setVisible(inVision(this.entryGate.x, this.entryGate.y));
-    this.entryLabel.setVisible(this.entryGate.visible);
 
     this.chests.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
@@ -632,26 +577,6 @@ export class DungeonScene extends Phaser.Scene {
 
     if (this.mapPickup?.active) {
       this.mapPickup.setVisible(inVision(this.mapPickup.x, this.mapPickup.y));
-      const label = this.children.getByName(
-        "mapPickupLabel",
-      ) as Phaser.GameObjects.Text | null;
-      if (label) label.setVisible(this.mapPickup.visible);
-    }
-
-    if (this.bossLabel) {
-      this.bossLabel.setVisible(
-        Boolean(
-          this.bossAlive &&
-            this.enemies
-              .getChildren()
-              .some(
-                (c) =>
-                  (c as Phaser.Physics.Arcade.Sprite).active &&
-                  (c as Phaser.Physics.Arcade.Sprite).getData("isBoss") &&
-                  (c as Phaser.Physics.Arcade.Sprite).visible,
-              ),
-        ),
-      );
     }
   }
 
@@ -708,10 +633,6 @@ export class DungeonScene extends Phaser.Scene {
     this.minimapFull = true;
     this.mapPickup.destroy();
     this.mapPickup = undefined;
-    const label = this.children.getByName(
-      "mapPickupLabel",
-    ) as Phaser.GameObjects.Text | null;
-    label?.destroy();
     // Hold so update()'s idle hint doesn't eat the toast same frame
     this.flashHeld(
       "Floor map! Minimap shows the full layout (vision stays local).",
@@ -723,24 +644,6 @@ export class DungeonScene extends Phaser.Scene {
   private flashHeld(message: string, holdMs = 1800): void {
     this.hintHoldUntil = this.time.now + holdMs;
     this.hud.flash(message);
-  }
-
-  private updateBossLabel(): void {
-    if (!this.bossLabel) return;
-    let boss: Phaser.Physics.Arcade.Sprite | null = null;
-    this.enemies.children.each((c) => {
-      const s = c as Phaser.Physics.Arcade.Sprite;
-      if (s.active && s.getData("isBoss")) boss = s;
-      return true;
-    });
-    if (!boss) {
-      this.bossLabel.destroy();
-      this.bossLabel = undefined;
-      return;
-    }
-    const b = boss as Phaser.Physics.Arcade.Sprite;
-    const size = (this.milestone?.boss.size ?? 36) / 2;
-    this.bossLabel.setPosition(b.x, b.y - size - 10);
   }
 
   /**
@@ -905,10 +808,6 @@ export class DungeonScene extends Phaser.Scene {
       const parts = (Object.keys(gained) as MaterialId[])
         .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
         .join(" ");
-      if (this.bossLabel) {
-        this.bossLabel.destroy();
-        this.bossLabel = undefined;
-      }
       const heal = 20;
       GameState.data.hp = Math.min(
         GameState.data.maxHp,

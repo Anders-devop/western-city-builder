@@ -2,6 +2,7 @@
  * Foreman Mae — outdoor wanderer by day; inside her hut evenings/nights.
  * When indoors she is hidden in the town view (visible only in Interior).
  * Talk range uses her live outdoor tile (Chebyshev ≤ 1).
+ * No permanent name tag — HUD hints name her when nearby.
  */
 
 import Phaser from "phaser";
@@ -27,7 +28,6 @@ const NEAR_HUT_IDLE_MS_MAX = 3200;
 
 export class TownNpc {
   readonly sprite: Phaser.GameObjects.Image;
-  readonly label: Phaser.GameObjects.Text;
   private targetGx: number;
   private targetGy: number;
   private idleUntil = 0;
@@ -47,17 +47,6 @@ export class TownNpc {
       .image(x, y, "npc-builder")
       .setDisplaySize(40, 44)
       .setDepth(6);
-
-    this.label = scene.add
-      .text(x, y - 28, "Mae", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "11px",
-        color: "#f0d9b5",
-        backgroundColor: "#00000088",
-        padding: { x: 4, y: 2 },
-      })
-      .setOrigin(0.5)
-      .setDepth(7);
 
     this.idleUntil = scene.time.now + 400;
     this.applyOutdoorVisibility();
@@ -91,7 +80,6 @@ export class TownNpc {
 
   update(time: number, delta: number): void {
     this.applyOutdoorVisibility();
-    this.label.setPosition(this.sprite.x, this.sprite.y - 28);
     if (!this.outdoorsVisible || this.paused) return;
 
     const tx = (this.targetGx + 0.5) * TILE;
@@ -130,7 +118,6 @@ export class TownNpc {
     const indoors = maeIsIndoors(this.hasHut());
     this.outdoorsVisible = !indoors;
     this.sprite.setVisible(this.outdoorsVisible);
-    this.label.setVisible(this.outdoorsVisible);
   }
 
   private hasHut(): boolean {

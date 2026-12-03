@@ -97,6 +97,12 @@ export interface TutorialFlags {
   firstForestReturn: boolean;
 }
 
+/**
+ * First-visit scene title banners (Anders). Keys like `town`, `forage`,
+ * `dungeon:3`, `interior:maes_hut`. True = already shown.
+ */
+export type SceneIntroFlags = Record<string, boolean>;
+
 export interface SaveData {
   version: 2;
   inventory: Inventory;
@@ -113,6 +119,13 @@ export interface SaveData {
   status: string | null;
   /** First-run guidance (D2) — absent on older saves → treated as all false. */
   tutorial: TutorialFlags;
+  /** Scene title intros already played (brief banner, not permanent labels). */
+  sceneIntros: SceneIntroFlags;
+  /**
+   * Forage node id → town cycle index when harvested.
+   * Respawns after FORAGE_REGROW_CYCLES full day loops.
+   */
+  forageHarvests: Record<string, number>;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -153,6 +166,27 @@ function normalizeTutorial(raw: unknown): TutorialFlags {
   };
 }
 
+function normalizeSceneIntros(raw: unknown): SceneIntroFlags {
+  if (!raw || typeof raw !== "object") return {};
+  const out: SceneIntroFlags = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k === "string" && v) out[k] = true;
+  }
+  return out;
+}
+
+/** nodeId → cycle index (number). Drop junk. */
+function normalizeForageHarvests(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k === "string" && typeof v === "number" && Number.isFinite(v)) {
+      out[k] = Math.floor(v);
+    }
+  }
+  return out;
+}
+
 function defaultSave(): SaveData {
   return {
     version: 2,
@@ -171,6 +205,8 @@ function defaultSave(): SaveData {
     nextPlacementId: 1,
     status: null,
     tutorial: defaultTutorial(),
+    sceneIntros: {},
+    forageHarvests: {},
   };
 }
 
@@ -299,6 +335,12 @@ class GameStateStore {
         tutorial: normalizeTutorial(
           (v2 as SaveData & { tutorial?: unknown }).tutorial,
         ),
+        sceneIntros: normalizeSceneIntros(
+          (v2 as SaveData & { sceneIntros?: unknown }).sceneIntros,
+        ),
+        forageHarvests: normalizeForageHarvests(
+          (v2 as SaveData & { forageHarvests?: unknown }).forageHarvests,
+        ),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -409,6 +451,36 @@ class GameStateStore {
   /** DEBUG: clear D2 coach flags so first-run can be replayed. */
   resetTutorialFlags(): void {
     this.data.tutorial = defaultTutorial();
+    this.data.sceneIntros = {};
+    this.save();
+  }
+
+  /**
+   * Optional one-shot flags (kept for save compat). Titles/coaches no longer use this.
+   */
+  consumeSceneIntro(key: string): boolean {
+    if (!key) return false;
+    if (this.data.sceneIntros[key]) return false;
+    this.data.sceneIntros[key] = true;
+    this.save();
+    return true;
+  }
+
+  /** True when a forage node may appear (never harvested, or regrown). */
+  isForageNodeReady(
+    nodeId: string,
+    cycleIndex: number,
+    regrowCycles: number,
+  ): boolean {
+    const harvestedAt = this.data.forageHarvests[nodeId];
+    if (harvestedAt === undefined) return true;
+    return cycleIndex - harvestedAt >= regrowCycles;
+  }
+
+  /** Mark a forage node harvested on the given town cycle index. */
+  markForageHarvested(nodeId: string, cycleIndex: number): void {
+    if (!nodeId) return;
+    this.data.forageHarvests[nodeId] = cycleIndex;
     this.save();
   }
 

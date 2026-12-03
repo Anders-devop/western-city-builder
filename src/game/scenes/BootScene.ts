@@ -283,5 +283,23 @@ export class BootScene extends Phaser.Scene {
       g.generateTexture("sign-wood", 32, 32);
       g.destroy();
     }
+
+    // Soft radial used as a RenderTexture eraser for night light pockets
+    if (!this.textures.exists("light-mask")) {
+      const size = 128;
+      const tex = this.textures.createCanvas("light-mask", size, size);
+      if (tex) {
+        const ctx = tex.getContext();
+        const mid = size / 2;
+        const grd = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid);
+        grd.addColorStop(0, "rgba(255,255,255,1)");
+        grd.addColorStop(0.35, "rgba(255,255,255,0.92)");
+        grd.addColorStop(0.7, "rgba(255,255,255,0.35)");
+        grd.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, size, size);
+        tex.refresh();
+      }
+    }
   }
 }

@@ -106,18 +106,11 @@ export class BuildScene extends Phaser.Scene {
       .setOrigin(0)
       .setScrollFactor(0);
 
-    this.add
-      .text(width / 2, 16, "Town Rebuild · Free placement", {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "17px",
-        color: "#f0d9b5",
-      })
-      .setOrigin(0.5);
-
+    // Menu chrome: short tool hint stays; title is first-visit intro only
     this.hint = this.add
       .text(
         width / 2,
-        34,
+        20,
         "List under the map · or tap a placed piece to rotate / move",
         {
           fontFamily: "Trebuchet MS, sans-serif",
