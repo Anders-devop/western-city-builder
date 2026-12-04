@@ -3,9 +3,11 @@
  * D4 soft verbs: Stash shelves browse, Mae desk tip, Saloon bar sip.
  * Mae's hut: evenings/nights she is here (talk / Build); daytime desk still works.
  * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
+ * Barkeeper (settled, Eve/Night): Board trade — buy food/drinks for soft mats.
+ * Sip at the bar prop stays a separate free soft heal.
  * Workshop: smith at the anvil Eve/Night when settled (Mae-parity routine).
  * Trading Post: trader at the counter Eve/Night when settled (Mae-parity routine).
- * NPC talk beats Bar A (prefs / D4 UI).
+ * NPC talk / barkeeper Board beat Bar A (prefs / D4 UI).
  */
 
 import Phaser from "phaser";
@@ -39,6 +41,7 @@ import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { Theme } from "../ui/theme";
+import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
 
@@ -72,6 +75,7 @@ export class InteriorScene extends Phaser.Scene {
   private prompt!: InteractPrompt;
   private dialogue!: NpcDialogue;
   private rustDialogue!: RustDialogue;
+  private barkeeperBoard!: BarkeeperBoard;
   private exitZone!: Phaser.Physics.Arcade.Image;
   private buildingId!: BuildingId;
   private returnX = 0;
@@ -209,13 +213,14 @@ export class InteriorScene extends Phaser.Scene {
     }
 
     // Barkeeper: Eve+Night inside Saloon (Mae parity) when settled
+    // Stand slightly behind the bar so Sip (bar prop) and trade stay separate A targets.
     this.barkeeperPresent =
       this.buildingId === "saloon" &&
       GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
       residentIsIndoors(true);
     if (this.barkeeperPresent) {
       const bx = ox + 2.5 * TILE + TILE / 2;
-      const by = 4.5 * TILE + TILE / 2;
+      const by = 3.4 * TILE + TILE / 2;
       this.barkeeperSprite = this.add
         .image(bx, by, "npc-builder")
         .setDisplaySize(40, 44)
@@ -299,6 +304,7 @@ export class InteriorScene extends Phaser.Scene {
     this.prompt = new InteractPrompt(this);
     this.dialogue = new NpcDialogue(this);
     this.rustDialogue = new RustDialogue(this);
+    this.barkeeperBoard = new BarkeeperBoard(this);
 
     // D5: soft indoor wash under HUD/stick (no sky strip indoors)
     const makeWash = () =>
@@ -523,7 +529,10 @@ export class InteriorScene extends Phaser.Scene {
   update(): void {
     this.refreshPeriodWash();
 
-    const talking = this.dialogue.isOpen() || this.rustDialogue.isOpen();
+    const talking =
+      this.dialogue.isOpen() ||
+      this.rustDialogue.isOpen() ||
+      this.barkeeperBoard.isOpen();
     if (talking) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
@@ -562,22 +571,27 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // D4 soft verbs (Desk / Shelves / Bar) — floating A only
-    // Barkeeper toast is behind the bar; sip is the Bar verb (Rust still wins above).
+    // Barkeeper goods Board (settled Eve/Night) beats free Sip at the rail
+    if (this.isNearBarkeeper() && this.barkeeperSprite) {
+      this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.prompt.hide();
+        this.barkeeperBoard.show((result) => {
+          if (result === "bought") {
+            this.hud.flash("Pack updated — eat or drink from backpack.");
+          }
+          this.hud.refresh();
+        });
+      }
+      return;
+    }
+
+    // D4 soft verbs (Desk / Shelves / Bar Sip) — floating A only
     const nearVerb = this.nearestVerbProp();
     if (nearVerb) {
       this.prompt.showAt(nearVerb.x, nearVerb.y, -36);
       if (this.controls.consumeAction()) {
         this.runSoftVerb(nearVerb);
-      }
-      return;
-    }
-
-    // Barkeeper one-liner when not on the Bar verb tile
-    if (this.isNearBarkeeper() && this.barkeeperSprite) {
-      this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42);
-      if (this.controls.consumeAction()) {
-        this.hud.flash("Barkeeper: What'll it be — stories or silence?");
       }
       return;
     }
@@ -696,6 +710,7 @@ export class InteriorScene extends Phaser.Scene {
         this.controls.destroy();
         this.dialogue.destroy();
         this.rustDialogue.destroy();
+        this.barkeeperBoard.destroy();
         this.scene.start("Build");
       }
     });
@@ -706,6 +721,7 @@ export class InteriorScene extends Phaser.Scene {
     this.controls.destroy();
     this.dialogue.destroy();
     this.rustDialogue.destroy();
+    this.barkeeperBoard.destroy();
     this.scene.start("Town", {
       spawnX: this.returnX,
       spawnY: this.returnY,

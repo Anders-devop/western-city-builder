@@ -43,6 +43,19 @@ export class BootScene extends Phaser.Scene {
         GameState.debugForceFinishConstruction();
       }
     }
+    // ?barkeeper=done settles Saloon barkeeper + mats for goods trade Try Live
+    if (params.get("barkeeper") === "done") {
+      GameState.debugForceBarkeeperSettled();
+    }
+    // ?period=evening|night|day — jump the town clock (barkeeper is indoors Eve/Night)
+    const periodParam = params.get("period");
+    if (
+      periodParam === "day" ||
+      periodParam === "evening" ||
+      periodParam === "night"
+    ) {
+      setTownPeriodOverride(periodParam);
+    }
     this.makeTextures();
 
     const { width, height } = this.scale;
@@ -88,6 +101,8 @@ export class BootScene extends Phaser.Scene {
     const startDungeon = params.get("dungeon") === "1";
     // ?wanted=1 seeds a ready Ore haul + spawns beside the Wanted board (D6 Try Live)
     const startWanted = params.get("wanted") === "1";
+    // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
+    const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
     const startFireTalk = params.get("fireTalk") === "1";
     if (startWanted) {
@@ -115,6 +130,23 @@ export class BootScene extends Phaser.Scene {
           skipHeal: true,
         });
         return;
+      }
+      if (startBarkeeper) {
+        const saloon = GameState.data.placements.find(
+          (p) => p.buildingId === "saloon",
+        );
+        if (saloon) {
+          const { w, h } = GameState.footprintFor(
+            saloon.buildingId,
+            saloon.rotation,
+          );
+          this.scene.start("Town", {
+            spawnX: (saloon.gx + w / 2) * TILE,
+            spawnY: (saloon.gy + h) * TILE + 8,
+            skipHeal: true,
+          });
+          return;
+        }
       }
       if (startFireTalk && fireTalkSpawn) {
         this.scene.start("Town", {
@@ -678,6 +710,36 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0xb8860b, 1);
       g.fillRect(14, 10, 4, 12);
       g.generateTexture("icon-mat-relics", 32, 32);
+      g.destroy();
+    }
+
+    // Food — plate + stew mound (pack consumable from barkeeper)
+    if (!this.textures.exists("icon-consumable-food")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x6b5340, 1);
+      g.fillEllipse(16, 22, 24, 10);
+      g.fillStyle(0xc4a070, 1);
+      g.fillEllipse(16, 20, 20, 8);
+      g.fillStyle(0x8a4a28, 1);
+      g.fillEllipse(16, 17, 12, 8);
+      g.fillStyle(0xb86a3a, 1);
+      g.fillEllipse(16, 15, 8, 5);
+      g.generateTexture("icon-consumable-food", 32, 32);
+      g.destroy();
+    }
+
+    // Drink — short mug + foam (pack consumable from barkeeper)
+    if (!this.textures.exists("icon-consumable-drink")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x8a6038, 1);
+      g.fillRoundedRect(8, 10, 14, 18, 2);
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRoundedRect(9, 11, 12, 6, 1);
+      g.fillStyle(0xc4a070, 1);
+      g.fillRect(22, 14, 4, 8);
+      g.fillStyle(0xf3e6d0, 1);
+      g.fillEllipse(15, 11, 10, 4);
+      g.generateTexture("icon-consumable-drink", 32, 32);
       g.destroy();
     }
   }
