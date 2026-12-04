@@ -1,0 +1,5 @@
+{
+  "name": "western-city-builder",
+  "install": "npm ci",
+  "start": "exec npm run dev"
+}

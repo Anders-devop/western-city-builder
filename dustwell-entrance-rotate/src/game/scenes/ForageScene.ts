@@ -1,0 +1,747 @@
+/**
+ * Nearby forage zone — peaceful pickups (wood, herbs, hide, light scrap)
+ * with A6 light risk/reward: day/night drop variance + coyote dens.
+ * Larger map + slow regrowth (several day cycles). No world letter tags.
+ *
+ * Anders dens feedback: coyotes roam the flats from dens; smash a den with A
+ * and that hole stops spawning (persisted in save).
+ */
+
+import Phaser from "phaser";
+import {
+  FORAGE_DEN_SPOTS,
+  FORAGE_MAP_H,
+  FORAGE_MAP_W,
+  FORAGE_NODE_DEFS,
+  FORAGE_TILE,
+} from "../data/forageMap";
+import { GameState } from "../GameState";
+import {
+  MATERIALS,
+  materialIconKey,
+  type MaterialId,
+} from "../data/materials";
+import { Player } from "../entities/Player";
+import { TouchControls } from "../systems/TouchControls";
+import {
+  FORAGE_REGROW_CYCLES,
+  getTownCycleIndex,
+  getTownPeriod,
+  getTownPeriodLook,
+  PERIOD_OVERLAY_DEPTH,
+  TOWN_PERIOD_TRANSITION_MS,
+  type TownPeriod,
+  type TownPeriodLook,
+} from "../systems/townTime";
+import { ForageToast } from "../ui/ForageToast";
+import { Hud, HUD_SAFE_TOP } from "../ui/Hud";
+import { InteractPrompt } from "../ui/InteractPrompt";
+import { Theme } from "../ui/theme";
+
+const TILE = FORAGE_TILE;
+const MAP_W = FORAGE_MAP_W;
+const MAP_H = FORAGE_MAP_H;
+
+/** Den proximity: warn toast. */
+const DEN_WARN_R = 110;
+/** Coyote aggro once awake / roaming nearby. */
+const COYOTE_AGGRO = 160;
+const COYOTE_CHASE_SPEED = 58;
+const COYOTE_ROAM_SPEED = 34;
+const COYOTE_DMG = 3;
+const COYOTE_HP = 10;
+/** How far a coyote wanders from its home den before turning back. */
+const COYOTE_ROAM_R = 150;
+const ATTACK_REACH = 42;
+const ATTACK_COOLDOWN_MS = 320;
+/** Live coyotes allowed per intact den. */
+const COYOTE_MAX_PER_DEN = 2;
+/** Delay between spawns from the same den (ms). */
+const COYOTE_SPAWN_MS = 6500;
+/** First spawn shortly after entering so dens feel alive. */
+const COYOTE_FIRST_SPAWN_MS = 900;
+
+interface NodeSpec {
+  id: string;
+  x: number;
+  y: number;
+  mat: MaterialId;
+  amount: number;
+}
+
+interface DenSpec {
+  id: string;
+  /** World pixel position. */
+  x: number;
+  y: number;
+  destroyed: boolean;
+  sprite: Phaser.GameObjects.Image;
+  /** Next time this den may spit out a coyote. */
+  nextSpawnAt: number;
+}
+
+export class ForageScene extends Phaser.Scene {
+  private player!: Player;
+  private controls!: TouchControls;
+  private hud!: Hud;
+  private prompt!: InteractPrompt;
+  private toast!: ForageToast;
+  private pickups!: Phaser.Physics.Arcade.Group;
+  private coyotes!: Phaser.Physics.Arcade.Group;
+  private homePortal!: Phaser.Physics.Arcade.Image;
+  /** Pack size when the outing started — used for D2 firstForestReturn. */
+  private entryPackTotal = 0;
+  private period!: TownPeriod;
+  private dens: DenSpec[] = [];
+  private denWarned = false;
+  private attackCooldown = 0;
+  private bonusToasted = false;
+  /** Don't re-queue the same nip scrap while one is still "fresh". */
+  private nipToastUntil = 0;
+  /**
+   * Same townTime wash as Town (Anders: Forest must read Day/Evening/Night).
+   * Dual-layer crossfade; no local light cutouts / no period chip / no titles.
+   */
+  private washLayers!: [
+    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.Rectangle,
+  ];
+  private periodLayer = 0;
+  private appliedPeriod: TownPeriod | null = null;
+
+  constructor() {
+    super("Forage");
+  }
+
+  create(): void {
+    this.denWarned = false;
+    this.bonusToasted = false;
+    this.attackCooldown = 0;
+    this.nipToastUntil = 0;
+    this.dens = [];
+
+    GameState.markCoachForest();
+    this.entryPackTotal = GameState.totalItems();
+    this.period = getTownPeriod();
+    this.cameras.main.setBackgroundColor("#3a4a2a");
+
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        const key = (x * 3 + y) % 5 === 0 ? "tile-forage" : "tile-dust";
+        this.add
+          .image(x * TILE + TILE / 2, y * TILE + TILE / 2, key)
+          .setDisplaySize(TILE, TILE)
+          .setAlpha(0.95);
+      }
+    }
+
+    // No Sagebrush title, period chip, TOWN tag, or W/H/S letter tags
+
+    this.pickups = this.physics.add.group();
+    this.coyotes = this.physics.add.group();
+    const nodes: NodeSpec[] = this.spawnNodes();
+    const night = this.period === "night";
+    for (const n of nodes) {
+      const wx = n.x * TILE + TILE / 2;
+      const wy = n.y * TILE + TILE / 2;
+      const spr = this.pickups.create(
+        wx,
+        wy,
+        materialIconKey(n.mat),
+      ) as Phaser.Physics.Arcade.Sprite;
+      // Spec: ~24–28px silhouette, no tinted square / letter chip
+      spr.setDisplaySize(26, 26);
+      spr.setDepth(6);
+      spr.setData("id", n.id);
+      spr.setData("mat", n.mat);
+      spr.setData("amount", n.amount);
+      // Soft accent under-glow at night — destroyed with the sprite (any path)
+      if (night) {
+        const glow = this.add
+          .circle(wx, wy, 14, Theme.accent, 0.2)
+          .setDepth(5);
+        spr.setData("glow", glow);
+        spr.once("destroy", () => {
+          if (glow.active) glow.destroy();
+        });
+      }
+      spr.setImmovable(true);
+      (spr.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+      this.tweens.add({
+        targets: spr,
+        scale: 1.18,
+        duration: 650,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+    }
+
+    this.spawnDens();
+
+    this.homePortal = this.physics.add.staticImage(
+      1.5 * TILE,
+      1.5 * TILE,
+      "exit",
+    );
+    this.homePortal.setDisplaySize(30, 30).refreshBody();
+
+    this.player = new Player(this, 2.5 * TILE, 2.5 * TILE);
+    this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    this.player.setCollideWorldBounds(true);
+
+    this.controls = new TouchControls(this);
+    this.hud = new Hud(this, "");
+    // Depth 850 — above Forest period wash (100), below HUD (~900)
+    this.prompt = new InteractPrompt(this);
+    this.toast = new ForageToast(this);
+
+    this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+
+    const makeWash = () =>
+      this.add
+        .rectangle(0, 0, this.scale.width, this.scale.height, 0x1a1410, 1)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(PERIOD_OVERLAY_DEPTH)
+        .setAlpha(0);
+    this.washLayers = [makeWash(), makeWash()];
+    this.periodLayer = 0;
+    this.appliedPeriod = null;
+    this.refreshPeriodWash(true);
+
+    this.physics.add.overlap(this.player, this.pickups, (_p, obj) => {
+      this.collect(obj as Phaser.Physics.Arcade.Sprite);
+    });
+    this.physics.add.overlap(this.player, this.coyotes, (_p, obj) => {
+      this.nipFrom(obj as Phaser.Physics.Arcade.Sprite);
+    });
+
+    this.time.delayedCall(350, () => this.toastPeriodBonus());
+  }
+
+  private refreshPeriodWash(instant = false): void {
+    const look = getTownPeriodLook();
+    if (this.appliedPeriod === look.period) return;
+
+    const prev = this.appliedPeriod;
+    this.appliedPeriod = look.period;
+    const duration =
+      instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
+
+    this.tweens.killTweensOf(this.washLayers);
+
+    if (duration <= 0) {
+      const slot = this.periodLayer as 0 | 1;
+      const other = (1 - slot) as 0 | 1;
+      this.applyWashLook(slot, look, 1);
+      this.applyWashLook(other, look, 0);
+      return;
+    }
+
+    const from = this.periodLayer as 0 | 1;
+    const to = (1 - from) as 0 | 1;
+    this.periodLayer = to;
+    this.applyWashLook(to, look, 0);
+
+    const ease = "Sine.easeInOut";
+    this.tweens.add({
+      targets: this.washLayers[from],
+      alpha: 0,
+      duration,
+      ease,
+    });
+    this.tweens.add({
+      targets: this.washLayers[to],
+      alpha: look.washAlpha,
+      duration,
+      ease,
+    });
+  }
+
+  private applyWashLook(
+    slot: 0 | 1,
+    look: TownPeriodLook,
+    alphaScale: number,
+  ): void {
+    this.washLayers[slot]
+      .setFillStyle(look.washColor, 1)
+      .setAlpha(look.washAlpha * alphaScale);
+  }
+
+  /**
+   * Stable catalog + regrowth filter. Evening/night bump herbs/hide/(night scrap).
+   */
+  private spawnNodes(): NodeSpec[] {
+    const dusk = this.period === "evening" || this.period === "night";
+    const night = this.period === "night";
+    const cycle = getTownCycleIndex();
+    const out: NodeSpec[] = [];
+    for (const def of FORAGE_NODE_DEFS) {
+      if (
+        !GameState.isForageNodeReady(def.id, cycle, FORAGE_REGROW_CYCLES)
+      ) {
+        continue;
+      }
+      let amount = def.amount;
+      if (dusk && (def.mat === "herbs" || def.mat === "hide")) amount += 1;
+      if (night && def.mat === "scrap" && def.id === "n13") amount += 1;
+      out.push({
+        id: def.id,
+        x: def.gx,
+        y: def.gy,
+        mat: def.mat,
+        amount,
+      });
+    }
+    return out;
+  }
+
+  private spawnDens(): void {
+    const now = this.time.now;
+    this.dens = FORAGE_DEN_SPOTS.map((d) => {
+      const wx = d.x * TILE;
+      const wy = d.y * TILE;
+      const destroyed = GameState.isDenDestroyed(d.id);
+      const sprite = this.add
+        .image(wx, wy, destroyed ? "den-ruined" : "den-hole")
+        .setDisplaySize(36, 32)
+        .setDepth(4);
+      if (!destroyed) {
+        // Soft pulse so intact holes catch the eye on the flats
+        this.tweens.add({
+          targets: sprite,
+          scaleX: 1.08,
+          scaleY: 1.08,
+          duration: 900,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut",
+        });
+      }
+      return {
+        id: d.id,
+        x: wx,
+        y: wy,
+        destroyed,
+        sprite,
+        nextSpawnAt: destroyed
+          ? Number.POSITIVE_INFINITY
+          : now + COYOTE_FIRST_SPAWN_MS,
+      };
+    });
+  }
+
+  private toastPeriodBonus(): void {
+    if (this.bonusToasted || !this.scene.isActive()) return;
+    if (this.period === "evening") {
+      this.bonusToasted = true;
+      this.toast.show({
+        severity: "bonus",
+        message: "Dusk haul — richer herbs",
+        sub: "Hide runs fat too",
+      });
+    } else if (this.period === "night") {
+      this.bonusToasted = true;
+      this.toast.show({
+        severity: "bonus",
+        message: "Night trail — richer haul",
+        sub: "Dens wake hungry",
+      });
+    }
+  }
+
+  private nearestActiveDenDist(): number {
+    let best = Infinity;
+    for (const d of this.dens) {
+      if (d.destroyed) continue;
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        d.x,
+        d.y,
+      );
+      if (dist < best) best = dist;
+    }
+    return best;
+  }
+
+  private nearestDenInReach(): DenSpec | null {
+    let best: DenSpec | null = null;
+    let bestD = ATTACK_REACH;
+    for (const d of this.dens) {
+      if (d.destroyed) continue;
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        d.x,
+        d.y,
+      );
+      if (dist < bestD) {
+        bestD = dist;
+        best = d;
+      }
+    }
+    return best;
+  }
+
+  private updateDensThreat(): void {
+    const near = this.nearestActiveDenDist();
+    if (near < DEN_WARN_R && !this.denWarned) {
+      this.denWarned = true;
+      this.toast.show({
+        severity: "risk",
+        message: "Coyote dens nearby",
+      });
+    }
+  }
+
+  private coyotesFromDen(denId: string): number {
+    let n = 0;
+    this.coyotes.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (e.active && e.getData("denId") === denId) n += 1;
+      return true;
+    });
+    return n;
+  }
+
+  /** Intact dens keep the flats stocked — night spawns a little faster. */
+  private updateDenSpawns(): void {
+    const now = this.time.now;
+    const interval =
+      this.period === "night" ? COYOTE_SPAWN_MS * 0.65 : COYOTE_SPAWN_MS;
+    for (const d of this.dens) {
+      if (d.destroyed) continue;
+      if (now < d.nextSpawnAt) continue;
+      if (this.coyotesFromDen(d.id) >= COYOTE_MAX_PER_DEN) {
+        d.nextSpawnAt = now + interval * 0.5;
+        continue;
+      }
+      this.spawnCoyoteFrom(d);
+      d.nextSpawnAt = now + interval;
+    }
+  }
+
+  private spawnCoyoteFrom(den: DenSpec): void {
+    // Pop out just beside the hole so the link is readable
+    const ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
+    const ox = Math.cos(ang) * 18;
+    const oy = Math.sin(ang) * 14;
+    const spr = this.coyotes.create(
+      den.x + ox,
+      den.y + oy,
+      "enemy-coyote",
+    ) as Phaser.Physics.Arcade.Sprite;
+    spr.setDisplaySize(30, 24);
+    spr.setDepth(9);
+    spr.setData("hp", COYOTE_HP);
+    spr.setData("dmg", COYOTE_DMG);
+    spr.setData("denId", den.id);
+    spr.setData("homeX", den.x);
+    spr.setData("homeY", den.y);
+    spr.setData("roamUntil", 0);
+    spr.setData("roamVx", 0);
+    spr.setData("roamVy", 0);
+    spr.setCollideWorldBounds(true);
+    (spr.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+  }
+
+  /**
+   * Roam the flats around the home den; chase when the player is close.
+   * Why not idle? Anders: coyotes should visibly run around, not sit as squares.
+   */
+  private updateCoyotes(): void {
+    const now = this.time.now;
+    this.coyotes.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (!e.active) return true;
+      const dist = Phaser.Math.Distance.Between(
+        e.x,
+        e.y,
+        this.player.x,
+        this.player.y,
+      );
+      if (dist < COYOTE_AGGRO) {
+        this.physics.moveToObject(e, this.player, COYOTE_CHASE_SPEED);
+        e.setFlipX(this.player.x < e.x);
+        return true;
+      }
+
+      const homeX = e.getData("homeX") as number;
+      const homeY = e.getData("homeY") as number;
+      const homeDist = Phaser.Math.Distance.Between(e.x, e.y, homeX, homeY);
+      const roamUntil = e.getData("roamUntil") as number;
+      if (now >= roamUntil || homeDist > COYOTE_ROAM_R) {
+        // Pick a new wander heading; bias back toward home when far
+        let ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
+        if (homeDist > COYOTE_ROAM_R * 0.7) {
+          ang = Phaser.Math.Angle.Between(e.x, e.y, homeX, homeY);
+          ang += Phaser.Math.FloatBetween(-0.7, 0.7);
+        }
+        e.setData("roamVx", Math.cos(ang) * COYOTE_ROAM_SPEED);
+        e.setData("roamVy", Math.sin(ang) * COYOTE_ROAM_SPEED);
+        e.setData("roamUntil", now + Phaser.Math.Between(700, 1800));
+      }
+      const vx = e.getData("roamVx") as number;
+      const vy = e.getData("roamVy") as number;
+      e.setVelocity(vx, vy);
+      if (Math.abs(vx) > 4) e.setFlipX(vx < 0);
+      return true;
+    });
+  }
+
+  private leaveToTown(): void {
+    this.prompt.destroy();
+    this.controls.destroy();
+    this.toast.destroy();
+    this.scene.start("Town");
+  }
+
+  private nipFrom(enemy: Phaser.Physics.Arcade.Sprite): void {
+    if (!enemy.active) return;
+    const hpBefore = GameState.data.hp;
+    const dead = this.player.tryHurt(
+      enemy.getData("dmg") as number,
+      this.time.now,
+    );
+    this.hud.refresh();
+    if (GameState.data.hp < hpBefore && this.time.now >= this.nipToastUntil) {
+      this.nipToastUntil = this.time.now + 1600;
+      this.toast.show({
+        severity: "hurt",
+        message: "Coyote nipped you",
+        interrupt: true,
+      });
+    }
+    if (dead) {
+      if (GameState.totalItems() > this.entryPackTotal) {
+        GameState.markFirstForestReturn();
+      }
+      GameState.data.hp = Math.max(1, Math.floor(GameState.data.maxHp * 0.35));
+      GameState.save();
+      this.leaveToTown();
+    }
+  }
+
+  private swingAttack(): void {
+    this.attackCooldown = ATTACK_COOLDOWN_MS;
+    const dmg = GameState.playerDamage();
+    const swipe = this.add
+      .circle(this.player.x, this.player.y, 16, 0xf0d9b5, 0.35)
+      .setDepth(11);
+    this.tweens.add({
+      targets: swipe,
+      scale: 2,
+      alpha: 0,
+      duration: 160,
+      onComplete: () => swipe.destroy(),
+    });
+
+    this.coyotes.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (!e.active) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        e.x,
+        e.y,
+      );
+      if (d <= ATTACK_REACH) {
+        const hp = (e.getData("hp") as number) - dmg;
+        e.setData("hp", hp);
+        e.setTintFill(0xffffff);
+        this.time.delayedCall(80, () => {
+          if (e.active) e.clearTint();
+        });
+        if (hp <= 0) this.killCoyote(e);
+      }
+      return true;
+    });
+
+    // Dens are smashable with the same A swing
+    const den = this.nearestDenInReach();
+    if (den) this.destroyDenHole(den);
+  }
+
+  private destroyDenHole(den: DenSpec): void {
+    if (den.destroyed) return;
+    den.destroyed = true;
+    den.nextSpawnAt = Number.POSITIVE_INFINITY;
+    GameState.destroyDen(den.id);
+    this.tweens.killTweensOf(den.sprite);
+    den.sprite.setTexture("den-ruined");
+    den.sprite.setDisplaySize(36, 32);
+    den.sprite.setScale(1);
+    den.sprite.setTintFill(0xffffff);
+    this.time.delayedCall(100, () => {
+      if (den.sprite.active) den.sprite.clearTint();
+    });
+    this.toast.show({
+      severity: "clear",
+      message: "Den collapsed",
+      sub: "No more packs from here",
+      interrupt: true,
+    });
+    this.hud.flash("Den smashed");
+  }
+
+  private killCoyote(e: Phaser.Physics.Arcade.Sprite): void {
+    e.destroy();
+    const gained = GameState.gainMaterials({ hide: 1 });
+    const got = gained.hide ?? 0;
+    if (got > 0) {
+      this.hud.flash(`+${got} Hide`);
+    }
+    this.hud.refresh();
+    this.toast.show({
+      severity: "clear",
+      message: "Coyote down",
+      interrupt: true,
+    });
+  }
+
+  private collect(spr: Phaser.Physics.Arcade.Sprite): void {
+    if (!spr.active) return;
+    const id = spr.getData("id") as string;
+    const mat = spr.getData("mat") as MaterialId;
+    const amount = spr.getData("amount") as number;
+    const gained = GameState.gainMaterials({ [mat]: amount });
+    const got = gained[mat] ?? 0;
+    // Pack full: leave the node (+ glow); do not harvest-lock for 3 day cycles
+    if (got <= 0) {
+      this.hud.flash("Pack full — build a Stash Shed!");
+      this.hud.refresh();
+      return;
+    }
+    GameState.markForageHarvested(id, getTownCycleIndex());
+    const glow = spr.getData("glow") as Phaser.GameObjects.Arc | undefined;
+    glow?.destroy();
+    spr.destroy();
+    this.hud.flash(`+${got} ${MATERIALS[mat].name}`);
+    const left = this.pickups.countActive(true);
+    if (left <= 2 && GameState.data.dungeon.deepestFloor < 1) {
+      this.time.delayedCall(700, () => {
+        if (this.scene.isActive()) {
+          this.hud.flash("Flats are bare of metal — Cave has ore & relics.");
+        }
+      });
+    }
+    this.hud.refresh();
+  }
+
+  private nearestCoyoteInReach(): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = ATTACK_REACH;
+    this.coyotes.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+      return true;
+    });
+    return best;
+  }
+
+  private nearestPickupInReach(
+    reach: number,
+  ): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = reach;
+    this.pickups.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+      return true;
+    });
+    return best;
+  }
+
+  update(_t: number, dt: number): void {
+    this.refreshPeriodWash();
+    this.player.move(this.controls.getMoveVector(), 170);
+    this.hud.refresh();
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.updateDensThreat();
+    this.updateDenSpawns();
+    this.updateCoyotes();
+
+    const distHome = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.homePortal.x,
+      this.homePortal.y,
+    );
+    const atPortal = distHome < 48;
+    if (atPortal) {
+      // NW portal sits under the HP/pack HUD when the camera clamps to the
+      // top edge (playtest: A at ~screen y=26). Anchor to the player and
+      // clamp so the badge clears HUD_SAFE_TOP (#36 hotfix on main).
+      const cam = this.cameras.main;
+      const playerScreenY = this.player.y - cam.scrollY;
+      const abovePlayer = -40;
+      const minScreenY = HUD_SAFE_TOP + 18;
+      const offsetY = Math.max(abovePlayer, minScreenY - playerScreenY);
+      this.prompt.showAt(this.player.x, this.player.y, offsetY);
+      if (this.controls.consumeAction()) {
+        if (GameState.totalItems() > this.entryPackTotal) {
+          GameState.markFirstForestReturn();
+        }
+        this.leaveToTown();
+      }
+      return;
+    }
+
+    const foe = this.nearestCoyoteInReach();
+    if (foe) {
+      this.prompt.showAt(foe.x, foe.y, -32);
+      if (this.controls.consumeAction()) {
+        if (this.attackCooldown <= 0) this.swingAttack();
+      }
+      return;
+    }
+
+    const den = this.nearestDenInReach();
+    if (den) {
+      this.prompt.showAt(den.x, den.y, -30);
+      if (this.controls.consumeAction()) {
+        if (this.attackCooldown <= 0) this.swingAttack();
+      }
+      return;
+    }
+
+    const nearestPickup = this.nearestPickupInReach(40);
+    if (nearestPickup) {
+      this.prompt.showAt(nearestPickup.x, nearestPickup.y, -28);
+      if (this.controls.consumeAction()) {
+        this.collect(nearestPickup);
+      }
+      return;
+    }
+
+    this.prompt.hide();
+    if (this.controls.consumeAction()) {
+      if (this.attackCooldown <= 0 && this.coyotes.countActive(true) > 0) {
+        this.swingAttack();
+      }
+    }
+  }
+}

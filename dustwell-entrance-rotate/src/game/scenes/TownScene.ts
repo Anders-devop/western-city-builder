@@ -1,0 +1,1395 @@
+/**
+ * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
+ * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
+ * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust's cabin,
+ * Homestead) open Interior. Homestead bed shares the campfire Rest picker.
+ *
+ * Buildings block walking (so roads matter) — except the campfire, which is a
+ * walkable rest pad once the player builds it. A at the fire opens Sleep until
+ * Day / Evening / Night (full heal + town clock). No permanent name tags;
+ * in-range interactables get a floating A (InteractPrompt), not HUD text boxes.
+ * A-priority outdoors: Talk / Wanted Board beat Rest when both are in range;
+ * Rest still beats doors (fire beside a hut must sleep); doors beat Talk when
+ * the fire is not overlapping. Combat > loot stays in Cave / Forest.
+ * D6 Wanted scrap board (near Cave) pins soft canyon jobs.
+ */
+
+import Phaser from "phaser";
+import { GameAudio } from "../audio/GameAudio";
+import { resolveBuildingColors } from "../data/buildingPaint";
+import { ROADS, type BuildingId } from "../data/buildings";
+import {
+  RUST_LURE,
+  SCOUT_LURE,
+  SMITH_LURE,
+  TRADER_LURE,
+  lureById,
+} from "../data/lureRecipes";
+import {
+  isUpgradeRecipeId,
+  upgradeById,
+} from "../data/upgradeRecipes";
+import { isEnterable } from "../data/interiors";
+import { doorWorldMark, nearDoorEntrance } from "../data/doorFacing";
+import {
+  MAP_H,
+  MAP_W,
+  TILE,
+  WANTED_BOARD_TILE,
+  footprintTiles,
+} from "../data/townGrid";
+import { GameState, type PlacedBuilding } from "../GameState";
+import { Player } from "../entities/Player";
+import { TownNpc } from "../entities/TownNpc";
+import { TownResident } from "../entities/TownResident";
+import { buildAdvice } from "../systems/buildAdvisor";
+import { firstReadyLure } from "../systems/lureAdvisor";
+import { dayJobToast, jobIdForRecipe } from "../systems/npcRoutines";
+import {
+  getTownPeriod,
+  getTownPeriodLook,
+  LIGHT_RADIUS_CAMPFIRE,
+  LIGHT_RADIUS_WINDOW,
+  LIGHT_STRENGTH_EVENING,
+  PERIOD_OVERLAY_DEPTH,
+  SKY_STRIP_H,
+  sleepUntilPeriod,
+  TOWN_PERIOD_TRANSITION_MS,
+  type TownPeriod,
+  type TownPeriodLook,
+} from "../systems/townTime";
+import { TouchControls } from "../systems/TouchControls";
+import { Hud } from "../ui/Hud";
+import { InteractPrompt } from "../ui/InteractPrompt";
+import { NpcDialogue } from "../ui/NpcDialogue";
+import { PaintPicker } from "../ui/PaintPicker";
+import { RestMenu, restWakeToast } from "../ui/RestMenu";
+import { RustDialogue } from "../ui/RustDialogue";
+import { WantedBoard } from "../ui/WantedBoard";
+import { Theme } from "../ui/theme";
+
+/** Live wall/roof fills so town paint can update without a full scene restart. */
+interface BuildingArt {
+  wall: Phaser.GameObjects.Rectangle;
+  roof: Phaser.GameObjects.Rectangle;
+}
+
+/** Natural light pool used to punch holes in the night/evening wash. */
+interface TownLight {
+  x: number;
+  y: number;
+  radius: number;
+  /** Warm glow under the cutout (campfire already draws its own). */
+  warm: boolean;
+}
+
+/** Optional handoff when returning from Interior (or future scenes). */
+export interface TownEnterData {
+  spawnX?: number;
+  spawnY?: number;
+  /** Skip heal-on-return (used when leaving an interior, not Forest/Cave). */
+  skipHeal?: boolean;
+}
+
+export class TownScene extends Phaser.Scene {
+  private player!: Player;
+  private controls!: TouchControls;
+  private hud!: Hud;
+  private prompt!: InteractPrompt;
+  private portals!: Phaser.Physics.Arcade.StaticGroup;
+  private walls!: Phaser.Physics.Arcade.StaticGroup;
+  private dialogue!: NpcDialogue;
+  private restMenu!: RestMenu;
+  private rustDialogue!: RustDialogue;
+  private wantedBoard!: WantedBoard;
+  private paintPicker!: PaintPicker;
+  /** placementId → wall/roof rects for live Georama paint. */
+  private buildingArt = new Map<number, BuildingArt>();
+  /** World anchor for the Wanted scrap board (no permanent label). */
+  private wantedBoardPos = { x: 0, y: 0 };
+  private mae!: TownNpc;
+  /** Settled residents (barkeeper porch / Rust cabin) with Mae-parity routines. */
+  private residents: TownResident[] = [];
+  /** Worker silhouettes while a site is under construction. */
+  private builders: Phaser.GameObjects.Image[] = [];
+  private enterData: TownEnterData = {};
+  /** Ignore A briefly after returning from an interior (stops door bounce). */
+  private actionUnlockAt = 0;
+  /** Last construct toast time — avoid spamming every frame. */
+  private lastConstructTickAt = 0;
+  /**
+   * D5: dual-layer strip + wash so period changes true-crossfade.
+   * Colors never swap under the previous period’s alpha (no white flash).
+   * No period chip / world title — DEBUG panel shows time if needed.
+   */
+  private stripTopLayers!: [
+    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.Rectangle,
+  ];
+  private stripBottomLayers!: [
+    Phaser.GameObjects.Rectangle,
+    Phaser.GameObjects.Rectangle,
+  ];
+  /**
+   * World-space wash RTs (dual-layer crossfade). Holes erased at light sources
+   * so Night reads dark with warm pockets — not a flat full-map wash.
+   */
+  private washLayers!: [
+    Phaser.GameObjects.RenderTexture,
+    Phaser.GameObjects.RenderTexture,
+  ];
+  /** Soft warm circles at windows (campfire uses its own drawn glow). */
+  private windowGlows: Phaser.GameObjects.Arc[] = [];
+  /** Which dual-layer slot currently holds the visible period look. */
+  private periodLayer = 0;
+  private appliedPeriod: TownPeriod | null = null;
+
+  constructor() {
+    super("Town");
+  }
+
+  init(data?: TownEnterData): void {
+    this.enterData = data ?? {};
+    // Phaser reuses the scene instance — clear per-visit interaction state
+    this.actionUnlockAt = 0;
+  }
+
+  create(): void {
+    // Passive town-return heal removed — rest only at a player-built campfire.
+    // Returning from a door: brief lock so a held A doesn't re-enter
+    this.actionUnlockAt = this.enterData.skipHeal ? this.time.now + 450 : 0;
+    this.cameras.main.setBackgroundColor("#2a2118");
+
+    this.walls = this.physics.add.staticGroup();
+    this.portals = this.physics.add.staticGroup();
+
+    // Ground
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        const key = (x + y) % 2 === 0 ? "tile-dust" : "tile-dirt";
+        this.add
+          .image(x * TILE + TILE / 2, y * TILE + TILE / 2, key)
+          .setDisplaySize(TILE, TILE);
+      }
+    }
+
+    // Roads under buildings (rotation flips straight / corner art)
+    for (const road of GameState.data.roads) {
+      const def = ROADS[road.roadId];
+      const px = road.gx * TILE + TILE / 2;
+      const py = road.gy * TILE + TILE / 2;
+      const key =
+        def.variant === "corner" ? "tile-road-corner" : "tile-road";
+      this.add
+        .image(px, py, key)
+        .setDisplaySize(TILE - 2, TILE - 2)
+        .setAngle(road.rotation);
+    }
+
+    // Border fence
+    for (let x = 0; x < MAP_W; x++) {
+      this.placeWall(x, 0);
+      this.placeWall(x, MAP_H - 1);
+    }
+    for (let y = 1; y < MAP_H - 1; y++) {
+      this.placeWall(0, y);
+      this.placeWall(MAP_W - 1, y);
+    }
+
+    // Free-placed buildings (painted wall/roof blocks + door markers — no name tags)
+    this.buildingArt.clear();
+    for (const placed of GameState.data.placements) {
+      const { w, h } = GameState.footprintFor(
+        placed.buildingId,
+        placed.rotation,
+      );
+      const cx = (placed.gx + w / 2) * TILE;
+      const cy = (placed.gy + h / 2) * TILE;
+
+      if (placed.buildingId === "campfire") {
+        this.drawCampfireAt(cx, cy);
+        // Walkable rest pad — no wall collider
+        continue;
+      }
+
+      const site = GameState.isConstructionSite(placed);
+      const upgrading = GameState.isUpgrading(placed.buildingId);
+      const stage = placed.constructStage ?? 0;
+      const tier2 =
+        !site &&
+        !upgrading &&
+        GameState.buildingTierOf(placed) >= 2;
+      // Sites: scaffold stages (frame → walls → roof). No permanent name tags.
+      // Upgrades keep the solid landmark + scaffold overlay (benefits stay on).
+      const alpha = site ? (stage === 0 ? 0.28 : stage === 1 ? 0.55 : 0.78) : 1;
+      const stroke = site || upgrading ? 0xe8a050 : tier2 ? 0xd4a84a : 0xf0d9b5;
+      const colors = resolveBuildingColors(placed.buildingId, placed.paintId);
+      const bw = w * TILE - 8;
+      const bh = h * TILE - 8;
+      const wall = this.add
+        .rectangle(cx, cy, bw, bh, colors.wall, alpha)
+        .setStrokeStyle(tier2 ? 4 : 3, stroke)
+        .setDepth(3);
+      // Roof band — Georama paint reads as walls + roof, not a flat chip
+      const roofH = Math.max(12, Math.round(bh * 0.34));
+      const roof = this.add
+        .rectangle(cx, cy - bh / 2 + roofH / 2, bw - 2, roofH, colors.roof, alpha)
+        .setStrokeStyle(1, 0x1a1410, 0.35)
+        .setDepth(4);
+      this.buildingArt.set(placed.id, { wall, roof });
+
+      if (site || upgrading) {
+        this.drawScaffoldExtras(cx, cy, w, h, stage);
+      } else if (isEnterable(placed.buildingId)) {
+        // Door mark follows rotation (catalog south at 0°) — floating A when in range
+        const door = doorWorldMark(
+          placed.gx,
+          placed.gy,
+          w,
+          h,
+          placed.rotation,
+        );
+        this.add
+          .rectangle(door.x, door.y, door.slabW, door.slabH, 0x1a1410, 0.85)
+          .setStrokeStyle(1, 0xc4a574, 0.9)
+          .setDepth(5);
+      }
+
+      // A2 Tier-2: brass peak accent only — no letter / "T2" labels
+      if (tier2) {
+        this.drawTier2Accent(cx, cy, w, h);
+      }
+
+      // One collider body covering the whole footprint
+      const body = this.walls
+        .create(cx, cy, "tile-plot")
+        .setDisplaySize(w * TILE - 10, h * TILE - 10)
+        .setVisible(false)
+        .refreshBody();
+      void body;
+    }
+
+    // No permanent world title chip — HUD / toasts carry place names
+
+    // D5: sky strip + wash (+ local light cutouts) so Day/Evening/Night is felt
+    this.createPeriodOverlay();
+    this.refreshPeriodChrome(true);
+
+    // Icon gates — Forest + Cave only (Build is NPC-driven now)
+    this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
+    this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
+
+    // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
+    this.placeWantedBoard();
+
+    // Mae: outdoors by day; hidden evenings/nights when her hut exists
+    this.mae = new TownNpc(this);
+    this.spawnSettledResidents();
+    this.spawnConstructionWorkers();
+
+    const spawn = this.resolveSpawn();
+    this.player = new Player(this, spawn.x, spawn.y);
+    this.physics.add.collider(this.player, this.walls);
+
+    this.controls = new TouchControls(this);
+    // No idle banner / period chip / scene title — HP, pack, DEBUG, stick, A only
+    this.hud = new Hud(this, "");
+    this.prompt = new InteractPrompt(this);
+    this.dialogue = new NpcDialogue(this);
+    this.restMenu = new RestMenu(this);
+    this.rustDialogue = new RustDialogue(this);
+    this.wantedBoard = new WantedBoard(this);
+    this.paintPicker = new PaintPicker(this);
+
+    this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    // Snap first when coming back from an interior so the view doesn't ease
+    this.cameras.main.centerOn(this.player.x, this.player.y);
+    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+    this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+
+    // Short toast only (auto-clears) — never a permanent Stick-to-move banner
+    if (!this.enterData.skipHeal) {
+      const tut = GameState.data.tutorial;
+      if (
+        tut.firstForestReturn &&
+        !tut.coachReturnMae &&
+        !GameState.hasCampfire()
+      ) {
+        this.hud.flash("Talk to Mae — plant a Campfire");
+      }
+    }
+
+    // Lure C: tick day-aware construction + start ready jobs
+    this.time.delayedCall(400, () => this.syncLureConstruction(true));
+
+    // B4: Dustwell wind bed (day/evening/night retune in refreshPeriodChrome)
+    GameAudio.playTownAmbience(getTownPeriod());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      GameAudio.stopAmbience();
+    });
+  }
+
+  /** Phone-readable Tier-2 brass peak (no text labels). */
+  private drawTier2Accent(
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+  ): void {
+    this.add
+      .rectangle(cx, cy - h * TILE * 0.32, w * TILE - 16, 6, 0xd4a84a, 0.95)
+      .setDepth(4);
+    this.add
+      .rectangle(cx, cy - h * TILE * 0.22, Math.min(14, w * TILE * 0.3), 8, 0xb88840, 0.9)
+      .setDepth(4);
+  }
+
+  /** Phone-readable scaffold extras (no text labels). */
+  private drawScaffoldExtras(
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    stage: number,
+  ): void {
+    this.add
+      .rectangle(cx, cy, w * TILE - 18, h * TILE - 18)
+      .setStrokeStyle(1, 0xc4a574, 0.85)
+      .setFillStyle()
+      .setDepth(3);
+    const hw = (w * TILE - 8) / 2 - 3;
+    const hh = (h * TILE - 8) / 2 - 3;
+    for (const [ox, oy] of [
+      [-hw, -hh],
+      [hw, -hh],
+      [-hw, hh],
+      [hw, hh],
+    ] as const) {
+      this.add
+        .rectangle(cx + ox, cy + oy, 8, 8, 0xe8a050, 0.95)
+        .setDepth(4);
+    }
+    if (stage === 0) {
+      this.add
+        .text(cx, cy, "╳", {
+          fontSize: "22px",
+          color: "#e8a050",
+          fontFamily: "Trebuchet MS, sans-serif",
+        })
+        .setOrigin(0.5)
+        .setDepth(4);
+    } else if (stage === 1) {
+      // Boarded walls — horizontal planks
+      for (const oy of [-10, 0, 10]) {
+        this.add
+          .rectangle(cx, cy + oy, w * TILE - 22, 4, 0xc4a574, 0.7)
+          .setDepth(4);
+      }
+    } else {
+      // Roof / sign silhouette (simple peak bar — phone-readable)
+      this.add
+        .rectangle(cx, cy - h * TILE * 0.28, w * TILE - 14, 8, 0xe8a050, 0.9)
+        .setDepth(4);
+      this.add
+        .rectangle(cx, cy - h * TILE * 0.18, Math.min(18, w * TILE * 0.35), 10, 0xc45a28, 0.9)
+        .setDepth(4);
+    }
+  }
+
+  private spawnSettledResidents(): void {
+    this.residents = [];
+    for (const recipe of GameState.settledResidentRecipes()) {
+      // D3 Regular: only after cabin home — day porch, Eve/Night Saloon hangout
+      if (recipe.id === RUST_LURE.id) {
+        if (!GameState.isRustSettled()) continue;
+        // Anchors / radii / textures come from npcRoutines (WES-89)
+        this.residents.push(new TownResident(this, { recipeId: recipe.id }));
+        continue;
+      }
+      // Workplace ops + scout: schedule from npcRoutines job table
+      this.residents.push(new TownResident(this, { recipeId: recipe.id }));
+    }
+    // Scout may be marked settled via Watchtower debug without ACTIVE_LURES
+    if (
+      GameState.isSpecialistSettled(SCOUT_LURE.id) &&
+      GameState.completedBuildings().includes("watchtower") &&
+      !this.residents.some((r) => r.recipeId === SCOUT_LURE.id)
+    ) {
+      this.residents.push(new TownResident(this, { recipeId: SCOUT_LURE.id }));
+    }
+  }
+
+  private spawnConstructionWorkers(): void {
+    this.builders = [];
+    for (const job of GameState.data.lure.jobs) {
+      const site = GameState.data.placements.find(
+        (p) => p.id === job.placementId,
+      );
+      if (!site) continue;
+
+      const isUpgrade =
+        job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
+      const upgrade = isUpgrade ? upgradeById(job.recipeId) : null;
+      const recipe = !isUpgrade ? lureById(job.recipeId) : null;
+      if (!upgrade && !recipe) continue;
+
+      const { w, h } = GameState.footprintFor(site.buildingId, site.rotation);
+      const cx = (site.gx + w / 2) * TILE;
+      const cy = (site.gy + h) * TILE + 6;
+      const specialist =
+        upgrade?.specialistName ?? recipe?.specialistName ?? "";
+      const smithWork =
+        specialist === "Smith" || recipe?.id === SMITH_LURE.id;
+      const traderWork =
+        specialist === "Trader" || recipe?.id === TRADER_LURE.id;
+      const scoutWork = specialist === "Scout";
+      const tex = smithWork
+        ? "npc-smith"
+        : traderWork
+          ? "npc-trader"
+          : "npc-builder";
+      const tint = smithWork
+        ? 0x8a6a48
+        : traderWork
+          ? 0x8a7048
+          : scoutWork
+            ? 0x6a7a48
+            : 0x8a5a38;
+      const worker = this.add
+        .image(cx, cy, tex)
+        .setDisplaySize(36, 40)
+        .setDepth(12)
+        .setTint(tint);
+      this.tweens.add({
+        targets: worker,
+        x: cx + 10,
+        duration: 700,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+      this.builders.push(worker);
+    }
+  }
+
+  /**
+   * Day-aware construction: start ready lures, tick stages/finish on the clock.
+   * Progress keeps going while the player is away (finish toast on return).
+   */
+  private syncLureConstruction(fromEnter: boolean): void {
+    if (
+      this.dialogue.isOpen() ||
+      this.restMenu.isOpen() ||
+      this.rustDialogue.isOpen()
+    ) {
+      this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
+      return;
+    }
+
+    // Begin any ready active recipe (tax paid once)
+    const ready = firstReadyLure();
+    if (ready?.site) {
+      const err = GameState.beginLureConstruction(ready.recipe);
+      if (!err) {
+        this.hud.flash(ready.recipe.raisingToast);
+        // Refresh so scaffold / worker appear
+        this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        return;
+      }
+      if (fromEnter) this.hud.flash(err);
+    }
+
+    const toasts = GameState.tickLureConstruction();
+    for (const t of toasts) this.hud.flash(t);
+    if (
+      toasts.some(
+        (t) =>
+          t.includes("open") ||
+          t.includes("moved in") ||
+          t.includes("up —") ||
+          t.includes("Neighbor settled") ||
+          t.includes("porch") ||
+          t.includes("sturdier") ||
+          t.includes("hotter") ||
+          t.includes("humming") ||
+          t.includes("taller"),
+      )
+    ) {
+      this.time.delayedCall(800, () => this.reloadTownPreservePos());
+      return;
+    }
+    // Mid-build stage change — redraw scaffold without a full soft reset if possible
+    if (toasts.length > 0) {
+      this.time.delayedCall(600, () => this.reloadTownPreservePos());
+    }
+  }
+
+  private reloadTownPreservePos(): void {
+    this.controls.destroy();
+    this.dialogue.destroy();
+    this.restMenu.destroy();
+    this.rustDialogue.destroy();
+    this.wantedBoard.destroy();
+    this.paintPicker.destroy();
+    this.prompt.destroy();
+    this.scene.start("Town", {
+      skipHeal: true,
+      spawnX: this.player.x,
+      spawnY: this.player.y,
+    });
+  }
+
+  /** Glow-only campfire (no permanent Rest text tag). */
+  private drawCampfireAt(cx: number, cy: number): void {
+    const glow = this.add.circle(cx, cy, 28, 0xff8a3a, 0.35).setDepth(2);
+    this.tweens.add({
+      targets: glow,
+      scale: 1.18,
+      alpha: 0.55,
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+
+    this.add
+      .circle(cx, cy + 2, 14, 0x3a2418, 0.95)
+      .setStrokeStyle(2, 0x6b3a1a, 1)
+      .setDepth(3);
+    this.add.circle(cx, cy - 2, 10, 0xff6a1a, 1).setDepth(4);
+    this.add.circle(cx - 3, cy - 6, 5, 0xffc04a, 0.95).setDepth(5);
+    this.add.circle(cx + 3, cy - 8, 4, 0xffe08a, 0.9).setDepth(5);
+  }
+
+  private onCampfireTile(): boolean {
+    const fire = GameState.campfirePlacement();
+    if (!fire) return false;
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    return pgx === fire.gx && pgy === fire.gy;
+  }
+
+  private nearCampfire(): boolean {
+    const fire = GameState.campfirePlacement();
+    if (!fire) return false;
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    const { w, h } = GameState.footprintFor(fire.buildingId, fire.rotation);
+    return footprintTiles(fire.gx, fire.gy, w, h).some(
+      (t) => Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)) <= 1,
+    );
+  }
+
+  /** Open sleep-until-period picker at the built campfire (heal + clock advance). */
+  private openCampfireRest(): void {
+    if (!GameState.hasCampfire()) {
+      this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
+      return;
+    }
+    if (
+      this.restMenu.isOpen() ||
+      this.dialogue.isOpen() ||
+      this.rustDialogue.isOpen()
+    ) {
+      return;
+    }
+    this.prompt.hide();
+    this.restMenu.show((result) => {
+      if (result === "cancel") return;
+      this.sleepAtCampfire(result);
+    });
+  }
+
+  /**
+   * Full heal + advance town clock to the next matching period boundary.
+   * Also advances construction + forage by the skipped in-game span so Rest
+   * matches waiting awake (period look still via cycleAnchorMs).
+   */
+  private sleepAtCampfire(target: TownPeriod): void {
+    const before = GameState.data.hp;
+    const heal = GameState.restAtCampfire();
+    if (!heal) {
+      this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
+      return;
+    }
+    const { skippedMs } = sleepUntilPeriod(target);
+    const buildToasts = GameState.applySleepTimeSkip(skippedMs);
+    this.refreshPeriodChrome();
+    this.hud.refresh();
+    const gained = heal.healedTo - before;
+    this.hud.flash(
+      restWakeToast(
+        target,
+        heal.healedTo,
+        GameState.data.maxHp,
+        gained,
+        heal.clearedStatus,
+      ),
+    );
+    for (const t of buildToasts) this.hud.flash(t);
+    // Rebuild scaffolds / settled NPCs after sleep-advanced stages or finishes.
+    if (buildToasts.length > 0) {
+      this.time.delayedCall(800, () => this.reloadTownPreservePos());
+    }
+  }
+
+  /**
+   * Screen-fixed dual sky strip + world-space wash RTs with light cutouts.
+   * Depth stays below HUD so stick / pack stay crisp.
+   */
+  private createPeriodOverlay(): void {
+    const w = this.scale.width;
+    const half = SKY_STRIP_H / 2;
+    const d = PERIOD_OVERLAY_DEPTH;
+    const worldW = MAP_W * TILE;
+    const worldH = MAP_H * TILE;
+
+    const makeStrip = (y: number, color: number) =>
+      this.add
+        .rectangle(0, y, w, half, color, 1)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(d)
+        .setAlpha(0);
+
+    const makeWash = () =>
+      this.add
+        .renderTexture(0, 0, worldW, worldH)
+        .setOrigin(0, 0)
+        .setDepth(d + 1)
+        .setAlpha(0);
+
+    // Soft 2-stop band at screen top (behind HUD chrome; wash carries most feel)
+    this.stripTopLayers = [makeStrip(0, 0xc4a574), makeStrip(0, 0xc4a574)];
+    this.stripBottomLayers = [
+      makeStrip(half, 0xc4a574),
+      makeStrip(half, 0xc4a574),
+    ];
+    this.washLayers = [makeWash(), makeWash()];
+    this.periodLayer = 0;
+    this.appliedPeriod = null;
+    this.createWindowGlows();
+  }
+
+  /** Warm accent pools on enterable south faces (visible through wash holes). */
+  private createWindowGlows(): void {
+    this.windowGlows = [];
+    for (const light of this.collectTownLights()) {
+      if (!light.warm) continue;
+      const glow = this.add
+        .circle(light.x, light.y, light.radius * 0.55, Theme.accent, 0)
+        .setDepth(PERIOD_OVERLAY_DEPTH - 1);
+      this.windowGlows.push(glow);
+    }
+  }
+
+  private collectTownLights(): TownLight[] {
+    const lights: TownLight[] = [];
+    for (const placed of GameState.data.placements) {
+      const { w, h } = GameState.footprintFor(
+        placed.buildingId,
+        placed.rotation,
+      );
+      const cx = (placed.gx + w / 2) * TILE;
+      const cy = (placed.gy + h / 2) * TILE;
+      if (placed.buildingId === "campfire") {
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: LIGHT_RADIUS_CAMPFIRE,
+          warm: false,
+        });
+        continue;
+      }
+      if (
+        isEnterable(placed.buildingId) &&
+        !GameState.isConstructionSite(placed)
+      ) {
+        const door = doorWorldMark(
+          placed.gx,
+          placed.gy,
+          w,
+          h,
+          placed.rotation,
+        );
+        lights.push({
+          x: door.x,
+          y: door.y,
+          radius: LIGHT_RADIUS_WINDOW,
+          warm: true,
+        });
+      }
+    }
+    return lights;
+  }
+
+  private lightStrengthFor(period: TownPeriod): number {
+    if (period === "night") return 1;
+    if (period === "evening") return LIGHT_STRENGTH_EVENING;
+    return 0;
+  }
+
+  /** Fill a wash RT with period color, then erase soft holes at light sources. */
+  private paintWashLayer(slot: 0 | 1, look: TownPeriodLook): void {
+    const rt = this.washLayers[slot];
+    rt.clear();
+    if (look.washAlpha <= 0) return;
+
+    const worldW = MAP_W * TILE;
+    const worldH = MAP_H * TILE;
+    // Phaser: fill(rgb, alpha, x, y, width, height) — not (x,y,w,h,color)
+    rt.fill(look.washColor, 1, 0, 0, worldW, worldH);
+
+    const strength = this.lightStrengthFor(look.period);
+    if (strength <= 0 || !this.textures.exists("light-mask")) return;
+
+    const eraser = this.make.image({
+      x: 0,
+      y: 0,
+      key: "light-mask",
+      add: false,
+    });
+    for (const light of this.collectTownLights()) {
+      const diameter = light.radius * 2 * strength;
+      eraser.setDisplaySize(diameter, diameter);
+      eraser.setPosition(light.x, light.y);
+      rt.erase(eraser);
+    }
+    eraser.destroy();
+  }
+
+  private periodOverlayTargets(): Phaser.GameObjects.GameObject[] {
+    return [
+      this.stripTopLayers[0],
+      this.stripTopLayers[1],
+      this.stripBottomLayers[0],
+      this.stripBottomLayers[1],
+      this.washLayers[0],
+      this.washLayers[1],
+      ...this.windowGlows,
+    ];
+  }
+
+  private applyLookToLayer(slot: 0 | 1, look: TownPeriodLook, alphaScale = 1): void {
+    this.stripTopLayers[slot]
+      .setFillStyle(look.stripTopColor, 1)
+      .setAlpha(look.stripTopAlpha * alphaScale);
+    this.stripBottomLayers[slot]
+      .setFillStyle(look.stripBottomColor, 1)
+      .setAlpha(look.stripBottomAlpha * alphaScale);
+    this.paintWashLayer(slot, look);
+    this.washLayers[slot].setAlpha(look.washAlpha * alphaScale);
+  }
+
+  private syncWindowGlowAlpha(look: TownPeriodLook, alphaScale = 1): void {
+    const strength = this.lightStrengthFor(look.period) * alphaScale;
+    // Accent pools stay subtle — cutouts do the readability work
+    const a = strength * (look.period === "night" ? 0.34 : 0.22);
+    for (const glow of this.windowGlows) {
+      glow.setAlpha(a);
+    }
+  }
+
+  /**
+   * Apply strip + wash (+ chip). Instant on first paint; dual-layer cross-fade
+   * when the period changes (auto clock or DEBUG pin) — no color-snap flash.
+   */
+  private refreshPeriodChrome(instant = false): void {
+    const look = getTownPeriodLook();
+    if (this.appliedPeriod === look.period) return;
+
+    // Retune wind with the visual period (incl. DEBUG pin)
+    GameAudio.setTownPeriod(look.period);
+
+    const prev = this.appliedPeriod;
+    this.appliedPeriod = look.period;
+    const duration =
+      instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
+
+    this.tweens.killTweensOf(this.periodOverlayTargets());
+
+    if (duration <= 0) {
+      const slot = this.periodLayer as 0 | 1;
+      const other = (1 - slot) as 0 | 1;
+      this.applyLookToLayer(slot, look, 1);
+      this.applyLookToLayer(other, look, 0);
+      this.syncWindowGlowAlpha(look, 1);
+      return;
+    }
+
+    // Incoming layer starts at 0 with the new colors; outgoing fades out.
+    // Colors never swap under the previous period’s alpha → no flash.
+    const from = this.periodLayer as 0 | 1;
+    const to = (1 - from) as 0 | 1;
+    this.periodLayer = to;
+
+    this.applyLookToLayer(to, look, 0);
+
+    const ease = "Sine.easeInOut";
+    this.tweens.add({
+      targets: [
+        this.stripTopLayers[from],
+        this.stripBottomLayers[from],
+        this.washLayers[from],
+      ],
+      alpha: 0,
+      duration,
+      ease,
+    });
+    this.tweens.add({
+      targets: this.stripTopLayers[to],
+      alpha: look.stripTopAlpha,
+      duration,
+      ease,
+    });
+    this.tweens.add({
+      targets: this.stripBottomLayers[to],
+      alpha: look.stripBottomAlpha,
+      duration,
+      ease,
+    });
+    this.tweens.add({
+      targets: this.washLayers[to],
+      alpha: look.washAlpha,
+      duration,
+      ease,
+    });
+    const glowTarget =
+      this.lightStrengthFor(look.period) *
+      (look.period === "night" ? 0.34 : 0.22);
+    this.tweens.add({
+      targets: this.windowGlows,
+      alpha: glowTarget,
+      duration,
+      ease,
+    });
+  }
+
+  private resolveSpawn(): { x: number; y: number } {
+    if (
+      typeof this.enterData.spawnX === "number" &&
+      typeof this.enterData.spawnY === "number"
+    ) {
+      return { x: this.enterData.spawnX, y: this.enterData.spawnY };
+    }
+    return this.findSpawn();
+  }
+
+  /**
+   * Prefer open ground. Skip solid buildings and the campfire pad so walk-on
+   * rest doesn't fire for free every time you return from Forest/Cave.
+   */
+  private findSpawn(): { x: number; y: number } {
+    const candidates = [
+      { gx: 5, gy: 5 },
+      { gx: 5, gy: 6 },
+      { gx: 4, gy: 6 },
+      { gx: 6, gy: 6 },
+      { gx: 4, gy: 5 },
+      { gx: 6, gy: 5 },
+      { gx: 5, gy: 7 },
+      { gx: 3, gy: 7 },
+      { gx: 7, gy: 7 },
+      { gx: 5, gy: 4 },
+    ];
+    for (const c of candidates) {
+      const here = GameState.buildingAt(c.gx, c.gy);
+      if (here?.buildingId === "campfire") continue;
+      if (here) continue;
+      return { x: (c.gx + 0.5) * TILE, y: (c.gy + 0.5) * TILE };
+    }
+    return { x: 5.5 * TILE, y: 8 * TILE };
+  }
+
+  private placeWall(gx: number, gy: number): void {
+    const img = this.walls
+      .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
+      .setDisplaySize(TILE, TILE)
+      .refreshBody();
+    void img;
+  }
+
+  private makePortal(
+    gx: number,
+    gy: number,
+    kind: string,
+    color: number,
+    iconKey: string,
+  ): void {
+    const x = gx * TILE + TILE / 2;
+    const y = gy * TILE + TILE / 2;
+    const zone = this.portals.create(
+      x,
+      y,
+      "tile-adobe",
+    ) as Phaser.Physics.Arcade.Sprite;
+    zone.setDisplaySize(TILE, TILE).setTint(color).refreshBody();
+    zone.setData("kind", kind);
+    zone.setData("gx", gx);
+    zone.setData("gy", gy);
+    this.add.image(x, y, iconKey).setDisplaySize(34, 34).setDepth(4);
+  }
+
+  /**
+   * Phone thumbs often approach gates from a diagonal / side tile.
+   * Chebyshev ≤ 1 = stand on the gate tile or any adjacent tile.
+   */
+  private nearestAdjacentGate(): Phaser.Physics.Arcade.Sprite | null {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    let nearest: Phaser.Physics.Arcade.Sprite | null = null;
+    let best = Number.POSITIVE_INFINITY;
+
+    this.portals.children.each((child) => {
+      const s = child as Phaser.Physics.Arcade.Sprite;
+      const gx = s.getData("gx") as number;
+      const gy = s.getData("gy") as number;
+      const chebyshev = Math.max(Math.abs(pgx - gx), Math.abs(pgy - gy));
+      if (chebyshev > 1) return true;
+
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        s.x,
+        s.y,
+      );
+      if (d < best) {
+        best = d;
+        nearest = s;
+      }
+      return true;
+    });
+
+    return nearest;
+  }
+
+  /**
+   * Nearest enterable building whose footprint is within Chebyshev ≤ 1 of the player.
+   * Used after Rest (fire beats doors when both adjacent) and after the Talk/Board
+   * vs-fire exception. Prefer buildings over Mae when both are in range (no fire)
+   * so hut doors stay usable even when Mae is standing on her home tiles.
+   */
+  private nearestEnterableBuilding(): PlacedBuilding | null {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    let best: PlacedBuilding | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+
+    for (const placed of GameState.data.placements) {
+      if (!isEnterable(placed.buildingId)) continue;
+      // Ops sites are not enterable until the resident finishes them
+      if (GameState.isConstructionSite(placed)) continue;
+      const { w, h } = GameState.footprintFor(
+        placed.buildingId,
+        placed.rotation,
+      );
+      // Enter / floating A only on the rotated door face — not the back wall
+      if (
+        !nearDoorEntrance(
+          pgx,
+          pgy,
+          placed.gx,
+          placed.gy,
+          w,
+          h,
+          placed.rotation,
+        )
+      ) {
+        continue;
+      }
+
+      const door = doorWorldMark(
+        placed.gx,
+        placed.gy,
+        w,
+        h,
+        placed.rotation,
+      );
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        door.x,
+        door.y,
+      );
+      if (d < bestDist) {
+        bestDist = d;
+        best = placed;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Finished outdoor landmarks that are not doors (well / watchtower).
+   * Enterables keep A for enter; Mae → Build yard paints those.
+   */
+  private nearestPaintableOutdoor(): PlacedBuilding | null {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    let best: PlacedBuilding | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+
+    for (const placed of GameState.data.placements) {
+      if (!GameState.canPaintBuilding(placed)) continue;
+      if (isEnterable(placed.buildingId)) continue;
+      const { w, h } = GameState.footprintFor(
+        placed.buildingId,
+        placed.rotation,
+      );
+      const tiles = footprintTiles(placed.gx, placed.gy, w, h);
+      const adjacent = tiles.some(
+        (t) => Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)) <= 1,
+      );
+      if (!adjacent) continue;
+
+      const cx = (placed.gx + w / 2) * TILE;
+      const cy = (placed.gy + h / 2) * TILE;
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, cx, cy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = placed;
+      }
+    }
+    return best;
+  }
+
+  private buildingWorldPos(placed: PlacedBuilding): { x: number; y: number } {
+    const { w, h } = GameState.footprintFor(placed.buildingId, placed.rotation);
+    return {
+      x: (placed.gx + w / 2) * TILE,
+      y: (placed.gy + h / 2) * TILE,
+    };
+  }
+
+  private openPaintPicker(placementId: number): void {
+    this.prompt.hide();
+    this.paintPicker.show({
+      placementId,
+      onDone: (result) => {
+        if (result === "cancel") return;
+        const err =
+          result === "reset"
+            ? GameState.setBuildingPaint(placementId, null)
+            : GameState.setBuildingPaint(placementId, result);
+        if (err) {
+          this.hud.flash(err);
+          return;
+        }
+        this.refreshBuildingArt(placementId);
+        this.hud.flash(result === "reset" ? "Paint washed off." : "Paint set.");
+      },
+    });
+  }
+
+  private refreshBuildingArt(placementId: number): void {
+    const placed = GameState.data.placements.find((p) => p.id === placementId);
+    const art = this.buildingArt.get(placementId);
+    if (!placed || !art) return;
+    const colors = resolveBuildingColors(placed.buildingId, placed.paintId);
+    art.wall.setFillStyle(colors.wall, art.wall.alpha);
+    art.roof.setFillStyle(colors.roof, art.roof.alpha);
+  }
+
+  /** Wooden post + paper scraps — readable without a letter tag. */
+  private placeWantedBoard(): void {
+    const gx = WANTED_BOARD_TILE.gx;
+    const gy = WANTED_BOARD_TILE.gy;
+    const x = gx * TILE + TILE / 2;
+    const y = gy * TILE + TILE / 2;
+    this.wantedBoardPos = { x, y };
+    this.add.image(x, y, "prop-wanted").setDisplaySize(40, 44).setDepth(4);
+  }
+
+  private nearWantedBoard(): boolean {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    return (
+      Math.max(
+        Math.abs(pgx - WANTED_BOARD_TILE.gx),
+        Math.abs(pgy - WANTED_BOARD_TILE.gy),
+      ) <= 1
+    );
+  }
+
+  update(_time: number, delta: number): void {
+    const menuOpen =
+      this.dialogue.isOpen() ||
+      this.restMenu.isOpen() ||
+      this.rustDialogue.isOpen() ||
+      this.wantedBoard.isOpen() ||
+      this.paintPicker.isOpen();
+    this.mae.setPaused(menuOpen);
+    this.mae.update(this.time.now, delta);
+    for (const r of this.residents) {
+      r.setPaused(menuOpen);
+      r.update(this.time.now, delta);
+    }
+    this.refreshPeriodChrome();
+
+    // Construction keeps ticking on the day clock (even mid-visit)
+    if (!menuOpen && this.time.now - this.lastConstructTickAt > 2000) {
+      this.lastConstructTickAt = this.time.now;
+      if (GameState.data.lure.jobs.length > 0 || firstReadyLure()) {
+        this.syncLureConstruction(false);
+      }
+    }
+
+    if (menuOpen) {
+      // Freeze player while talking / picking rest; still refresh HP/pack badge
+      this.player.move(new Phaser.Math.Vector2(0, 0));
+      this.hud.refresh();
+      this.prompt.hide();
+      this.controls.consumeAction();
+      return;
+    }
+
+    const move = this.controls.getMoveVector();
+    this.player.move(move);
+    this.hud.refresh();
+
+    const actionReady = this.time.now >= this.actionUnlockAt;
+
+    const onFire = this.onCampfireTile();
+    const besideFire = this.nearCampfire();
+    const atFire = onFire || besideFire;
+
+    // Workplace residents (barkeeper / smith / trader porch) before Mae; Mae beats Rust
+    const nearWorker = this.residents.find(
+      (r) =>
+        r.recipeId !== RUST_LURE.id &&
+        r.isNear(this.player.x, this.player.y),
+    );
+    const nearMae = this.mae.isNear(this.player.x, this.player.y);
+    const nearRust = this.residents.find(
+      (r) =>
+        r.recipeId === RUST_LURE.id &&
+        r.isNear(this.player.x, this.player.y),
+    );
+    const nearBoard = this.nearWantedBoard();
+
+    // Talk / Board beat Rest when both are in range (Mae beside the fire must
+    // not lose floating A to Sleep). Doors still win Talk when the fire is not
+    // overlapping — see enterable branch below.
+    if (atFire && (nearWorker || nearMae || nearRust)) {
+      if (nearWorker) {
+        this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42);
+        if (this.controls.consumeAction()) {
+          this.talkToResident(nearWorker);
+        }
+        return;
+      }
+      if (nearMae) {
+        this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
+        if (this.controls.consumeAction()) {
+          this.openBuilderTalk();
+        }
+        return;
+      }
+      if (nearRust) {
+        this.prompt.showAt(nearRust.sprite.x, nearRust.sprite.y, -42);
+        if (this.controls.consumeAction()) {
+          this.talkToResident(nearRust);
+        }
+        return;
+      }
+    }
+
+    if (atFire && nearBoard) {
+      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40);
+      if (this.controls.consumeAction()) {
+        this.openWantedBoard();
+      }
+      return;
+    }
+
+    // Campfire before doors — a fire beside hut/saloon/stash must still rest
+    // (review: nearestEnterableBuilding used to steal A forever near enterables).
+    if (atFire) {
+      const firePos = this.campfireWorldPos();
+      if (firePos) this.prompt.showAt(firePos.x, firePos.y, -40);
+      else this.prompt.hide();
+      if (this.controls.consumeAction()) {
+        this.openCampfireRest();
+      }
+      return;
+    }
+
+    // Doors win over outdoor Mae — evenings she's only reachable inside
+    const enterable = this.nearestEnterableBuilding();
+    if (enterable) {
+      const door = this.doorWorldPos(enterable);
+      this.prompt.showAt(door.x, door.y, -28);
+      if (actionReady && this.controls.consumeAction()) {
+        this.enterBuilding(enterable.buildingId);
+      } else if (!actionReady) {
+        this.controls.consumeAction();
+      }
+      return;
+    }
+
+    if (nearWorker) {
+      this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.talkToResident(nearWorker);
+      }
+      return;
+    }
+
+    // Outdoor Mae talk / Build (daytime only when hut exists)
+    if (nearMae) {
+      this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.openBuilderTalk();
+      }
+      return;
+    }
+
+    if (nearRust) {
+      this.prompt.showAt(nearRust.sprite.x, nearRust.sprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.talkToResident(nearRust);
+      }
+      return;
+    }
+
+    // Wanted board before gates — Cave jobs should win when both are adjacent
+    if (nearBoard) {
+      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40);
+      if (this.controls.consumeAction()) {
+        this.openWantedBoard();
+      }
+      return;
+    }
+
+    // Outdoor Georama paint — finished non-enterable landmarks (well / tower).
+    // Enterables keep door A; paint those from Mae → Build yard.
+    const paintTarget = this.nearestPaintableOutdoor();
+    if (paintTarget) {
+      const anchor = this.buildingWorldPos(paintTarget);
+      this.prompt.showAt(anchor.x, anchor.y, -36);
+      if (this.controls.consumeAction()) {
+        this.openPaintPicker(paintTarget.id);
+      }
+      return;
+    }
+
+    const nearest = this.nearestAdjacentGate();
+
+    if (nearest) {
+      this.prompt.showAt(nearest.x, nearest.y, -36);
+      const kind = nearest.getData("kind") as string;
+      if (this.controls.consumeAction()) {
+        this.leaveTo(kind);
+      }
+    } else {
+      this.prompt.hide();
+      this.controls.consumeAction();
+    }
+  }
+
+  private openWantedBoard(): void {
+    this.prompt.hide();
+    this.wantedBoard.show((result) => {
+      if (result === "accepted") {
+        this.hud.flash("Job pinned — Cave pays.");
+      } else if (result === "turned_in") {
+        this.hud.flash("Wanted paid — pack updated.");
+      }
+      this.hud.refresh();
+    });
+  }
+
+  private talkToResident(resident: TownResident): void {
+    const recipe = lureById(resident.recipeId);
+    const name = recipe?.specialistName ?? "Neighbor";
+    if (resident.recipeId === RUST_LURE.id) {
+      this.prompt.hide();
+      this.rustDialogue.show(() => {
+        /* Board only — never Build */
+      });
+      return;
+    }
+    const job = jobIdForRecipe(resident.recipeId);
+    if (job) {
+      this.hud.flash(dayJobToast(job));
+      return;
+    }
+    this.hud.flash(`${name}: Workin's done for now.`);
+  }
+
+  private campfireWorldPos(): { x: number; y: number } | null {
+    const fire = GameState.campfirePlacement();
+    if (!fire) return null;
+    const { w, h } = GameState.footprintFor(fire.buildingId, fire.rotation);
+    return {
+      x: (fire.gx + w / 2) * TILE,
+      y: (fire.gy + h / 2) * TILE,
+    };
+  }
+
+  private doorWorldPos(placed: PlacedBuilding): { x: number; y: number } {
+    const { w, h } = GameState.footprintFor(placed.buildingId, placed.rotation);
+    const door = doorWorldMark(placed.gx, placed.gy, w, h, placed.rotation);
+    return { x: door.x, y: door.y };
+  }
+
+  private enterBuilding(buildingId: BuildingId): void {
+    this.prompt.destroy();
+    this.controls.destroy();
+    this.dialogue.destroy();
+    this.restMenu.destroy();
+    this.rustDialogue.destroy();
+    this.wantedBoard.destroy();
+    this.paintPicker.destroy();
+    this.scene.start("Interior", {
+      buildingId,
+      returnX: this.player.x,
+      returnY: this.player.y,
+    });
+  }
+
+  private openBuilderTalk(): void {
+    this.prompt.hide();
+    GameState.markCoachMae();
+    if (GameState.data.tutorial.firstForestReturn) {
+      GameState.markCoachReturnMae();
+    }
+
+    const advice = buildAdvice();
+    this.dialogue.show(advice, (result) => {
+      if (result === "build") {
+        GameState.markCoachReturnMae();
+        this.prompt.destroy();
+        this.controls.destroy();
+        this.dialogue.destroy();
+        this.restMenu.destroy();
+        this.rustDialogue.destroy();
+        this.wantedBoard.destroy();
+        this.paintPicker.destroy();
+        this.scene.start("Build");
+        return;
+      }
+      if (result === "upgrade") {
+        // A2: mats handed over — flash raise toast + redraw scaffold/worker
+        const job = GameState.data.lure.jobs.find(
+          (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
+        );
+        const recipe = job ? upgradeById(job.recipeId) : null;
+        this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
+        this.time.delayedCall(450, () => this.reloadTownPreservePos());
+      }
+    });
+  }
+
+  private leaveTo(kind: string): void {
+    this.prompt.destroy();
+    this.controls.destroy();
+    this.dialogue.destroy();
+    this.restMenu.destroy();
+    this.rustDialogue.destroy();
+    this.wantedBoard.destroy();
+    this.paintPicker.destroy();
+    if (kind === "forest") this.scene.start("Forage");
+    else if (kind === "cave") this.scene.start("Dungeon");
+  }
+}

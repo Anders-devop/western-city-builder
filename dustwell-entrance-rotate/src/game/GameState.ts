@@ -1,0 +1,2655 @@
+/**
+ * Central game state + localStorage autosave.
+ * Scenes read/write through this singleton so progress survives reloads.
+ *
+ * Save v2: free Georama placements (buildings + roads) instead of fixed Vacant plots.
+ */
+
+import {
+  BUILDINGS,
+  effectiveRecipe,
+  getPlaceable,
+  isBuildingId,
+  normalizeRotation,
+  rotatedFootprint,
+  type BuildingId,
+  type BenefitId,
+  type PlaceableId,
+  type RoadId,
+  type Rotation,
+} from "./data/buildings";
+import {
+  isPaintableBuilding,
+  normalizePaintId,
+  type BuildingPaintId,
+} from "./data/buildingPaint";
+import {
+  ACTIVE_LURES,
+  BARKEEPER_LURE,
+  RUST_LURE,
+  SCOUT_LURE,
+  SMITH_LURE,
+  TRADER_LURE,
+  isLureSiteBuilding,
+  lureById,
+  sitePlacementRecipe,
+  type LureRecipe,
+} from "./data/lureRecipes";
+import {
+  ACTIVE_UPGRADES,
+  type BuildingTier,
+  isUpgradeRecipeId,
+  upgradeById,
+  type UpgradeRecipe,
+} from "./data/upgradeRecipes";
+import { preferredDoorSpawnTile } from "./data/doorFacing";
+import {
+  TILE,
+  footprintTiles,
+  inBounds,
+  isBorder,
+  isReservedTownProp,
+  rectsOverlap,
+} from "./data/townGrid";
+import {
+  emptyInventory,
+  type Inventory,
+  type MaterialId,
+  addLoot,
+  canAfford,
+  formatMissingMaterials,
+  payCost,
+} from "./data/materials";
+import {
+  BARKEEPER_OFFERS,
+  CONSUMABLES,
+  CONSUMABLE_IDS,
+  consumableTotal,
+  emptyConsumables,
+  type ConsumableBag,
+  type ConsumableId,
+} from "./data/barkeeperTrade";
+import {
+  depthGoalHint,
+  getMilestone,
+  isMilestoneFloor,
+  scaleLootByContinue,
+  type MilestoneFloor,
+} from "./data/dungeonDepth";
+import {
+  formatWantedDeliver,
+  wantedJobById,
+  type WantedJobId,
+} from "./data/wantedJobs";
+import {
+  computeConstructionFinishAt,
+  constructionComplete,
+  stageFromProgress,
+  type ConstructStage,
+} from "./systems/lureConstruction";
+import { forageCycleDeltaForSleep } from "./systems/townTime";
+
+const SAVE_KEY = "western-city-builder-v1";
+
+/** Lure C: scaffold → constructing → finished landmark. */
+export type BuildPhase = "site" | "constructing" | "complete";
+
+export interface PlacedBuilding {
+  id: number;
+  buildingId: BuildingId;
+  /** Top-left tile of the footprint */
+  gx: number;
+  gy: number;
+  /** Clockwise orientation; 90/270 swaps footprint w↔h */
+  rotation: Rotation;
+  /**
+   * Lure C phase. Missing / undefined = complete (legacy saves + infra buildings).
+   * Sites reserve the footprint but do not grant benefits.
+   */
+  phase?: BuildPhase;
+  /** 0=frame, 1=walls, 2=roof — only while constructing or upgrading. */
+  constructStage?: ConstructStage;
+  /**
+   * A2 Georama tier. Missing / undefined = 1 (legacy saves).
+   * Tier stays on during an upgrade job — benefits never drop mid-work.
+   */
+  tier?: BuildingTier;
+  /**
+   * Georama paint stain. Missing / undefined = catalog default color.
+   * Campfire is never painted (rest-pad art).
+   */
+  paintId?: BuildingPaintId;
+}
+
+/** One in-progress citizen build or Tier-2 improve (persists across Town visits). */
+export interface LureConstructionJob {
+  placementId: number;
+  recipeId: string;
+  /** Missing / undefined = lure finish. */
+  kind?: "lure" | "upgrade";
+  startedAtMs: number;
+  finishAtMs: number;
+  /** Last stage the player was toasted about (avoid spam). */
+  lastToastedStage: ConstructStage;
+}
+
+/** Persist lure progress across Town visits. */
+export interface LureSave {
+  /** Recipe ids whose specialist has settled (e.g. lure_barkeeper). */
+  settledSpecialists: string[];
+  jobs: LureConstructionJob[];
+}
+
+/** Soft NPC meet flags — no permanent world labels. */
+export interface NpcFlags {
+  metRust: boolean;
+  sawRustToast: boolean;
+}
+
+export interface PlacedRoad {
+  id: number;
+  roadId: RoadId;
+  gx: number;
+  gy: number;
+  rotation: Rotation;
+}
+
+/** Options when checking / applying a footprint (relocate ignores self). */
+export interface PlaceOptions {
+  rotation?: Rotation;
+  /** Skip collision against this existing building placement id */
+  ignorePlacementId?: number;
+  /** Skip collision against this existing road placement id */
+  ignoreRoadId?: number;
+}
+
+export interface DungeonProgress {
+  seed: number;
+  deepestFloor: number;
+  /** Next floor to enter when you leave town for the dungeon */
+  currentFloor: number;
+  /** Milestone floors (3/5/7) whose first-clear cache was already claimed */
+  milestonesClaimed: MilestoneFloor[];
+  /**
+   * A3b: how many floors you've Continued in this dive (0 = fresh from town).
+   * Resets on Leave / Flee / death. Drives additive loot bonus.
+   */
+  continueStreak: number;
+}
+
+/** D2 first-run coach flags — set once, never nag again (DEBUG can reset). */
+export interface TutorialFlags {
+  /** Player opened Mae talk (or soft-skipped coach #1). */
+  coachMae: boolean;
+  /** Player entered Forest (or soft-skipped coach #2). */
+  coachForest: boolean;
+  /** Player talked to Mae / opened Build after first Forest return (or soft-skipped #3). */
+  coachReturnMae: boolean;
+  /** First Forest → Town trip that brought home any mats. */
+  firstForestReturn: boolean;
+}
+
+/**
+ * First-visit scene title banners (Anders). Keys like `town`, `forage`,
+ * `dungeon:3`, `interior:maes_hut`. True = already shown.
+ */
+export type SceneIntroFlags = Record<string, boolean>;
+
+export interface SaveData {
+  version: 2;
+  inventory: Inventory;
+  placements: PlacedBuilding[];
+  roads: PlacedRoad[];
+  dungeon: DungeonProgress;
+  hp: number;
+  maxHp: number;
+  nextPlacementId: number;
+  /**
+   * Optional wound / ailment label (future combat). Cleared by campfire rest.
+   * null = healthy.
+   */
+  status: string | null;
+  /** First-run guidance (D2) — absent on older saves → treated as all false. */
+  tutorial: TutorialFlags;
+  /** Scene title intros already played (brief banner, not permanent labels). */
+  sceneIntros: SceneIntroFlags;
+  /**
+   * Forage node id → town cycle index when harvested.
+   * Respawns after FORAGE_REGROW_CYCLES full day loops.
+   */
+  forageHarvests: Record<string, number>;
+  /**
+   * Destroyed coyote den ids (Forest). Permanent until save reset —
+   * a smashed den never spawns again.
+   */
+  destroyedDens: string[];
+  /** Lure C site → resident finish progress. */
+  lure: LureSave;
+  /** Optional meet / toast flags (absent on older saves → false). */
+  npcs: NpcFlags;
+  /** D4 soft interior verbs (sip once per town period). */
+  interiorVerbs: InteriorVerbSave;
+  /** D6 Wanted scrap board — soft Cave jobs. */
+  wanted: WantedSave;
+  /**
+   * Pack consumables from citizen shops (barkeeper food/drink).
+   * Count toward inventoryCap; absent on older saves → empty bag.
+   */
+  consumables: ConsumableBag;
+}
+
+/** Soft Cave jobs pinned on the town Wanted board. */
+export interface WantedSave {
+  /** Currently pinned job, or null when the board is idle. */
+  activeId: WantedJobId | null;
+  /** deepestFloor snapshot when the active job was accepted (depth jobs). */
+  deepestAtAccept: number;
+  /** Successful turn-ins — soft-unlocks harder scraps. */
+  turnIns: number;
+}
+
+/** Persisted soft-verb cooldowns — absent on older saves → defaults. */
+export interface InteriorVerbSave {
+  /** `${townCycleIndex}:${period}` of last Saloon sip, or null. */
+  lastSipStamp: string | null;
+}
+
+/** Legacy v1 plot slots — only used when migrating old saves */
+interface LegacyPlotState {
+  id: number;
+  gx: number;
+  gy: number;
+  buildingId: BuildingId | null;
+}
+
+interface LegacySaveV1 {
+  version: 1;
+  inventory?: Inventory;
+  plots?: LegacyPlotState[];
+  dungeon?: DungeonProgress;
+  hp?: number;
+  maxHp?: number;
+}
+
+function defaultTutorial(): TutorialFlags {
+  return {
+    coachMae: false,
+    coachForest: false,
+    coachReturnMae: false,
+    firstForestReturn: false,
+  };
+}
+
+function defaultLure(): LureSave {
+  return {
+    settledSpecialists: [],
+    jobs: [],
+  };
+}
+
+function defaultNpcs(): NpcFlags {
+  return {
+    metRust: false,
+    sawRustToast: false,
+  };
+}
+
+function defaultInteriorVerbs(): InteriorVerbSave {
+  return { lastSipStamp: null };
+}
+
+function normalizeInteriorVerbs(raw: unknown): InteriorVerbSave {
+  const base = defaultInteriorVerbs();
+  if (!raw || typeof raw !== "object") return base;
+  const v = raw as Partial<InteriorVerbSave>;
+  return {
+    lastSipStamp:
+      typeof v.lastSipStamp === "string" && v.lastSipStamp.length > 0
+        ? v.lastSipStamp
+        : null,
+  };
+}
+
+function normalizePhase(raw: unknown): BuildPhase | undefined {
+  if (raw === "site" || raw === "constructing" || raw === "complete") {
+    return raw;
+  }
+  return undefined;
+}
+
+function normalizeConstructStage(raw: unknown): ConstructStage | undefined {
+  if (raw === 0 || raw === 1 || raw === 2) return raw;
+  return undefined;
+}
+
+function normalizeTier(raw: unknown): BuildingTier | undefined {
+  if (raw === 2) return 2;
+  if (raw === 1) return 1;
+  return undefined;
+}
+
+function normalizeJobKind(raw: unknown): "lure" | "upgrade" | undefined {
+  if (raw === "upgrade") return "upgrade";
+  if (raw === "lure") return "lure";
+  if (typeof raw === "string" && isUpgradeRecipeId(raw)) return "upgrade";
+  return undefined;
+}
+
+function normalizeLure(raw: Partial<LureSave> | undefined): LureSave {
+  const base = defaultLure();
+  if (!raw || typeof raw !== "object") return base;
+  const settled = Array.isArray(raw.settledSpecialists)
+    ? raw.settledSpecialists.filter((s) => typeof s === "string")
+    : [];
+  // Migrate prototype field barkeeperSettled → settledSpecialists
+  const legacy = raw as LureSave & { barkeeperSettled?: boolean };
+  if (legacy.barkeeperSettled && !settled.includes(BARKEEPER_LURE.id)) {
+    settled.push(BARKEEPER_LURE.id);
+  }
+  const jobs: LureConstructionJob[] = Array.isArray(raw.jobs)
+    ? raw.jobs
+        .filter(
+          (j) =>
+            j &&
+            typeof j.placementId === "number" &&
+            typeof j.recipeId === "string" &&
+            typeof j.startedAtMs === "number" &&
+            typeof j.finishAtMs === "number",
+        )
+        .map((j) => {
+          const kind =
+            normalizeJobKind(j.kind) ??
+            (isUpgradeRecipeId(j.recipeId) ? "upgrade" : "lure");
+          return {
+            placementId: j.placementId,
+            recipeId: j.recipeId,
+            kind,
+            startedAtMs: j.startedAtMs,
+            finishAtMs: j.finishAtMs,
+            lastToastedStage: normalizeConstructStage(j.lastToastedStage) ?? 0,
+          };
+        })
+    : [];
+  // Migrate pendingConstructionId → empty jobs (Town will re-begin if site ready)
+  return { settledSpecialists: settled, jobs };
+}
+
+function normalizeTutorial(raw: unknown): TutorialFlags {
+  const base = defaultTutorial();
+  if (!raw || typeof raw !== "object") return base;
+  const t = raw as Partial<TutorialFlags>;
+  return {
+    coachMae: !!t.coachMae,
+    coachForest: !!t.coachForest,
+    coachReturnMae: !!t.coachReturnMae,
+    firstForestReturn: !!t.firstForestReturn,
+  };
+}
+
+function normalizeSceneIntros(raw: unknown): SceneIntroFlags {
+  if (!raw || typeof raw !== "object") return {};
+  const out: SceneIntroFlags = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k === "string" && v) out[k] = true;
+  }
+  return out;
+}
+
+/** nodeId → cycle index (number). Drop junk. */
+function normalizeForageHarvests(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k === "string" && typeof v === "number" && Number.isFinite(v)) {
+      out[k] = Math.floor(v);
+    }
+  }
+  return out;
+}
+
+/** Den ids the player has smashed — unique strings only. */
+function normalizeDestroyedDens(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const v of raw) {
+    if (typeof v === "string" && v && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+function defaultSave(): SaveData {
+  return {
+    version: 2,
+    inventory: emptyInventory(),
+    placements: [],
+    roads: [],
+    dungeon: {
+      seed: Math.floor(Math.random() * 1_000_000),
+      deepestFloor: 0,
+      currentFloor: 1,
+      milestonesClaimed: [],
+      continueStreak: 0,
+    },
+    hp: 100,
+    maxHp: 100,
+    nextPlacementId: 1,
+    status: null,
+    tutorial: defaultTutorial(),
+    sceneIntros: {},
+    forageHarvests: {},
+    destroyedDens: [],
+    lure: defaultLure(),
+    npcs: defaultNpcs(),
+    interiorVerbs: defaultInteriorVerbs(),
+    wanted: defaultWanted(),
+    consumables: defaultConsumables(),
+  };
+}
+
+function defaultWanted(): WantedSave {
+  return {
+    activeId: null,
+    deepestAtAccept: 0,
+    turnIns: 0,
+  };
+}
+
+function defaultConsumables(): ConsumableBag {
+  return emptyConsumables();
+}
+
+function normalizeConsumables(raw: unknown): ConsumableBag {
+  const base = defaultConsumables();
+  if (!raw || typeof raw !== "object") return base;
+  const bag = raw as Partial<ConsumableBag>;
+  const next = emptyConsumables();
+  for (const id of CONSUMABLE_IDS) {
+    const n = bag[id];
+    next[id] =
+      typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  }
+  return next;
+}
+
+function normalizeWanted(raw: unknown): WantedSave {
+  const base = defaultWanted();
+  if (!raw || typeof raw !== "object") return base;
+  const w = raw as Partial<WantedSave>;
+  const job = wantedJobById(w.activeId ?? null);
+  return {
+    activeId: job ? job.id : null,
+    deepestAtAccept:
+      typeof w.deepestAtAccept === "number" && w.deepestAtAccept >= 0
+        ? Math.floor(w.deepestAtAccept)
+        : 0,
+    turnIns:
+      typeof w.turnIns === "number" && w.turnIns >= 0
+        ? Math.floor(w.turnIns)
+        : 0,
+  };
+}
+
+function normalizeNpcs(raw: unknown): NpcFlags {
+  const base = defaultNpcs();
+  if (!raw || typeof raw !== "object") return base;
+  const n = raw as Partial<NpcFlags>;
+  return {
+    metRust: !!n.metRust,
+    sawRustToast: !!n.sawRustToast,
+  };
+}
+
+function normalizeStatus(raw: unknown): string | null {
+  if (typeof raw === "string" && raw.trim().length > 0) return raw.trim();
+  return null;
+}
+
+/** Keep dungeon progress fields complete across old saves / partial merges. */
+function normalizeDungeon(
+  raw: Partial<DungeonProgress> | undefined,
+): DungeonProgress {
+  const base = defaultSave().dungeon;
+  const claimed = Array.isArray(raw?.milestonesClaimed)
+    ? raw!.milestonesClaimed.filter(isMilestoneFloor)
+    : [];
+  return {
+    seed: typeof raw?.seed === "number" ? raw.seed : base.seed,
+    deepestFloor:
+      typeof raw?.deepestFloor === "number" ? raw.deepestFloor : base.deepestFloor,
+    currentFloor:
+      typeof raw?.currentFloor === "number" ? raw.currentFloor : base.currentFloor,
+    milestonesClaimed: claimed,
+    continueStreak:
+      typeof raw?.continueStreak === "number" && raw.continueStreak >= 0
+        ? Math.floor(raw.continueStreak)
+        : 0,
+  };
+}
+
+function migrateV1(legacy: LegacySaveV1): SaveData {
+  const next = defaultSave();
+  if (legacy.inventory) {
+    next.inventory = { ...emptyInventory(), ...legacy.inventory };
+  }
+  if (legacy.dungeon) {
+    next.dungeon = normalizeDungeon({
+      ...next.dungeon,
+      ...legacy.dungeon,
+    });
+  }
+  if (typeof legacy.hp === "number") next.hp = legacy.hp;
+  if (typeof legacy.maxHp === "number") next.maxHp = legacy.maxHp;
+
+  let id = 1;
+  for (const plot of legacy.plots ?? []) {
+    if (!plot.buildingId) continue;
+    if (!(plot.buildingId in BUILDINGS)) continue;
+    next.placements.push({
+      id: id++,
+      buildingId: plot.buildingId,
+      gx: plot.gx,
+      gy: plot.gy,
+      rotation: 0,
+    });
+  }
+  next.nextPlacementId = id;
+  return next;
+}
+
+/** Fill missing rotation / phase / tier / paint on older v2 saves. */
+function normalizePlacements(
+  raw: PlacedBuilding[] | undefined,
+): PlacedBuilding[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((p) => p && p.buildingId in BUILDINGS)
+    .map((p) => {
+      const phase = normalizePhase(p.phase);
+      const constructStage = normalizeConstructStage(p.constructStage);
+      const tier = normalizeTier(p.tier);
+      const paintId = normalizePaintId(p.paintId);
+      const next: PlacedBuilding = {
+        id: p.id,
+        buildingId: p.buildingId,
+        gx: p.gx,
+        gy: p.gy,
+        rotation: normalizeRotation(p.rotation),
+      };
+      if (phase) next.phase = phase;
+      if (constructStage !== undefined) next.constructStage = constructStage;
+      if (tier) next.tier = tier;
+      if (paintId && isPaintableBuilding(p.buildingId)) next.paintId = paintId;
+      return next;
+    });
+}
+
+function normalizeRoads(raw: PlacedRoad[] | undefined): PlacedRoad[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((p) => p && typeof p.roadId === "string")
+    .map((p) => ({
+      id: p.id,
+      roadId: p.roadId,
+      gx: p.gx,
+      gy: p.gy,
+      rotation: normalizeRotation(p.rotation),
+    }));
+}
+
+class GameStateStore {
+  data: SaveData = defaultSave();
+
+  load(): void {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) {
+        this.data = defaultSave();
+        this.save();
+        return;
+      }
+      const parsed = JSON.parse(raw) as { version?: number };
+      if (parsed.version === 1) {
+        this.data = migrateV1(parsed as LegacySaveV1);
+        this.recomputeMaxHp();
+        this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+        this.save();
+        return;
+      }
+      if (parsed.version !== 2) {
+        this.data = defaultSave();
+        this.save();
+        return;
+      }
+      const v2 = parsed as SaveData;
+      this.data = {
+        ...defaultSave(),
+        ...v2,
+        version: 2,
+        inventory: { ...emptyInventory(), ...v2.inventory },
+        placements: normalizePlacements(v2.placements),
+        roads: normalizeRoads(v2.roads),
+        dungeon: normalizeDungeon(v2.dungeon),
+        nextPlacementId:
+          typeof v2.nextPlacementId === "number" ? v2.nextPlacementId : 1,
+        status: normalizeStatus(v2.status),
+        tutorial: normalizeTutorial(
+          (v2 as SaveData & { tutorial?: unknown }).tutorial,
+        ),
+        sceneIntros: normalizeSceneIntros(
+          (v2 as SaveData & { sceneIntros?: unknown }).sceneIntros,
+        ),
+        forageHarvests: normalizeForageHarvests(
+          (v2 as SaveData & { forageHarvests?: unknown }).forageHarvests,
+        ),
+        destroyedDens: normalizeDestroyedDens(
+          (v2 as SaveData & { destroyedDens?: unknown }).destroyedDens,
+        ),
+        lure: normalizeLure((v2 as SaveData & { lure?: Partial<LureSave> }).lure),
+        npcs: normalizeNpcs((v2 as SaveData & { npcs?: unknown }).npcs),
+        interiorVerbs: normalizeInteriorVerbs(
+          (v2 as SaveData & { interiorVerbs?: unknown }).interiorVerbs,
+        ),
+        wanted: normalizeWanted(
+          (v2 as SaveData & { wanted?: unknown }).wanted,
+        ),
+        consumables: normalizeConsumables(
+          (v2 as SaveData & { consumables?: unknown }).consumables,
+        ),
+      };
+      this.recomputeMaxHp();
+      this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    } catch {
+      this.data = defaultSave();
+      this.save();
+    }
+  }
+
+  /**
+   * Phone / Try Live test helper: set every material to `amount`.
+   * Keeps placements, roads, dungeon progress, and HP as-is.
+   */
+  seedAllMaterials(amount: number): void {
+    const inv = emptyInventory();
+    for (const k of Object.keys(inv) as MaterialId[]) {
+      inv[k] = amount;
+    }
+    this.data.inventory = inv;
+    this.save();
+  }
+
+  /**
+   * Phone / Try Live helper (?interiors=1): free-place Campfire + Mae's hut +
+   * Saloon + Workshop + Trading Post + Stash + Homestead if missing, so
+   * enter/exit (and bed Rest) can be tested without a full Build-yard loop.
+   * Does not touch materials, roads, or dungeon progress.
+   */
+  seedEnterableBuildings(): void {
+    const spots: Array<{
+      buildingId: BuildingId;
+      candidates: Array<{ gx: number; gy: number }>;
+    }> = [
+      {
+        buildingId: "campfire",
+        candidates: [
+          { gx: 5, gy: 5 },
+          { gx: 4, gy: 5 },
+          { gx: 6, gy: 5 },
+        ],
+      },
+      {
+        buildingId: "maes_hut",
+        candidates: [
+          { gx: 2, gy: 2 },
+          { gx: 1, gy: 2 },
+          { gx: 3, gy: 3 },
+        ],
+      },
+      {
+        buildingId: "saloon",
+        candidates: [
+          { gx: 5, gy: 2 },
+          { gx: 6, gy: 2 },
+          { gx: 4, gy: 3 },
+        ],
+      },
+      {
+        buildingId: "workshop",
+        candidates: [
+          { gx: 3, gy: 6 },
+          { gx: 2, gy: 6 },
+          { gx: 4, gy: 6 },
+          { gx: 7, gy: 6 },
+        ],
+      },
+      {
+        buildingId: "trading_post",
+        candidates: [
+          { gx: 6, gy: 7 },
+          { gx: 5, gy: 7 },
+          { gx: 7, gy: 7 },
+          { gx: 4, gy: 7 },
+        ],
+      },
+      {
+        buildingId: "stash",
+        candidates: [
+          { gx: 8, gy: 3 },
+          { gx: 8, gy: 4 },
+          { gx: 7, gy: 5 },
+        ],
+      },
+      {
+        buildingId: "homestead",
+        candidates: [
+          { gx: 1, gy: 6 },
+          { gx: 1, gy: 7 },
+          { gx: 2, gy: 7 },
+          { gx: 7, gy: 2 },
+        ],
+      },
+    ];
+    let changed = false;
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      // Bypass recipes — this is a debug seed, not a normal placeAt.
+      // Still respect geometry; campfire-first gate is skipped by placing fire first.
+      const open = spot.candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      // Debug interiors seed places finished landmarks (not Lure C sites)
+      const placed: PlacedBuilding = {
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "complete",
+      };
+      this.data.placements.push(placed);
+      if (spot.buildingId === "saloon") {
+        this.markSpecialistSettled(BARKEEPER_LURE.id);
+      }
+      if (spot.buildingId === "workshop") {
+        this.markSpecialistSettled(SMITH_LURE.id);
+      }
+      if (spot.buildingId === "trading_post") {
+        this.markSpecialistSettled(TRADER_LURE.id);
+      }
+      changed = true;
+    }
+    if (changed) {
+      this.recomputeMaxHp();
+      this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+      this.save();
+    }
+  }
+
+  /**
+   * Try Live (?routines=1): settle Mae hut + workplace ops (+ Rust + scout)
+   * so Day outdoor / Eve+Night indoor job schedules are visible (WES-89).
+   * Pair with ?period=day|evening|night. Returns a spawn near town center.
+   */
+  seedNpcJobRoutines(): { spawnX: number; spawnY: number } {
+    // Mae hut so Day outdoor / Eve+Night hut rule is checkable
+    this.seedEnterableBuildings();
+    // Workplace ops finished + specialists settled
+    this.debugForceBarkeeperSettled();
+    this.debugForceWorkshopReady();
+    this.debugForceFinishConstruction();
+    this.debugForceTradingPostReady();
+    this.debugForceFinishConstruction();
+    this.debugForceRustSettle();
+    this.debugForceWatchtowerComplete();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    // Plaza-ish spawn so several outdoor workers are on screen by Day
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /**
+   * Try Live (?homestead=1): Campfire + finished Homestead + spawn by the door.
+   * Jump straight into bed Rest without a Build-yard loop.
+   */
+  seedHomesteadRest(): { spawnX: number; spawnY: number } {
+    // Campfire first so canPlace gate is happy for Homestead
+    const fireSpots = [
+      { gx: 5, gy: 5 },
+      { gx: 4, gy: 5 },
+      { gx: 6, gy: 5 },
+    ];
+    if (!this.ownedBuildings().includes("campfire")) {
+      const open = fireSpots.find(
+        (c) =>
+          inBounds(c.gx, c.gy) &&
+          !isBorder(c.gx, c.gy) &&
+          !isReservedTownProp(c.gx, c.gy) &&
+          !this.buildingAt(c.gx, c.gy),
+      );
+      if (open) {
+        this.data.placements.push({
+          id: this.data.nextPlacementId++,
+          buildingId: "campfire",
+          gx: open.gx,
+          gy: open.gy,
+          rotation: 0,
+          phase: "complete",
+        });
+      }
+    }
+
+    const homeSpots = [
+      { gx: 1, gy: 6 },
+      { gx: 1, gy: 7 },
+      { gx: 2, gy: 7 },
+      { gx: 7, gy: 2 },
+      { gx: 3, gy: 6 },
+    ];
+    let home = this.data.placements.find((p) => p.buildingId === "homestead");
+    if (!home) {
+      const open = homeSpots.find(
+        (c) => this.canPlace("homestead", c.gx, c.gy) === null,
+      );
+      if (open) {
+        home = {
+          id: this.data.nextPlacementId++,
+          buildingId: "homestead",
+          gx: open.gx,
+          gy: open.gy,
+          rotation: 0,
+          phase: "complete",
+        };
+        this.data.placements.push(home);
+      }
+    }
+
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    const hx = home?.gx ?? 1;
+    const hy = home?.gy ?? 6;
+    const rot = home?.rotation ?? 0;
+    const { w, h } = this.footprintFor("homestead", rot);
+    // Spawn outside the rotated door face (catalog south at 0°)
+    const spawn = preferredDoorSpawnTile(hx, hy, w, h, rot, (tx, ty) => {
+      return (
+        !inBounds(tx, ty) ||
+        isBorder(tx, ty) ||
+        isReservedTownProp(tx, ty)
+      );
+    });
+    return {
+      spawnX: (spawn.gx + 0.5) * TILE,
+      spawnY: (spawn.gy + 0.5) * TILE,
+    };
+  }
+
+  /**
+   * Try Live / playtest (?fireTalk=1): Mae's hut + a campfire on her yard so
+   * Talk-vs-Rest floating-A priority can be checked without waiting on wander.
+   */
+  seedFireTalkPriority(): { spawnX: number; spawnY: number } {
+    this.seedEnterableBuildings();
+    const hut =
+      this.data.placements.find((p) => p.buildingId === "maes_hut") ?? null;
+    const hx = hut?.gx ?? 2;
+    const hy = hut?.gy ?? 2;
+    const existing = this.data.placements.find((p) => p.buildingId === "campfire");
+    const candidates = [
+      { gx: hx + 2, gy: hy + 2 },
+      { gx: hx + 2, gy: hy + 1 },
+      { gx: hx + 1, gy: hy + 2 },
+      { gx: hx + 2, gy: hy + 3 },
+      { gx: 4, gy: 4 },
+      { gx: 5, gy: 5 },
+    ];
+    const open = candidates.find((c) => {
+      if (!inBounds(c.gx, c.gy) || isBorder(c.gx, c.gy) || isReservedTownProp(c.gx, c.gy)) {
+        return false;
+      }
+      const blocker = this.buildingAt(c.gx, c.gy);
+      return !blocker || blocker.buildingId === "campfire";
+    }) ?? { gx: 4, gy: 4 };
+
+    if (existing) {
+      existing.gx = open.gx;
+      existing.gy = open.gy;
+      existing.rotation = 0;
+      existing.phase = "complete";
+    } else {
+      this.data.placements.push({
+        id: this.data.nextPlacementId++,
+        buildingId: "campfire",
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "complete",
+      });
+    }
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    // Stand on the tile west of the fire — in range of Rest + Mae's yard
+    return {
+      spawnX: (open.gx - 1 + 0.5) * TILE,
+      spawnY: (open.gy + 0.5) * TILE,
+    };
+  }
+
+  save(): void {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+  }
+
+  reset(): void {
+    this.data = defaultSave();
+    this.save();
+  }
+
+  /** DEBUG: clear D2 coach flags so first-run can be replayed. */
+  resetTutorialFlags(): void {
+    this.data.tutorial = defaultTutorial();
+    this.data.sceneIntros = {};
+    this.save();
+  }
+
+  /**
+   * Optional one-shot flags (kept for save compat). Titles/coaches no longer use this.
+   */
+  consumeSceneIntro(key: string): boolean {
+    if (!key) return false;
+    if (this.data.sceneIntros[key]) return false;
+    this.data.sceneIntros[key] = true;
+    this.save();
+    return true;
+  }
+
+  /** True when a forage node may appear (never harvested, or regrown). */
+  isForageNodeReady(
+    nodeId: string,
+    cycleIndex: number,
+    regrowCycles: number,
+  ): boolean {
+    const harvestedAt = this.data.forageHarvests[nodeId];
+    if (harvestedAt === undefined) return true;
+    return cycleIndex - harvestedAt >= regrowCycles;
+  }
+
+  /** Mark a forage node harvested on the given town cycle index. */
+  markForageHarvested(nodeId: string, cycleIndex: number): void {
+    if (!nodeId) return;
+    this.data.forageHarvests[nodeId] = cycleIndex;
+    this.save();
+  }
+
+  /** True when this coyote den was smashed with A (stops further spawns). */
+  isDenDestroyed(denId: string): boolean {
+    return this.data.destroyedDens.includes(denId);
+  }
+
+  /** Persist a smashed den id. Idempotent. */
+  destroyDen(denId: string): void {
+    if (!denId || this.data.destroyedDens.includes(denId)) return;
+    this.data.destroyedDens = [...this.data.destroyedDens, denId];
+    this.save();
+  }
+
+  private setTutorialFlag(key: keyof TutorialFlags): void {
+    if (this.data.tutorial[key]) return;
+    this.data.tutorial[key] = true;
+    this.save();
+  }
+
+  markCoachMae(): void {
+    this.setTutorialFlag("coachMae");
+  }
+
+  markCoachForest(): void {
+    this.setTutorialFlag("coachForest");
+  }
+
+  markCoachReturnMae(): void {
+    this.setTutorialFlag("coachReturnMae");
+  }
+
+  markFirstForestReturn(): void {
+    this.setTutorialFlag("firstForestReturn");
+  }
+
+  /** Any placement of a building id (includes unfinished sites) — unique checks. */
+  ownedBuildings(): BuildingId[] {
+    return this.data.placements.map((p) => p.buildingId);
+  }
+
+  /** Finished landmarks only — benefits / enterables / Mae foundation gates. */
+  completedBuildings(): BuildingId[] {
+    return this.data.placements
+      .filter((p) => (p.phase ?? "complete") === "complete")
+      .map((p) => p.buildingId);
+  }
+
+  buildingPhaseOf(p: PlacedBuilding): BuildPhase {
+    return p.phase ?? "complete";
+  }
+
+  isConstructionSite(p: PlacedBuilding): boolean {
+    const ph = this.buildingPhaseOf(p);
+    return ph === "site" || ph === "constructing";
+  }
+
+  /** Georama tier — legacy / missing = 1. */
+  buildingTierOf(p: PlacedBuilding): BuildingTier {
+    return p.tier === 2 ? 2 : 1;
+  }
+
+  /** Tier of a completed building id, or 1 if missing / unfinished. */
+  buildingTier(id: BuildingId): BuildingTier {
+    const p = this.data.placements.find((x) => x.buildingId === id);
+    if (!p || (p.phase ?? "complete") !== "complete") return 1;
+    return this.buildingTierOf(p);
+  }
+
+  /** True while an A2 improve job is running on this building. */
+  isUpgrading(buildingId: BuildingId): boolean {
+    const p = this.data.placements.find((x) => x.buildingId === buildingId);
+    if (!p) return false;
+    return this.data.lure.jobs.some(
+      (j) =>
+        j.placementId === p.id &&
+        (j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId)),
+    );
+  }
+
+  hasActiveUpgradeJob(): boolean {
+    return this.data.lure.jobs.some(
+      (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
+    );
+  }
+
+  /** Trading Post discount steps: T1 = 1, T2 = 2. */
+  tradeDiscountSteps(): number {
+    if (!this.hasBenefit("tradeDiscount")) return 0;
+    return this.buildingTier("trading_post") >= 2 ? 2 : 1;
+  }
+
+  isSpecialistSettled(recipeId: string): boolean {
+    return this.data.lure.settledSpecialists.includes(recipeId);
+  }
+
+  markSpecialistSettled(recipeId: string): void {
+    if (this.data.lure.settledSpecialists.includes(recipeId)) return;
+    this.data.lure.settledSpecialists.push(recipeId);
+  }
+
+  /** D3: Rust is a named Regular only after his cabin + Saloon are finished. */
+  isRustSettled(): boolean {
+    if (!this.isSpecialistSettled(RUST_LURE.id)) return false;
+    const cabin = this.data.placements.find(
+      (p) => p.buildingId === "rusts_cabin",
+    );
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    return (
+      !!cabin &&
+      (cabin.phase ?? "complete") === "complete" &&
+      !!saloon &&
+      (saloon.phase ?? "complete") === "complete"
+    );
+  }
+
+  /** Finished Saloon landmark (passers-by gate). */
+  hasFinishedSaloon(): boolean {
+    return this.completedBuildings().includes("saloon");
+  }
+
+  markMetRust(): void {
+    if (this.data.npcs.metRust) return;
+    this.data.npcs.metRust = true;
+    this.save();
+  }
+
+  /** One-shot settle toast so we don't spam after reload. */
+  consumeRustSettleToast(): boolean {
+    if (this.data.npcs.sawRustToast) return false;
+    if (!this.isRustSettled()) return false;
+    this.data.npcs.sawRustToast = true;
+    this.save();
+    return true;
+  }
+
+  hasBenefit(benefit: BenefitId): boolean {
+    return this.completedBuildings().some(
+      (id) => BUILDINGS[id].benefit === benefit,
+    );
+  }
+
+  /** Recipe charged for a brand-new place (ops sites use the cheap frame). */
+  placementRecipe(placeableId: PlaceableId): Partial<Inventory> {
+    const def = getPlaceable(placeableId);
+    if (def.kind === "building" && isLureSiteBuilding(def.id)) {
+      const site = sitePlacementRecipe(def.id);
+      if (site) return site;
+    }
+    const steps = this.tradeDiscountSteps();
+    return effectiveRecipe(def, steps > 0, steps || 1);
+  }
+
+  /** Inventory soft cap — stash + Mae's hut + dwellings + homestead add room */
+  inventoryCap(): number {
+    const base = 40;
+    const bonus = this.hasBenefit("stashBonus") ? 20 : 0;
+    const hut = this.hasBenefit("foremanHome") ? 5 : 0;
+    const cabin = this.hasBenefit("dwellingHome") ? 3 : 0;
+    const home = this.hasBenefit("playerHome") ? 4 : 0;
+    return base + bonus + hut + cabin + home;
+  }
+
+  totalItems(): number {
+    const mats = (Object.keys(this.data.inventory) as MaterialId[]).reduce(
+      (sum, k) => sum + this.data.inventory[k],
+      0,
+    );
+    return mats + consumableTotal(this.data.consumables);
+  }
+
+  gainMaterials(loot: Partial<Inventory>): Partial<Inventory> {
+    const gained: Partial<Inventory> = {};
+    let room = Math.max(0, this.inventoryCap() - this.totalItems());
+    for (const k of Object.keys(loot) as MaterialId[]) {
+      const want = loot[k] ?? 0;
+      const take = Math.min(want, room);
+      if (take > 0) {
+        gained[k] = take;
+        room -= take;
+      }
+    }
+    this.data.inventory = addLoot(this.data.inventory, gained);
+    this.save();
+    return gained;
+  }
+
+  /**
+   * Dungeon loot with A3b continue-streak bonus applied, then inventory cap.
+   * Use for enemies / chests / clear rewards / boss drops inside the canyon.
+   */
+  gainDungeonLoot(loot: Partial<Inventory>): Partial<Inventory> {
+    return this.gainMaterials(
+      scaleLootByContinue(loot, this.data.dungeon.continueStreak),
+    );
+  }
+
+  recomputeMaxHp(): void {
+    const base = 100;
+    let bonus = 0;
+    if (this.hasBenefit("maxHpBonus")) {
+      // T1 +20 · T2 +35 (not instant max — room for a later T3)
+      bonus = this.buildingTier("saloon") >= 2 ? 35 : 20;
+    }
+    this.data.maxHp = base + bonus;
+  }
+
+  playerDamage(): number {
+    let bonus = 0;
+    if (this.hasBenefit("damageBonus")) {
+      // T1 +4 · T2 +7
+      bonus = this.buildingTier("workshop") >= 2 ? 7 : 4;
+    }
+    return 10 + bonus;
+  }
+
+  /**
+   * Deprecated: passive +5/+15 town-return heal replaced by a built campfire.
+   * Kept as a no-op so old scene calls / saves stay harmless.
+   */
+  healOnTownReturn(): void {
+    /* no passive heal — build + use restAtCampfire() */
+  }
+
+  /** True once the player has placed the Campfire (first Mae-guided build). */
+  hasCampfire(): boolean {
+    return this.completedBuildings().includes("campfire");
+  }
+
+  /** True once the player's Homestead is finished (indoor bed Rest). */
+  hasHomestead(): boolean {
+    return this.completedBuildings().includes("homestead");
+  }
+
+  /** Placement of the unique campfire, if built. */
+  campfirePlacement(): PlacedBuilding | null {
+    return this.data.placements.find((p) => p.buildingId === "campfire") ?? null;
+  }
+
+  /**
+   * Full heal used by campfire Rest and Homestead bed Rest.
+   * Max HP + clear any status label.
+   */
+  fullRestHeal(): {
+    healedTo: number;
+    clearedStatus: string | null;
+  } {
+    this.recomputeMaxHp();
+    const clearedStatus = this.data.status;
+    this.data.hp = this.data.maxHp;
+    this.data.status = null;
+    this.save();
+    return { healedTo: this.data.hp, clearedStatus };
+  }
+
+  /**
+   * Full heal at a placed campfire (paired with sleepUntilPeriod in Town).
+   * No-op (returns null) until the fire exists.
+   */
+  restAtCampfire(): {
+    healedTo: number;
+    clearedStatus: string | null;
+  } | null {
+    if (!this.hasCampfire()) return null;
+    return this.fullRestHeal();
+  }
+
+  /**
+   * Full heal at the Homestead bed (paired with sleepUntilPeriod in Interior).
+   * No-op until Homestead is built. Campfire stays the first Mae rest ask outdoors.
+   */
+  restAtHomestead(): {
+    healedTo: number;
+    clearedStatus: string | null;
+  } | null {
+    if (!this.hasHomestead()) return null;
+    return this.fullRestHeal();
+  }
+
+  /**
+   * After Rest / sleepUntilPeriod (campfire or Homestead bed): advance
+   * construction + forage by the same in-game span the sleep skipped
+   * (equivalent to waiting awake that long).
+   *
+   * - Pulls lure/upgrade job windows earlier by `skippedMs` (finishAtMs /
+   *   startedAtMs / stages), then ticks so completed builds settle now.
+   * - Ages forage harvest stamps by how many day-cycle indices that span
+   *   crosses on the wall clock.
+   *
+   * Period lighting stays on cycleAnchorMs (unchanged here). Returns tick toasts.
+   */
+  applySleepTimeSkip(
+    skippedMs: number,
+    nowMs: number = Date.now(),
+  ): string[] {
+    if (skippedMs > 0) {
+      for (const job of this.data.lure.jobs) {
+        job.startedAtMs -= skippedMs;
+        job.finishAtMs -= skippedMs;
+      }
+
+      const cycleDelta = forageCycleDeltaForSleep(skippedMs, nowMs);
+      if (cycleDelta > 0) {
+        for (const id of Object.keys(this.data.forageHarvests)) {
+          this.data.forageHarvests[id]! -= cycleDelta;
+        }
+      }
+
+      this.save();
+    }
+    return this.tickLureConstruction(nowMs);
+  }
+
+  /** Debug / future combat: set a status label the campfire can clear. */
+  setStatus(label: string | null): void {
+    this.data.status = normalizeStatus(label);
+    this.save();
+  }
+
+  takeDamage(amount: number): boolean {
+    this.data.hp = Math.max(0, this.data.hp - amount);
+    this.save();
+    return this.data.hp <= 0;
+  }
+
+  /** Footprint size for a catalog piece at a given rotation. */
+  footprintFor(
+    placeableId: PlaceableId,
+    rotation: Rotation = 0,
+  ): { w: number; h: number } {
+    return rotatedFootprint(getPlaceable(placeableId).footprint, rotation);
+  }
+
+  /**
+   * Why a tile is blocked for a footprint.
+   * Buildings block buildings; roads need empty ground (no building / portal / border).
+   * Pass ignorePlacementId / ignoreRoadId when relocating so the piece doesn't collide with itself.
+   */
+  canPlace(
+    placeableId: PlaceableId,
+    gx: number,
+    gy: number,
+    options: PlaceOptions = {},
+  ): string | null {
+    const def = getPlaceable(placeableId);
+    const rotation = normalizeRotation(options.rotation ?? 0);
+    const { w, h } = this.footprintFor(placeableId, rotation);
+    const tiles = footprintTiles(gx, gy, w, h);
+
+    for (const t of tiles) {
+      if (!inBounds(t.gx, t.gy)) return "Footprint goes off the map.";
+      if (isBorder(t.gx, t.gy)) return "Can't build on the fence.";
+      if (isReservedTownProp(t.gx, t.gy)) {
+        return "That tile is reserved for town props.";
+      }
+    }
+
+    if (def.kind === "building") {
+      // Unique-check only for brand-new places (relocate already owns it)
+      if (
+        options.ignorePlacementId === undefined &&
+        this.ownedBuildings().includes(def.id)
+      ) {
+        return "You already built that.";
+      }
+      // Campfire is the first build — Mae won't green-light other landmarks yet
+      if (
+        options.ignorePlacementId === undefined &&
+        def.id !== "campfire" &&
+        !this.hasCampfire()
+      ) {
+        return "Mae wants a campfire first — forage, then plant the fire.";
+      }
+      for (const other of this.data.placements) {
+        if (other.id === options.ignorePlacementId) continue;
+        const o = this.footprintFor(other.buildingId, other.rotation);
+        if (rectsOverlap(gx, gy, w, h, other.gx, other.gy, o.w, o.h)) {
+          return "Overlaps another building.";
+        }
+      }
+      // Buildings may sit on roads (cover them) — roads stay under for look
+    } else {
+      // Roads: one per tile, no stacking on buildings
+      for (const t of tiles) {
+        if (
+          this.data.roads.some(
+            (r) =>
+              r.gx === t.gx &&
+              r.gy === t.gy &&
+              r.id !== options.ignoreRoadId,
+          )
+        ) {
+          return "Road already there.";
+        }
+        for (const other of this.data.placements) {
+          if (other.id === options.ignorePlacementId) continue;
+          const o = this.footprintFor(other.buildingId, other.rotation);
+          if (
+            rectsOverlap(t.gx, t.gy, 1, 1, other.gx, other.gy, o.w, o.h)
+          ) {
+            return "Can't pave under a building.";
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  placeAt(
+    placeableId: PlaceableId,
+    gx: number,
+    gy: number,
+    rotation: Rotation = 0,
+  ): string | null {
+    const rot = normalizeRotation(rotation);
+    const blocked = this.canPlace(placeableId, gx, gy, { rotation: rot });
+    if (blocked) return blocked;
+
+    const recipe = this.placementRecipe(placeableId);
+    if (!canAfford(this.data.inventory, recipe)) {
+      const missing = formatMissingMaterials(this.data.inventory, recipe);
+      return missing
+        ? `Can't afford — short ${missing}.`
+        : "Can't afford — short on materials.";
+    }
+
+    this.data.inventory = payCost(this.data.inventory, recipe);
+    const id = this.data.nextPlacementId++;
+
+    if (isBuildingId(placeableId)) {
+      const asSite = isLureSiteBuilding(placeableId);
+      const placed: PlacedBuilding = {
+        id,
+        buildingId: placeableId,
+        gx,
+        gy,
+        rotation: rot,
+      };
+      if (asSite) {
+        // Ops buildings: catalog plants a scaffold — benefit waits for the resident.
+        placed.phase = "site";
+      }
+      this.data.placements.push(placed);
+      this.recomputeMaxHp();
+      this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    } else {
+      this.data.roads.push({
+        id,
+        roadId: placeableId,
+        gx,
+        gy,
+        rotation: rot,
+      });
+    }
+
+    this.save();
+    return null;
+  }
+
+  /**
+   * Clear a construction site — frees the footprint, no mat refund.
+   * Finished buildings cannot be cleared this way.
+   */
+  clearConstructionSite(placementId: number): string | null {
+    const idx = this.data.placements.findIndex((p) => p.id === placementId);
+    if (idx < 0) return "Site not found.";
+    const placed = this.data.placements[idx]!;
+    if (!this.isConstructionSite(placed)) {
+      return "Only unfinished sites can be cleared.";
+    }
+    this.data.placements.splice(idx, 1);
+    this.data.lure.jobs = this.data.lure.jobs.filter(
+      (j) => j.placementId !== placementId,
+    );
+    this.save();
+    return null;
+  }
+
+  /** Start resident construction when a lure recipe is ready. */
+  beginLureConstruction(recipe: LureRecipe, nowMs: number = Date.now()): string | null {
+    const site = this.data.placements.find((p) => p.buildingId === recipe.builds);
+    if (!site) return `No ${BUILDINGS[recipe.builds].name} site planted.`;
+    if ((site.phase ?? "complete") !== "site") {
+      return `${BUILDINGS[recipe.builds].name} is already rising or finished.`;
+    }
+    if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
+      return "Already under construction.";
+    }
+    for (const id of recipe.requiresBuildings) {
+      if (!this.completedBuildings().includes(id)) {
+        return `Still need ${BUILDINGS[id].name}.`;
+      }
+    }
+    const tax = recipe.requiresStashMats;
+    if (!canAfford(this.data.inventory, tax)) {
+      const missing = formatMissingMaterials(this.data.inventory, tax);
+      return missing
+        ? `Need ${missing} in the pack for the finish.`
+        : "Not enough mats for the finish.";
+    }
+    this.data.inventory = payCost(this.data.inventory, tax);
+    site.phase = "constructing";
+    site.constructStage = 0;
+    const finishAtMs = computeConstructionFinishAt(nowMs);
+    this.data.lure.jobs.push({
+      placementId: site.id,
+      recipeId: recipe.id,
+      kind: "lure",
+      startedAtMs: nowMs,
+      finishAtMs,
+      lastToastedStage: 0,
+    });
+    this.save();
+    return null;
+  }
+
+  /**
+   * A2: start Tier-2 improve on a finished ops building (Mae hands over mats).
+   * Landmark stays complete — Tier 1 benefits stay on during the watch beat.
+   */
+  beginUpgradeConstruction(
+    recipe: UpgradeRecipe,
+    nowMs: number = Date.now(),
+  ): string | null {
+    const site = this.data.placements.find(
+      (p) => p.buildingId === recipe.buildingId,
+    );
+    const bName = BUILDINGS[recipe.buildingId].name;
+    if (!site || (site.phase ?? "complete") !== "complete") {
+      return `Finish the ${bName} before improving it.`;
+    }
+    if (this.buildingTierOf(site) >= recipe.toTier) {
+      return `${bName} is already reinforced.`;
+    }
+    if (this.hasActiveUpgradeJob()) {
+      return "Someone's already reinforcing a landmark.";
+    }
+    if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
+      return "Already under construction.";
+    }
+    if (
+      recipe.requiresSpecialistId &&
+      !this.isSpecialistSettled(recipe.requiresSpecialistId)
+    ) {
+      return `Need ${recipe.specialistName} settled first.`;
+    }
+    const tax = recipe.requiresStashMats;
+    if (!canAfford(this.data.inventory, tax)) {
+      const missing = formatMissingMaterials(this.data.inventory, tax);
+      return missing
+        ? `Need ${missing} in the pack for the improve.`
+        : "Not enough mats for the improve.";
+    }
+    this.data.inventory = payCost(this.data.inventory, tax);
+    site.constructStage = 0;
+    const finishAtMs = computeConstructionFinishAt(nowMs);
+    this.data.lure.jobs.push({
+      placementId: site.id,
+      recipeId: recipe.id,
+      kind: "upgrade",
+      startedAtMs: nowMs,
+      finishAtMs,
+      lastToastedStage: 0,
+    });
+    this.save();
+    return null;
+  }
+
+  /**
+   * Tick all jobs against the day clock.
+   * Returns toasts for stage advances / completions (caller flashes).
+   */
+  tickLureConstruction(nowMs: number = Date.now()): string[] {
+    const toasts: string[] = [];
+    const remaining: LureConstructionJob[] = [];
+
+    for (const job of this.data.lure.jobs) {
+      const site = this.data.placements.find((p) => p.id === job.placementId);
+      if (!site) continue;
+
+      const isUpgrade =
+        job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
+
+      if (isUpgrade) {
+        const upgrade = upgradeById(job.recipeId);
+        if (!upgrade || (site.phase ?? "complete") !== "complete") {
+          continue;
+        }
+        if (constructionComplete(job.finishAtMs, nowMs)) {
+          this.finishUpgradeJob(site, upgrade);
+          toasts.push(upgrade.settledToast);
+          continue;
+        }
+        const stage = stageFromProgress(job.startedAtMs, job.finishAtMs, nowMs);
+        if (stage !== site.constructStage) {
+          site.constructStage = stage;
+        }
+        if (stage > job.lastToastedStage) {
+          job.lastToastedStage = stage;
+          if (stage === 1) toasts.push(upgrade.stageWallsToast);
+          else if (stage === 2) toasts.push(upgrade.stageRoofToast);
+        }
+        remaining.push(job);
+        continue;
+      }
+
+      const recipe = lureById(job.recipeId);
+      if (!recipe || (site.phase ?? "complete") !== "constructing") {
+        continue;
+      }
+
+      if (constructionComplete(job.finishAtMs, nowMs)) {
+        this.finishLureJob(site, recipe);
+        toasts.push(recipe.settledToast);
+        continue;
+      }
+
+      const stage = stageFromProgress(job.startedAtMs, job.finishAtMs, nowMs);
+      if (stage !== site.constructStage) {
+        site.constructStage = stage;
+      }
+      if (stage > job.lastToastedStage) {
+        job.lastToastedStage = stage;
+        if (stage === 1) {
+          toasts.push(`${recipe.specialistName} boarding the walls…`);
+        } else if (stage === 2) {
+          toasts.push(`${recipe.specialistName} setting the roof…`);
+        }
+      }
+      remaining.push(job);
+    }
+
+    this.data.lure.jobs = remaining;
+    if (toasts.length > 0) this.save();
+    return toasts;
+  }
+
+  private finishLureJob(site: PlacedBuilding, recipe: LureRecipe): void {
+    site.phase = "complete";
+    delete site.constructStage;
+    this.markSpecialistSettled(recipe.id);
+    if (recipe.id === RUST_LURE.id) {
+      // Allow the one-shot settle toast on next Town flash path
+      this.data.npcs.sawRustToast = false;
+    }
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+  }
+
+  private finishUpgradeJob(site: PlacedBuilding, recipe: UpgradeRecipe): void {
+    delete site.constructStage;
+    site.tier = recipe.toTier;
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+  }
+
+  /** Finish whichever job is active (lure or upgrade). */
+  private finishActiveJob(
+    site: PlacedBuilding,
+    job: LureConstructionJob,
+  ): string {
+    if (job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId)) {
+      const upgrade = upgradeById(job.recipeId);
+      if (!upgrade) return "Upgrade job is stale.";
+      this.finishUpgradeJob(site, upgrade);
+      return upgrade.settledToast;
+    }
+    const recipe = lureById(job.recipeId);
+    if (!recipe) return "Construction job is stale.";
+    this.finishLureJob(site, recipe);
+    return recipe.settledToast;
+  }
+
+  /** DEBUG: skip one visual stage (or finish if already at roof). */
+  debugSkipConstructStage(): string {
+    const job = this.data.lure.jobs[0];
+    if (!job) return "No construction in progress.";
+    const site = this.data.placements.find((p) => p.id === job.placementId);
+    if (!site) return "Construction job is stale.";
+
+    const isUpgrade =
+      job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
+    const upgrade = isUpgrade ? upgradeById(job.recipeId) : null;
+    const lure = !isUpgrade ? lureById(job.recipeId) : null;
+    if (isUpgrade && !upgrade) return "Upgrade job is stale.";
+    if (!isUpgrade && !lure) return "Construction job is stale.";
+
+    const stage = site.constructStage ?? 0;
+    if (stage >= 2) {
+      const toast = this.finishActiveJob(site, job);
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== site.id,
+      );
+      this.save();
+      return toast;
+    }
+
+    const next = (stage + 1) as ConstructStage;
+    site.constructStage = next;
+    job.lastToastedStage = next;
+    // Pull finish window forward so stage math stays coherent
+    const span = Math.max(1, job.finishAtMs - job.startedAtMs);
+    const now = Date.now();
+    job.startedAtMs = now - (next / 3) * span;
+    job.finishAtMs = job.startedAtMs + span;
+    this.save();
+    if (upgrade) {
+      return next === 1 ? upgrade.stageWallsToast : upgrade.stageRoofToast;
+    }
+    return next === 1
+      ? `${lure!.specialistName} boarding the walls…`
+      : `${lure!.specialistName} setting the roof…`;
+  }
+
+  /** DEBUG: instantly finish the first active job (or force-ready site). */
+  debugForceFinishConstruction(): string {
+    const job = this.data.lure.jobs[0];
+    if (job) {
+      const site = this.data.placements.find((p) => p.id === job.placementId);
+      if (site) {
+        const toast = this.finishActiveJob(site, job);
+        this.data.lure.jobs = this.data.lure.jobs.filter(
+          (j) => j.placementId !== site.id,
+        );
+        this.save();
+        return toast;
+      }
+    }
+    // No job — try Saloon / Workshop / Trading Post site
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon && (saloon.phase ?? "complete") === "site") {
+      const err = this.beginLureConstruction(BARKEEPER_LURE);
+      if (!err) {
+        return this.debugForceFinishConstruction();
+      }
+    }
+    const workshop = this.data.placements.find(
+      (p) => p.buildingId === "workshop",
+    );
+    if (workshop && (workshop.phase ?? "complete") === "site") {
+      const err = this.beginLureConstruction(SMITH_LURE);
+      if (!err) {
+        return this.debugForceFinishConstruction();
+      }
+    }
+    const tradingPost = this.data.placements.find(
+      (p) => p.buildingId === "trading_post",
+    );
+    if (tradingPost && (tradingPost.phase ?? "complete") === "site") {
+      const err = this.beginLureConstruction(TRADER_LURE);
+      if (!err) {
+        return this.debugForceFinishConstruction();
+      }
+    }
+    return "Nothing to force-finish — plant a site first.";
+  }
+
+  /**
+   * DEBUG: campfire + stash + well + saloon site + mats (does not auto-finish).
+   */
+  debugForceLureReady(): string {
+    const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "campfire", gx: 5, gy: 5 },
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "well", gx: 4, gy: 2 },
+      { buildingId: "saloon", gx: 6, gy: 2 },
+    ];
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: spot.gx, gy: spot.gy + 1 },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+      ];
+      const open = candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      const placed: PlacedBuilding = {
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+      };
+      if (isLureSiteBuilding(spot.buildingId)) {
+        placed.phase = "site";
+      } else {
+        placed.phase = "complete";
+      }
+      this.data.placements.push(placed);
+    }
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon && (saloon.phase ?? "complete") === "complete") {
+      saloon.phase = "site";
+      delete saloon.constructStage;
+      this.data.lure.settledSpecialists =
+        this.data.lure.settledSpecialists.filter(
+          (id) => id !== BARKEEPER_LURE.id,
+        );
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== saloon.id,
+      );
+    }
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Lure ready: Campfire + Stash + Well + Saloon site + mats.";
+  }
+
+  /** DEBUG: wipe lure progress and remove ops sites/buildings. */
+  debugResetLure(): string {
+    this.data.placements = this.data.placements.filter(
+      (p) => !isLureSiteBuilding(p.buildingId),
+    );
+    this.data.lure = defaultLure();
+    this.data.npcs = defaultNpcs();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Lure reset — ops buildings cleared.";
+  }
+
+  /**
+   * DEBUG (A2): finish all four ops landmarks at Tier 1 + settle specialists + mats.
+   * Does not start upgrades — Mae "Hand over the mats" / force-finish still needed.
+   */
+  debugForceOpsTier1Ready(): string {
+    // Civic foundations
+    const civic: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "campfire", gx: 5, gy: 5 },
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "well", gx: 4, gy: 2 },
+    ];
+    for (const spot of civic) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+      ];
+      const open = candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      this.data.placements.push({
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "complete",
+      });
+    }
+
+    const ops: Array<{
+      buildingId: BuildingId;
+      gx: number;
+      gy: number;
+      specialistId: string | null;
+    }> = [
+      { buildingId: "saloon", gx: 6, gy: 2, specialistId: BARKEEPER_LURE.id },
+      { buildingId: "workshop", gx: 2, gy: 6, specialistId: SMITH_LURE.id },
+      {
+        buildingId: "trading_post",
+        gx: 6,
+        gy: 6,
+        specialistId: TRADER_LURE.id,
+      },
+      { buildingId: "watchtower", gx: 8, gy: 2, specialistId: null },
+    ];
+    for (const spot of ops) {
+      let placed = this.data.placements.find(
+        (p) => p.buildingId === spot.buildingId,
+      );
+      if (!placed) {
+        const candidates = [
+          { gx: spot.gx, gy: spot.gy },
+          { gx: spot.gx + 1, gy: spot.gy },
+          { gx: spot.gx, gy: spot.gy + 1 },
+          { gx: 3, gy: 6 },
+          { gx: 7, gy: 4 },
+          { gx: 8, gy: 4 },
+          { gx: 4, gy: 7 },
+        ];
+        const open = candidates.find(
+          (c) => this.canPlace(spot.buildingId, c.gx, c.gy) === null,
+        );
+        if (!open) continue;
+        placed = {
+          id: this.data.nextPlacementId++,
+          buildingId: spot.buildingId,
+          gx: open.gx,
+          gy: open.gy,
+          rotation: 0,
+          phase: "complete",
+          tier: 1,
+        };
+        this.data.placements.push(placed);
+      }
+      placed.phase = "complete";
+      placed.tier = 1;
+      delete placed.constructStage;
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== placed!.id,
+      );
+      if (spot.specialistId) this.markSpecialistSettled(spot.specialistId);
+    }
+
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Ops Tier 1 ready — talk Mae › Improve what's standing?";
+  }
+
+  /** DEBUG: begin the first ready Tier-2 upgrade (or finish if already upgrading). */
+  debugForceUpgradeStart(): string {
+    if (this.hasActiveUpgradeJob()) {
+      return this.debugForceFinishConstruction();
+    }
+    for (const recipe of ACTIVE_UPGRADES) {
+      const site = this.data.placements.find(
+        (p) => p.buildingId === recipe.buildingId,
+      );
+      if (!site || (site.phase ?? "complete") !== "complete") continue;
+      if (this.buildingTierOf(site) >= 2) continue;
+      if (
+        recipe.requiresSpecialistId &&
+        !this.isSpecialistSettled(recipe.requiresSpecialistId)
+      ) {
+        continue;
+      }
+      this.seedAllMaterials(100);
+      const err = this.beginUpgradeConstruction(recipe);
+      if (!err) return recipe.raisingToast;
+      return err;
+    }
+    return "No Tier-2 upgrade ready — run Ops T1 ready first.";
+  }
+
+  /**
+   * DEBUG: campfire + stash + workshop site + mats (does not auto-finish).
+   * Second ops lure Try Live path — no Well/Saloon required.
+   */
+  debugForceWorkshopReady(): string {
+    const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "campfire", gx: 5, gy: 5 },
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "workshop", gx: 6, gy: 3 },
+    ];
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: spot.gx, gy: spot.gy + 1 },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+        { gx: 3, gy: 6 },
+      ];
+      const open = candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      const placed: PlacedBuilding = {
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+      };
+      if (isLureSiteBuilding(spot.buildingId)) {
+        placed.phase = "site";
+      } else {
+        placed.phase = "complete";
+      }
+      this.data.placements.push(placed);
+    }
+    const workshop = this.data.placements.find(
+      (p) => p.buildingId === "workshop",
+    );
+    if (workshop && (workshop.phase ?? "complete") === "complete") {
+      workshop.phase = "site";
+      delete workshop.constructStage;
+      this.data.lure.settledSpecialists =
+        this.data.lure.settledSpecialists.filter((id) => id !== SMITH_LURE.id);
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== workshop.id,
+      );
+    }
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Workshop ready: Campfire + Stash + Workshop site + mats.";
+  }
+
+  /**
+   * DEBUG: campfire + stash + trading post site + mats (does not auto-finish).
+   * Third ops lure Try Live path — relic in the seeded pack for stash tax.
+   */
+  debugForceTradingPostReady(): string {
+    const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "campfire", gx: 5, gy: 5 },
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "trading_post", gx: 6, gy: 3 },
+    ];
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: spot.gx, gy: spot.gy + 1 },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+        { gx: 3, gy: 6 },
+        { gx: 6, gy: 7 },
+      ];
+      const open = candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      const placed: PlacedBuilding = {
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+      };
+      if (isLureSiteBuilding(spot.buildingId)) {
+        placed.phase = "site";
+      } else {
+        placed.phase = "complete";
+      }
+      this.data.placements.push(placed);
+    }
+    const tradingPost = this.data.placements.find(
+      (p) => p.buildingId === "trading_post",
+    );
+    if (tradingPost && (tradingPost.phase ?? "complete") === "complete") {
+      tradingPost.phase = "site";
+      delete tradingPost.constructStage;
+      this.data.lure.settledSpecialists =
+        this.data.lure.settledSpecialists.filter((id) => id !== TRADER_LURE.id);
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== tradingPost.id,
+      );
+    }
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Trading Post ready: Campfire + Stash + Trading Post site + mats.";
+  }
+
+  /**
+   * DEBUG: plant a finished Watchtower (dungeonHint) for WES-39 scout-ping Try Live.
+   * Scout lure is not in ACTIVE_LURES yet — this skips the unfinished site wave.
+   */
+  debugForceWatchtowerComplete(): string {
+    const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "campfire", gx: 5, gy: 5 },
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "watchtower", gx: 8, gy: 2 },
+    ];
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: spot.gx, gy: spot.gy + 1 },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+        { gx: 3, gy: 6 },
+        { gx: 8, gy: 4 },
+      ];
+      const open = candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      const placed: PlacedBuilding = {
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "complete",
+      };
+      this.data.placements.push(placed);
+    }
+    const tower = this.data.placements.find(
+      (p) => p.buildingId === "watchtower",
+    );
+    if (tower) {
+      tower.phase = "complete";
+      delete tower.constructStage;
+    }
+    // Scout routine (WES-89): outdoor watch at the tower all periods
+    this.markSpecialistSettled(SCOUT_LURE.id);
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Watchtower complete — scout on tower watch (EXIT ping).";
+  }
+
+  /**
+   * DEBUG: finish Saloon + plant/finish Rust cabin so the Regular spawns.
+   * Leaves Campfire/Stash/Well if missing.
+   */
+  debugForceRustSettle(): string {
+    // Ensure civic + Saloon complete first
+    const forceReady = this.debugForceLureReady();
+    void forceReady;
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon && (saloon.phase ?? "complete") !== "complete") {
+      const err = this.beginLureConstruction(BARKEEPER_LURE);
+      if (!err) {
+        this.finishLureJob(saloon, BARKEEPER_LURE);
+        this.data.lure.jobs = this.data.lure.jobs.filter(
+          (j) => j.placementId !== saloon.id,
+        );
+      } else {
+        // Mats / gates already seeded by force ready — finish if still site
+        saloon.phase = "complete";
+        delete saloon.constructStage;
+        this.markSpecialistSettled(BARKEEPER_LURE.id);
+      }
+    }
+
+    let cabin = this.data.placements.find((p) => p.buildingId === "rusts_cabin");
+    if (!cabin) {
+      const candidates = [
+        { gx: 3, gy: 5 },
+        { gx: 7, gy: 4 },
+        { gx: 2, gy: 6 },
+        { gx: 8, gy: 3 },
+        { gx: 4, gy: 6 },
+      ];
+      const open = candidates.find(
+        (c) => this.canPlace("rusts_cabin", c.gx, c.gy) === null,
+      );
+      if (!open) return "No free tile for Rust's cabin.";
+      cabin = {
+        id: this.data.nextPlacementId++,
+        buildingId: "rusts_cabin",
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "site",
+      };
+      this.data.placements.push(cabin);
+    }
+
+    if ((cabin.phase ?? "complete") !== "complete") {
+      cabin.phase = "complete";
+      delete cabin.constructStage;
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== cabin!.id,
+      );
+      this.markSpecialistSettled(RUST_LURE.id);
+      this.data.npcs.sawRustToast = false;
+    }
+
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return RUST_LURE.settledToast;
+  }
+
+  /** DEBUG: remove Rust cabin + unsettled Regular (keep Saloon). */
+  debugClearRust(): string {
+    this.data.placements = this.data.placements.filter(
+      (p) => p.buildingId !== "rusts_cabin",
+    );
+    this.data.lure.settledSpecialists =
+      this.data.lure.settledSpecialists.filter((id) => id !== RUST_LURE.id);
+    this.data.lure.jobs = this.data.lure.jobs.filter(
+      (j) => j.recipeId !== RUST_LURE.id,
+    );
+    this.data.npcs = defaultNpcs();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Rust cleared — Saloon passers-by only.";
+  }
+
+  /** Active construction job for a placement, if any. */
+  constructionJobFor(placementId: number): LureConstructionJob | null {
+    return this.data.lure.jobs.find((j) => j.placementId === placementId) ?? null;
+  }
+
+  /** Recipes currently mid-build (for Town staging sprites). */
+  activeConstructionRecipes(): LureRecipe[] {
+    return this.data.lure.jobs
+      .map((j) => lureById(j.recipeId))
+      .filter((r): r is LureRecipe => !!r);
+  }
+
+  /** Settled recipe ids that should spawn outdoor residents. */
+  settledResidentRecipes(): LureRecipe[] {
+    return ACTIVE_LURES.filter((r) => this.isSpecialistSettled(r.id)).filter(
+      (r) => {
+        const p = this.data.placements.find((x) => x.buildingId === r.builds);
+        return !!p && (p.phase ?? "complete") === "complete";
+      },
+    );
+  }
+
+
+  /**
+   * Free relocate of an already-placed building (no material cost).
+   * Keeps the same placement id so Mae/benefits stay attached.
+   */
+  moveBuilding(
+    placementId: number,
+    gx: number,
+    gy: number,
+    rotation?: Rotation,
+  ): string | null {
+    const placed = this.data.placements.find((p) => p.id === placementId);
+    if (!placed) return "Building not found.";
+    const rot = normalizeRotation(rotation ?? placed.rotation);
+    const blocked = this.canPlace(placed.buildingId, gx, gy, {
+      rotation: rot,
+      ignorePlacementId: placementId,
+    });
+    if (blocked) return blocked;
+    placed.gx = gx;
+    placed.gy = gy;
+    placed.rotation = rot;
+    this.save();
+    return null;
+  }
+
+  /** Free relocate of an already-placed road tile. */
+  moveRoad(
+    roadPlacementId: number,
+    gx: number,
+    gy: number,
+    rotation?: Rotation,
+  ): string | null {
+    const placed = this.data.roads.find((r) => r.id === roadPlacementId);
+    if (!placed) return "Road not found.";
+    const rot = normalizeRotation(rotation ?? placed.rotation);
+    const blocked = this.canPlace(placed.roadId, gx, gy, {
+      rotation: rot,
+      ignoreRoadId: roadPlacementId,
+    });
+    if (blocked) return blocked;
+    placed.gx = gx;
+    placed.gy = gy;
+    placed.rotation = rot;
+    this.save();
+    return null;
+  }
+
+  /**
+   * Rotate a placed building in place by +90°.
+   * If the new footprint doesn't fit, refuse and leave it unchanged.
+   */
+  rotateBuilding(placementId: number): string | null {
+    const placed = this.data.placements.find((p) => p.id === placementId);
+    if (!placed) return "Building not found.";
+    const next = ((placed.rotation + 90) % 360) as Rotation;
+    return this.moveBuilding(placementId, placed.gx, placed.gy, next);
+  }
+
+  /**
+   * True when a placement can take Georama paint (finished landmark, not campfire).
+   * Sites / scaffolds wait until the resident finishes.
+   */
+  canPaintBuilding(placed: PlacedBuilding): boolean {
+    if (!isPaintableBuilding(placed.buildingId)) return false;
+    if (this.isConstructionSite(placed)) return false;
+    return (placed.phase ?? "complete") === "complete";
+  }
+
+  /**
+   * Apply or clear a Georama paint stain on a finished building.
+   * `paintId: null` restores the catalog default color.
+   */
+  setBuildingPaint(
+    placementId: number,
+    paintId: BuildingPaintId | null,
+  ): string | null {
+    const placed = this.data.placements.find((p) => p.id === placementId);
+    if (!placed) return "Building not found.";
+    if (!this.canPaintBuilding(placed)) {
+      return "Only finished landmarks take paint.";
+    }
+    if (paintId === null) {
+      delete placed.paintId;
+    } else {
+      const id = normalizePaintId(paintId);
+      if (!id) return "Unknown paint stain.";
+      placed.paintId = id;
+    }
+    this.save();
+    return null;
+  }
+
+  /** Rotate a placed road in place by +90°. */
+  rotateRoad(roadPlacementId: number): string | null {
+    const placed = this.data.roads.find((r) => r.id === roadPlacementId);
+    if (!placed) return "Road not found.";
+    const next = ((placed.rotation + 90) % 360) as Rotation;
+    return this.moveRoad(roadPlacementId, placed.gx, placed.gy, next);
+  }
+
+  /** True if a town tile is blocked for walking (buildings only; roads are walkable). */
+  isBuildingTile(gx: number, gy: number): boolean {
+    for (const p of this.data.placements) {
+      const fp = this.footprintFor(p.buildingId, p.rotation);
+      if (rectsOverlap(gx, gy, 1, 1, p.gx, p.gy, fp.w, fp.h)) return true;
+    }
+    return false;
+  }
+
+  /** Hit-test a grid cell → building placement id, if any. */
+  buildingAt(gx: number, gy: number): PlacedBuilding | null {
+    for (const p of this.data.placements) {
+      const fp = this.footprintFor(p.buildingId, p.rotation);
+      if (rectsOverlap(gx, gy, 1, 1, p.gx, p.gy, fp.w, fp.h)) return p;
+    }
+    return null;
+  }
+
+  /** Hit-test a grid cell → road placement, if any (buildings win visually above). */
+  roadAt(gx: number, gy: number): PlacedRoad | null {
+    return this.data.roads.find((r) => r.gx === gx && r.gy === gy) ?? null;
+  }
+
+  markFloorCleared(floor: number): void {
+    this.data.dungeon.deepestFloor = Math.max(
+      this.data.dungeon.deepestFloor,
+      floor,
+    );
+    this.data.dungeon.currentFloor = floor + 1;
+    this.save();
+  }
+
+  /** End the dive streak (Leave, Flee, or death). */
+  resetContinueStreak(): void {
+    if (this.data.dungeon.continueStreak === 0) return;
+    this.data.dungeon.continueStreak = 0;
+    this.save();
+  }
+
+  /** After choosing Continue — next floor gets a higher loot bonus. */
+  bumpContinueStreak(): void {
+    this.data.dungeon.continueStreak += 1;
+    this.save();
+  }
+
+  /** True if this floor's first-clear milestone cache is still available. */
+  canClaimMilestone(floor: number): boolean {
+    return (
+      isMilestoneFloor(floor) &&
+      !this.data.dungeon.milestonesClaimed.includes(floor)
+    );
+  }
+
+  /**
+   * Claim first-clear milestone (or return repeat loot). Does not mark the floor
+   * cleared — call markFloorCleared after applying loot in the scene.
+   */
+  milestoneClearLoot(floor: number): {
+    loot: Partial<Inventory>;
+    firstClear: boolean;
+    title: string | null;
+  } {
+    const milestone = getMilestone(floor);
+    if (!milestone) {
+      return { loot: {}, firstClear: false, title: null };
+    }
+    const firstClear = this.canClaimMilestone(milestone.floor);
+    if (firstClear) {
+      this.data.dungeon.milestonesClaimed = [
+        ...this.data.dungeon.milestonesClaimed,
+        milestone.floor,
+      ];
+      this.save();
+      return {
+        loot: { ...milestone.firstClearLoot },
+        firstClear: true,
+        title: milestone.title,
+      };
+    }
+    return {
+      loot: { ...milestone.repeatClearLoot },
+      firstClear: false,
+      title: milestone.title,
+    };
+  }
+
+  /** Town / cave toast: what depth goal is next. */
+  depthGoalText(): string {
+    const d = this.data.dungeon;
+    return depthGoalHint(d.deepestFloor, d.milestonesClaimed, d.currentFloor);
+  }
+
+  // --- D6 Wanted scrap board ---------------------------------------------
+
+  acceptWantedJob(id: WantedJobId): boolean {
+    if (this.data.wanted.activeId) return false;
+    const job = wantedJobById(id);
+    if (!job) return false;
+    this.data.wanted.activeId = job.id;
+    this.data.wanted.deepestAtAccept = this.data.dungeon.deepestFloor;
+    this.save();
+    return true;
+  }
+
+  abandonWantedJob(): void {
+    this.data.wanted.activeId = null;
+    this.data.wanted.deepestAtAccept = 0;
+    this.save();
+  }
+
+  /** Whether the pinned job can be turned in right now. */
+  wantedJobReady(): boolean {
+    const job = wantedJobById(this.data.wanted.activeId);
+    if (!job) return false;
+    if (job.kind === "deliver" && job.deliver) {
+      return canAfford(this.data.inventory, job.deliver);
+    }
+    if (job.kind === "depth" && typeof job.minDeepest === "number") {
+      const deepest = this.data.dungeon.deepestFloor;
+      return (
+        deepest >= job.minDeepest &&
+        deepest > this.data.wanted.deepestAtAccept
+      );
+    }
+    return false;
+  }
+
+  /** Short status line for the Board body. */
+  wantedStatusLine(): string {
+    const job = wantedJobById(this.data.wanted.activeId);
+    if (!job) return "No scrap pinned.";
+    if (job.kind === "deliver" && job.deliver) {
+      if (this.wantedJobReady()) {
+        return `Ready — hand over ${formatWantedDeliver(job.deliver)}.`;
+      }
+      return `Still short: ${formatMissingMaterials(this.data.inventory, job.deliver)}.`;
+    }
+    if (job.kind === "depth" && typeof job.minDeepest === "number") {
+      const deepest = this.data.dungeon.deepestFloor;
+      if (this.wantedJobReady()) {
+        return `Depth cleared — Floor ${deepest} beats the pin.`;
+      }
+      if (deepest >= job.minDeepest) {
+        return `Already past Floor ${job.minDeepest} — dive deeper past Floor ${this.data.wanted.deepestAtAccept} to re-prove it.`;
+      }
+      return `Deepest so far: Floor ${deepest}. Need Floor ${job.minDeepest}.`;
+    }
+    return "Check the pin.";
+  }
+
+  turnInWantedJob():
+    | { ok: true; reward: Partial<Inventory>; title: string }
+    | { ok: false; message: string } {
+    const job = wantedJobById(this.data.wanted.activeId);
+    if (!job) return { ok: false, message: "Nothing pinned on the board." };
+    if (!this.wantedJobReady()) {
+      return { ok: false, message: this.wantedStatusLine() };
+    }
+    if (job.kind === "deliver" && job.deliver) {
+      this.data.inventory = payCost(this.data.inventory, job.deliver);
+    }
+    const gained = this.gainMaterials(job.reward);
+    this.data.wanted.activeId = null;
+    this.data.wanted.deepestAtAccept = 0;
+    this.data.wanted.turnIns += 1;
+    this.save();
+    return {
+      ok: true,
+      reward: gained,
+      title: job.title,
+    };
+  }
+
+  /** DEBUG / Try Live: pin ore haul + seed canyon mats so turn-in is one tap away. */
+  debugSeedWantedReady(): string {
+    this.data.wanted.activeId = "ore_haul";
+    this.data.wanted.deepestAtAccept = this.data.dungeon.deepestFloor;
+    this.data.inventory = addLoot(this.data.inventory, { ore: 2 });
+    this.save();
+    return "Wanted: Ore haul pinned + 2 Ore seeded.";
+  }
+
+  /**
+   * Barkeeper shop — pay soft mats, gain a pack consumable (food / drink).
+   * Requires settled barkeeper (caller gates UI on presence).
+   */
+  buyBarkeeperGoods(
+    id: ConsumableId,
+  ): { ok: true; id: ConsumableId } | { ok: false; message: string } {
+    if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
+      return { ok: false, message: "Nobody behind the bar yet." };
+    }
+    const offer = BARKEEPER_OFFERS.find((o) => o.id === id);
+    if (!offer) return { ok: false, message: "Not on the menu." };
+    if (!canAfford(this.data.inventory, offer.cost)) {
+      return {
+        ok: false,
+        message: `Short: ${formatMissingMaterials(this.data.inventory, offer.cost)}.`,
+      };
+    }
+    const room = Math.max(0, this.inventoryCap() - this.totalItems());
+    if (room < 1) {
+      return { ok: false, message: "Pack's full — make room first." };
+    }
+    this.data.inventory = payCost(this.data.inventory, offer.cost);
+    this.data.consumables[id] = (this.data.consumables[id] ?? 0) + 1;
+    this.save();
+    return { ok: true, id };
+  }
+
+  /**
+   * Use a pack consumable for a soft heal (campfire remains full rest).
+   * Food / drink from the barkeeper — separate from free Saloon Sip.
+   */
+  useConsumable(
+    id: ConsumableId,
+  ):
+    | { ok: true; healed: number; hp: number; maxHp: number; toast: string }
+    | { ok: false; message: string } {
+    const have = this.data.consumables[id] ?? 0;
+    if (have < 1) {
+      return { ok: false, message: `No ${CONSUMABLES[id].name.toLowerCase()} in the pack.` };
+    }
+    const def = CONSUMABLES[id];
+    const { hp, maxHp } = this.data;
+    this.data.consumables[id] = have - 1;
+    if (hp >= maxHp) {
+      this.save();
+      return {
+        ok: true,
+        healed: 0,
+        hp,
+        maxHp,
+        toast: `${def.name} · already steady`,
+      };
+    }
+    const healed = Math.min(def.heal, maxHp - hp);
+    this.data.hp = hp + healed;
+    this.save();
+    return {
+      ok: true,
+      healed,
+      hp: this.data.hp,
+      maxHp,
+      toast: `${def.name} · +${healed} HP`,
+    };
+  }
+
+  /**
+   * Try Live / DEBUG: plant Saloon + settle barkeeper + soft mats for trade.
+   * Does not force Rust home — Regular rules stay independent.
+   */
+  debugForceBarkeeperSettled(): string {
+    const ready = this.debugForceLureReady();
+    void ready;
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (!saloon) return "No Saloon tile to settle.";
+    if ((saloon.phase ?? "complete") !== "complete") {
+      const err = this.beginLureConstruction(BARKEEPER_LURE);
+      if (!err) {
+        this.finishLureJob(saloon, BARKEEPER_LURE);
+        this.data.lure.jobs = this.data.lure.jobs.filter(
+          (j) => j.placementId !== saloon.id,
+        );
+      } else {
+        saloon.phase = "complete";
+        delete saloon.constructStage;
+        this.markSpecialistSettled(BARKEEPER_LURE.id);
+      }
+    } else if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
+      this.markSpecialistSettled(BARKEEPER_LURE.id);
+    }
+    // Soft mats for a few buys — leave pack headroom (seedAllMaterials ignores cap).
+    this.data.inventory = {
+      ...emptyInventory(),
+      wood: 12,
+      herbs: 16,
+      scrap: 12,
+      hide: 8,
+      ore: 6,
+      relics: 2,
+    };
+    this.data.consumables = emptyConsumables();
+    // Hurt a little so pack food/drink heals read clearly in Try Live
+    this.recomputeMaxHp();
+    this.data.hp = Math.max(1, Math.min(this.data.maxHp - 35, this.data.maxHp));
+    this.save();
+    return BARKEEPER_LURE.settledToast;
+  }
+
+  inventorySummary(): string {
+    const inv = this.data.inventory;
+    return (Object.keys(inv) as MaterialId[])
+      .filter((k) => inv[k] > 0)
+      .map((k) => `${k}:${inv[k]}`)
+      .join("  ") || "empty pack";
+  }
+}
+
+/** Shared singleton — import this everywhere */
+export const GameState = new GameStateStore();
