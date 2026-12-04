@@ -97,7 +97,7 @@ export function buildAdvice(): BuildAdvice {
     } else if (canAfford(inv, recipe)) {
       suggestText = hasFire
         ? `Next up: ${def.name}. You've got the mats — open the yard and plant it. (${def.benefitText})`
-        : `Plant the Campfire first — you've got the mats. Open the yard and drop it somewhere central. That's our rest fire.`;
+        : `Plant the Campfire first — you've got the mats. Open the yard and drop it somewhere central. That's where you sleep and heal.`;
     } else {
       const short = formatMissingMaterials(inv, recipe);
       if (!hasFire) {
