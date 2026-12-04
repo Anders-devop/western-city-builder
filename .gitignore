@@ -29,3 +29,5 @@ dist-ssr
 # Local phone-preview copies only — never ship in PRs
 dustwell-*/
 dustwell-phone-place-preview/
+
+phone-preview-pr83/
