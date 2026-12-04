@@ -74,6 +74,13 @@ import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { RustDialogue } from "../ui/RustDialogue";
 import { WantedBoard } from "../ui/WantedBoard";
 import { Theme } from "../ui/theme";
+import {
+  TEMP_BUILDING_LABEL,
+  placeTempNameLabel,
+  syncTempNameFollowers,
+  type TempNameFollow,
+  makeTempNameLabel,
+} from "../ui/TempNameLabel";
 
 /** Live wall/roof fills so town paint can update without a full scene restart. */
 interface BuildingArt {
@@ -122,6 +129,11 @@ export class TownScene extends Phaser.Scene {
   private residents: TownResident[] = [];
   /** Worker silhouettes while a site is under construction. */
   private builders: Phaser.GameObjects.Image[] = [];
+  /**
+   * Temporary name floats (Anders clarity) — follow sprites in update.
+   * Delete with TempNameLabel.ts when permanent identity ships.
+   */
+  private tempNameFollowers: TempNameFollow[] = [];
   private enterData: TownEnterData = {};
   /** Ignore A briefly after returning from an interior (stops door bounce). */
   private actionUnlockAt = 0;
@@ -211,8 +223,10 @@ export class TownScene extends Phaser.Scene {
       this.placeWall(MAP_W - 1, y);
     }
 
-    // Free-placed buildings (painted wall/roof blocks + door markers — no name tags)
+    // Free-placed buildings (painted wall/roof blocks + door markers)
+    // Temp short name floats — Anders clarity override (not ship polish banners)
     this.buildingArt.clear();
+    this.tempNameFollowers = [];
     for (const placed of GameState.data.placements) {
       const { w, h } = GameState.footprintFor(
         placed.buildingId,
@@ -220,9 +234,13 @@ export class TownScene extends Phaser.Scene {
       );
       const cx = (placed.gx + w / 2) * TILE;
       const cy = (placed.gy + h / 2) * TILE;
+      const tempName = TEMP_BUILDING_LABEL[placed.buildingId];
+      // Float above footprint; taller buildings need a bit more lift
+      const labelLift = -(h * TILE * 0.42 + 10);
 
       if (placed.buildingId === "campfire") {
         this.drawCampfireAt(cx, cy);
+        placeTempNameLabel(this, cx, cy, tempName, -28);
         // Walkable rest pad — no wall collider
         continue;
       }
@@ -310,6 +328,8 @@ export class TownScene extends Phaser.Scene {
         this.drawTier2Accent(cx, cy, w, h);
       }
 
+      placeTempNameLabel(this, cx, cy, tempName, labelLift);
+
       // One collider body covering the whole footprint
       const body = this.walls
         .create(cx, cy, "tile-plot")
@@ -318,8 +338,6 @@ export class TownScene extends Phaser.Scene {
         .refreshBody();
       void body;
     }
-
-    // No permanent world title chip — HUD / toasts carry place names
 
     // D5: sky strip + wash (+ local light cutouts) so Day/Evening/Night is felt
     this.createPeriodOverlay();
@@ -337,11 +355,13 @@ export class TownScene extends Phaser.Scene {
 
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
+    this.attachTempFollowLabel(this.mae.sprite, "Mae", -40);
     this.spawnSettledResidents();
     this.spawnConstructionWorkers();
 
     const spawn = this.resolveSpawn();
     this.player = new Player(this, spawn.x, spawn.y);
+    this.attachTempFollowLabel(this.player, "You", -40);
     this.physics.add.collider(this.player, this.walls);
 
     this.controls = new TouchControls(this);
@@ -534,20 +554,37 @@ export class TownScene extends Phaser.Scene {
       if (recipe.id === RUST_LURE.id) {
         if (!GameState.isRustSettled()) continue;
         // Anchors / radii / textures come from npcRoutines (WES-89)
-        this.residents.push(new TownResident(this, { recipeId: recipe.id }));
+        this.pushResidentWithLabel(recipe.id, recipe.specialistName);
         continue;
       }
       // Workplace ops + scout: schedule from npcRoutines job table
-      this.residents.push(new TownResident(this, { recipeId: recipe.id }));
+      this.pushResidentWithLabel(recipe.id, recipe.specialistName);
     }
     // Scout may be marked settled via Watchtower debug without ACTIVE_LURES
     if (
       GameState.isSpecialistSettled(SCOUT_LURE.id) &&
+      !GameState.isSpecialistBusyOnJob(SCOUT_LURE.id) &&
       GameState.completedBuildings().includes("watchtower") &&
       !this.residents.some((r) => r.recipeId === SCOUT_LURE.id)
     ) {
-      this.residents.push(new TownResident(this, { recipeId: SCOUT_LURE.id }));
+      this.pushResidentWithLabel(SCOUT_LURE.id, SCOUT_LURE.specialistName);
     }
+  }
+
+  private pushResidentWithLabel(recipeId: string, name: string): void {
+    const resident = new TownResident(this, { recipeId });
+    this.residents.push(resident);
+    this.attachTempFollowLabel(resident.sprite, name, -40);
+  }
+
+  /** Temp clarity tag that tracks a moving sprite (NPC / site worker / you). */
+  private attachTempFollowLabel(
+    target: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite,
+    name: string,
+    offsetY = -40,
+  ): void {
+    const label = makeTempNameLabel(this, target.x, target.y + offsetY, name);
+    this.tempNameFollowers.push({ label, target, offsetY });
   }
 
   private spawnConstructionWorkers(): void {
@@ -568,7 +605,7 @@ export class TownScene extends Phaser.Scene {
       const cx = (site.gx + w / 2) * TILE;
       const cy = (site.gy + h) * TILE + 6;
       const specialist =
-        upgrade?.specialistName ?? recipe?.specialistName ?? "";
+        upgrade?.specialistName ?? recipe?.specialistName ?? "Builder";
       const smithWork =
         specialist === "Smith" || recipe?.id === SMITH_LURE.id;
       const traderWork =
@@ -586,6 +623,8 @@ export class TownScene extends Phaser.Scene {
           : scoutWork
             ? 0x6a7a48
             : 0x8a5a38;
+      // Site worker is the sole specialist presence while the job runs
+      // (settled outdoor/indoor sprites skip when isSpecialistBusyOnJob).
       const worker = this.add
         .image(cx, cy, tex)
         .setDisplaySize(36, 40)
@@ -600,6 +639,7 @@ export class TownScene extends Phaser.Scene {
         ease: "Sine.easeInOut",
       });
       this.builders.push(worker);
+      this.attachTempFollowLabel(worker, specialist, -38);
     }
   }
 
@@ -1332,6 +1372,8 @@ export class TownScene extends Phaser.Scene {
       r.setPaused(menuOpen);
       r.update(this.time.now, delta);
     }
+    // Temp name floats track Mae / residents / site workers / you
+    syncTempNameFollowers(this.tempNameFollowers);
     this.refreshPeriodChrome();
 
     // Construction keeps ticking on the day clock (even mid-visit)

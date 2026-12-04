@@ -1194,6 +1194,27 @@ class GameStateStore {
     return this.data.lure.settledSpecialists.includes(recipeId);
   }
 
+  /**
+   * True when this specialist is the active site worker (lure raise or Tier-2
+   * improve). Town must not also spawn their settled outdoor/indoor sprite —
+   * that was the double Trader (staging bob + roaming porch) during upgrades.
+   */
+  isSpecialistBusyOnJob(recipeId: string): boolean {
+    const lure = lureById(recipeId);
+    for (const job of this.data.lure.jobs) {
+      if (job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId)) {
+        const upgrade = upgradeById(job.recipeId);
+        if (!upgrade) continue;
+        if (upgrade.requiresSpecialistId === recipeId) return true;
+        // Watchtower T2 has no required lure id — match by specialist name
+        if (lure && upgrade.specialistName === lure.specialistName) return true;
+        continue;
+      }
+      if (job.recipeId === recipeId) return true;
+    }
+    return false;
+  }
+
   markSpecialistSettled(recipeId: string): void {
     if (this.data.lure.settledSpecialists.includes(recipeId)) return;
     this.data.lure.settledSpecialists.push(recipeId);
@@ -2650,6 +2671,7 @@ class GameStateStore {
   settledResidentRecipes(): LureRecipe[] {
     return this.unlockedLures()
       .filter((r) => this.isSpecialistSettled(r.id))
+      .filter((r) => !this.isSpecialistBusyOnJob(r.id))
       .filter((r) => {
         const p = this.data.placements.find((x) => x.buildingId === r.builds);
         return !!p && (p.phase ?? "complete") === "complete";
