@@ -6,7 +6,9 @@
  * UI camera ("ui"): zoom 1 so HUD / A / drag arrow stay screen-fixed and sharp.
  *
  * Mark chrome with asUi(); world sprites with asWorld() (or classifyUiLayer).
- * Forest / Cave keep normal startFollow at zoom 1 — don't call this helper.
+ * Town only. Interiors / Forest / Cave keep startFollow at zoom 1 — indoor
+ * rooms are width-centered (not a square cover-crop world); calling this with
+ * screen-as-worldW magnifies/crops sides badly.
  */
 
 import Phaser from "phaser";
