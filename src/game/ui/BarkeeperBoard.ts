@@ -22,7 +22,11 @@ import {
   drawBoardChrome,
 } from "./theme";
 
-export type BarkeeperBoardResult = "close" | "bought" | "rewarded";
+export type BarkeeperBoardResult =
+  | "close"
+  | "bought"
+  | "rewarded"
+  | "wantAccepted";
 
 interface MenuOption {
   label: string;
@@ -239,11 +243,11 @@ export class BarkeeperBoard {
             this.setOptions([
               {
                 label: "› Back to the bar",
-                run: () => this.showHome(),
+                run: () => this.finish("wantAccepted"),
               },
               {
                 label: "› Walk away",
-                run: () => this.finish("close"),
+                run: () => this.finish("wantAccepted"),
                 muted: true,
               },
             ]);

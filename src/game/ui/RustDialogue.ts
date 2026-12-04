@@ -14,14 +14,14 @@ import {
 } from "./theme";
 import { getTownPeriod } from "../systems/townTime";
 
-export type RustDialogueResult = "close";
+export type RustDialogueResult = "close" | "wantAccepted" | "rewarded";
 
 interface MenuOption {
   label: string;
   run: () => void;
 }
 
-const MAX_CHOICES = 4;
+const MAX_CHOICES = 5;
 
 export class RustDialogue {
   private root: Phaser.GameObjects.Container;
@@ -148,7 +148,14 @@ export class RustDialogue {
         : "Rust: Pull up a stool. Canyon's been loud — or you just thirsty for news?";
 
     this.body.setText(body);
-    this.setOptions([
+    const opts: MenuOption[] = [];
+    if (GameState.canAskRustWant()) {
+      opts.push({
+        label: "› Ask",
+        run: () => this.showWantAsk(),
+      });
+    }
+    opts.push(
       {
         label: "› Heard about the canyon?",
         run: () => this.showCanyon(),
@@ -160,6 +167,94 @@ export class RustDialogue {
       {
         label: "› Who are you?",
         run: () => this.showWho(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  /** Second layout want — Campfire near cabin (set 1, cap 2). */
+  private showWantAsk(): void {
+    const want = GameState.rustWant();
+    if (want.status === "satisfied" && want.rewarded) {
+      this.body.setText(
+        "Rust: Porch stool's set. Fire close enough — cabin feels like home.",
+      );
+      this.setOptions([
+        {
+          label: "› Ask something else",
+          run: () => this.showGreeting(),
+        },
+        {
+          label: "› Goodbye",
+          run: () => this.finish("close"),
+        },
+      ]);
+      return;
+    }
+    if (want.status === "idle") {
+      this.body.setText(
+        "Rust: A campfire close to the cabin — nights get cold out here. Plant one nearby and I'll set a porch stool.",
+      );
+      this.setOptions([
+        {
+          label: "› Accept",
+          run: () => {
+            GameState.acceptRustWant();
+            this.body.setText(
+              "Rust: Good. Keep the fire near my porch — yard'll glow when it's close enough.",
+            );
+            this.setOptions([
+              {
+                label: "› Goodbye",
+                run: () => this.finish("wantAccepted"),
+              },
+            ]);
+          },
+        },
+        {
+          label: "› Not now",
+          run: () => this.showGreeting(),
+        },
+      ]);
+      return;
+    }
+    // active
+    if (GameState.isRustWantLayoutMet()) {
+      this.body.setText(
+        "Rust: Fire's right where I wanted. Porch stool's going up.",
+      );
+      this.setOptions([
+        {
+          label: "› That's done",
+          run: () => {
+            const toast = GameState.completeRustWant();
+            this.body.setText(`Rust: ${toast}`);
+            this.setOptions([
+              {
+                label: "› Goodbye",
+                run: () => this.finish("rewarded"),
+              },
+            ]);
+          },
+        },
+        {
+          label: "› Goodbye",
+          run: () => this.finish("close"),
+        },
+      ]);
+      return;
+    }
+    this.body.setText(
+      "Rust: Still need that campfire near the cabin — too far and it don't warm the porch.",
+    );
+    this.setOptions([
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
       },
       {
         label: "› Goodbye",

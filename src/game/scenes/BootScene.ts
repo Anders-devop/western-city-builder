@@ -129,6 +129,13 @@ export class BootScene extends Phaser.Scene {
       }
       GameState.seedAllMaterials(40);
     }
+    // ?caveengine=1 — set 1 phone seed: Night camp + want zone + Mae Cave tips
+    const startCaveEngine = params.get("caveengine") === "1";
+    let caveEngineSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startCaveEngine) {
+      caveEngineSpawn = GameState.seedCaveEnginePlaytest();
+      setTownPeriodOverride("night");
+    }
     // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
     const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
@@ -166,6 +173,14 @@ export class BootScene extends Phaser.Scene {
       GameAudio.unlock();
       if (startDungeon) {
         this.scene.start("Dungeon");
+        return;
+      }
+      if (startCaveEngine && caveEngineSpawn) {
+        this.scene.start("Town", {
+          spawnX: caveEngineSpawn.spawnX,
+          spawnY: caveEngineSpawn.spawnY,
+          skipHeal: true,
+        });
         return;
       }
       if (startWanted) {
@@ -364,27 +379,36 @@ export class BootScene extends Phaser.Scene {
   }
 
   /**
-   * Blueprint scrap (D4g) — folded plan paper + brass pin.
-   * Distinct from floor-map grid so the Geostone find reads as treasure.
+   * Blueprint scrap (D4g) — folded plan paper + brass pin + warm glow rim.
+   * Distinct from floor-map grid so the Geostone find reads as treasure under fog.
    */
   private makeBlueprintScrapTexture(): void {
     if (this.textures.exists("blueprint-scrap")) return;
     const g = this.make.graphics({ x: 0, y: 0 });
+    // Soft warm halo so the scrap pops under dungeon fog
+    g.fillStyle(0xd4a05a, 0.35);
+    g.fillCircle(16, 16, 15);
     // Cream plan sheet (slightly skewed fold)
     g.fillStyle(0xf3e6d0, 1);
     g.fillRoundedRect(3, 4, 26, 24, 2);
     g.fillStyle(0xe8d5b0, 1);
     g.fillTriangle(22, 4, 29, 4, 29, 11);
-    g.lineStyle(1, 0x6b5344, 1);
+    g.lineStyle(1.5, 0x6b5344, 1);
     g.strokeRoundedRect(3, 4, 26, 24, 2);
     // Plan lines (building footprint sketch — not letters)
-    g.lineStyle(1, 0x8b6a4a, 0.85);
+    g.lineStyle(1, 0x8b6a4a, 0.9);
     g.strokeRect(8, 10, 14, 12);
     g.lineBetween(8, 16, 22, 16);
     g.lineBetween(15, 10, 15, 22);
+    // Tiny tower peek so Floor 3 plans read as "building plans"
+    g.fillStyle(0xc4a574, 1);
+    g.fillRect(17, 12, 3, 8);
+    g.fillTriangle(16, 12, 18.5, 8, 21, 12);
     // Brass pin
     g.fillStyle(0xd4a05a, 1);
-    g.fillCircle(9, 8, 2);
+    g.fillCircle(9, 8, 2.4);
+    g.fillStyle(0xffe08a, 1);
+    g.fillCircle(9, 8, 1.1);
     g.generateTexture("blueprint-scrap", 32, 32);
     g.destroy();
   }

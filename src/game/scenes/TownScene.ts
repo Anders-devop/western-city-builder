@@ -76,11 +76,11 @@ import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import { BeatBoard, playWorldBeatBurst } from "../ui/BeatBoard";
 import {
-  BeatBoard,
-  playWorldBeatBurst,
-  sleepReportTitle,
-} from "../ui/BeatBoard";
+  wantZoneTiles,
+  rustWantZoneTiles,
+} from "../systems/residentWants";
 import { PaintPicker } from "../ui/PaintPicker";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
@@ -142,6 +142,15 @@ export class TownScene extends Phaser.Scene {
   private residents: TownResident[] = [];
   /** Worker silhouettes while a site is under construction. */
   private builders: Phaser.GameObjects.Image[] = [];
+  /** Night campfire sleep mats / blankets / sleepers (no permanent labels). */
+  private campSleepers: Phaser.GameObjects.GameObject[] = [];
+  /** Soft want-zone glow tiles (active layout want — no text). */
+  private wantZoneGfx: Phaser.GameObjects.GameObject[] = [];
+  /**
+   * Day↔Night camp/scaffold swap deferred while Rest/talk Boards are open.
+   * Applied once menus close so soft-reload never kills mid-Board UI.
+   */
+  private pendingNightCampResync = false;
   /** Wagon + hitch + citizen during an active caravan arrival. */
   private arrivalWagon: Phaser.GameObjects.Container | null = null;
   private arrivalCitizen: Phaser.GameObjects.Image | null = null;
@@ -385,12 +394,16 @@ export class TownScene extends Phaser.Scene {
 
     // Immigrant wants v1 — porch lantern prop (no catalog / no label)
     this.placePorchLantern();
+    this.placeRustPorchStool();
+    // Active layout want — soft yard zone (glow only, no text labels)
+    this.placeWantZoneHighlight();
 
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
     this.attachTempFollowLabel(this.mae.sprite, "Mae", -40);
     this.spawnSettledResidents();
     this.spawnConstructionWorkers();
+    this.spawnNightCampSleepers();
     this.spawnArrivalActors();
 
     const spawn = this.resolveSpawn();
@@ -623,6 +636,8 @@ export class TownScene extends Phaser.Scene {
 
   private spawnConstructionWorkers(): void {
     this.builders = [];
+    // Night: nobody on scaffolds — crew sleeps at the campfire ring
+    if (getTownPeriod() === "night") return;
     for (const job of GameState.data.lure.jobs) {
       const site = GameState.data.placements.find(
         (p) => p.id === job.placementId,
@@ -678,8 +693,231 @@ export class TownScene extends Phaser.Scene {
   }
 
   /**
+   * Night campfire sleep — mats + blankets + sleeper silhouettes.
+   * Settled specialists + any construction crew; no permanent labels.
+   * Mae stays in her hut (prefs); floating A Rest unchanged.
+   */
+  private spawnNightCampSleepers(): void {
+    for (const g of this.campSleepers) g.destroy();
+    this.campSleepers = [];
+    if (getTownPeriod() !== "night") return;
+    const fire = GameState.campfirePlacement();
+    if (!fire) return;
+
+    const cx = (fire.gx + 0.5) * TILE;
+    const cy = (fire.gy + 0.5) * TILE;
+
+    type Sleeper = { name: string; tex: string; tint?: number };
+    const sleepers: Sleeper[] = [];
+    const seen = new Set<string>();
+
+    const push = (name: string, tex: string, tint?: number, key?: string) => {
+      const id = key ?? name;
+      if (seen.has(id)) return;
+      seen.add(id);
+      sleepers.push({ name, tex, tint });
+    };
+
+    // Construction crew first (would otherwise be on scaffolds)
+    for (const job of GameState.data.lure.jobs) {
+      const isUpgrade =
+        job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
+      const upgrade = isUpgrade ? upgradeById(job.recipeId) : null;
+      const recipe = !isUpgrade ? lureById(job.recipeId) : null;
+      const specialist =
+        upgrade?.specialistName ?? recipe?.specialistName ?? "Builder";
+      const smithWork =
+        specialist === "Smith" || recipe?.id === SMITH_LURE.id;
+      const traderWork =
+        specialist === "Trader" || recipe?.id === TRADER_LURE.id;
+      const tex = smithWork
+        ? "npc-smith"
+        : traderWork
+          ? "npc-trader"
+          : specialist === "Rust"
+            ? "npc-rust"
+            : "npc-builder";
+      const tint = smithWork
+        ? 0x8a6a48
+        : traderWork
+          ? 0x8a7048
+          : 0x8a5a38;
+      push(specialist, tex, tint, job.recipeId);
+    }
+
+    // Settled specialists not already listed
+    for (const recipe of GameState.settledResidentRecipes()) {
+      if (GameState.isSpecialistBusyOnJob(recipe.id)) continue;
+      if (recipe.id === RUST_LURE.id && !GameState.isRustSettled()) continue;
+      const routineTex =
+        recipe.id === SMITH_LURE.id
+          ? "npc-smith"
+          : recipe.id === TRADER_LURE.id
+            ? "npc-trader"
+            : recipe.id === RUST_LURE.id
+              ? "npc-rust"
+              : "npc-builder";
+      push(recipe.specialistName, routineTex, undefined, recipe.id);
+    }
+    if (
+      GameState.isSpecialistSettled(SCOUT_LURE.id) &&
+      !GameState.isSpecialistBusyOnJob(SCOUT_LURE.id) &&
+      GameState.completedBuildings().includes("watchtower")
+    ) {
+      push(SCOUT_LURE.specialistName, "npc-builder", 0x6a7a48, SCOUT_LURE.id);
+    }
+
+    if (sleepers.length === 0) return;
+
+    // Ring around the fire — readable on 390 without crowding Rest A
+    const radius = 42 + Math.min(sleepers.length, 4) * 4;
+    sleepers.forEach((s, i) => {
+      const angle = -Math.PI / 2 + (i / sleepers.length) * Math.PI * 2;
+      const sx = cx + Math.cos(angle) * radius;
+      const sy = cy + Math.sin(angle) * radius * 0.72;
+
+      // Camping mat — cooler/darker so bedroll reads under firelight
+      const mat = this.add
+        .ellipse(sx, sy + 6, 30, 15, 0x3a3228, 0.95)
+        .setStrokeStyle(1, 0x1a1410, 0.85)
+        .setDepth(5);
+      this.campSleepers.push(mat);
+
+      // Blanket — cooler slate-blue fold over warm mat (mat-under-blanket read)
+      const blanket = this.add
+        .ellipse(sx, sy + 2, 24, 11, 0x4a5a6a, 0.95)
+        .setDepth(5);
+      this.campSleepers.push(blanket);
+      const fold = this.add
+        .ellipse(sx + 2, sy, 17, 7, 0x7a8a9a, 0.9)
+        .setDepth(5);
+      this.campSleepers.push(fold);
+      // Light bedroll stripe for 390 contrast
+      const stripe = this.add
+        .ellipse(sx - 3, sy + 1, 10, 3, 0xc4d0dc, 0.75)
+        .setDepth(5);
+      this.campSleepers.push(stripe);
+
+      // Sleeper silhouette (sideways / tucked)
+      const body = this.add
+        .image(sx, sy - 2, s.tex)
+        .setDisplaySize(30, 22)
+        .setAngle(72 + (i % 2 === 0 ? -8 : 8))
+        .setDepth(6)
+        .setAlpha(0.92);
+      if (s.tint != null) body.setTint(s.tint);
+      this.campSleepers.push(body);
+      this.attachTempFollowLabel(body, s.name, -22);
+    });
+  }
+
+  /**
+   * Soft glow on yard tiles for active layout wants — no text labels.
+   * Drawn ABOVE Night period wash so the pulse reads at 390 on phone.
+   * Outline ring only (not a filled disk) so dual wants don't flood the yard.
+   */
+  private placeWantZoneHighlight(): void {
+    for (const g of this.wantZoneGfx) g.destroy();
+    this.wantZoneGfx = [];
+
+    // Above wash RT (PERIOD_OVERLAY_DEPTH + 1); below HUD (~900) / temp floats (~20 ok under wash — zones need wash+)
+    const zoneDepth = PERIOD_OVERLAY_DEPTH + 2;
+    const night = getTownPeriod() === "night";
+    // Night: stronger fill/stroke so mint/amber survive dark wash
+    const fillA = night ? 0.34 : 0.2;
+    const strokeA = night ? 0.62 : 0.4;
+    const pulseA = night ? 0.48 : 0.32;
+
+    const drawTiles = (
+      tiles: Array<{ gx: number; gy: number }>,
+      color: number,
+    ) => {
+      for (const t of tiles) {
+        const x = (t.gx + 0.5) * TILE;
+        const y = (t.gy + 0.5) * TILE;
+        const glow = this.add
+          .rectangle(x, y, TILE - 6, TILE - 6, color, fillA)
+          .setStrokeStyle(2, color, strokeA)
+          .setDepth(zoneDepth);
+        this.wantZoneGfx.push(glow);
+        this.tweens.add({
+          targets: glow,
+          alpha: pulseA,
+          duration: 1100,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut",
+        });
+      }
+    };
+
+    const b = GameState.barkeeperWant();
+    if (b.status === "active" || b.status === "building") {
+      drawTiles(wantZoneTiles(GameState.data.placements), 0x5ad4a0);
+    }
+    const r = GameState.rustWant();
+    if (r.status === "active" || r.status === "building") {
+      drawTiles(rustWantZoneTiles(GameState.data.placements), 0xd4a05a);
+    }
+  }
+
+  /**
+   * Swap scaffold workers ↔ campfire sleep mats without a full Town restart.
+   * Safe while Rest/talk Boards are closed — used on Day↔Night chrome flips.
+   */
+  private resyncNightCampVisuals(): void {
+    // Drop old builder labels + sprites
+    const builderSet = new Set(this.builders);
+    this.tempNameFollowers = this.tempNameFollowers.filter((f) => {
+      if (builderSet.has(f.target as Phaser.GameObjects.Image)) {
+        f.label.destroy();
+        return false;
+      }
+      return true;
+    });
+    for (const b of this.builders) b.destroy();
+    this.builders = [];
+
+    // Drop camp sleeper art + any floats that tracked them
+    const sleeperSet = new Set(
+      this.campSleepers.filter(
+        (g): g is Phaser.GameObjects.Image =>
+          g instanceof Phaser.GameObjects.Image,
+      ),
+    );
+    this.tempNameFollowers = this.tempNameFollowers.filter((f) => {
+      if (sleeperSet.has(f.target as Phaser.GameObjects.Image)) {
+        f.label.destroy();
+        return false;
+      }
+      return true;
+    });
+    for (const g of this.campSleepers) g.destroy();
+    this.campSleepers = [];
+
+    this.spawnConstructionWorkers();
+    this.spawnNightCampSleepers();
+    // Want-zone strength differs Day vs Night
+    this.placeWantZoneHighlight();
+    this.pendingNightCampResync = false;
+  }
+
+  private townMenusOpen(): boolean {
+    return (
+      this.dialogue.isOpen() ||
+      this.restMenu.isOpen() ||
+      this.rustDialogue.isOpen() ||
+      this.barkeeperBoard.isOpen() ||
+      this.wantedBoard.isOpen() ||
+      this.paintPicker.isOpen() ||
+      this.beatBoard.isOpen()
+    );
+  }
+
+  /**
    * Day-aware construction: start arrival → construct → tick stages/finish.
    * Progress keeps going while the player is away (finish toast on return).
+   * Night: jobs freeze; camp sleepers show instead of scaffold workers.
    */
   private syncLureConstruction(fromEnter: boolean): void {
     if (
@@ -788,7 +1026,7 @@ export class TownScene extends Phaser.Scene {
     });
   }
 
-  /** Drop any pending soft reloads (sleep / finish Board must stay readable). */
+  /** Drop any pending soft reloads (finish Board / heal toast must stay readable). */
   private cancelPendingTownReloads(): void {
     this.townReloadGen += 1;
   }
@@ -827,6 +1065,24 @@ export class TownScene extends Phaser.Scene {
         .setDepth(6);
       this.add.circle(pos.x, pos.y - 10, 6, 0xffc070, 0.9).setDepth(6);
     }
+  }
+
+  /** Rust want payoff — small porch stool by the cabin (no world label). */
+  private placeRustPorchStool(): void {
+    if (!GameState.hasRustPorchStool()) return;
+    const cabin = GameState.data.placements.find(
+      (p) => p.buildingId === "rusts_cabin",
+    );
+    if (!cabin || (cabin.phase ?? "complete") !== "complete") return;
+    const { w, h } = GameState.footprintFor(cabin.buildingId, cabin.rotation);
+    const x = (cabin.gx + w / 2) * TILE + 14;
+    const y = (cabin.gy + h) * TILE + 4;
+    this.add
+      .rectangle(x, y, 14, 10, 0x6b4f2a, 0.95)
+      .setStrokeStyle(1, 0x3d2a1a, 0.8)
+      .setDepth(5);
+    this.add.rectangle(x - 4, y + 6, 3, 6, 0x5a3a22, 1).setDepth(5);
+    this.add.rectangle(x + 4, y + 6, 3, 6, 0x5a3a22, 1).setDepth(5);
   }
 
   /** Glow-only campfire (no permanent Rest text tag). */
@@ -1058,7 +1314,8 @@ export class TownScene extends Phaser.Scene {
    * Full heal + advance town clock to the next matching period boundary.
    * Also advances construction + forage by the skipped in-game span so Rest
    * matches waiting awake (period look still via cycleAnchorMs).
-   * Morning report Board summarizes what advanced overnight (Lure C beat).
+   * No overnight / morning status Board (Anders cut) — heal toast only.
+   * Avoids immediate Town reload so the heal toast stays readable (~2.2s).
    */
   private sleepAtCampfire(target: TownPeriod): void {
     const before = GameState.data.hp;
@@ -1067,6 +1324,7 @@ export class TownScene extends Phaser.Scene {
       this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
       return;
     }
+    const periodBefore = getTownPeriod();
     const { skippedMs } = sleepUntilPeriod(target);
     const report = GameState.applySleepTimeSkip(skippedMs);
     this.refreshPeriodChrome();
@@ -1080,30 +1338,18 @@ export class TownScene extends Phaser.Scene {
         gained,
         heal.clearedStatus,
       ),
+      2800,
     );
-    this.showSleepMorningReport(target, report);
-  }
-
-  /** Short overnight Board — builds + forage. Auto-clears; no permanent labels. */
-  private showSleepMorningReport(
-    target: TownPeriod,
-    report: ReturnType<typeof GameState.applySleepTimeSkip>,
-  ): void {
-    // Cancel begin-construction / stage reloads so they don't wipe this Board.
-    this.cancelPendingTownReloads();
-    const lines =
-      report.reportLines.length > 0
-        ? report.reportLines
-        : ["Town rested. Nothing rose overnight."];
-    this.beatBoard.show({
-      title: sleepReportTitle(target),
-      lines,
-      holdMs: report.anyFinished ? 3800 : 3200,
-      celebrate: report.anyFinished,
-    });
-    // Rebuild scaffolds / settled NPCs after sleep-advanced stages or finishes.
+    const crossedNight =
+      periodBefore === "night" || target === "night" || getTownPeriod() === "night";
+    // Full reload only when builds advanced — delay past toast hold
     if (report.anyFinished || report.anyStageAdvance) {
-      this.scheduleTownReload(2200);
+      this.scheduleTownReload(2900);
+      return;
+    }
+    // Period/camp swap: rebuild sleepers/workers in place (keep Hud toast alive)
+    if (crossedNight || periodBefore !== getTownPeriod()) {
+      this.resyncNightCampVisuals();
     }
   }
 
@@ -1286,6 +1532,20 @@ export class TownScene extends Phaser.Scene {
 
     const prev = this.appliedPeriod;
     this.appliedPeriod = look.period;
+
+    // Day↔Night swaps scaffold workers ↔ campfire sleep mats (in-place).
+    // Never soft-reload while Rest/talk Boards are open — defer instead.
+    if (
+      prev != null &&
+      (prev === "night" || look.period === "night") &&
+      prev !== look.period
+    ) {
+      if (this.townMenusOpen()) {
+        this.pendingNightCampResync = true;
+      } else {
+        this.resyncNightCampVisuals();
+      }
+    }
     const duration =
       instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
 
@@ -1595,14 +1855,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    const menuOpen =
-      this.dialogue.isOpen() ||
-      this.restMenu.isOpen() ||
-      this.rustDialogue.isOpen() ||
-      this.barkeeperBoard.isOpen() ||
-      this.wantedBoard.isOpen() ||
-      this.paintPicker.isOpen() ||
-      this.beatBoard.isOpen();
+    const menuOpen = this.townMenusOpen();
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
@@ -1612,6 +1865,10 @@ export class TownScene extends Phaser.Scene {
     // Temp name floats track Mae / residents / site workers / you
     syncTempNameFollowers(this.tempNameFollowers);
     this.refreshPeriodChrome();
+    // Apply deferred Day↔Night camp swap after Boards close
+    if (this.pendingNightCampResync && !menuOpen) {
+      this.resyncNightCampVisuals();
+    }
 
     // Caravan arrival is wall-clock driven — refresh sprites every frame
     if (!menuOpen && GameState.activeArrival()) {
@@ -1807,8 +2064,14 @@ export class TownScene extends Phaser.Scene {
     const name = recipe?.specialistName ?? "Neighbor";
     if (resident.recipeId === RUST_LURE.id) {
       this.prompt.hide();
-      this.rustDialogue.show(() => {
-        /* Board only — never Build */
+      this.rustDialogue.show((result) => {
+        if (result === "rewarded") {
+          this.hud.flash("Rust set a porch stool.");
+          this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        } else if (result === "wantAccepted") {
+          this.hud.flash("Rust wants a fire near the cabin.");
+          this.time.delayedCall(400, () => this.reloadTownPreservePos());
+        }
       });
       return;
     }
@@ -1818,6 +2081,10 @@ export class TownScene extends Phaser.Scene {
         if (result === "rewarded") {
           this.hud.flash("Porch lantern's up");
           this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        } else if (result === "wantAccepted") {
+          // Refresh want-zone glow without waiting for a later Town reload
+          this.placeWantZoneHighlight();
+          this.hud.flash("Barkeeper wants a well near the Saloon.");
         } else if (result === "bought") {
           this.hud.refresh();
         }

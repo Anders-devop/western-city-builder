@@ -118,15 +118,19 @@ import {
 } from "./systems/townTime";
 import {
   BARKEEPER_WANT_ID,
+  MAX_ACTIVE_RESIDENT_WANTS,
   PORCH_LANTERN_TAX,
+  RUST_WANT_ID,
   barkeeperLayoutShortage,
   defaultResidentWants,
   isBarkeeperLayoutMet,
+  isRustFireLayoutMet,
   normalizeResidentWants,
   porchLanternWorldPos,
   type ResidentWantState,
   type ResidentWantStatus,
   type ResidentWantsSave,
+  type RustWantState,
 } from "./systems/residentWants";
 
 const SAVE_KEY = "western-city-builder-v1";
@@ -135,8 +139,10 @@ const SAVE_KEY = "western-city-builder-v1";
 export type BuildPhase = "site" | "constructing" | "complete";
 
 /**
- * Overnight Rest summary — morning report Board + finish detection.
- * `buildToasts` stay the same stage/finish strings tickLureConstruction emits.
+ * Sleep time-skip result — advances construction/forage silently.
+ * No overnight / morning report Board (Anders 2026-12-04).
+ * `buildToasts` stay the same stage/finish strings tickLureConstruction emits
+ * (used for soft Town reload, not a status Board).
  */
 export interface SleepAdvanceReport {
   buildToasts: string[];
@@ -148,7 +154,7 @@ export interface SleepAdvanceReport {
   anyFinished: boolean;
   /** True when any mid-build stage advanced (without a finish). */
   anyStageAdvance: boolean;
-  /** Phone Board lines: builds first, then forage (empty if nothing moved). */
+  /** Internal lines (builds + forage) — not shown as a sleep Board. */
   reportLines: string[];
 }
 
@@ -198,6 +204,11 @@ export interface LureSave {
   jobs: LureConstructionJob[];
   /** Active caravan arrival beat (null when idle). */
   arrival: LureArrivalSave | null;
+  /**
+   * Wall-clock ms when Night last froze job windows.
+   * Absent / cleared outside Night — construction does not advance at Night.
+   */
+  nightFrozenAtMs?: number;
 }
 
 /** Soft NPC meet flags — no permanent world labels. */
@@ -483,12 +494,18 @@ function normalizeLure(raw: Partial<LureSave> | undefined): LureSave {
         })
     : [];
   // Migrate pendingConstructionId → empty jobs (Town will re-begin if site ready)
+  const nightFrozenRaw = (raw as LureSave).nightFrozenAtMs;
+  const nightFrozenAtMs =
+    typeof nightFrozenRaw === "number" && Number.isFinite(nightFrozenRaw)
+      ? nightFrozenRaw
+      : undefined;
   return {
     settledSpecialists: settled,
     jobs,
     arrival: normalizeArrival(
       (raw as LureSave & { arrival?: unknown }).arrival,
     ),
+    ...(nightFrozenAtMs != null ? { nightFrozenAtMs } : {}),
   };
 }
 
@@ -1346,15 +1363,77 @@ class GameStateStore {
     return barkeeperLayoutShortage(this.data.placements);
   }
 
+  /** How many layout wants are currently active or building. */
+  activeResidentWantCount(): number {
+    let n = 0;
+    const b = this.data.residentWants.barkeeper;
+    if (b && (b.status === "active" || b.status === "building")) n += 1;
+    const r = this.data.residentWants.rust;
+    if (r && (r.status === "active" || r.status === "building")) n += 1;
+    return n;
+  }
+
   acceptBarkeeperWant(): void {
     if (!this.canAskBarkeeperWant()) return;
     const cur = this.barkeeperWant();
     if (cur.status !== "idle") return;
+    // Cap blocks a new accept when other wants already fill the slots
+    if (this.activeResidentWantCount() >= MAX_ACTIVE_RESIDENT_WANTS) return;
     this.data.residentWants.barkeeper = {
       wantId: BARKEEPER_WANT_ID,
       status: "active",
     };
     this.save();
+  }
+
+  // ── Rust second want (campfire near cabin) ─────────────────────────
+
+  rustWant(): RustWantState {
+    const existing = this.data.residentWants.rust;
+    if (existing) return existing;
+    return { wantId: RUST_WANT_ID, status: "idle" };
+  }
+
+  canAskRustWant(): boolean {
+    return this.isRustSettled() && this.hasCampfire();
+  }
+
+  isRustWantLayoutMet(): boolean {
+    return isRustFireLayoutMet(this.data.placements);
+  }
+
+  acceptRustWant(): void {
+    if (!this.canAskRustWant()) return;
+    const cur = this.rustWant();
+    if (cur.status !== "idle") return;
+    if (this.activeResidentWantCount() >= MAX_ACTIVE_RESIDENT_WANTS) return;
+    this.data.residentWants.rust = {
+      wantId: RUST_WANT_ID,
+      status: "active",
+    };
+    this.save();
+  }
+
+  completeRustWant(): string {
+    const cur = this.rustWant();
+    if (cur.status === "satisfied" && cur.rewarded) {
+      return "Porch stool's already set.";
+    }
+    if (cur.status !== "active") return "Rust hasn't asked yet.";
+    if (!this.isRustWantLayoutMet()) {
+      return "Fire still too far from the cabin.";
+    }
+    this.data.residentWants.rust = {
+      wantId: RUST_WANT_ID,
+      status: "satisfied",
+      rewarded: true,
+    };
+    this.save();
+    return "Rust set a porch stool.";
+  }
+
+  hasRustPorchStool(): boolean {
+    return !!this.data.residentWants.rust?.rewarded;
   }
 
   /** Path A — layout met → instant porch lantern. */
@@ -1454,6 +1533,71 @@ class GameStateStore {
       return {
         spawnX: (saloon.gx + w / 2) * TILE,
         spawnY: (saloon.gy + h) * TILE + TILE * 0.6,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /**
+   * Try Live (?caveengine=1): Campfire + settled specialists + active
+   * barkeeper want (zone glow) + Night pin + spawn near the fire.
+   * Phone check for Night camp sleep + want highlight (+ scrap tips via Mae).
+   * Leaves Watchtower mid-build so scaffolds show with no Night workers.
+   */
+  seedCaveEnginePlaytest(): { spawnX: number; spawnY: number } {
+    this.seedNpcJobRoutines();
+    // Active want so the Saloon yard zone reads on 390
+    if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
+      this.markSpecialistSettled(BARKEEPER_LURE.id);
+    }
+    this.data.residentWants.barkeeper = {
+      wantId: BARKEEPER_WANT_ID,
+      status: "active",
+    };
+    // Second want when Rust is home — cap = 2
+    if (this.isRustSettled()) {
+      this.data.residentWants.rust = {
+        wantId: RUST_WANT_ID,
+        status: "active",
+      };
+    }
+    // Mid-build Watchtower: scaffold visible, Scout sleeps at the fire (not on site)
+    const tower = this.data.placements.find((p) => p.buildingId === "watchtower");
+    if (tower) {
+      tower.phase = "constructing";
+      tower.constructStage = 1;
+      this.data.lure.settledSpecialists =
+        this.data.lure.settledSpecialists.filter((id) => id !== SCOUT_LURE.id);
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== tower.id,
+      );
+      const now = Date.now();
+      this.data.lure.jobs.push({
+        placementId: tower.id,
+        recipeId: SCOUT_LURE.id,
+        kind: "lure",
+        startedAtMs: now - 40_000,
+        finishAtMs: now + 90_000,
+        lastToastedStage: 1,
+      });
+    }
+    // Leave Floor 3 scrap locked so Mae tip can name "plans still in the dark"
+    this.data.blueprints.unlocked = this.data.blueprints.unlocked.filter(
+      (id) => id !== "tower_plans",
+    );
+    this.seedAllMaterials(36);
+    // Forest-fat pack so Cave-as-engine tip fires
+    this.data.inventory.wood = Math.max(this.data.inventory.wood ?? 0, 24);
+    this.data.inventory.hide = Math.max(this.data.inventory.hide ?? 0, 10);
+    this.data.inventory.ore = Math.min(this.data.inventory.ore ?? 0, 1);
+    this.data.inventory.relics = Math.min(this.data.inventory.relics ?? 0, 0);
+    this.data.inventory.scrap = Math.min(this.data.inventory.scrap ?? 0, 2);
+    this.save();
+    const fire = this.campfirePlacement();
+    if (fire) {
+      return {
+        spawnX: (fire.gx + 0.5) * TILE,
+        spawnY: (fire.gy + 1.2) * TILE,
       };
     }
     return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
@@ -1745,8 +1889,10 @@ class GameStateStore {
    * - Ages forage harvest stamps by how many day-cycle indices that span
    *   crosses on the wall clock.
    *
+   * Sleep settle always runs once even when waking into Night (so finishes
+   * that elapsed during the skip land). Remaining open jobs then re-freeze.
    * Period lighting stays on cycleAnchorMs (unchanged here).
-   * Returns a structured overnight report for the morning Board.
+   * No overnight / morning status Board — callers use heal toast only.
    */
   applySleepTimeSkip(
     skippedMs: number,
@@ -1754,6 +1900,9 @@ class GameStateStore {
   ): SleepAdvanceReport {
     let forageCycleDelta = 0;
     let forageLine: string | null = null;
+
+    // Clear Night freeze so the settle tick can finish elapsed jobs
+    delete this.data.lure.nightFrozenAtMs;
 
     if (skippedMs > 0) {
       for (const job of this.data.lure.jobs) {
@@ -1792,7 +1941,16 @@ class GameStateStore {
       this.save();
     }
 
-    const buildToasts = this.tickLureConstruction(nowMs);
+    // Force settle once (ignore Night gate) so sleep-into-Night still finishes
+    // builds whose windows elapsed during the skip — same as waiting awake.
+    const buildToasts = this.tickLureConstruction(nowMs, {
+      ignoreNightFreeze: true,
+    });
+    // Re-arm Night freeze for any jobs still open after settle
+    if (getTownPeriod(nowMs) === "night") {
+      this.freezeLureJobsForNight(nowMs);
+    }
+
     const anyFinished = buildToasts.some((t) => this.isFinishToast(t));
     const anyStageAdvance = buildToasts.some((t) => !this.isFinishToast(t));
     const reportLines = [...buildToasts];
@@ -2140,6 +2298,9 @@ class GameStateStore {
 
   /** Start resident construction when a lure recipe is ready (after arrival). */
   beginLureConstruction(recipe: LureRecipe, nowMs: number = Date.now()): string | null {
+    if (getTownPeriod(nowMs) === "night") {
+      return "Night's for sleep by the fire — build waits for Day.";
+    }
     const site = this.data.placements.find((p) => p.buildingId === recipe.builds);
     if (!site) return `No ${BUILDINGS[recipe.builds].name} site planted.`;
     if ((site.phase ?? "complete") !== "site") {
@@ -2196,6 +2357,9 @@ class GameStateStore {
     recipe: UpgradeRecipe,
     nowMs: number = Date.now(),
   ): string | null {
+    if (getTownPeriod(nowMs) === "night") {
+      return "Night's for sleep by the fire — improve waits for Day.";
+    }
     const site = this.data.placements.find(
       (p) => p.buildingId === recipe.buildingId,
     );
@@ -2244,10 +2408,59 @@ class GameStateStore {
   }
 
   /**
+   * Shift job windows forward while Night so progress freezes.
+   * Wall-clock Night must not count as construction time.
+   * Throttles localStorage writes — stamp in memory every tick; save ≤1/15s.
+   */
+  private freezeLureJobsForNight(nowMs: number): void {
+    const last = this.data.lure.nightFrozenAtMs;
+    let dirty = false;
+    if (last != null && nowMs > last && this.data.lure.jobs.length > 0) {
+      const dt = nowMs - last;
+      for (const job of this.data.lure.jobs) {
+        job.startedAtMs += dt;
+        job.finishAtMs += dt;
+      }
+      dirty = true;
+    }
+    if (this.data.lure.nightFrozenAtMs !== nowMs) {
+      this.data.lure.nightFrozenAtMs = nowMs;
+      dirty = true;
+    }
+    if (!dirty) return;
+    // Persist at most every 15s while Night holds open jobs
+    const lastSave = this.nightFreezeSavedAtMs ?? 0;
+    if (nowMs - lastSave >= 15_000 || lastSave === 0) {
+      this.nightFreezeSavedAtMs = nowMs;
+      this.save();
+    }
+  }
+
+  /** Wall-clock of last Night-freeze persist (memory only — not in save). */
+  private nightFreezeSavedAtMs = 0;
+
+  /**
    * Tick all jobs against the day clock.
    * Returns toasts for stage advances / completions (caller flashes).
+   * Night: nobody constructs — freeze job windows so wall-clock Night
+   * does not eat build time (campfire sleep picture).
+   * Pass `ignoreNightFreeze` for sleep settle so wake-into-Night still finishes
+   * jobs whose windows already elapsed during the skip.
    */
-  tickLureConstruction(nowMs: number = Date.now()): string[] {
+  tickLureConstruction(
+    nowMs: number = Date.now(),
+    opts?: { ignoreNightFreeze?: boolean },
+  ): string[] {
+    if (!opts?.ignoreNightFreeze && getTownPeriod(nowMs) === "night") {
+      this.freezeLureJobsForNight(nowMs);
+      return [];
+    }
+    if (this.data.lure.nightFrozenAtMs != null) {
+      delete this.data.lure.nightFrozenAtMs;
+      this.nightFreezeSavedAtMs = 0;
+      this.save();
+    }
+
     const toasts: string[] = [];
     const remaining: LureConstructionJob[] = [];
 
@@ -3437,9 +3650,11 @@ class GameStateStore {
       if (last) return last.maeTip;
     }
     const next = this.nextBlueprintGoal();
-    return next
-      ? `Cave Floor ${next.floor} hides ${next.title.toLowerCase()} — scraps teach what Dustwell can plant.`
-      : null;
+    if (!next) return null;
+    if (next.floor === 3) {
+      return "Floor 3 plans still in the dark — pull them and I'll smell a Scout for the Watchtower.";
+    }
+    return `Cave Floor ${next.floor} hides ${next.title.toLowerCase()} — scraps teach what Dustwell can plant.`;
   }
 
   /** Wanted board tip — names a find or points at the next milestone scrap. */
@@ -3456,9 +3671,13 @@ class GameStateStore {
       }
     }
     const next = this.nextBlueprintGoal();
-    return next
-      ? next.wantedTip
-      : "Canyon scraps are mastered — every blueprint's in Dustwell's hands.";
+    if (!next) {
+      return "Canyon scraps are mastered — every blueprint's in Dustwell's hands.";
+    }
+    if (next.floor === 3) {
+      return "Floor 3 plans still in the dark — Cave teaches the Watchtower, not the Flats.";
+    }
+    return next.wantedTip;
   }
 
   // --- D6 Wanted scrap board ---------------------------------------------
