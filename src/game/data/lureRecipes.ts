@@ -3,7 +3,7 @@
  *
  * Ops (site → gather → resident): Saloon, Workshop, Watchtower, Trading Post.
  * Dwellings (same pipeline): Rust's Cabin — home before a named Regular belongs.
- * Infra (player finishes): Campfire, Stash, Well, Mae's hut, roads.
+ * Infra (player finishes): Campfire, Stash, Well, Mae's hut, Homestead, roads.
  *
  * Ship gate: Barkeeper → Saloon, then Rust cabin so Georama citizens need roofs.
  */

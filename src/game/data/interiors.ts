@@ -5,8 +5,8 @@
 
 import type { BuildingId } from "./buildings";
 
-/** Soft D4 verb on a prop — never rendered as a world label. */
-export type InteriorPropVerb = "browse" | "desk" | "sip";
+/** Soft D4 / bed verb on a prop — never rendered as a world label. */
+export type InteriorPropVerb = "browse" | "desk" | "sip" | "rest";
 
 export interface InteriorProp {
   /** Tile coords inside the interior map (not the town grid) */
@@ -30,14 +30,15 @@ export interface InteriorDef {
   props: InteriorProp[];
 }
 
-/** Enterable set: Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust's cabin. */
+/** Enterable set: Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust's cabin, Homestead. */
 export type EnterableBuildingId =
   | "maes_hut"
   | "saloon"
   | "workshop"
   | "trading_post"
   | "stash"
-  | "rusts_cabin";
+  | "rusts_cabin"
+  | "homestead";
 
 export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "maes_hut",
@@ -46,6 +47,7 @@ export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "trading_post",
   "stash",
   "rusts_cabin",
+  "homestead",
 ];
 
 export function isEnterable(buildingId: BuildingId): buildingId is EnterableBuildingId {
@@ -59,7 +61,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "Spare crates, a coffee pot, and dusty blueprints.",
     floorColor: 0x6a4e32,
     // Keep clear of HUD blurb (top) and south door / spawn row
-    // No bed prop yet — campfire is the v1 sleep/rest spot (WES-53 follow-up).
+    // Desk tip only — player sleeps at Homestead bed or campfire.
     props: [
       { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22, verb: "desk" },
       { gx: 6, gy: 4, label: "Crates", color: 0x7a5a38 },
@@ -71,7 +73,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Frontier Saloon",
     blurb: "A quiet barroom. Stories wait for louder nights.",
     floorColor: 0x5a3828,
-    // No bed prop yet — campfire covers sleep until interior beds exist.
+    // Sip soft-heal only — full Rest stays campfire / Homestead bed.
     props: [
       { gx: 2, gy: 4, label: "Bar", color: 0x3d2418, verb: "sip" },
       { gx: 6, gy: 4, label: "Stools", color: 0x6b4030 },
@@ -120,6 +122,18 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     props: [
       { gx: 2, gy: 4, label: "Cot", color: 0x4a3420 },
       { gx: 6, gy: 5, label: "Table", color: 0x6b4a2e },
+    ],
+  },
+  homestead: {
+    buildingId: "homestead",
+    title: "Homestead",
+    blurb: "Your roof. A bed waits when the trail's done.",
+    floorColor: 0x5c4630,
+    // Bed opens the same Rest picker as the campfire (floating A only).
+    props: [
+      { gx: 2, gy: 4, label: "Bed", color: 0x4a3828, verb: "rest" },
+      { gx: 6, gy: 4, label: "Table", color: 0x6b4a2e },
+      { gx: 4, gy: 6, label: "Trunk", color: 0x5a4028 },
     ],
   },
 };

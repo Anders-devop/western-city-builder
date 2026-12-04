@@ -1,6 +1,7 @@
 /**
  * Indoor rooms for enterable town buildings.
  * D4 soft verbs: Stash shelves browse, Mae desk tip, Saloon bar sip.
+ * Homestead bed: same Rest picker as campfire (sleep until period + full heal).
  * Mae's hut: evenings/nights she is here (talk / Build); daytime desk still works.
  * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
  * Barkeeper (settled, Eve/Night): Board trade — buy food/drinks for soft mats.
@@ -33,6 +34,7 @@ import {
   PERIOD_OVERLAY_DEPTH,
   regularIsIndoors,
   residentIsIndoors,
+  sleepUntilPeriod,
   TOWN_PERIOD_TRANSITION_MS,
   townPeriodLabel,
   type TownPeriod,
@@ -40,6 +42,7 @@ import {
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
+import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { Theme } from "../ui/theme";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { NpcDialogue } from "../ui/NpcDialogue";
@@ -76,6 +79,7 @@ export class InteriorScene extends Phaser.Scene {
   private dialogue!: NpcDialogue;
   private rustDialogue!: RustDialogue;
   private barkeeperBoard!: BarkeeperBoard;
+  private restMenu!: RestMenu;
   private exitZone!: Phaser.Physics.Arcade.Image;
   private buildingId!: BuildingId;
   private returnX = 0;
@@ -305,6 +309,7 @@ export class InteriorScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
     this.rustDialogue = new RustDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
+    this.restMenu = new RestMenu(this);
 
     // D5: soft indoor wash under HUD/stick (no sky strip indoors)
     const makeWash = () =>
@@ -360,6 +365,8 @@ export class InteriorScene extends Phaser.Scene {
             ? "Rust is at the Saloon — evening stories."
             : "Rust is out for air.",
         );
+      } else if (this.buildingId === "homestead") {
+        this.hud.flash("Your roof — A at the bed to Rest");
       } else if (this.passerSprites.length > 0) {
         this.hud.flash("Passing trade at the bar…");
       }
@@ -529,11 +536,12 @@ export class InteriorScene extends Phaser.Scene {
   update(): void {
     this.refreshPeriodWash();
 
-    const talking =
+    const menuOpen =
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
-      this.barkeeperBoard.isOpen();
-    if (talking) {
+      this.barkeeperBoard.isOpen() ||
+      this.restMenu.isOpen();
+    if (menuOpen) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
       this.prompt.hide();
@@ -573,6 +581,7 @@ export class InteriorScene extends Phaser.Scene {
 
     // Barkeeper Board vs Bar Sip: closer target wins so Sip stays reachable
     // on the rail while trade stays on the barkeeper (behind the bar).
+    // Soft verbs also cover Homestead bed Rest (floating A only).
     const nearVerb = this.nearestVerbProp();
     const nearBarkeeper = this.isNearBarkeeper() && this.barkeeperSprite;
     if (nearBarkeeper && this.barkeeperSprite) {
@@ -605,7 +614,7 @@ export class InteriorScene extends Phaser.Scene {
       }
     }
 
-    // D4 soft verbs (Desk / Shelves / Bar Sip) — floating A only
+    // Soft verbs (Desk / Shelves / Bar Sip / Bed Rest) — floating A only
     if (nearVerb) {
       this.prompt.showAt(nearVerb.x, nearVerb.y, -36);
       if (this.controls.consumeAction()) {
@@ -692,7 +701,54 @@ export class InteriorScene extends Phaser.Scene {
       const result = trySaloonSip(this.passerSprites.length > 0);
       this.hud.flash(result.toast);
       this.hud.refresh();
+      return;
     }
+    if (prop.verb === "rest") {
+      this.openHomesteadRest();
+    }
+  }
+
+  /** Same Rest picker as campfire — heal + sleep until period (floating A only). */
+  private openHomesteadRest(): void {
+    if (!GameState.hasHomestead()) {
+      this.hud.flash("No Homestead yet — ask Mae to open the yard.");
+      return;
+    }
+    if (
+      this.restMenu.isOpen() ||
+      this.dialogue.isOpen() ||
+      this.rustDialogue.isOpen() ||
+      this.barkeeperBoard.isOpen()
+    ) {
+      return;
+    }
+    this.prompt.hide();
+    this.restMenu.show((result) => {
+      if (result === "cancel") return;
+      this.sleepAtHomesteadBed(result);
+    });
+  }
+
+  private sleepAtHomesteadBed(target: TownPeriod): void {
+    const before = GameState.data.hp;
+    const heal = GameState.restAtHomestead();
+    if (!heal) {
+      this.hud.flash("No Homestead yet — ask Mae to open the yard.");
+      return;
+    }
+    sleepUntilPeriod(target);
+    this.refreshPeriodWash(true);
+    this.hud.refresh();
+    const gained = heal.healedTo - before;
+    this.hud.flash(
+      restWakeToast(
+        target,
+        heal.healedTo,
+        GameState.data.maxHp,
+        gained,
+        heal.clearedStatus,
+      ),
+    );
   }
 
   /** Brief accent pulse on use (D4 motion note). */
@@ -729,6 +785,7 @@ export class InteriorScene extends Phaser.Scene {
         this.dialogue.destroy();
         this.rustDialogue.destroy();
         this.barkeeperBoard.destroy();
+        this.restMenu.destroy();
         this.scene.start("Build");
       }
     });
@@ -740,6 +797,7 @@ export class InteriorScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
+    this.restMenu.destroy();
     this.scene.start("Town", {
       spawnX: this.returnX,
       spawnY: this.returnY,

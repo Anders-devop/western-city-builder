@@ -19,10 +19,11 @@ import { GameState } from "../GameState";
 import { evaluateLure, openSiteStatuses } from "./lureAdvisor";
 import { ACTIVE_LURES } from "../data/lureRecipes";
 
-/** Prefer these early rebuilds — campfire is always first. */
+/** Prefer these early rebuilds — campfire is always first; homestead after stash. */
 const STARTER_ORDER: BuildingId[] = [
   "campfire",
   "stash",
+  "homestead",
   "well",
   "saloon",
   "workshop",
@@ -53,8 +54,12 @@ export function buildAdvice(): BuildAdvice {
   const hasFire = completed.has("campfire");
 
   // D2 first-run trim when no fire; keep Cave-necessity loop copy after Campfire
+  const hasHome = completed.has("homestead");
+  const sleepTip = hasHome
+    ? "Sleep at your campfire or your Homestead bed to heal and wake in Day, Evening, or Night."
+    : "Sleep at your campfire to heal and wake in Day, Evening, or Night.";
   const howToPlay = hasFire
-    ? "Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in. Sleep at your campfire to heal and wake in Day, Evening, or Night."
+    ? `Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in. ${sleepTip}`
     : "Walk with the stick. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Sleep only at a built campfire.";
 
   const missing = STARTER_ORDER.filter((id) => !owned.has(id));

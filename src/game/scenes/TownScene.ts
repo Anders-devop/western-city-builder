@@ -1,7 +1,8 @@
 /**
  * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
  * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
- * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust's cabin) open Interior.
+ * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust's cabin,
+ * Homestead) open Interior. Homestead bed shares the campfire Rest picker.
  *
  * Buildings block walking (so roads matter) — except the campfire, which is a
  * walkable rest pad once the player builds it. A at the fire opens Sleep until

@@ -957,6 +957,10 @@ export class BuildScene extends Phaser.Scene {
       placeableId === "campfire"
         ? "Campfire set — A to sleep until Day / Evening / Night"
         : null;
+    const homesteadFlash =
+      placeableId === "homestead"
+        ? "Homestead up — step inside, A at the bed to Rest"
+        : null;
     const sitePlaced =
       def.kind === "building" && isLureSiteBuilding(def.id as never);
 
@@ -967,6 +971,7 @@ export class BuildScene extends Phaser.Scene {
       ghostRotation: this.ghostRotation,
       flash:
         campfireFlash ??
+        homesteadFlash ??
         (sitePlaced
           ? `${def.name} site staked! Gather mats — Mae tips what's short.`
           : keepGoing

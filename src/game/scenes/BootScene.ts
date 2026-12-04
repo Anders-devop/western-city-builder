@@ -26,7 +26,7 @@ export class BootScene extends Phaser.Scene {
         GameState.seedAllMaterials(n);
       }
     }
-    // ?interiors=1 places Mae's hut + Saloon + Stash (if missing) for door playtests
+    // ?interiors=1 places Mae's hut + Saloon + Stash + Homestead (if missing) for door playtests
     if (params.get("interiors") === "1") {
       GameState.seedEnterableBuildings();
     }
@@ -105,6 +105,8 @@ export class BootScene extends Phaser.Scene {
     const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
     const startFireTalk = params.get("fireTalk") === "1";
+    // ?homestead=1 — Campfire + Homestead; spawn at the door for bed Rest Try Live
+    const startHomestead = params.get("homestead") === "1";
     if (startWanted) {
       GameState.debugSeedWantedReady();
     }
@@ -112,6 +114,10 @@ export class BootScene extends Phaser.Scene {
     if (startFireTalk) {
       fireTalkSpawn = GameState.seedFireTalkPriority();
       setTownPeriodOverride("day");
+    }
+    let homesteadSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startHomestead) {
+      homesteadSpawn = GameState.seedHomesteadRest();
     }
     this.input.once("pointerdown", () => {
       // First gesture unlocks Web Audio on mobile browsers
@@ -152,6 +158,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: fireTalkSpawn.spawnX,
           spawnY: fireTalkSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startHomestead && homesteadSpawn) {
+        this.scene.start("Town", {
+          spawnX: homesteadSpawn.spawnX,
+          spawnY: homesteadSpawn.spawnY,
           skipHeal: true,
         });
         return;

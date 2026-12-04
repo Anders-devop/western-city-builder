@@ -1,5 +1,5 @@
 /**
- * Ephemeral campfire / bed rest picker — choose which town period to wake into.
+ * Ephemeral campfire / Homestead-bed Rest picker — wake into Day / Evening / Night.
  * Not a permanent HUD label: opens on A, closes on pick / cancel.
  * Result is confirmed with a short Hud toast from the scene.
  */
