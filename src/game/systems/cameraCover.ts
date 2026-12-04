@@ -22,6 +22,7 @@ export interface CoverCameraResult {
 }
 
 const RESIZE_KEY = "_dustwellCoverResize";
+const TICK_KEY = "_dustwellCoverTick";
 
 /**
  * Max fraction of the world visible on either axis after cover zoom.
@@ -32,6 +33,18 @@ const MAX_VIEW_FRAC = 0.78;
 
 /** Smooth but snappy enough that walking on phone reads as “camera follows”. */
 const FOLLOW_LERP = 0.18;
+
+/**
+ * Snap cover zoom to a pixel-clean step. Non-integer zoom + pixelArt
+ * roundPixels floors scroll and leaves the sprite a hair off true center
+ * (Anders: “pivoted just a bit to the left”). Prefer integers; else halves.
+ */
+function pixelCleanZoom(need: number): number {
+  const n = Math.max(1, need);
+  const asInt = Math.ceil(n);
+  if (asInt - n <= 0.35) return asInt;
+  return Math.ceil(n * 2) / 2;
+}
 
 function uiCamera(scene: Phaser.Scene): Phaser.Cameras.Scene2D.Camera {
   let ui = scene.cameras.getCamera("ui") as Phaser.Cameras.Scene2D.Camera | null;
@@ -178,13 +191,15 @@ export function coverWorldCamera(
       cam.width / (worldW * MAX_VIEW_FRAC),
       cam.height / (worldH * MAX_VIEW_FRAC),
     );
-    const zoom = Math.max(1, cover, followFloor);
+    const zoom = pixelCleanZoom(Math.max(1, cover, followFloor));
     cam.setZoom(zoom);
     cam.setBounds(0, 0, worldW, worldH);
+    // Integer/half zoom keeps roundPixels from fighting true center.
+    cam.setRoundPixels(Number.isInteger(zoom));
 
-    // Phaser startFollow uses midPoint scroll (scroll = target - viewport/2).
-    // The old custom tick used displayWidth/2 and pinned exact-fit axes —
-    // that left the camera stuck on map mid on tall phones.
+    // Exact lock: centerOn every frame (not lerped startFollow). Lerped follow
+    // + floor(scroll) left a sticky midPoint bias so the cowboy sat a few px
+    // left of screen mid on tip.
     const t = target?.() ?? undefined;
     cam.stopFollow();
     if (t) {
@@ -195,7 +210,6 @@ export function coverWorldCamera(
       if (typeof pos.x === "number" && typeof pos.y === "number") {
         cam.centerOn(pos.x, pos.y);
       }
-      cam.startFollow(t, true, FOLLOW_LERP, FOLLOW_LERP);
       return { zoom, follow: true };
     }
     cam.centerOn(worldW / 2, worldH / 2);
@@ -203,6 +217,25 @@ export function coverWorldCamera(
   };
 
   let { zoom, follow } = applyZoomAndFollow();
+
+  const tick = (): void => {
+    const t = target?.() as
+      | (Phaser.GameObjects.GameObject & { x?: number; y?: number })
+      | undefined
+      | null;
+    if (!t || typeof t.x !== "number" || typeof t.y !== "number") return;
+    // centerOn + bounds clamp in Phaser; preRender refreshes midPoint from scroll.
+    cam.centerOn(t.x, t.y);
+  };
+  const prevTick = (scene as unknown as Record<string, unknown>)[TICK_KEY] as
+    | (() => void)
+    | undefined;
+  if (prevTick) scene.events.off("update", prevTick);
+  (scene as unknown as Record<string, unknown>)[TICK_KEY] = tick;
+  if (follow) {
+    scene.events.on("update", tick);
+    tick();
+  }
 
   const onResize = (): void => {
     ({ zoom, follow } = applyZoomAndFollow());
@@ -216,6 +249,7 @@ export function coverWorldCamera(
   scene.scale.on("resize", onResize);
 
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    scene.events.off("update", tick);
     scene.scale.off("resize", onResize);
   });
 
