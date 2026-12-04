@@ -54,8 +54,8 @@ export function buildAdvice(): BuildAdvice {
 
   // D2 first-run trim when no fire; keep Cave-necessity loop copy after Campfire
   const howToPlay = hasFire
-    ? "Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in. Rest at your campfire when you're hurt."
-    : "Walk with the stick. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Rest only at a built campfire.";
+    ? "Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in. Sleep at your campfire to heal and wake in Day, Evening, or Night."
+    : "Walk with the stick. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Sleep only at a built campfire.";
 
   const missing = STARTER_ORDER.filter((id) => !owned.has(id));
   for (const def of BUILDING_LIST) {
@@ -97,7 +97,7 @@ export function buildAdvice(): BuildAdvice {
     } else if (canAfford(inv, recipe)) {
       suggestText = hasFire
         ? `Next up: ${def.name}. You've got the mats — open the yard and plant it. (${def.benefitText})`
-        : `Plant the Campfire first — you've got the mats. Open the yard and drop it somewhere central. That's our rest fire.`;
+        : `Plant the Campfire first — you've got the mats. Open the yard and drop it somewhere central. That's where you sleep and heal.`;
     } else {
       const short = formatMissingMaterials(inv, recipe);
       if (!hasFire) {

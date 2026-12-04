@@ -102,7 +102,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // Cheapest first build — one Forest trip (even after Forest soft-cap)
     recipe: { wood: 2, scrap: 1 },
     benefit: "campfireRest",
-    benefitText: "Full heal at the fire (A / walk-on)",
+    benefitText: "Sleep until Day / Evening / Night (full heal)",
     description: "First thing Dustwell needs — a fire to rest by after the trail.",
     unique: true,
   },

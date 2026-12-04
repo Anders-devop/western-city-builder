@@ -44,6 +44,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "Spare crates, a coffee pot, and dusty blueprints.",
     floorColor: 0x6a4e32,
     // Keep clear of HUD blurb (top) and south door / spawn row
+    // No bed prop yet — campfire is the v1 sleep/rest spot (WES-53 follow-up).
     props: [
       { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22 },
       { gx: 6, gy: 4, label: "Crates", color: 0x7a5a38 },
@@ -55,6 +56,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Frontier Saloon",
     blurb: "A quiet barroom. Stories wait for louder nights.",
     floorColor: 0x5a3828,
+    // No bed prop yet — campfire covers sleep until interior beds exist.
     props: [
       { gx: 2, gy: 4, label: "Bar", color: 0x3d2418 },
       { gx: 6, gy: 4, label: "Stools", color: 0x6b4030 },

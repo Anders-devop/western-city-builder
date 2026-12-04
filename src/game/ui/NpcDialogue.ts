@@ -176,7 +176,7 @@ export class NpcDialogue {
         "Mae: Dustwell's just dirt and hope. Grab wood and scrap at the Forest gate, then talk to me — we'll plant a campfire so you've got a place to rest.";
     } else if (state === "B") {
       body =
-        "Mae: You've got the makings of a fire. Open the Build yard and plant the Campfire somewhere central — that's our rest spot.";
+        "Mae: You've got the makings of a fire. Open the Build yard and plant the Campfire somewhere central — sleep there to heal and skip to Day, Evening, or Night.";
     } else {
       body =
         "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?";
