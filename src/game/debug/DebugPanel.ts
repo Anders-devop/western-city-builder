@@ -50,6 +50,8 @@ class DebugPanel {
   private open = false;
   private panelRoot: Phaser.GameObjects.GameObject[] = [];
   private btnBg!: Phaser.GameObjects.Rectangle;
+  /** Tear down scroll listeners when the panel closes. */
+  private scrollCleanup: (() => void) | null = null;
 
   constructor(scene: Phaser.Scene, hooks: DebugPanelHooks) {
     this.scene = scene;
@@ -90,6 +92,8 @@ class DebugPanel {
 
   private closePanel(): void {
     this.open = false;
+    this.scrollCleanup?.();
+    this.scrollCleanup = null;
     for (const g of this.panelRoot) g.destroy();
     this.panelRoot = [];
   }
@@ -98,10 +102,13 @@ class DebugPanel {
     this.open = true;
     const { width, height } = this.scene.scale;
     const panelW = Math.min(280, width - 24);
-    // Extra rows for Lure C + Workshop/Trading Post + D3 Rust cheats — keep readable on 390×780
-    const panelH = Math.min(700, height - 40);
-    const x = (width - panelW) / 2;
+    // Fit inside the phone viewport; body scrolls when cheats overflow
     const y = 56;
+    const panelH = Math.max(220, Math.min(700, height - y - 16));
+    const x = (width - panelW) / 2;
+    const headerH = 40;
+    const scrollTop = y + headerH;
+    const scrollH = panelH - headerH - 8;
 
     const bg = this.scene.add
       .rectangle(x, y, panelW, panelH, 0x1a1410, 0.96)
@@ -123,7 +130,7 @@ class DebugPanel {
         color: "#ffe0a0",
       })
       .setScrollFactor(0)
-      .setDepth(DEPTH + 3);
+      .setDepth(DEPTH + 4);
     this.panelRoot.push(title);
 
     const close = this.scene.add
@@ -134,12 +141,104 @@ class DebugPanel {
       })
       .setOrigin(1, 0)
       .setScrollFactor(0)
-      .setDepth(DEPTH + 3)
+      .setDepth(DEPTH + 4)
       .setInteractive({ useHandCursor: true });
     close.on("pointerdown", () => this.closePanel());
     this.panelRoot.push(close);
 
-    let rowY = y + 44;
+    // Scrollable cheat list — clipped so 390×780 can reach Wipe / Rust / Wanted
+    const content = this.scene.add
+      .container(0, 0)
+      .setScrollFactor(0)
+      .setDepth(DEPTH + 3);
+    this.panelRoot.push(content);
+
+    const maskGfx = this.scene.make.graphics({ x: 0, y: 0 });
+    maskGfx.setScrollFactor(0);
+    maskGfx.fillStyle(0xffffff, 1);
+    maskGfx.fillRect(x + 2, scrollTop, panelW - 4, scrollH);
+    content.setMask(maskGfx.createGeometryMask());
+    this.panelRoot.push(maskGfx);
+
+    /** Ignore tap if the finger moved — that was a scroll. */
+    const TAP_SLOP = 10;
+    let dragPointerId: number | null = null;
+    let dragLastY = 0;
+    let dragMoved = 0;
+    let contentY = 0;
+    let contentH = 0;
+
+    const clampScroll = (nextY: number): number => {
+      const minY = Math.min(0, scrollH - contentH);
+      return Phaser.Math.Clamp(nextY, minY, 0);
+    };
+
+    const applyScroll = (nextY: number): void => {
+      contentY = clampScroll(nextY);
+      content.y = contentY;
+    };
+
+    const onPointerDown = (pointer: Phaser.Input.Pointer): void => {
+      if (dragPointerId !== null) return;
+      if (
+        pointer.x < x ||
+        pointer.x > x + panelW ||
+        pointer.y < scrollTop ||
+        pointer.y > scrollTop + scrollH
+      ) {
+        return;
+      }
+      dragPointerId = pointer.id;
+      dragLastY = pointer.y;
+      dragMoved = 0;
+    };
+
+    const onPointerMove = (pointer: Phaser.Input.Pointer): void => {
+      if (pointer.id !== dragPointerId) return;
+      const dy = pointer.y - dragLastY;
+      dragLastY = pointer.y;
+      dragMoved += Math.abs(dy);
+      applyScroll(contentY + dy);
+    };
+
+    const onPointerUp = (pointer: Phaser.Input.Pointer): void => {
+      if (pointer.id !== dragPointerId) return;
+      dragPointerId = null;
+    };
+
+    const onWheel = (
+      pointer: Phaser.Input.Pointer,
+      _currentlyOver: unknown,
+      _dx: number,
+      dy: number,
+    ): void => {
+      if (
+        pointer.x < x ||
+        pointer.x > x + panelW ||
+        pointer.y < y ||
+        pointer.y > y + panelH
+      ) {
+        return;
+      }
+      applyScroll(contentY - dy);
+    };
+
+    this.scene.input.on("pointerdown", onPointerDown);
+    this.scene.input.on("pointermove", onPointerMove);
+    this.scene.input.on("pointerup", onPointerUp);
+    this.scene.input.on("wheel", onWheel);
+    this.scrollCleanup = () => {
+      this.scene.input.off("pointerdown", onPointerDown);
+      this.scene.input.off("pointermove", onPointerMove);
+      this.scene.input.off("pointerup", onPointerUp);
+      this.scene.input.off("wheel", onWheel);
+      content.clearMask(true);
+    };
+
+    /** True when the last gesture was a drag, not a tap. */
+    const wasDrag = (): boolean => dragMoved > TAP_SLOP;
+
+    let rowY = scrollTop + 4;
     const addBtn = (
       label: string,
       color: number,
@@ -155,10 +254,12 @@ class DebugPanel {
         })
         .setOrigin(0.5, 0)
         .setScrollFactor(0)
-        .setDepth(DEPTH + 3)
         .setInteractive({ useHandCursor: true });
-      btn.on("pointerdown", () => action());
-      this.panelRoot.push(btn);
+      btn.on("pointerup", () => {
+        if (wasDrag()) return;
+        action();
+      });
+      content.add(btn);
       rowY += 44;
     };
 
@@ -177,9 +278,8 @@ class DebugPanel {
         fontSize: "12px",
         color: "#a89070",
       })
-      .setScrollFactor(0)
-      .setDepth(DEPTH + 3);
-    this.panelRoot.push(floorLabel);
+      .setScrollFactor(0);
+    content.add(floorLabel);
     rowY += 22;
 
     const gap = 8;
@@ -196,10 +296,12 @@ class DebugPanel {
         })
         .setOrigin(0.5, 0)
         .setScrollFactor(0)
-        .setDepth(DEPTH + 3)
         .setInteractive({ useHandCursor: true });
-      cell.on("pointerdown", () => this.setFloor(floor));
-      this.panelRoot.push(cell);
+      cell.on("pointerup", () => {
+        if (wasDrag()) return;
+        this.setFloor(floor);
+      });
+      content.add(cell);
     });
     rowY += 52;
 
@@ -211,9 +313,8 @@ class DebugPanel {
         fontSize: "12px",
         color: "#a89070",
       })
-      .setScrollFactor(0)
-      .setDepth(DEPTH + 3);
-    this.panelRoot.push(timeLabel);
+      .setScrollFactor(0);
+    content.add(timeLabel);
     rowY += 22;
 
     const periods: TownPeriod[] = ["day", "evening", "night"];
@@ -231,10 +332,12 @@ class DebugPanel {
         })
         .setOrigin(0.5, 0)
         .setScrollFactor(0)
-        .setDepth(DEPTH + 3)
         .setInteractive({ useHandCursor: true });
-      cell.on("pointerdown", () => this.setTownPeriod(period));
-      this.panelRoot.push(cell);
+      cell.on("pointerup", () => {
+        if (wasDrag()) return;
+        this.setTownPeriod(period);
+      });
+      content.add(cell);
     });
     rowY += 52;
 
@@ -258,6 +361,10 @@ class DebugPanel {
     addBtn("Wanted: ready", 0x5a3a28, () => this.seedWanted());
 
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+
+    // Bottom pad so the last button isn't flush against the clip edge
+    contentH = rowY + 12 - scrollTop;
+    applyScroll(0);
   }
 
   private seedWanted(): void {
