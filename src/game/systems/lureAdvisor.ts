@@ -187,30 +187,74 @@ function pickStillShort(
   return "They're on the way — watch that site.";
 }
 
-/** Compact Board body for Mae's lure checklist (all open active recipes). */
-export function formatLureBoardBody(): string {
+export interface LureBoardPage {
+  text: string;
+  pageIndex: number;
+  pageCount: number;
+  specialistName: string;
+  nextName: string | null;
+  prevName: string | null;
+}
+
+/** One specialist checklist — sized for Mae's Board body on 390×780. */
+export function formatLureBoardPage(pageIndex: number): LureBoardPage {
+  const pageCount = ACTIVE_LURES.length;
+  const i =
+    pageCount === 0
+      ? 0
+      : ((Math.floor(pageIndex) % pageCount) + pageCount) % pageCount;
+  const recipe = ACTIVE_LURES[i];
+  if (!recipe) {
+    return {
+      text: "Mae: Nobody's sniffing around yet.",
+      pageIndex: 0,
+      pageCount: 0,
+      specialistName: "",
+      nextName: null,
+      prevName: null,
+    };
+  }
+
+  const status = evaluateLure(recipe);
+  // Tight lines — one page must fit Mae's Board body under the choice band.
   const lines = [
     "Mae: Neighbors I can smell coming —",
-    "",
+    `${recipe.specialistName} → ${BUILDINGS[recipe.builds].name}`,
   ];
-  for (const recipe of ACTIVE_LURES) {
-    const status = evaluateLure(recipe);
-    lines.push(
-      `${recipe.specialistName} → ${BUILDINGS[recipe.builds].name}`,
-    );
-    for (const row of status.rows) {
-      const mark = row.met ? "✓" : "✗";
-      const extra = row.detail ? `  ${row.detail}` : "";
-      lines.push(`${mark} ${row.label}${extra}`);
-    }
-    lines.push(
-      status.settled
-        ? status.stillShort
-        : `Still short: ${status.stillShort}`,
-    );
-    lines.push("");
+  for (const row of status.rows) {
+    const mark = row.met ? "✓" : "✗";
+    const extra = row.detail ? `  ${row.detail}` : "";
+    lines.push(`${mark} ${row.label}${extra}`);
   }
-  return lines.join("\n").trimEnd();
+  lines.push(
+    status.settled
+      ? status.stillShort
+      : `Still short: ${status.stillShort}`,
+  );
+
+  const next =
+    pageCount > 1 ? ACTIVE_LURES[(i + 1) % pageCount]!.specialistName : null;
+  const prev =
+    pageCount > 1
+      ? ACTIVE_LURES[(i - 1 + pageCount) % pageCount]!.specialistName
+      : null;
+
+  return {
+    text: lines.join("\n"),
+    pageIndex: i,
+    pageCount,
+    specialistName: recipe.specialistName,
+    nextName: next,
+    prevName: prev,
+  };
+}
+
+/** All open recipes joined — debug / tests only; Board uses formatLureBoardPage. */
+export function formatLureBoardBody(): string {
+  if (ACTIVE_LURES.length === 0) {
+    return "Mae: Nobody's sniffing around yet.";
+  }
+  return ACTIVE_LURES.map((_, i) => formatLureBoardPage(i).text).join("\n\n");
 }
 
 /** Show Mae's lure choice once Campfire exists (first Mae ask). */
