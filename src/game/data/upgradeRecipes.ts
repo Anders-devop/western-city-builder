@@ -88,7 +88,7 @@ export const WATCHTOWER_T2: UpgradeRecipe = {
   fromTier: 1,
   toTier: 2,
   specialistName: "Scout",
-  /** Scout lure may still be a later wave — complete tower is enough. */
+  /** Complete tower is enough; recipe itself unlocks via Floor 7 glass scrap. */
   requiresSpecialistId: null,
   requiresStashMats: { wood: 8, ore: 4, hide: 3 },
   maeHintLabel: "raise the Watchtower",

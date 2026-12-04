@@ -21,7 +21,6 @@ import {
   formatUpgradeBoardPage,
   upgradeTalkUnlocked,
 } from "../systems/upgradeAdvisor";
-import { ACTIVE_UPGRADES } from "../data/upgradeRecipes";
 import { GameState } from "../GameState";
 import {
   BOARD_HEADER_H,
@@ -418,7 +417,7 @@ export class NpcDialogue {
 
     const opts: MenuOption[] = [];
     if (page.ready) {
-      const recipe = ACTIVE_UPGRADES[page.pageIndex];
+      const recipe = GameState.unlockedUpgrades()[page.pageIndex];
       if (recipe) {
         opts.push({
           label: "› Hand over the mats",

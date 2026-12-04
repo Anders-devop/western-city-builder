@@ -17,7 +17,6 @@ import {
 } from "../data/materials";
 import { GameState } from "../GameState";
 import { evaluateLure, openSiteStatuses } from "./lureAdvisor";
-import { ACTIVE_LURES } from "../data/lureRecipes";
 
 /** Prefer these early rebuilds — campfire is always first; homestead after stash. */
 const STARTER_ORDER: BuildingId[] = [
@@ -62,9 +61,17 @@ export function buildAdvice(): BuildAdvice {
     ? `Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in. ${sleepTip}`
     : "Walk with the stick. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Sleep only at a built campfire.";
 
-  const missing = STARTER_ORDER.filter((id) => !owned.has(id));
+  const missing = STARTER_ORDER.filter(
+    (id) => !owned.has(id) && GameState.isCatalogBuildingUnlocked(id),
+  );
   for (const def of BUILDING_LIST) {
-    if (!owned.has(def.id) && !missing.includes(def.id)) missing.push(def.id);
+    if (
+      !owned.has(def.id) &&
+      !missing.includes(def.id) &&
+      GameState.isCatalogBuildingUnlocked(def.id)
+    ) {
+      missing.push(def.id);
+    }
   }
 
   let suggestId: BuildingId | null = null;
@@ -121,7 +128,7 @@ export function buildAdvice(): BuildAdvice {
 
   // Nudge toward a ready lure if nothing else is urgent
   if (hasFire && !constructing && !plantedSite) {
-    for (const recipe of ACTIVE_LURES) {
+    for (const recipe of GameState.unlockedLures()) {
       const status = evaluateLure(recipe);
       if (status.ready) {
         suggestText = `${status.recipe.specialistName} is ready to finish the ${BUILDINGS[status.recipe.builds].name} — hang around town and watch.`;
@@ -131,9 +138,24 @@ export function buildAdvice(): BuildAdvice {
     }
   }
 
+  // D4g: name a blueprint scrap find / next Canyon unlock when Build is quiet
+  const scrapTip = GameState.blueprintMaeTip();
+  if (
+    hasFire &&
+    !constructing &&
+    !plantedSite &&
+    scrapTip &&
+    !GameState.isCatalogBuildingUnlocked("watchtower") &&
+    !owned.has("watchtower")
+  ) {
+    suggestText = scrapTip;
+    suggestId = null;
+  }
+
   const deepest = GameState.data.dungeon.deepestFloor;
   const shortOnCanyon =
     (inv.ore ?? 0) < 3 || (inv.relics ?? 0) < 1 || (inv.scrap ?? 0) < 4;
+  const nextScrap = GameState.nextBlueprintGoal();
 
   let forageNudge: string | null = null;
   if (!hasFire) {
@@ -145,9 +167,13 @@ export function buildAdvice(): BuildAdvice {
   } else if (deepest < 1 && (owned.has("stash") || shortOnCanyon)) {
     forageNudge =
       "Stash is fine from the flats — Saloon scrap, Workshop ore, and the Wanted board live in the Cave. Take that gate when you're ready.";
+  } else if (nextScrap && deepest < nextScrap.floor) {
+    forageNudge = `Depth goal Floor ${nextScrap.floor} hides ${nextScrap.title.toLowerCase()} — Cave scraps unlock what Dustwell can plant.`;
   } else if (deepest < 3 && shortOnCanyon) {
     forageNudge =
       "Need more canyon haul? Push a Cave floor or two — ore, relics, and deep scrap don't grow in the sagebrush.";
+  } else if (scrapTip && GameState.data.blueprints.unlocked.length > 0) {
+    forageNudge = scrapTip;
   }
 
   return { howToPlay, suggestId, suggestText, forageNudge };

@@ -361,6 +361,9 @@ class DebugPanel {
     addBtn("Rust: clear", 0x4a3020, () => this.clearRust());
     // D6 Wanted board — pin ore haul + seed canyon mats
     addBtn("Wanted: ready", 0x5a3a28, () => this.seedWanted());
+    // D4g blueprint scraps — Floor 3 / all milestone unlocks
+    addBtn("Blueprint: F3", 0x4a3a28, () => this.unlockBlueprint(false));
+    addBtn("Blueprint: all", 0x3a4a28, () => this.unlockBlueprint(true));
 
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
 
@@ -371,6 +374,13 @@ class DebugPanel {
 
   private seedWanted(): void {
     const msg = GameState.debugSeedWantedReady();
+    this.flash(msg);
+    this.closePanel();
+    this.hooks.onRefresh?.();
+  }
+
+  private unlockBlueprint(all: boolean): void {
+    const msg = GameState.debugUnlockBlueprints(all);
     this.flash(msg);
     this.closePanel();
     this.hooks.onRefresh?.();

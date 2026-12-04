@@ -3,11 +3,7 @@
  */
 
 import { BUILDINGS, type BuildingId } from "../data/buildings";
-import {
-  ACTIVE_UPGRADES,
-  type UpgradeRecipe,
-  upgradeForBuilding,
-} from "../data/upgradeRecipes";
+import { type UpgradeRecipe } from "../data/upgradeRecipes";
 import {
   MATERIALS,
   canAfford,
@@ -159,12 +155,13 @@ export interface UpgradeBoardPage {
 
 /** One ops upgrade checklist — sized for Mae's Board body on 390×780. */
 export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
-  const pageCount = ACTIVE_UPGRADES.length;
+  const upgrades = GameState.unlockedUpgrades();
+  const pageCount = upgrades.length;
   const i =
     pageCount === 0
       ? 0
       : ((Math.floor(pageIndex) % pageCount) + pageCount) % pageCount;
-  const recipe = ACTIVE_UPGRADES[i];
+  const recipe = upgrades[i];
   if (!recipe) {
     return {
       text: "Mae: Nothing standing worth improving yet.",
@@ -199,7 +196,7 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
 
   const next =
     pageCount > 1
-      ? ACTIVE_UPGRADES[(i + 1) % pageCount]!.specialistName
+      ? upgrades[(i + 1) % pageCount]!.specialistName
       : null;
 
   return {
@@ -215,16 +212,16 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
   };
 }
 
-/** True once any ops landmark is complete (upgrade talk unlock). */
+/** True once any unlocked ops landmark is complete (upgrade talk unlock). */
 export function upgradeTalkUnlocked(): boolean {
-  return ACTIVE_UPGRADES.some((r) => {
+  return GameState.unlockedUpgrades().some((r) => {
     const p = GameState.data.placements.find((x) => x.buildingId === r.buildingId);
     return !!p && (p.phase ?? "complete") === "complete";
   });
 }
 
 export function firstReadyUpgrade(): UpgradeStatus | null {
-  for (const recipe of ACTIVE_UPGRADES) {
+  for (const recipe of GameState.unlockedUpgrades()) {
     const status = evaluateUpgrade(recipe);
     if (status.ready) return status;
   }
@@ -232,6 +229,7 @@ export function firstReadyUpgrade(): UpgradeStatus | null {
 }
 
 export function statusForUpgradeBuilding(id: BuildingId): UpgradeStatus | null {
-  const recipe = upgradeForBuilding(id);
+  const recipe =
+    GameState.unlockedUpgrades().find((r) => r.buildingId === id) ?? null;
   return recipe ? evaluateUpgrade(recipe) : null;
 }

@@ -32,6 +32,7 @@ export class PaintPicker {
   private readonly root: Phaser.GameObjects.Container;
   private readonly previewWall: Phaser.GameObjects.Rectangle;
   private readonly previewRoof: Phaser.GameObjects.Rectangle;
+  private readonly hint!: Phaser.GameObjects.Text;
   private readonly swatchRings: Map<
     BuildingPaintId | "default",
     Phaser.GameObjects.Arc
@@ -45,7 +46,7 @@ export class PaintPicker {
     const { width, height } = scene.scale;
     const depth = 1120;
     const panelW = Math.min(width - SCREEN_MARGIN * 2, 320);
-    const panelH = 168;
+    const panelH = 188;
     const cx = width / 2;
     const cy = Math.min(height * 0.34, height - panelH / 2 - 120);
     const panelX = cx - panelW / 2;
@@ -98,6 +99,17 @@ export class PaintPicker {
       .setStrokeStyle(1, 0x1a1410, 0.35)
       .setScrollFactor(0);
 
+    this.hint = scene.add
+      .text(cx, panelY + panelH - 48, "", {
+        fontFamily: Fonts.body,
+        fontSize: "11px",
+        color: Theme.inkMutedCss,
+        align: "center",
+        wordWrap: { width: panelW - 24 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0);
+
     this.root.add([
       dim,
       chrome,
@@ -105,6 +117,7 @@ export class PaintPicker {
       title,
       this.previewWall,
       this.previewRoof,
+      this.hint,
     ]);
 
     // Default (catalog) swatch + palette discs
@@ -115,13 +128,31 @@ export class PaintPicker {
       this.finish("reset"),
     );
     BUILDING_PAINT_LIST.forEach((paint, i) => {
-      this.addSwatch(startX + (i + 1) * gap, swatchY, paint.id, paint.wall, () =>
-        this.finish(paint.id),
+      const unlocked = GameState.isPaintUnlocked(paint.id);
+      this.addSwatch(
+        startX + (i + 1) * gap,
+        swatchY,
+        paint.id,
+        unlocked ? paint.wall : 0x4a4038,
+        () => {
+          if (!GameState.isPaintUnlocked(paint.id)) {
+            const next = GameState.nextBlueprintGoal();
+            this.hint.setColor("#f0c060");
+            this.hint.setText(
+              next?.id === "stain_ledger"
+                ? `Sealed — Cave Floor ${next.floor} stain ledger`
+                : "Sealed — need Canyon stain ledger",
+            );
+            return;
+          }
+          this.finish(paint.id);
+        },
+        unlocked,
       );
     });
 
     const never = scene.add
-      .text(cx, panelY + panelH - 22, "Never mind", {
+      .text(cx, panelY + panelH - 18, "Never mind", {
         fontFamily: Fonts.body,
         fontSize: "12px",
         color: Theme.inkMutedCss,
@@ -143,6 +174,12 @@ export class PaintPicker {
     this.placementId = opts.placementId;
     this.onDone = opts.onDone;
     this.open = true;
+    this.hint.setColor(Theme.inkMutedCss);
+    this.hint.setText(
+      GameState.isBlueprintUnlocked("stain_ledger")
+        ? ""
+        : "Dim discs need a Canyon scrap",
+    );
     this.syncPreview();
     this.root.setVisible(true);
   }
@@ -157,10 +194,11 @@ export class PaintPicker {
     key: BuildingPaintId | "default",
     fill: number,
     onPick: () => void,
+    unlocked = true,
   ): void {
     const disc = this.scene.add
-      .circle(x, y, 11, fill, 1)
-      .setStrokeStyle(2, 0xf0d9b5, 0.85)
+      .circle(x, y, 11, fill, unlocked ? 1 : 0.45)
+      .setStrokeStyle(2, unlocked ? 0xf0d9b5 : 0x6a5a48, unlocked ? 0.85 : 0.5)
       .setScrollFactor(0)
       .setInteractive({ useHandCursor: true });
     disc.on("pointerdown", onPick);

@@ -108,6 +108,20 @@ export class BootScene extends Phaser.Scene {
     const startDungeon = params.get("dungeon") === "1";
     // ?wanted=1 seeds a ready Ore haul + spawns beside the Wanted board (D6 Try Live)
     const startWanted = params.get("wanted") === "1";
+    // ?blueprint=1 unlocks Floor 3 tower plans (Watchtower + Scout lure)
+    // ?blueprint=all unlocks every milestone scrap
+    const blueprintParam = params.get("blueprint");
+    if (blueprintParam === "1" || blueprintParam === "all") {
+      GameState.debugUnlockBlueprints(blueprintParam === "all");
+    }
+    // ?georama=1 — early Cave-teaches seed: tower plans + campfire/stash mats
+    if (params.get("georama") === "1") {
+      GameState.debugUnlockBlueprints(false);
+      if (!GameState.hasCampfire()) {
+        GameState.seedEnterableBuildings();
+      }
+      GameState.seedAllMaterials(40);
+    }
     // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
     const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check

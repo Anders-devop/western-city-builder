@@ -553,7 +553,11 @@ export class BuildScene extends Phaser.Scene {
       const already = b.unique && owned.has(b.id as never);
       const needsFireFirst =
         b.kind === "building" && b.id !== "campfire" && !hasFire;
-      const locked = already || needsFireFirst;
+      const needsScrap =
+        b.kind === "building" &&
+        !already &&
+        !GameState.isCatalogBuildingUnlocked(b.id);
+      const locked = already || needsFireFirst || needsScrap;
       const afford = canAfford(GameState.data.inventory, recipe);
       const siteRow = b.kind === "building" && isLureSiteBuilding(b.id);
       const bgColor =
@@ -572,24 +576,31 @@ export class BuildScene extends Phaser.Scene {
           : `${b.name} ✓`
         : needsFireFirst
           ? `${b.name} · after fire`
-          : siteRow
-            ? `${b.name} site ${fp}`
-            : `${b.name} ${fp}`;
+          : needsScrap
+            ? `${b.name} · canyon scrap`
+            : siteRow
+              ? `${b.name} site ${fp}`
+              : `${b.name} ${fp}`;
 
       this.add.text(x + 6, y + 2, title, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "11px",
         color: locked ? "#888" : "#f0d9b5",
       });
+      const nextScrap = GameState.nextBlueprintGoal();
       const tip = needsFireFirst
         ? "Build the campfire first"
-        : siteRow
-          ? "Frame only — neighbor finishes"
-          : b.kind === "road"
-            ? b.benefitText
-            : b.benefitText.length > 28
-              ? `${b.benefitText.slice(0, 26)}…`
-              : b.benefitText;
+        : needsScrap
+          ? nextScrap
+            ? `Floor ${nextScrap.floor} scrap unlocks`
+            : "Need a Canyon scrap"
+          : siteRow
+            ? "Frame only — neighbor finishes"
+            : b.kind === "road"
+              ? b.benefitText
+              : b.benefitText.length > 28
+                ? `${b.benefitText.slice(0, 26)}…`
+                : b.benefitText;
       this.add.text(x + 6, y + 17, `${recipeText} · ${tip}`, {
         fontFamily: "Trebuchet MS, sans-serif",
         fontSize: "9px",
@@ -621,6 +632,16 @@ export class BuildScene extends Phaser.Scene {
           this.status.setColor("#f0c060");
           this.status.setText(
             "Mae wants a campfire first — forage, then plant the fire.",
+          );
+        });
+      } else if (needsScrap) {
+        bg.on("pointerdown", () => {
+          const scrap = GameState.nextBlueprintGoal();
+          this.status.setColor("#f0c060");
+          this.status.setText(
+            scrap
+              ? `${b.name} waits on ${scrap.title} — clear Cave Floor ${scrap.floor}.`
+              : `${b.name} needs a Canyon blueprint scrap.`,
           );
         });
       }

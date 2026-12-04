@@ -104,7 +104,10 @@ export const RUST_LURE: LureRecipe = {
   settledToast: "Neighbor settled — Rust has a porch now!",
 };
 
-/** Future stubs — catalog already plants sites; recipes unlock in later waves. */
+/**
+ * Watchtower finish — unlocks via Floor 3 blueprint scrap (D4g Geostones-lite).
+ * Catalog row stays sealed until the same scrap is claimed.
+ */
 export const SCOUT_LURE: LureRecipe = {
   id: "lure_scout",
   specialistName: "Scout",
@@ -139,8 +142,8 @@ export const TRADER_LURE: LureRecipe = {
 };
 
 /**
- * Active lure recipes Mae can coach this ship.
- * Watchtower stays site-plantable; scout finish recipe lands next wave.
+ * Base lure recipes Mae can coach without a Canyon scrap.
+ * Scout joins via GameState.unlockedLures() after Floor 3 tower plans.
  */
 export const ACTIVE_LURES: readonly LureRecipe[] = [
   BARKEEPER_LURE,

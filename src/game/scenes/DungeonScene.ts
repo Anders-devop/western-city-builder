@@ -981,12 +981,18 @@ export class DungeonScene extends Phaser.Scene {
     let clearLoot: Partial<Record<MaterialId, number>>;
     let banner: string;
 
+    let blueprintToast: string | null = null;
     if (this.milestone) {
       const result = GameState.milestoneClearLoot(this.floor);
       clearLoot = result.loot;
       banner = result.firstClear
         ? `Milestone claimed! ${result.title}`
         : `Floor ${this.floor} cleared again`;
+      // D4g: first milestone clear drops a blueprint scrap (Geostones-lite)
+      if (result.firstClear) {
+        const scrap = GameState.claimBlueprintFromFloor(this.floor);
+        if (scrap) blueprintToast = scrap.unlockToast;
+      }
     } else {
       clearLoot = { ore: 1, scrap: 1 };
       banner = `Floor ${this.floor} cleared!`;
@@ -1000,6 +1006,9 @@ export class DungeonScene extends Phaser.Scene {
     const msg = `${banner}${parts ? ` ${parts}` : ""}`;
     // Hold so Leave/Continue panel toast is not eaten by floating-A rewrite
     this.flashHeld(msg, 4000);
+    if (blueprintToast) {
+      this.time.delayedCall(900, () => this.flashHeld(blueprintToast!, 4500));
+    }
     this.showLeaveOrContinue();
   }
 
