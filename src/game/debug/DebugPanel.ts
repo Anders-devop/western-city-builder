@@ -98,8 +98,8 @@ class DebugPanel {
     this.open = true;
     const { width, height } = this.scene.scale;
     const panelW = Math.min(280, width - 24);
-    // Extra rows for Lure C + D3 Rust cheats — keep readable on 390×780
-    const panelH = Math.min(620, height - 60);
+    // Extra rows for Lure C + Workshop + D3 Rust cheats — keep readable on 390×780
+    const panelH = Math.min(660, height - 48);
     const x = (width - panelW) / 2;
     const y = 56;
 
@@ -242,6 +242,7 @@ class DebugPanel {
 
     // Lure C Try Live cheats
     addBtn("Lure: force ready", 0x5a3a18, () => this.forceLure());
+    addBtn("Workshop: force ready", 0x5a4820, () => this.forceWorkshop());
     addBtn("Lure: skip stage", 0x4a3a28, () => this.skipLureStage());
     addBtn("Lure: force finish", 0x3a4a28, () => this.forceLureFinish());
     addBtn("Lure: reset", 0x4a2a28, () => this.resetLure());
@@ -254,6 +255,13 @@ class DebugPanel {
 
   private forceLure(): void {
     const msg = GameState.debugForceLureReady();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceWorkshop(): void {
+    const msg = GameState.debugForceWorkshopReady();
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);

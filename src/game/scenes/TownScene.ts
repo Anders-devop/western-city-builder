@@ -1,7 +1,7 @@
 /**
  * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
  * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
- * Enterable buildings (Mae's hut, Saloon, Stash, Rust's cabin) open Interior.
+ * Enterable buildings (Mae's hut, Saloon, Workshop, Stash, Rust's cabin) open Interior.
  *
  * Buildings block walking (so roads matter) — except the campfire, which is a
  * walkable rest pad once the player builds it. A at the fire opens Sleep until
@@ -12,7 +12,12 @@
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
-import { BARKEEPER_LURE, RUST_LURE, lureById } from "../data/lureRecipes";
+import {
+  BARKEEPER_LURE,
+  RUST_LURE,
+  SMITH_LURE,
+  lureById,
+} from "../data/lureRecipes";
 import { isEnterable } from "../data/interiors";
 import { MAP_H, MAP_W, TILE, footprintTiles } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
@@ -314,20 +319,9 @@ export class TownScene extends Phaser.Scene {
   private spawnSettledResidents(): void {
     this.residents = [];
     for (const recipe of GameState.settledResidentRecipes()) {
-      if (recipe.id === BARKEEPER_LURE.id) {
-        this.residents.push(
-          new TownResident(this, {
-            recipeId: recipe.id,
-            dayAnchorId: "saloon",
-            hangoutId: "saloon",
-            textureKey: "npc-builder",
-            tint: 0xc4a070,
-          }),
-        );
-        continue;
-      }
       // D3 Regular: only after cabin home — day porch, Eve/Night Saloon hangout
-      if (recipe.id === RUST_LURE.id && GameState.isRustSettled()) {
+      if (recipe.id === RUST_LURE.id) {
+        if (!GameState.isRustSettled()) continue;
         this.residents.push(
           new TownResident(this, {
             recipeId: recipe.id,
@@ -339,7 +333,19 @@ export class TownScene extends Phaser.Scene {
             tint: 0xb89060,
           }),
         );
+        continue;
       }
+      // Workplace ops (barkeeper, smith, …): Day yard / Eve+Night indoors
+      const isSmith = recipe.id === SMITH_LURE.id;
+      this.residents.push(
+        new TownResident(this, {
+          recipeId: recipe.id,
+          dayAnchorId: recipe.builds,
+          hangoutId: recipe.builds,
+          textureKey: isSmith ? "npc-smith" : "npc-builder",
+          tint: isSmith ? 0xa88868 : 0xc4a070,
+        }),
+      );
     }
   }
 
@@ -354,11 +360,12 @@ export class TownScene extends Phaser.Scene {
       const { w, h } = GameState.footprintFor(site.buildingId, site.rotation);
       const cx = (site.gx + w / 2) * TILE;
       const cy = (site.gy + h) * TILE + 6;
+      const smithWork = recipe.id === SMITH_LURE.id;
       const worker = this.add
-        .image(cx, cy, "npc-builder")
+        .image(cx, cy, smithWork ? "npc-smith" : "npc-builder")
         .setDisplaySize(36, 40)
         .setDepth(12)
-        .setTint(0x8a5a38);
+        .setTint(smithWork ? 0x8a6a48 : 0x8a5a38);
       this.tweens.add({
         targets: worker,
         x: cx + 10,
@@ -940,16 +947,16 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    // Barkeeper porch before Mae; Mae beats Rust if both overlap (prefs)
-    const nearBarkeeper = this.residents.find(
+    // Workplace residents (barkeeper / smith porch) before Mae; Mae beats Rust
+    const nearWorker = this.residents.find(
       (r) =>
-        r.recipeId === BARKEEPER_LURE.id &&
+        r.recipeId !== RUST_LURE.id &&
         r.isNear(this.player.x, this.player.y),
     );
-    if (nearBarkeeper) {
-      this.prompt.showAt(nearBarkeeper.sprite.x, nearBarkeeper.sprite.y, -42);
+    if (nearWorker) {
+      this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42);
       if (this.controls.consumeAction()) {
-        this.talkToResident(nearBarkeeper);
+        this.talkToResident(nearWorker);
       }
       return;
     }
@@ -1002,6 +1009,8 @@ export class TownScene extends Phaser.Scene {
     }
     if (resident.recipeId === BARKEEPER_LURE.id) {
       this.hud.flash(`${name}: Porch is open — belly up inside come evening.`);
+    } else if (resident.recipeId === SMITH_LURE.id) {
+      this.hud.flash(`${name}: Anvil's hot — step inside come evening.`);
     } else {
       this.hud.flash(`${name}: Workin's done for now.`);
     }

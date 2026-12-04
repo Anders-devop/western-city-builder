@@ -67,7 +67,10 @@ export const BARKEEPER_LURE: LureRecipe = {
   settledToast: "Saloon's open — barkeeper moved in!",
 };
 
-/** Second ops stub so the system is clearly general (not Saloon-hardcoded). */
+/**
+ * Second ops lure (full Lure C path) — proves ops aren't Saloon-only.
+ * Day: smith outdoors by the Workshop. Eve/Night: inside at the anvil.
+ */
 export const SMITH_LURE: LureRecipe = {
   id: "lure_smith",
   specialistName: "Smith",

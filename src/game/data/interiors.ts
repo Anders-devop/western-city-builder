@@ -30,16 +30,18 @@ export interface InteriorDef {
   props: InteriorProp[];
 }
 
-/** Enterable set: Mae's hut, Saloon, Stash, Rust's cabin. */
+/** Enterable set: Mae's hut, Saloon, Workshop, Stash, Rust's cabin. */
 export type EnterableBuildingId =
   | "maes_hut"
   | "saloon"
+  | "workshop"
   | "stash"
   | "rusts_cabin";
 
 export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "maes_hut",
   "saloon",
+  "workshop",
   "stash",
   "rusts_cabin",
 ];
@@ -72,6 +74,18 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
       { gx: 2, gy: 4, label: "Bar", color: 0x3d2418, verb: "sip" },
       { gx: 6, gy: 4, label: "Stools", color: 0x6b4030 },
       { gx: 4, gy: 6, label: "Piano", color: 0x2a1a12 },
+    ],
+  },
+  workshop: {
+    buildingId: "workshop",
+    title: "Tinker Workshop",
+    blurb: "Heat, hammers, and canyon ore waiting on the anvil.",
+    floorColor: 0x4a3a28,
+    // Props only — soft forge verb can wait; smith talk is the Eve/Night beat.
+    props: [
+      { gx: 2, gy: 4, label: "Anvil", color: 0x5a5a62 },
+      { gx: 6, gy: 4, label: "Forge", color: 0x8a3a22 },
+      { gx: 4, gy: 6, label: "Bellows", color: 0x6b542e },
     ],
   },
   stash: {
