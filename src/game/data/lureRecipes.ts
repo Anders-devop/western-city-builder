@@ -38,6 +38,7 @@ export const SITE_RECIPES: Partial<Record<BuildingId, Partial<Inventory>>> = {
   trading_post: { wood: 3, hide: 1 },
   rusts_cabin: { wood: 3, scrap: 1 },
   cals_cabin: { wood: 3, scrap: 1 },
+  veras_cabin: { wood: 3, scrap: 1 },
 };
 
 /** Workplace ops that use catalog → site → resident finish (never player-finished). */
@@ -55,6 +56,7 @@ export const OPS_BUILDINGS: readonly BuildingId[] = [
 export const DWELLING_BUILDINGS: readonly BuildingId[] = [
   "rusts_cabin",
   "cals_cabin",
+  "veras_cabin",
 ];
 
 export const BARKEEPER_LURE: LureRecipe = {
@@ -127,6 +129,24 @@ export const CAL_LURE: LureRecipe = {
 };
 
 /**
+ * Third dwelling Regular — needs Cal's roof first so dwellings keep scaling.
+ * Hangout is her own cabin (home bed), not Saloon / campfire.
+ */
+export const VERA_LURE: LureRecipe = {
+  id: "lure_vera",
+  specialistName: "Vera",
+  builds: "veras_cabin",
+  requiresLotSize: "1x1",
+  requiresBuildings: ["campfire", "stash", "saloon", "rusts_cabin", "cals_cabin"],
+  requiresPopulation: 4,
+  requiresStashMats: { wood: 5, scrap: 2, hide: 1 },
+  requiresSite: true,
+  maeHintLabel: "a cabin for Vera (third Regular)",
+  raisingToast: "Vera raising a cabin…",
+  settledToast: "Third roof — Vera's got a porch now!",
+};
+
+/**
  * Watchtower finish — unlocks via Floor 3 blueprint scrap (D4g Geostones-lite).
  * Catalog row stays sealed until the same scrap is claimed.
  */
@@ -173,6 +193,7 @@ export const ACTIVE_LURES: readonly LureRecipe[] = [
   TRADER_LURE,
   RUST_LURE,
   CAL_LURE,
+  VERA_LURE,
 ];
 
 export const ALL_LURES: readonly LureRecipe[] = [
@@ -180,6 +201,7 @@ export const ALL_LURES: readonly LureRecipe[] = [
   SMITH_LURE,
   RUST_LURE,
   CAL_LURE,
+  VERA_LURE,
   SCOUT_LURE,
   TRADER_LURE,
 ];

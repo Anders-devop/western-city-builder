@@ -35,6 +35,7 @@ export const ROADS_MATTER_LANDMARKS: readonly BuildingId[] = [
   "stash",
   "rusts_cabin",
   "cals_cabin",
+  "veras_cabin",
 ];
 
 const OPS_OR_DWELL: ReadonlySet<BuildingId> = new Set([
@@ -46,6 +47,7 @@ const OPS_OR_DWELL: ReadonlySet<BuildingId> = new Set([
   "stash",
   "rusts_cabin",
   "cals_cabin",
+  "veras_cabin",
 ]);
 
 const ORTHO: ReadonlyArray<readonly [number, number]> = [
@@ -110,6 +112,8 @@ export function roadsMatterPrettyName(id: BuildingId): string {
       return "Rust's cabin";
     case "cals_cabin":
       return "Cal's cabin";
+    case "veras_cabin":
+      return "Vera's cabin";
     default:
       return id;
   }

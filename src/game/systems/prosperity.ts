@@ -41,6 +41,7 @@ export const PROSPERITY_OPS: readonly BuildingId[] = [
 export const PROSPERITY_DWELLINGS: readonly BuildingId[] = [
   "rusts_cabin",
   "cals_cabin",
+  "veras_cabin",
   "homestead",
 ];
 
@@ -323,7 +324,11 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
         ? "your Homestead"
         : id === "rusts_cabin"
           ? "Rust's cabin"
-          : "Cal's cabin";
+          : id === "cals_cabin"
+            ? "Cal's cabin"
+            : id === "veras_cabin"
+              ? "Vera's cabin"
+              : id;
     return {
       kind: "dwelling",
       line: `Still no ${label} — another roof means another neighbor.`,

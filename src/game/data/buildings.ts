@@ -18,6 +18,7 @@ export type BuildingId =
   | "maes_hut"
   | "rusts_cabin"
   | "cals_cabin"
+  | "veras_cabin"
   | "homestead";
 
 export type RoadId = "road_straight" | "road_corner";
@@ -248,6 +249,19 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "dwellingHome",
     benefitText: "+3 pack capacity (neighbor crates)",
     description: "Another porch in Dustwell — Cal's roof, not the Saloon.",
+    unique: true,
+  },
+  /** Third Regular dwelling — Vera only belongs after this roof finishes. */
+  veras_cabin: {
+    id: "veras_cabin",
+    kind: "building",
+    name: "Vera's Cabin",
+    color: 0x4a5240,
+    footprint: { w: 1, h: 1 },
+    recipe: { wood: 5, scrap: 2, hide: 1 },
+    benefit: "dwellingHome",
+    benefitText: "+3 pack capacity (neighbor crates)",
+    description: "A third porch in Dustwell — Vera's roof, not the Saloon.",
     unique: true,
   },
   /**

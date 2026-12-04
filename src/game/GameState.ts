@@ -31,6 +31,7 @@ import {
   SCOUT_LURE,
   SMITH_LURE,
   TRADER_LURE,
+  VERA_LURE,
   isLureSiteBuilding,
   lureById,
   sitePlacementRecipe,
@@ -272,6 +273,8 @@ export interface NpcFlags {
   sawRustToast: boolean;
   metCal: boolean;
   sawCalToast: boolean;
+  metVera: boolean;
+  sawVeraToast: boolean;
 }
 
 export interface PlacedRoad {
@@ -558,6 +561,8 @@ function defaultNpcs(): NpcFlags {
     sawRustToast: false,
     metCal: false,
     sawCalToast: false,
+    metVera: false,
+    sawVeraToast: false,
   };
 }
 
@@ -889,6 +894,8 @@ function normalizeNpcs(raw: unknown): NpcFlags {
     sawRustToast: !!n.sawRustToast,
     metCal: !!n.metCal,
     sawCalToast: !!n.sawCalToast,
+    metVera: !!n.metVera,
+    sawVeraToast: !!n.sawVeraToast,
   };
 }
 
@@ -1967,6 +1974,24 @@ class GameStateStore {
     );
   }
 
+  /**
+   * Third Regular: Vera only after her own cabin + Saloon finish.
+   * Saloon alone never unlocks a named Regular (passers until home).
+   */
+  isVeraSettled(): boolean {
+    if (!this.isSpecialistSettled(VERA_LURE.id)) return false;
+    const cabin = this.data.placements.find(
+      (p) => p.buildingId === "veras_cabin",
+    );
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    return (
+      !!cabin &&
+      (cabin.phase ?? "complete") === "complete" &&
+      !!saloon &&
+      (saloon.phase ?? "complete") === "complete"
+    );
+  }
+
   /** Finished Saloon landmark (passers-by gate). */
   hasFinishedSaloon(): boolean {
     return this.completedBuildings().includes("saloon");
@@ -1984,6 +2009,12 @@ class GameStateStore {
     this.save();
   }
 
+  markMetVera(): void {
+    if (this.data.npcs.metVera) return;
+    this.data.npcs.metVera = true;
+    this.save();
+  }
+
   /** One-shot settle toast so we don't spam after reload. */
   consumeRustSettleToast(): boolean {
     if (this.data.npcs.sawRustToast) return false;
@@ -1997,6 +2028,14 @@ class GameStateStore {
     if (this.data.npcs.sawCalToast) return false;
     if (!this.isCalSettled()) return false;
     this.data.npcs.sawCalToast = true;
+    this.save();
+    return true;
+  }
+
+  consumeVeraSettleToast(): boolean {
+    if (this.data.npcs.sawVeraToast) return false;
+    if (!this.isVeraSettled()) return false;
+    this.data.npcs.sawVeraToast = true;
     this.save();
     return true;
   }
@@ -3301,6 +3340,7 @@ class GameStateStore {
         SCOUT_LURE,
         RUST_LURE,
         CAL_LURE,
+        VERA_LURE,
       ]) {
         if (r.builds === buildingId) return r;
       }
@@ -3323,6 +3363,10 @@ class GameStateStore {
     if (buildingId === "cals_cabin") {
       this.data.npcs.metCal = false;
       this.data.npcs.sawCalToast = false;
+    }
+    if (buildingId === "veras_cabin") {
+      this.data.npcs.metVera = false;
+      this.data.npcs.sawVeraToast = false;
     }
     if (buildingId === "saloon") {
       this.data.residentWants.barkeeper = {
@@ -3870,6 +3914,9 @@ class GameStateStore {
     }
     if (recipe.id === CAL_LURE.id) {
       this.data.npcs.sawCalToast = false;
+    }
+    if (recipe.id === VERA_LURE.id) {
+      this.data.npcs.sawVeraToast = false;
     }
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -4610,6 +4657,105 @@ class GameStateStore {
     this.seedAllMaterials(40);
     this.save();
     const cabin = this.data.placements.find((p) => p.buildingId === "cals_cabin");
+    if (cabin) {
+      const { w, h } = this.footprintFor(cabin.buildingId, cabin.rotation);
+      const spawn = preferredDoorSpawnTile(
+        cabin.gx,
+        cabin.gy,
+        w,
+        h,
+        cabin.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /**
+   * DEBUG / ?vera=1: Saloon + Rust + Cal done, then plant/finish Vera cabin
+   * so the third Regular spawns (home hangout — not Saloon ghost).
+   */
+  debugForceVeraSettle(): string {
+    const calMsg = this.debugForceCalSettle();
+    void calMsg;
+
+    let cabin = this.data.placements.find((p) => p.buildingId === "veras_cabin");
+    if (!cabin) {
+      const candidates = [
+        { gx: 1, gy: 4 },
+        { gx: 9, gy: 5 },
+        { gx: 2, gy: 7 },
+        { gx: 8, gy: 2 },
+        { gx: 4, gy: 8 },
+        { gx: 6, gy: 2 },
+        { gx: 0, gy: 5 },
+      ];
+      const open = candidates.find(
+        (c) => this.canPlace("veras_cabin", c.gx, c.gy) === null,
+      );
+      if (!open) return "No free tile for Vera's cabin.";
+      cabin = {
+        id: this.data.nextPlacementId++,
+        buildingId: "veras_cabin",
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "site",
+      };
+      this.data.placements.push(cabin);
+    }
+
+    if ((cabin.phase ?? "complete") !== "complete") {
+      cabin.phase = "complete";
+      delete cabin.constructStage;
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== cabin!.id,
+      );
+      this.markSpecialistSettled(VERA_LURE.id);
+      this.data.npcs.sawVeraToast = false;
+    }
+
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return VERA_LURE.settledToast;
+  }
+
+  /** DEBUG: remove Vera cabin + unsettle (keep Rust / Cal / Saloon). */
+  debugClearVera(): string {
+    this.data.placements = this.data.placements.filter(
+      (p) => p.buildingId !== "veras_cabin",
+    );
+    this.data.lure.settledSpecialists =
+      this.data.lure.settledSpecialists.filter((id) => id !== VERA_LURE.id);
+    this.data.lure.jobs = this.data.lure.jobs.filter(
+      (j) => j.recipeId !== VERA_LURE.id,
+    );
+    this.data.npcs.metVera = false;
+    this.data.npcs.sawVeraToast = false;
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Vera cleared — third Regular gone.";
+  }
+
+  /**
+   * Try Live (?vera=1): Saloon + Rust + Cal + Vera settled; spawn near Vera cabin.
+   * Pair with Evening pin so home hangout is readable indoors.
+   */
+  seedVeraPlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceVeraSettle();
+    const cabin = this.data.placements.find(
+      (p) => p.buildingId === "veras_cabin",
+    );
     if (cabin) {
       const { w, h } = this.footprintFor(cabin.buildingId, cabin.rotation);
       const spawn = preferredDoorSpawnTile(

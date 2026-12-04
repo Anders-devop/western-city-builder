@@ -149,7 +149,9 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
       ? "Rust has a roof — you'll find him on the porch by day, Saloon come evening."
       : recipe.id === "lure_cal"
         ? "Another roof means another neighbor — Cal's on the porch by day, Saloon come evening."
-        : `They're settled in — the ${bName}'s open for business.`
+        : recipe.id === "lure_vera"
+          ? "Third roof means a third neighbor — Vera's on the porch by day, home come evening."
+          : `They're settled in — the ${bName}'s open for business.`
     : phase === "constructing"
       ? `They're raising the ${bName} now — hang around and watch.`
       : arriving

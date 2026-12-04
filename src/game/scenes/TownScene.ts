@@ -1,7 +1,7 @@
 /**
  * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
  * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
- * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust/Cal cabins,
+ * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust/Cal/Vera cabins,
  * Homestead) open Interior. Homestead bed shares the campfire Rest picker.
  *
  * Buildings block walking (so roads matter) — except the campfire, which is a
@@ -25,6 +25,7 @@ import {
   SCOUT_LURE,
   SMITH_LURE,
   TRADER_LURE,
+  VERA_LURE,
   lureById,
 } from "../data/lureRecipes";
 import {
@@ -85,6 +86,7 @@ import { SmithBoard } from "../ui/SmithBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
+import { VeraDialogue } from "../ui/VeraDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
 import { WantedBoard } from "../ui/WantedBoard";
 import { Theme } from "../ui/theme";
@@ -130,6 +132,7 @@ export class TownScene extends Phaser.Scene {
   private restMenu!: RestMenu;
   private rustDialogue!: RustDialogue;
   private calDialogue!: CalDialogue;
+  private veraDialogue!: VeraDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
   private smithBoard!: SmithBoard;
@@ -427,6 +430,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu = new RestMenu(this);
     this.rustDialogue = new RustDialogue(this);
     this.calDialogue = new CalDialogue(this);
+    this.veraDialogue = new VeraDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
     this.smithBoard = new SmithBoard(this);
@@ -632,6 +636,12 @@ export class TownScene extends Phaser.Scene {
         this.pushResidentWithLabel(recipe.id, recipe.specialistName);
         continue;
       }
+      // Third Regular — passers until Vera's cabin home exists
+      if (recipe.id === VERA_LURE.id) {
+        if (!GameState.isVeraSettled()) continue;
+        this.pushResidentWithLabel(recipe.id, recipe.specialistName);
+        continue;
+      }
       // Workplace ops + scout: schedule from npcRoutines job table
       this.pushResidentWithLabel(recipe.id, recipe.specialistName);
     }
@@ -703,6 +713,7 @@ export class TownScene extends Phaser.Scene {
       const scoutWork = specialist === "Scout";
       const rustWork = specialist === "Rust" || recipe?.id === RUST_LURE.id;
       const calWork = specialist === "Cal" || recipe?.id === CAL_LURE.id;
+      const veraWork = specialist === "Vera" || recipe?.id === VERA_LURE.id;
       const tex = smithWork
         ? "npc-smith"
         : traderWork
@@ -711,7 +722,9 @@ export class TownScene extends Phaser.Scene {
             ? "npc-rust"
             : calWork
               ? "npc-cal"
-              : "npc-builder";
+              : veraWork
+                ? "npc-vera"
+                : "npc-builder";
       const tint = smithWork
         ? 0x8a6a48
         : traderWork
@@ -720,7 +733,9 @@ export class TownScene extends Phaser.Scene {
             ? 0x6a7a48
             : calWork
               ? 0xa87858
-              : 0x8a5a38;
+              : veraWork
+                ? 0x889868
+                : 0x8a5a38;
       // Site worker is the sole specialist presence while the job runs
       // (settled outdoor/indoor sprites skip when isSpecialistBusyOnJob).
       // Full outdoor size on porch/south edge — never a mini inside the footprint.
@@ -788,12 +803,16 @@ export class TownScene extends Phaser.Scene {
             ? "npc-rust"
             : specialist === "Cal"
               ? "npc-cal"
-              : "npc-builder";
+              : specialist === "Vera"
+                ? "npc-vera"
+                : "npc-builder";
       const tint = smithWork
         ? 0x8a6a48
         : traderWork
           ? 0x8a7048
           : 0x8a5a38;
+      // Vera home hangout — bed-sleep PR owns housed night; skip fire ring
+      if (recipe?.id === VERA_LURE.id) continue;
       push(specialist, tex, tint, job.recipeId);
     }
 
@@ -802,6 +821,8 @@ export class TownScene extends Phaser.Scene {
       if (GameState.isSpecialistBusyOnJob(recipe.id)) continue;
       if (recipe.id === RUST_LURE.id && !GameState.isRustSettled()) continue;
       if (recipe.id === CAL_LURE.id && !GameState.isCalSettled()) continue;
+      // Vera home hangout — leave night bed schedule to bed-sleep PR
+      if (recipe.id === VERA_LURE.id) continue;
       const routineTex =
         recipe.id === SMITH_LURE.id
           ? "npc-smith"
@@ -911,6 +932,7 @@ export class TownScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.calDialogue.isOpen() ||
+      this.veraDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.smithBoard.isOpen() ||
@@ -950,6 +972,7 @@ export class TownScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.calDialogue.isOpen() ||
+      this.veraDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.smithBoard.isOpen() ||
@@ -1058,6 +1081,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.calDialogue.destroy();
+    this.veraDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
     this.smithBoard.destroy();
@@ -1413,6 +1437,7 @@ export class TownScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.calDialogue.isOpen() ||
+      this.veraDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.smithBoard.isOpen()
@@ -2051,7 +2076,7 @@ export class TownScene extends Phaser.Scene {
 
     // Workplace residents (barkeeper / smith / trader porch) before Mae; Mae beats Regulars
     const isRegular = (id: string) =>
-      id === RUST_LURE.id || id === CAL_LURE.id;
+      id === RUST_LURE.id || id === CAL_LURE.id || id === VERA_LURE.id;
     const nearWorker = this.residents.find(
       (r) =>
         !isRegular(r.recipeId) &&
@@ -2226,6 +2251,13 @@ export class TownScene extends Phaser.Scene {
       });
       return;
     }
+    if (resident.recipeId === VERA_LURE.id) {
+      this.prompt.hide();
+      this.veraDialogue.show(() => {
+        /* close only — never Build */
+      });
+      return;
+    }
     if (resident.recipeId === BARKEEPER_LURE.id) {
       this.prompt.hide();
       this.barkeeperBoard.show((result) => {
@@ -2304,6 +2336,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.calDialogue.destroy();
+    this.veraDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
     this.smithBoard.destroy();
@@ -2338,6 +2371,7 @@ export class TownScene extends Phaser.Scene {
           this.restMenu.destroy();
           this.rustDialogue.destroy();
           this.calDialogue.destroy();
+          this.veraDialogue.destroy();
           this.barkeeperBoard.destroy();
           this.traderBoard.destroy();
           this.smithBoard.destroy();
@@ -2376,6 +2410,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.calDialogue.destroy();
+    this.veraDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
     this.smithBoard.destroy();

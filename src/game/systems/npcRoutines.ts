@@ -17,6 +17,7 @@ import {
   SCOUT_LURE,
   SMITH_LURE,
   TRADER_LURE,
+  VERA_LURE,
 } from "../data/lureRecipes";
 import { getTownPeriod, type TownPeriod } from "./townTime";
 
@@ -30,6 +31,7 @@ export type NpcJobId =
   | "trader"
   | "rust"
   | "cal"
+  | "vera"
   | "scout";
 
 export interface NpcJobRoutine {
@@ -123,6 +125,17 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     textureKey: "npc-cal",
     tint: 0xa87858,
   },
+  vera: {
+    jobId: "vera",
+    label: "Vera",
+    // Third Regular: Day porch; Eve+Night home hangout (bed-sleep PR owns sleep)
+    dayAnchorId: "veras_cabin",
+    hangoutId: "veras_cabin",
+    byPeriod: { day: "outdoors", evening: "indoors", night: "indoors" },
+    outdoorWanderRadius: 1,
+    textureKey: "npc-vera",
+    tint: 0x889868,
+  },
   scout: {
     jobId: "scout",
     label: "Scout",
@@ -142,6 +155,7 @@ const RECIPE_TO_JOB: Record<string, NpcJobId> = {
   [TRADER_LURE.id]: "trader",
   [RUST_LURE.id]: "rust",
   [CAL_LURE.id]: "cal",
+  [VERA_LURE.id]: "vera",
   [SCOUT_LURE.id]: "scout",
 };
 
@@ -214,6 +228,15 @@ export function calRoutineIndoors(hasHome: boolean, hasSaloon: boolean): boolean
   return jobIsIndoors("cal");
 }
 
+/**
+ * Vera Regular: home hangout — Eve+Night inside her cabin.
+ * Bed-sleep PR may refine sleep pose; hangout placement stays home.
+ */
+export function veraRoutineIndoors(hasHome: boolean): boolean {
+  if (!hasHome) return false;
+  return jobIsIndoors("vera");
+}
+
 /** Day outdoor toast lines — short, auto-clear; never permanent labels. */
 export function dayJobToast(jobId: NpcJobId): string {
   switch (jobId) {
@@ -227,6 +250,8 @@ export function dayJobToast(jobId: NpcJobId): string {
       return "Rust: Porch day's fine — Saloon stories come evening.";
     case "cal":
       return "Cal: Porch day's quiet — Saloon's louder come evening.";
+    case "vera":
+      return "Vera: Porch day's fine — home come evening.";
     case "scout":
       return "Scout: Tower watch — EXIT pings stay hot.";
     case "mae":
