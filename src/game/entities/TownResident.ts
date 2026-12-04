@@ -1,12 +1,9 @@
 /**
- * Settled resident — Mae-parity day/evening/night.
- * Day: outdoors near dayAnchor (porch / workplace yard).
- * Evening + Night: indoors at hangout (hidden outdoors).
+ * Settled resident — job × time-of-day outdoor sprite (WES-89).
+ * Day: outdoors near dayAnchor (porch / workplace yard) when the job is outdoors.
+ * Eve/Night: indoors at hangout when the job table says indoors (hidden outdoors).
  *
- * Barkeeper: dayAnchor = hangout = Saloon.
- * Smith: dayAnchor = hangout = Workshop.
- * Trader: dayAnchor = hangout = Trading Post.
- * Rust (D3): dayAnchor = Cabin, hangout = Saloon — home ≠ Saloon.
+ * Schedules live in systems/npcRoutines.ts — not one-off Mae/Saloon special cases.
  * No permanent name tag — floating A marks talk when nearby.
  */
 
@@ -20,33 +17,42 @@ import {
 } from "../data/townGrid";
 import type { BuildingId } from "../data/buildings";
 import { GameState, type PlacedBuilding } from "../GameState";
-import { residentScheduleIndoors } from "../systems/townTime";
+import {
+  jobIsOutdoors,
+  routineForRecipe,
+  type NpcJobId,
+} from "../systems/npcRoutines";
+import { getTownPeriod } from "../systems/townTime";
 
 const WALK_SPEED = 38;
 const IDLE_MS_MIN = 1000;
 const IDLE_MS_MAX = 2400;
 const NEAR_ANCHOR_IDLE_MS_MIN = 1800;
 const NEAR_ANCHOR_IDLE_MS_MAX = 3400;
+/** Work linger — smith/trader/scout idle longer on the door-side work tile. */
+const WORK_IDLE_MS_MIN = 2400;
+const WORK_IDLE_MS_MAX = 4200;
 
 export interface TownResidentOpts {
   /** Save key in lure.settledSpecialists / recipe id */
   recipeId: string;
   /**
    * Day outdoor wander center (cabin porch for Rust, Saloon for barkeeper).
+   * Defaults from npcRoutines when omitted.
    */
-  dayAnchorId: BuildingId;
+  dayAnchorId?: BuildingId;
   /**
-   * Eve/Night indoor hangout. Defaults to dayAnchorId when omitted.
+   * Eve/Night indoor hangout. Defaults to dayAnchorId / routine hangout.
    * Rust: Saloon. Barkeeper: Saloon.
    */
   hangoutId?: BuildingId;
   /**
    * Outdoor Chebyshev wander radius from the day anchor.
-   * Rust porch: ~1. Barkeeper yard: ~3 (default).
+   * Defaults from npcRoutines (Rust porch ~1, barkeeper ~3, smith/trader ~2).
    */
   wanderRadius?: number;
   /** Phaser texture key (silhouette). */
-  textureKey: string;
+  textureKey?: string;
   /** Tint for distinct silhouette vs Mae. */
   tint?: number;
 }
@@ -54,6 +60,7 @@ export interface TownResidentOpts {
 export class TownResident {
   readonly sprite: Phaser.GameObjects.Image;
   readonly recipeId: string;
+  readonly jobId: NpcJobId | null;
   readonly dayAnchorId: BuildingId;
   readonly hangoutId: BuildingId;
   private readonly wanderRadius: number;
@@ -65,9 +72,15 @@ export class TownResident {
 
   constructor(scene: Phaser.Scene, opts: TownResidentOpts) {
     this.recipeId = opts.recipeId;
-    this.dayAnchorId = opts.dayAnchorId;
-    this.hangoutId = opts.hangoutId ?? opts.dayAnchorId;
-    this.wanderRadius = opts.wanderRadius ?? 3;
+    const routine = routineForRecipe(opts.recipeId);
+    this.jobId = routine?.jobId ?? null;
+    this.dayAnchorId = opts.dayAnchorId ?? routine?.dayAnchorId ?? "saloon";
+    this.hangoutId =
+      opts.hangoutId ?? routine?.hangoutId ?? this.dayAnchorId;
+    this.wanderRadius =
+      opts.wanderRadius ?? routine?.outdoorWanderRadius ?? 3;
+    const textureKey = opts.textureKey ?? routine?.textureKey ?? "npc-builder";
+    const tint = opts.tint ?? routine?.tint;
 
     const start =
       this.pickOutdoorStart() ??
@@ -78,10 +91,10 @@ export class TownResident {
     const y = (start.gy + 0.5) * TILE;
 
     this.sprite = scene.add
-      .image(x, y, opts.textureKey)
+      .image(x, y, textureKey)
       .setDisplaySize(40, 44)
       .setDepth(6);
-    if (opts.tint != null) this.sprite.setTint(opts.tint);
+    if (tint != null) this.sprite.setTint(tint);
 
     this.idleUntil = scene.time.now + 400;
     this.applyOutdoorVisibility();
@@ -141,20 +154,44 @@ export class TownResident {
       this.targetGy = next.gy;
     }
 
+    const atWork = this.isWorkTile(this.targetGx, this.targetGy);
     const nearAnchor = this.isNearAnchorYard(this.targetGx, this.targetGy);
-    const idleMin = nearAnchor ? NEAR_ANCHOR_IDLE_MS_MIN : IDLE_MS_MIN;
-    const idleMax = nearAnchor ? NEAR_ANCHOR_IDLE_MS_MAX : IDLE_MS_MAX;
+    const idleMin = atWork
+      ? WORK_IDLE_MS_MIN
+      : nearAnchor
+        ? NEAR_ANCHOR_IDLE_MS_MIN
+        : IDLE_MS_MIN;
+    const idleMax = atWork
+      ? WORK_IDLE_MS_MAX
+      : nearAnchor
+        ? NEAR_ANCHOR_IDLE_MS_MAX
+        : IDLE_MS_MAX;
     this.idleUntil = time + idleMin + Math.random() * (idleMax - idleMin);
   }
 
   private applyOutdoorVisibility(): void {
-    const indoors = residentScheduleIndoors(this.hasHangout());
-    this.outdoorsVisible = !indoors;
+    // Job table decides outdoors vs indoors; hangout/day anchor must exist.
+    const hasSite = this.hasDayAnchor() || this.hasHangout();
+    if (!hasSite) {
+      this.outdoorsVisible = false;
+      this.sprite.setVisible(false);
+      return;
+    }
+    const outdoors = this.jobId
+      ? jobIsOutdoors(this.jobId)
+      : // Fallback Mae-parity if an unknown recipe somehow settles
+        getTownPeriod() === "day" || !this.hasHangout();
+    this.outdoorsVisible = outdoors;
     this.sprite.setVisible(this.outdoorsVisible);
   }
 
   private hasHangout(): boolean {
     const p = this.getHangout();
+    return !!p && (p.phase ?? "complete") === "complete";
+  }
+
+  private hasDayAnchor(): boolean {
+    const p = this.getDayAnchor();
     return !!p && (p.phase ?? "complete") === "complete";
   }
 
@@ -203,6 +240,13 @@ export class TownResident {
   }
 
   private pickNextTile(): { gx: number; gy: number } | null {
+    // Prefer door-side work tiles so Day reads as "on the job" (forge / porch / post)
+    if (Math.random() < 0.55) {
+      const work = this.pickWorkTile();
+      if (work && (work.gx !== this.targetGx || work.gy !== this.targetGy)) {
+        return work;
+      }
+    }
     const yard = this.outdoorTilesNearAnchor(this.wanderRadius);
     if (yard.length === 0) return this.pickWalkableNearAnchor();
     const others = yard.filter(
@@ -212,11 +256,37 @@ export class TownResident {
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 
+  /** South door face — outdoor work beat for workplace / porch jobs. */
+  private pickWorkTile(): { gx: number; gy: number } | null {
+    const anchor = this.getDayAnchor();
+    if (!anchor) return null;
+    const { h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
+    const doorGy = anchor.gy + h;
+    const yard = this.outdoorTilesNearAnchor(
+      Math.max(1, Math.min(2, this.wanderRadius)),
+    );
+    const doorSide = yard.filter(
+      (t) => t.gy === doorGy || t.gy === doorGy - 1 || t.gy === doorGy + 1,
+    );
+    const pool = doorSide.length > 0 ? doorSide : yard;
+    if (pool.length === 0) return null;
+    return pool[Math.floor(Math.random() * pool.length)] ?? null;
+  }
+
   private isNearAnchorYard(gx: number, gy: number): boolean {
     const nearR = Math.max(1, Math.min(2, this.wanderRadius));
     return this.outdoorTilesNearAnchor(nearR).some(
       (t) => t.gx === gx && t.gy === gy,
     );
+  }
+
+  private isWorkTile(_gx: number, gy: number): boolean {
+    // Any door-side tile counts as work linger
+    const anchor = this.getDayAnchor();
+    if (!anchor) return false;
+    const { h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
+    const doorGy = anchor.gy + h;
+    return gy === doorGy || gy === doorGy - 1 || gy === doorGy + 1;
   }
 
   private pickWalkableNearAnchor(): { gx: number; gy: number } | null {

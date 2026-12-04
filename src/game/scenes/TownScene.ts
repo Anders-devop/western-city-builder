@@ -19,8 +19,8 @@ import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
 import { ROADS, type BuildingId } from "../data/buildings";
 import {
-  BARKEEPER_LURE,
   RUST_LURE,
+  SCOUT_LURE,
   SMITH_LURE,
   TRADER_LURE,
   lureById,
@@ -43,6 +43,7 @@ import { TownNpc } from "../entities/TownNpc";
 import { TownResident } from "../entities/TownResident";
 import { buildAdvice } from "../systems/buildAdvisor";
 import { firstReadyLure } from "../systems/lureAdvisor";
+import { dayJobToast, jobIdForRecipe } from "../systems/npcRoutines";
 import {
   getTownPeriod,
   getTownPeriodLook,
@@ -395,39 +396,20 @@ export class TownScene extends Phaser.Scene {
       // D3 Regular: only after cabin home — day porch, Eve/Night Saloon hangout
       if (recipe.id === RUST_LURE.id) {
         if (!GameState.isRustSettled()) continue;
-        this.residents.push(
-          new TownResident(this, {
-            recipeId: recipe.id,
-            dayAnchorId: "rusts_cabin",
-            hangoutId: "saloon",
-            // Spec: porch / ≤1 tile wander — keep him by the cabin
-            wanderRadius: 1,
-            textureKey: "npc-rust",
-            tint: 0xb89060,
-          }),
-        );
+        // Anchors / radii / textures come from npcRoutines (WES-89)
+        this.residents.push(new TownResident(this, { recipeId: recipe.id }));
         continue;
       }
-      // Workplace ops (barkeeper, smith, trader…): Day yard / Eve+Night indoors
-      // Smith/Trader: short leash by the door (consult); barkeeper keeps wider porch
-      const isSmith = recipe.id === SMITH_LURE.id;
-      const isTrader = recipe.id === TRADER_LURE.id;
-      const textureKey = isSmith
-        ? "npc-smith"
-        : isTrader
-          ? "npc-trader"
-          : "npc-builder";
-      const tint = isSmith ? 0xa88868 : isTrader ? 0xb89868 : 0xc4a070;
-      this.residents.push(
-        new TownResident(this, {
-          recipeId: recipe.id,
-          dayAnchorId: recipe.builds,
-          hangoutId: recipe.builds,
-          wanderRadius: isSmith || isTrader ? 2 : 3,
-          textureKey,
-          tint,
-        }),
-      );
+      // Workplace ops + scout: schedule from npcRoutines job table
+      this.residents.push(new TownResident(this, { recipeId: recipe.id }));
+    }
+    // Scout may be marked settled via Watchtower debug without ACTIVE_LURES
+    if (
+      GameState.isSpecialistSettled(SCOUT_LURE.id) &&
+      GameState.completedBuildings().includes("watchtower") &&
+      !this.residents.some((r) => r.recipeId === SCOUT_LURE.id)
+    ) {
+      this.residents.push(new TownResident(this, { recipeId: SCOUT_LURE.id }));
     }
   }
 
@@ -1295,17 +1277,12 @@ export class TownScene extends Phaser.Scene {
       });
       return;
     }
-    if (resident.recipeId === BARKEEPER_LURE.id) {
-      this.hud.flash(
-        `${name}: Porch is open — food and drinks inside come evening.`,
-      );
-    } else if (resident.recipeId === SMITH_LURE.id) {
-      this.hud.flash(`${name}: Anvil's hot — step inside come evening.`);
-    } else if (resident.recipeId === TRADER_LURE.id) {
-      this.hud.flash(`${name}: Counter's set — come inside after sundown.`);
-    } else {
-      this.hud.flash(`${name}: Workin's done for now.`);
+    const job = jobIdForRecipe(resident.recipeId);
+    if (job) {
+      this.hud.flash(dayJobToast(job));
+      return;
     }
+    this.hud.flash(`${name}: Workin's done for now.`);
   }
 
   private campfireWorldPos(): { x: number; y: number } | null {

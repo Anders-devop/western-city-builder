@@ -27,6 +27,7 @@ import {
   ACTIVE_LURES,
   BARKEEPER_LURE,
   RUST_LURE,
+  SCOUT_LURE,
   SMITH_LURE,
   TRADER_LURE,
   isLureSiteBuilding,
@@ -789,6 +790,29 @@ class GameStateStore {
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
       this.save();
     }
+  }
+
+  /**
+   * Try Live (?routines=1): settle Mae hut + workplace ops (+ Rust + scout)
+   * so Day outdoor / Eve+Night indoor job schedules are visible (WES-89).
+   * Pair with ?period=day|evening|night. Returns a spawn near town center.
+   */
+  seedNpcJobRoutines(): { spawnX: number; spawnY: number } {
+    // Mae hut so Day outdoor / Eve+Night hut rule is checkable
+    this.seedEnterableBuildings();
+    // Workplace ops finished + specialists settled
+    this.debugForceBarkeeperSettled();
+    this.debugForceWorkshopReady();
+    this.debugForceFinishConstruction();
+    this.debugForceTradingPostReady();
+    this.debugForceFinishConstruction();
+    this.debugForceRustSettle();
+    this.debugForceWatchtowerComplete();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    // Plaza-ish spawn so several outdoor workers are on screen by Day
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
   }
 
   /**
@@ -2115,11 +2139,13 @@ class GameStateStore {
       tower.phase = "complete";
       delete tower.constructStage;
     }
+    // Scout routine (WES-89): outdoor watch at the tower all periods
+    this.markSpecialistSettled(SCOUT_LURE.id);
     this.seedAllMaterials(100);
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
-    return "Watchtower complete — dungeonHint (scout ping) active.";
+    return "Watchtower complete — scout on tower watch (EXIT ping).";
   }
 
   /**

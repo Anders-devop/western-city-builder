@@ -193,16 +193,20 @@ export function townPeriodLabel(period: TownPeriod = getTownPeriod()): string {
 /**
  * Mae is indoors only when her hut exists and it is evening or night.
  * Without a hut she has nowhere to go — always treated as outdoors.
+ * Schedule source of truth: systems/npcRoutines.ts (WES-89).
  */
 export function maeIsIndoors(hasMaeHut: boolean): boolean {
+  // Lazy import avoided — keep townTime free of circular pulls by inlining Mae rule
+  // (must stay identical to NPC_JOB_ROUTINES.mae).
   if (!hasMaeHut) return false;
   const p = getTownPeriod();
   return p === "evening" || p === "night";
 }
 
 /**
- * Workplace residents (barkeeper, etc.): Day outdoors near their building;
- * Evening + Night inside (Mae parity). No workplace → always outdoors.
+ * Workplace residents (barkeeper / smith / trader): Day outdoors near their building;
+ * Evening + Night inside. No workplace → always outdoors.
+ * Job table: systems/npcRoutines.ts.
  */
 export function residentIsIndoors(hasWorkplace: boolean): boolean {
   if (!hasWorkplace) return false;
@@ -231,6 +235,7 @@ export function regularIsIndoors(hasHome: boolean, hasSaloon: boolean): boolean 
 /**
  * Generic resident clock: Day outdoors at dayAnchor; Eve+Night at hangout.
  * Barkeeper: dayAnchor = hangout = Saloon. Rust: dayAnchor = Cabin, hangout = Saloon.
+ * Prefer recipe-aware helpers in npcRoutines for new call sites.
  */
 export function residentScheduleIndoors(hasHangout: boolean): boolean {
   return residentIsIndoors(hasHangout);
