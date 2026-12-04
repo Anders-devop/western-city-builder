@@ -542,6 +542,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.wantedBoard.destroy();
+    this.paintPicker.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
@@ -1322,6 +1323,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.wantedBoard.destroy();
+    this.paintPicker.destroy();
     this.scene.start("Interior", {
       buildingId,
       returnX: this.player.x,
@@ -1346,6 +1348,7 @@ export class TownScene extends Phaser.Scene {
         this.restMenu.destroy();
         this.rustDialogue.destroy();
         this.wantedBoard.destroy();
+        this.paintPicker.destroy();
         this.scene.start("Build");
         return;
       }
@@ -1368,6 +1371,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.wantedBoard.destroy();
+    this.paintPicker.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
   }
