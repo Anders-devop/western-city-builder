@@ -100,16 +100,19 @@ import {
 } from "./systems/lureConstruction";
 import {
   arrivalVisualBeat,
-  ARRIVAL_PRE_WALK_MS,
+  ARRIVAL_TOTAL_MS,
+  BEHIND_MOVE_MS,
   DEFAULT_CARAVAN_POLICY,
-  entrySideForPadRotation,
   hasAnyOpsSiteStaked,
+  normalizeArrivalPath,
   normalizeCaravanPolicy,
-  PAD_HARD_BLOCK_HINT,
-  PAD_NEEDED_HINT,
+  planArrivalPath,
+  planBehindPark,
+  type CaravanParkSave,
   type CaravanPolicy,
   type LureArrivalSave,
 } from "./systems/caravanArrival";
+import type { TownPathingPlacement } from "./systems/townPathing";
 import {
   FORAGE_REGROW_CYCLES,
   forageCycleDeltaForSleep,
@@ -204,6 +207,11 @@ export interface LureSave {
   jobs: LureConstructionJob[];
   /** Active caravan arrival beat (null when idle). */
   arrival: LureArrivalSave | null;
+  /**
+   * Wagons parked on site during construct, or behind after finish.
+   * Survives after arrival clears (WES-108).
+   */
+  caravanParks: CaravanParkSave[];
   /**
    * Wall-clock ms when Night last froze job windows.
    * Absent / cleared outside Night — construction does not advance at Night.
@@ -377,6 +385,7 @@ function defaultLure(): LureSave {
     settledSpecialists: [],
     jobs: [],
     arrival: null,
+    caravanParks: [],
   };
 }
 
@@ -386,7 +395,6 @@ function normalizeArrival(raw: unknown): LureArrivalSave | null {
   if (
     typeof a.placementId !== "number" ||
     typeof a.recipeId !== "string" ||
-    typeof a.padPlacementId !== "number" ||
     typeof a.startedAtMs !== "number"
   ) {
     return null;
@@ -400,14 +408,56 @@ function normalizeArrival(raw: unknown): LureArrivalSave | null {
   ) {
     return null;
   }
+  const path = normalizeArrivalPath(a.path);
+  // Old pad-centric saves without a path cannot resume — drop cleanly
+  if (path.length === 0) return null;
   return {
     placementId: a.placementId,
     recipeId: a.recipeId,
-    padPlacementId: a.padPlacementId,
     startedAtMs: a.startedAtMs,
     entrySide: side,
+    path,
     holdForDay: a.holdForDay === true ? true : undefined,
+    reachedSite: a.reachedSite === true ? true : undefined,
+    ...(typeof a.padPlacementId === "number"
+      ? { padPlacementId: a.padPlacementId }
+      : {}),
   };
+}
+
+function normalizeCaravanParks(raw: unknown): CaravanParkSave[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CaravanParkSave[] = [];
+  for (const p of raw) {
+    if (!p || typeof p !== "object") continue;
+    const row = p as Partial<CaravanParkSave>;
+    if (
+      typeof row.placementId !== "number" ||
+      typeof row.recipeId !== "string" ||
+      typeof row.parkGx !== "number" ||
+      typeof row.parkGy !== "number"
+    ) {
+      continue;
+    }
+    const mode = row.mode;
+    if (mode !== "on_site" && mode !== "moving_behind" && mode !== "behind") {
+      continue;
+    }
+    const next: CaravanParkSave = {
+      placementId: row.placementId,
+      recipeId: row.recipeId,
+      mode,
+      parkGx: row.parkGx,
+      parkGy: row.parkGy,
+    };
+    if (typeof row.behindGx === "number") next.behindGx = row.behindGx;
+    if (typeof row.behindGy === "number") next.behindGy = row.behindGy;
+    if (typeof row.moveStartedAtMs === "number") {
+      next.moveStartedAtMs = row.moveStartedAtMs;
+    }
+    out.push(next);
+  }
+  return out;
 }
 
 function defaultNpcs(): NpcFlags {
@@ -504,6 +554,9 @@ function normalizeLure(raw: Partial<LureSave> | undefined): LureSave {
     jobs,
     arrival: normalizeArrival(
       (raw as LureSave & { arrival?: unknown }).arrival,
+    ),
+    caravanParks: normalizeCaravanParks(
+      (raw as LureSave & { caravanParks?: unknown }).caravanParks,
     ),
     ...(nightFrozenAtMs != null ? { nightFrozenAtMs } : {}),
   };
@@ -1539,6 +1592,50 @@ class GameStateStore {
   }
 
   /**
+   * Try Live (?caravanpath=1): Campfire + stash + well + Saloon site + mats
+   * + a short road stretch so road-prefer pathing reads. No pad required.
+   * Day pinned — ready lure starts caravan → site park on enter.
+   */
+  seedCaravanPathPlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceLureReady();
+    // Drop pad if seeded — WES-108 must work without it
+    this.data.placements = this.data.placements.filter(
+      (p) => p.buildingId !== "caravan_pad",
+    );
+    // Lay a short road toward the Saloon site (south approach)
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon) {
+      const roadSpots = [
+        { gx: saloon.gx, gy: saloon.gy + 2 },
+        { gx: saloon.gx, gy: saloon.gy + 3 },
+        { gx: saloon.gx, gy: saloon.gy + 4 },
+        { gx: saloon.gx + 1, gy: saloon.gy + 4 },
+      ];
+      for (const spot of roadSpots) {
+        if (!inBounds(spot.gx, spot.gy) || isBorder(spot.gx, spot.gy)) continue;
+        if (isReservedTownProp(spot.gx, spot.gy)) continue;
+        if (this.buildingAt(spot.gx, spot.gy)) continue;
+        if (this.data.roads.some((r) => r.gx === spot.gx && r.gy === spot.gy)) {
+          continue;
+        }
+        this.data.roads.push({
+          id: this.data.nextPlacementId++,
+          roadId: "road_straight",
+          gx: spot.gx,
+          gy: spot.gy,
+          rotation: 0,
+        });
+      }
+    }
+    this.data.lure.arrival = null;
+    this.data.lure.caravanParks = [];
+    this.seedAllMaterials(80);
+    this.save();
+    // Spawn near south edge to watch the caravan enter
+    return { spawnX: 5.5 * TILE, spawnY: 8.5 * TILE };
+  }
+
+  /**
    * Try Live (?caveengine=1): Campfire + settled specialists + active
    * barkeeper want (zone glow) + Night pin + spawn near the fire.
    * Phone check for Night camp sleep + want highlight (+ scrap tips via Mae).
@@ -1816,17 +1913,18 @@ class GameStateStore {
     return hasAnyOpsSiteStaked(this.data.placements);
   }
 
-  /** Soft-block (A): stake OK, construct waits. Hard-block (B): same stake OK. */
+  /**
+   * @deprecated Pad deferred (WES-108) — always false; site/behind park is the truth.
+   */
   needsPadBeforeConstruct(): boolean {
-    return !this.hasCaravanPad();
+    return false;
   }
 
   /**
-   * Policy B hard gate: construct / arrival cannot pay to start until pad exists.
-   * (Stake stays allowed — pad unlocks after the first ops site is planted.)
+   * @deprecated Pad deferred (WES-108) — never hard-blocks construct.
    */
   lureConstructHardBlocked(): boolean {
-    return this.getCaravanPolicy() === "B" && !this.hasCaravanPad();
+    return false;
   }
 
   activeArrival(): LureArrivalSave | null {
@@ -2187,9 +2285,27 @@ class GameStateStore {
     return null;
   }
 
+  /** Placements shaped for town pathing (footprint after rotation). */
+  pathingPlacements(): TownPathingPlacement[] {
+    return this.data.placements.map((p) => {
+      const { w, h } = this.footprintFor(p.buildingId, p.rotation);
+      return {
+        id: p.id,
+        buildingId: p.buildingId,
+        gx: p.gx,
+        gy: p.gy,
+        rotation: p.rotation,
+        phase: p.phase,
+        w,
+        h,
+      };
+    });
+  }
+
   /**
-   * Start the caravan arrival beat when a lure is ready and a pad exists.
-   * Does not pay tax / start scaffold — that waits for walk-to-site.
+   * Start the caravan arrival beat when a lure is ready.
+   * No pad required (WES-108). Does not pay tax / start scaffold —
+   * that waits until the team reaches the building site.
    */
   beginLureArrival(
     recipe: LureRecipe,
@@ -2206,12 +2322,6 @@ class GameStateStore {
     if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
       return "Already under construction.";
     }
-    const pad = this.caravanPadPlacement();
-    if (!pad) {
-      return this.lureConstructHardBlocked()
-        ? PAD_HARD_BLOCK_HINT
-        : PAD_NEEDED_HINT;
-    }
     for (const id of recipe.requiresBuildings) {
       if (!this.completedBuildings().includes(id)) {
         return `Still need ${BUILDINGS[id].name}.`;
@@ -2224,19 +2334,38 @@ class GameStateStore {
         ? `Need ${missing} in the pack for the finish.`
         : "Not enough mats for the finish.";
     }
+    const { w, h } = this.footprintFor(site.buildingId, site.rotation);
+    const siteP: TownPathingPlacement = {
+      id: site.id,
+      buildingId: site.buildingId,
+      gx: site.gx,
+      gy: site.gy,
+      rotation: site.rotation,
+      phase: site.phase,
+      w,
+      h,
+    };
+    const planned = planArrivalPath(
+      siteP,
+      this.pathingPlacements(),
+      this.data.roads,
+    );
+    if (!planned) {
+      return "No clear path to the site — clear a route around buildings.";
+    }
     this.data.lure.arrival = {
       placementId: site.id,
       recipeId: recipe.id,
-      padPlacementId: pad.id,
       startedAtMs: nowMs,
-      entrySide: entrySideForPadRotation(pad.rotation),
+      entrySide: planned.entrySide,
+      path: planned.path,
     };
     this.save();
     return null;
   }
 
   /**
-   * Advance a persisted arrival: Night park hold → Day walk → construct.
+   * Advance a persisted arrival: path to site → Night hold / Day construct.
    * Returns { toast, startedConstruct } for TownScene to flash / reload.
    */
   tickLureArrival(nowMs: number = Date.now()): {
@@ -2250,25 +2379,33 @@ class GameStateStore {
     }
     const recipe = lureById(arrival.recipeId);
     const site = this.data.placements.find((p) => p.id === arrival.placementId);
-    const pad = this.data.placements.find((p) => p.id === arrival.padPlacementId);
-    if (!recipe || !site || !pad || (site.phase ?? "complete") !== "site") {
+    if (!recipe || !site || (site.phase ?? "complete") !== "site") {
       this.data.lure.arrival = null;
       this.save();
       return { toast: null, startedConstruct: false, holdingNight: false };
     }
 
-    // Day/Evening after Night park: rebase so pad→site walk plays from 0
+    // Day/Evening after Night hold at site: start construct (park + sleep → build)
     if (arrival.holdForDay && getTownPeriod(nowMs) !== "night") {
       arrival.holdForDay = undefined;
-      arrival.startedAtMs = nowMs - ARRIVAL_PRE_WALK_MS;
+      arrival.reachedSite = true;
+      arrival.startedAtMs = nowMs - ARRIVAL_TOTAL_MS;
       this.save();
-      return { toast: null, startedConstruct: false, holdingNight: false };
+      // Fall through to done → construct
     }
 
     const beat = arrivalVisualBeat(arrival, nowMs);
+    if (beat === "enter" || beat === "park_site") {
+      if (beat === "park_site" && !arrival.reachedSite) {
+        arrival.reachedSite = true;
+        this.save();
+      }
+      return { toast: null, startedConstruct: false, holdingNight: false };
+    }
     if (beat === "hold_night") {
       if (!arrival.holdForDay) {
         arrival.holdForDay = true;
+        arrival.reachedSite = true;
         this.save();
       }
       return {
@@ -2281,11 +2418,18 @@ class GameStateStore {
       return { toast: null, startedConstruct: false, holdingNight: false };
     }
 
-    // Walk finished in Day/Evening — citizen at site; start scaffold
+    // At site in Day/Evening — park on lot + start scaffold
+    const parkTile = arrival.path[arrival.path.length - 1]!;
     this.data.lure.arrival = null;
+    this.upsertCaravanPark({
+      placementId: site.id,
+      recipeId: recipe.id,
+      mode: "on_site",
+      parkGx: parkTile.gx,
+      parkGy: parkTile.gy,
+    });
     const err = this.beginLureConstruction(recipe, nowMs);
     if (err) {
-      // Soft-fail: clear arrival so the player isn't soft-locked; toast the reason
       this.save();
       return { toast: err, startedConstruct: false, holdingNight: false };
     }
@@ -2294,6 +2438,68 @@ class GameStateStore {
       startedConstruct: true,
       holdingNight: false,
     };
+  }
+
+  upsertCaravanPark(park: CaravanParkSave): void {
+    const parks = this.data.lure.caravanParks ?? [];
+    const i = parks.findIndex((p) => p.placementId === park.placementId);
+    if (i >= 0) parks[i] = park;
+    else parks.push(park);
+    this.data.lure.caravanParks = parks;
+  }
+
+  caravanParks(): CaravanParkSave[] {
+    return this.data.lure.caravanParks ?? [];
+  }
+
+  /** After OPEN: roll wagon from on-site park to behind the building. */
+  beginCaravanBehindPark(placementId: number, nowMs: number = Date.now()): void {
+    const parks = this.data.lure.caravanParks ?? [];
+    const park = parks.find((p) => p.placementId === placementId);
+    const site = this.data.placements.find((p) => p.id === placementId);
+    if (!park || !site || park.mode === "behind") return;
+    const { w, h } = this.footprintFor(site.buildingId, site.rotation);
+    const siteP: TownPathingPlacement = {
+      id: site.id,
+      buildingId: site.buildingId,
+      gx: site.gx,
+      gy: site.gy,
+      rotation: site.rotation,
+      phase: site.phase,
+      w,
+      h,
+    };
+    const behind = planBehindPark(
+      siteP,
+      this.pathingPlacements(),
+      this.data.roads,
+    );
+    if (!behind) {
+      park.mode = "behind";
+      this.save();
+      return;
+    }
+    park.mode = "moving_behind";
+    park.behindGx = behind.gx;
+    park.behindGy = behind.gy;
+    park.moveStartedAtMs = nowMs;
+    this.save();
+  }
+
+  /** Advance behind-park tweens to idle `behind`. */
+  tickCaravanParks(nowMs: number = Date.now()): boolean {
+    let changed = false;
+    for (const park of this.data.lure.caravanParks ?? []) {
+      if (park.mode !== "moving_behind" || park.moveStartedAtMs == null) continue;
+      if (nowMs - park.moveStartedAtMs >= BEHIND_MOVE_MS) {
+        park.mode = "behind";
+        if (park.behindGx != null) park.parkGx = park.behindGx;
+        if (park.behindGy != null) park.parkGy = park.behindGy;
+        changed = true;
+      }
+    }
+    if (changed) this.save();
+    return changed;
   }
 
   /** Start resident construction when a lure recipe is ready (after arrival). */
@@ -2308,11 +2514,6 @@ class GameStateStore {
     }
     if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
       return "Already under construction.";
-    }
-    if (!this.hasCaravanPad()) {
-      return this.lureConstructHardBlocked()
-        ? PAD_HARD_BLOCK_HINT
-        : PAD_NEEDED_HINT;
     }
     // Arrival must finish first (DEBUG force-finish may skip via clearArrival)
     if (
@@ -2535,6 +2736,8 @@ class GameStateStore {
     }
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    // WES-108: roll caravan from on-site park to behind the building
+    this.beginCaravanBehindPark(site.id);
   }
 
   private finishUpgradeJob(site: PlacedBuilding, recipe: UpgradeRecipe): void {
