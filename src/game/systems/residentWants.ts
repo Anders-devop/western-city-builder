@@ -30,10 +30,18 @@ export interface RustWantState {
   rewarded?: boolean;
 }
 
+export interface CalWantState {
+  wantId: typeof CAL_WANT_ID;
+  status: ResidentWantStatus;
+  rewarded?: boolean;
+}
+
 export type ResidentWantsSave = {
   barkeeper?: ResidentWantState;
   /** Optional second active want (set 1 — after zone highlight). */
   rust?: RustWantState;
+  /** Soft multi-want expand — Cal Well near cabin (Neighbors deepen). */
+  cal?: CalWantState;
 };
 
 /** Path B mat tax — small porch lantern kit. */
@@ -61,6 +69,11 @@ export const WANT_LAYOUT_FALLBACK: BuildingId = "campfire";
 export const RUST_WANT_ID = "want_rust_fire_nearby" as const;
 export const RUST_WANT_LAYOUT_BUILDING: BuildingId = "campfire";
 export const RUST_WANT_LAYOUT_RADIUS = 2;
+
+/** Cal soft multi-want — Well within 2 of Cal cabin (Neighbors deepen). */
+export const CAL_WANT_ID = "want_cal_well_nearby" as const;
+export const CAL_WANT_LAYOUT_BUILDING: BuildingId = "well";
+export const CAL_WANT_LAYOUT_RADIUS = 2;
 
 export function defaultResidentWants(): ResidentWantsSave {
   return {};
@@ -100,6 +113,18 @@ export function normalizeResidentWants(raw: unknown): ResidentWantsSave {
       out.rust = next;
     }
   }
+  const c = bag.cal;
+  if (c && typeof c === "object") {
+    const status = normalizeStatus(c.status);
+    if (status) {
+      const next: CalWantState = {
+        wantId: CAL_WANT_ID,
+        status,
+      };
+      if (c.rewarded) next.rewarded = true;
+      out.cal = next;
+    }
+  }
   return out;
 }
 
@@ -131,6 +156,40 @@ export function rustWantZoneTiles(
   const cabin = placements.find((p) => p.buildingId === "rusts_cabin");
   if (!isCompleteLandmark(cabin)) return [];
   return layoutWantRingTiles(cabin!, RUST_WANT_LAYOUT_RADIUS);
+}
+
+/** Cal want: Well within radius of finished Cal cabin. */
+export function isCalWellLayoutMet(placements: PlacedBuilding[]): boolean {
+  const cabin = placements.find((p) => p.buildingId === "cals_cabin");
+  if (!isCompleteLandmark(cabin)) return false;
+  const well = placements.find((p) => p.buildingId === CAL_WANT_LAYOUT_BUILDING);
+  if (!isCompleteLandmark(well)) return false;
+  return footprintChebyshev(cabin!, well!) <= CAL_WANT_LAYOUT_RADIUS;
+}
+
+export function calWantZoneTiles(
+  placements: PlacedBuilding[],
+): Array<{ gx: number; gy: number }> {
+  const cabin = placements.find((p) => p.buildingId === "cals_cabin");
+  if (!isCompleteLandmark(cabin)) return [];
+  return layoutWantRingTiles(cabin!, CAL_WANT_LAYOUT_RADIUS);
+}
+
+/** Human-readable shortage for Cal Ask Board. */
+export function calLayoutShortage(placements: PlacedBuilding[]): string {
+  const cabin = placements.find((p) => p.buildingId === "cals_cabin");
+  if (!isCompleteLandmark(cabin)) {
+    return "Cal's cabin isn't finished yet.";
+  }
+  const well = placements.find((p) => p.buildingId === CAL_WANT_LAYOUT_BUILDING);
+  if (!isCompleteLandmark(well)) {
+    return "No well yet — ask Mae to plant a Town Well near Cal's porch.";
+  }
+  const dist = footprintChebyshev(cabin!, well!);
+  if (dist > CAL_WANT_LAYOUT_RADIUS) {
+    return `Well still too far (${dist} tiles — need ≤${CAL_WANT_LAYOUT_RADIUS}).`;
+  }
+  return "";
 }
 
 /**

@@ -136,15 +136,19 @@ import {
 } from "./systems/townTime";
 import {
   BARKEEPER_WANT_ID,
+  CAL_WANT_ID,
   MAX_ACTIVE_RESIDENT_WANTS,
   PORCH_LANTERN_TAX,
   RUST_WANT_ID,
   barkeeperLayoutShortage,
+  calLayoutShortage,
   defaultResidentWants,
   isBarkeeperLayoutMet,
+  isCalWellLayoutMet,
   isRustFireLayoutMet,
   normalizeResidentWants,
   porchLanternWorldPos,
+  type CalWantState,
   type ResidentWantState,
   type ResidentWantStatus,
   type ResidentWantsSave,
@@ -366,8 +370,8 @@ export interface SaveData {
    */
   blueprints: BlueprintSave;
   /**
-   * Immigrant wants v1 — absent on older saves → {}.
-   * Only barkeeper layout want ships in v1.
+   * Immigrant wants — absent on older saves → {}.
+   * Barkeeper · Rust · Cal layout wants (cap 2 active).
    */
   residentWants: ResidentWantsSave;
   /**
@@ -2033,6 +2037,8 @@ class GameStateStore {
     if (b && (b.status === "active" || b.status === "building")) n += 1;
     const r = this.data.residentWants.rust;
     if (r && (r.status === "active" || r.status === "building")) n += 1;
+    const c = this.data.residentWants.cal;
+    if (c && (c.status === "active" || c.status === "building")) n += 1;
     return n;
   }
 
@@ -2098,6 +2104,66 @@ class GameStateStore {
 
   hasRustPorchStool(): boolean {
     return !!this.data.residentWants.rust?.rewarded;
+  }
+
+  // ── Cal soft multi-want (Well near cabin) ──────────────────────────
+
+  calWant(): CalWantState {
+    const existing = this.data.residentWants.cal;
+    if (existing) return existing;
+    return { wantId: CAL_WANT_ID, status: "idle" };
+  }
+
+  /** Settled Cal is the Ask target — cabin complete via isCalSettled. */
+  canAskCalWant(): boolean {
+    return this.isCalSettled();
+  }
+
+  isCalWantLayoutMet(): boolean {
+    return isCalWellLayoutMet(this.data.placements);
+  }
+
+  calWantShortageText(): string {
+    return calLayoutShortage(this.data.placements);
+  }
+
+  /**
+   * Accept Cal want. Soft-refuses when the active cap (2) is already full.
+   * Returns busy so Board can show western copy (no want_* jargon).
+   */
+  acceptCalWant(): "accepted" | "busy" | "noop" {
+    if (!this.canAskCalWant()) return "noop";
+    const cur = this.calWant();
+    if (cur.status !== "idle") return "noop";
+    if (this.activeResidentWantCount() >= MAX_ACTIVE_RESIDENT_WANTS) {
+      return "busy";
+    }
+    this.data.residentWants.cal = {
+      wantId: CAL_WANT_ID,
+      status: "active",
+    };
+    this.save();
+    return "accepted";
+  }
+
+  /** Path A cheapest — toast + once prosperity bump via satisfied want. */
+  completeCalWant(): string {
+    const cur = this.calWant();
+    if (cur.status === "satisfied" && cur.rewarded) {
+      return "Already thanked you for that well.";
+    }
+    if (cur.status !== "active") return "Cal hasn't asked yet.";
+    if (!this.isCalWantLayoutMet()) {
+      return this.calWantShortageText() || "Well still too far from the cabin.";
+    }
+    this.data.residentWants.cal = {
+      wantId: CAL_WANT_ID,
+      status: "satisfied",
+      rewarded: true,
+    };
+    this.recomputeProsperity({ persist: false });
+    this.save();
+    return "Town feels a touch fuller — Cal's porch has water close.";
   }
 
   /** Path A — layout met → instant porch lantern. */
@@ -2183,7 +2249,8 @@ class GameStateStore {
     if (this.data.craft.nailKitReady) return null;
     const barkeeperActive = this.barkeeperWant().status === "active";
     const rustActive = this.rustWant().status === "active";
-    if (!barkeeperActive && !rustActive) return null;
+    const calActive = this.calWant().status === "active";
+    if (!barkeeperActive && !rustActive && !calActive) return null;
     this.data.craft.craftWantNailNudgeShown = true;
     this.save();
     return "A nail kit from the Workshop would finish the porch fast.";
@@ -2512,6 +2579,80 @@ class GameStateStore {
     };
     this.save();
     return "Barkeeper want cleared";
+  }
+
+  /** DEBUG: accept + force layout-complete (needs Cal cabin; places Well if missing). */
+  debugForceCalWantComplete(): string {
+    if (!this.isCalSettled()) {
+      const settle = this.debugForceCalSettle();
+      if (!this.isCalSettled()) return settle;
+    }
+    const cabin = this.data.placements.find((p) => p.buildingId === "cals_cabin");
+    if (!cabin) return "No Cal cabin.";
+    let well = this.data.placements.find((p) => p.buildingId === "well");
+    if (!well || (well.phase ?? "complete") !== "complete") {
+      const spot = this.debugFindWellNearCalCabin(cabin);
+      if (!spot) return "No free tile for Well near Cal's cabin.";
+      this.data.placements = this.data.placements.filter(
+        (p) => p.buildingId !== "well",
+      );
+      this.data.placements.push({
+        id: this.data.nextPlacementId++,
+        buildingId: "well",
+        gx: spot.gx,
+        gy: spot.gy,
+        rotation: 0,
+      });
+    } else if (!isCalWellLayoutMet(this.data.placements)) {
+      const spot = this.debugFindWellNearCalCabin(cabin);
+      if (spot) {
+        well.gx = spot.gx;
+        well.gy = spot.gy;
+      }
+    }
+    this.data.residentWants.cal = {
+      wantId: CAL_WANT_ID,
+      status: "satisfied",
+      rewarded: true,
+    };
+    this.recomputeProsperity({ persist: false });
+    this.save();
+    return "Cal want complete · well by the porch";
+  }
+
+  debugClearCalWant(): string {
+    this.data.residentWants.cal = {
+      wantId: CAL_WANT_ID,
+      status: "idle",
+    };
+    this.save();
+    return "Cal want cleared";
+  }
+
+  private debugFindWellNearCalCabin(
+    cabin: PlacedBuilding,
+  ): { gx: number; gy: number } | null {
+    const { w, h } = this.footprintFor(cabin.buildingId, cabin.rotation);
+    const candidates: Array<{ gx: number; gy: number }> = [
+      { gx: cabin.gx + w, gy: cabin.gy + h - 1 },
+      { gx: cabin.gx - 1, gy: cabin.gy },
+      { gx: cabin.gx, gy: cabin.gy + h },
+      { gx: cabin.gx + w - 1, gy: cabin.gy - 1 },
+      { gx: cabin.gx + w, gy: cabin.gy },
+      { gx: cabin.gx - 1, gy: cabin.gy + h - 1 },
+    ];
+    for (const c of candidates) {
+      if (this.canPlace("well", c.gx, c.gy) === null) return c;
+    }
+    // Wider search ring around cabin
+    for (let dy = -2; dy <= h + 1; dy++) {
+      for (let dx = -2; dx <= w + 1; dx++) {
+        const gx = cabin.gx + dx;
+        const gy = cabin.gy + dy;
+        if (this.canPlace("well", gx, gy) === null) return { gx, gy };
+      }
+    }
+    return null;
   }
 
   private debugFindWellNearSaloon(
@@ -4414,6 +4555,7 @@ class GameStateStore {
     );
     this.data.npcs.metCal = false;
     this.data.npcs.sawCalToast = false;
+    delete this.data.residentWants.cal;
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
@@ -4426,6 +4568,47 @@ class GameStateStore {
    */
   seedCalPlaytest(): { spawnX: number; spawnY: number } {
     this.debugForceCalSettle();
+    const cabin = this.data.placements.find((p) => p.buildingId === "cals_cabin");
+    if (cabin) {
+      const { w, h } = this.footprintFor(cabin.buildingId, cabin.rotation);
+      const spawn = preferredDoorSpawnTile(
+        cabin.gx,
+        cabin.gy,
+        w,
+        h,
+        cabin.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /**
+   * Try Live (?calwant=1): Cal settled + cabin, want idle, Day porch pin.
+   * Well removed when already in range so player places near the cabin.
+   */
+  seedCalWantPlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceCalSettle();
+    this.data.residentWants.cal = {
+      wantId: CAL_WANT_ID,
+      status: "idle",
+    };
+    // Keep Well out of Cal radius so Ask → Accept → place is the beat
+    if (isCalWellLayoutMet(this.data.placements)) {
+      this.data.placements = this.data.placements.filter(
+        (p) => p.buildingId !== "well",
+      );
+    }
+    // Mats so Mae → Build → Well is reachable without a Forest trip
+    this.seedAllMaterials(40);
+    this.save();
     const cabin = this.data.placements.find((p) => p.buildingId === "cals_cabin");
     if (cabin) {
       const { w, h } = this.footprintFor(cabin.buildingId, cabin.rotation);

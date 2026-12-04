@@ -181,8 +181,14 @@ export class BootScene extends Phaser.Scene {
     }
     // ?cal=1 — WES-100: Saloon + Rust + Cal settled; Eve pin for Saloon Regulars
     const startCal = params.get("cal") === "1";
+    // ?calwant=1 — Cal soft multi-want: settled + idle want, Day porch
+    const startCalWant = params.get("calwant") === "1";
     let calSpawn: { spawnX: number; spawnY: number } | null = null;
-    if (startCal) {
+    let calWantSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startCalWant) {
+      calWantSpawn = GameState.seedCalWantPlaytest();
+      setTownPeriodOverride("day");
+    } else if (startCal) {
       calSpawn = GameState.seedCalPlaytest();
       setTownPeriodOverride("evening");
     }
@@ -266,6 +272,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: caravanPathSpawn.spawnX,
           spawnY: caravanPathSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startCalWant && calWantSpawn) {
+        this.scene.start("Town", {
+          spawnX: calWantSpawn.spawnX,
+          spawnY: calWantSpawn.spawnY,
           skipHeal: true,
         });
         return;

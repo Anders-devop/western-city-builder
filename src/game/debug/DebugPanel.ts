@@ -452,6 +452,9 @@ class DebugPanel {
     // Immigrant wants v1 — barkeeper Well layout + porch lantern
     addBtn("Want: complete", 0x3a4a2a, () => this.forceBarkeeperWant());
     addBtn("Want: clear", 0x4a3028, () => this.clearBarkeeperWant());
+    // Soft multi-want — Cal Well near cabin
+    addBtn("Cal want: complete", 0x3a4a3a, () => this.forceCalWant());
+    addBtn("Cal want: clear", 0x4a3430, () => this.clearCalWant());
     // WES-87 soft prosperity — show score / force Settled / recompute
     addBtn("Prosper: status", 0x3a4a38, () => this.prosperityStatus());
     addBtn("Prosper: Settled", 0x2a4a3a, () => this.forceProsperity(45));
@@ -600,6 +603,20 @@ class DebugPanel {
 
   private clearBarkeeperWant(): void {
     const msg = GameState.debugClearBarkeeperWant();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceCalWant(): void {
+    const msg = GameState.debugForceCalWantComplete();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private clearCalWant(): void {
+    const msg = GameState.debugClearCalWant();
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);
