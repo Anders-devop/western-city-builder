@@ -47,6 +47,10 @@ export class BootScene extends Phaser.Scene {
     if (params.get("barkeeper") === "done") {
       GameState.debugForceBarkeeperSettled();
     }
+    // ?routines=1 settles Mae hut + ops specialists for job×period Try Live (WES-89)
+    if (params.get("routines") === "1") {
+      GameState.seedNpcJobRoutines();
+    }
     // ?period=evening|night|day — jump the town clock (barkeeper is indoors Eve/Night)
     const periodParam = params.get("period");
     if (
@@ -55,6 +59,9 @@ export class BootScene extends Phaser.Scene {
       periodParam === "night"
     ) {
       setTownPeriodOverride(periodParam);
+    } else if (params.get("routines") === "1") {
+      // Default Day so outdoor yard work is the first read
+      setTownPeriodOverride("day");
     }
     this.makeTextures();
 
@@ -107,6 +114,8 @@ export class BootScene extends Phaser.Scene {
     const startFireTalk = params.get("fireTalk") === "1";
     // ?homestead=1 — Campfire + Homestead; spawn at the door for bed Rest Try Live
     const startHomestead = params.get("homestead") === "1";
+    // ?routines=1 — spawn mid-town for Day outdoor worker read
+    const startRoutines = params.get("routines") === "1";
     if (startWanted) {
       GameState.debugSeedWantedReady();
     }
@@ -118,6 +127,11 @@ export class BootScene extends Phaser.Scene {
     let homesteadSpawn: { spawnX: number; spawnY: number } | null = null;
     if (startHomestead) {
       homesteadSpawn = GameState.seedHomesteadRest();
+    }
+    let routinesSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startRoutines) {
+      // Seed already ran above; only need spawn coords
+      routinesSpawn = { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
     }
     this.input.once("pointerdown", () => {
       // First gesture unlocks Web Audio on mobile browsers
@@ -166,6 +180,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: homesteadSpawn.spawnX,
           spawnY: homesteadSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startRoutines && routinesSpawn) {
+        this.scene.start("Town", {
+          spawnX: routinesSpawn.spawnX,
+          spawnY: routinesSpawn.spawnY,
           skipHeal: true,
         });
         return;

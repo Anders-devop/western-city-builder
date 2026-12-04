@@ -6,8 +6,9 @@
  * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
  * Barkeeper (settled, Eve/Night): Board trade — buy food/drinks for soft mats.
  * Sip at the bar prop stays a separate free soft heal.
- * Workshop: smith at the anvil Eve/Night when settled (Mae-parity routine).
- * Trading Post: trader at the counter Eve/Night when settled (Mae-parity routine).
+ * Workshop: smith at the anvil Eve/Night when settled (job×period routine).
+ * Trading Post: trader at the counter Eve/Night when settled (job×period routine).
+ * Schedules: systems/npcRoutines.ts — Day outdoor work / Eve+Night indoor.
  * NPC talk / barkeeper Board beat Bar A (prefs / D4 UI).
  */
 
@@ -216,7 +217,7 @@ export class InteriorScene extends Phaser.Scene {
         .setDepth(8);
     }
 
-    // Barkeeper: Eve+Night inside Saloon (Mae parity) when settled
+    // Barkeeper: Eve+Night inside Saloon (job table) when settled
     // Stand slightly behind the bar so Sip (bar prop) and trade stay separate A targets.
     this.barkeeperPresent =
       this.buildingId === "saloon" &&
