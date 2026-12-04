@@ -14,7 +14,7 @@ import {
   footprintTiles,
   inBounds,
   isBorder,
-  isReservedPortal,
+  isReservedTownProp,
   TILE,
 } from "../data/townGrid";
 import type { BuildingId } from "../data/buildings";
@@ -248,7 +248,7 @@ export class TownResident {
       for (let gx = anchor.gx - radius; gx < anchor.gx + w + radius; gx++) {
         if (!inBounds(gx, gy)) continue;
         if (isBorder(gx, gy)) continue;
-        if (isReservedPortal(gx, gy)) continue;
+        if (isReservedTownProp(gx, gy)) continue;
         if (this.isOnAnchorTile(gx, gy)) continue;
         if (GameState.isBuildingTile(gx, gy)) continue;
         const cheb = Math.max(

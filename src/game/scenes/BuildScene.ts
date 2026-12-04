@@ -34,7 +34,7 @@ import {
   MAP_W,
   footprintTiles,
   isBorder,
-  isReservedPortal,
+  isReservedTownProp,
 } from "../data/townGrid";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
@@ -353,7 +353,7 @@ export class BuildScene extends Phaser.Scene {
         const py = GRID_OY + y * GRID + GRID / 2;
         let color = (x + y) % 2 === 0 ? 0xb89a6a : 0x8a6e45;
         if (isBorder(x, y)) color = 0x3d2a1a;
-        if (isReservedPortal(x, y)) color = 0xd4a017;
+        if (isReservedTownProp(x, y)) color = 0xd4a017;
         this.add
           .rectangle(px, py, GRID - 1, GRID - 1, color, 1)
           .setStrokeStyle(1, 0x000000, 0.2);

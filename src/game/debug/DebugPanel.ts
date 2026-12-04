@@ -250,8 +250,17 @@ class DebugPanel {
     // D3 Regular — settle cabin / clear for passers-by checks
     addBtn("Rust: settle", 0x5a4828, () => this.forceRust());
     addBtn("Rust: clear", 0x4a3020, () => this.clearRust());
+    // D6 Wanted board — pin ore haul + seed canyon mats
+    addBtn("Wanted: ready", 0x5a3a28, () => this.seedWanted());
 
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+  }
+
+  private seedWanted(): void {
+    const msg = GameState.debugSeedWantedReady();
+    this.flash(msg);
+    this.closePanel();
+    this.hooks.onRefresh?.();
   }
 
   private forceLure(): void {

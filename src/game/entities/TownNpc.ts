@@ -10,7 +10,7 @@ import {
   footprintTiles,
   inBounds,
   isBorder,
-  isReservedPortal,
+  isReservedTownProp,
   MAP_H,
   MAP_W,
   TILE,
@@ -208,7 +208,7 @@ export class TownNpc {
       for (let gx = hut.gx - radius; gx < hut.gx + w + radius; gx++) {
         if (!inBounds(gx, gy)) continue;
         if (isBorder(gx, gy)) continue;
-        if (isReservedPortal(gx, gy)) continue;
+        if (isReservedTownProp(gx, gy)) continue;
         if (this.isOnHutTile(gx, gy)) continue;
         if (GameState.isBuildingTile(gx, gy)) continue;
         const cheb = Math.max(
@@ -227,7 +227,7 @@ export class TownNpc {
     for (let gy = 3; gy <= MAP_H - 4; gy++) {
       for (let gx = 3; gx <= MAP_W - 4; gx++) {
         if (isBorder(gx, gy)) continue;
-        if (isReservedPortal(gx, gy)) continue;
+        if (isReservedTownProp(gx, gy)) continue;
         if (GameState.isBuildingTile(gx, gy)) continue;
         out.push({ gx, gy });
       }

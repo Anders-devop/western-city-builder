@@ -295,6 +295,32 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
+    // D6 Wanted board — post + two scrap papers (no letter tags)
+    if (!this.textures.exists("prop-wanted")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Post
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(18, 8, 5, 36);
+      // Crossbar
+      g.fillStyle(0x6b4528, 1);
+      g.fillRect(6, 10, 28, 4);
+      // Paper scraps (cream + brass pin dots)
+      g.fillStyle(0xf3e6d0, 1);
+      g.fillRoundedRect(4, 16, 14, 18, 2);
+      g.fillRoundedRect(20, 18, 14, 16, 2);
+      g.fillStyle(Theme.accent, 1);
+      g.fillRect(9, 18, 3, 3);
+      g.fillRect(25, 20, 3, 3);
+      // Tiny ink lines (not letters)
+      g.lineStyle(1, 0x2e2118, 0.55);
+      g.lineBetween(7, 24, 15, 24);
+      g.lineBetween(7, 28, 14, 28);
+      g.lineBetween(23, 26, 31, 26);
+      g.lineBetween(23, 30, 30, 30);
+      g.generateTexture("prop-wanted", 36, 44);
+      g.destroy();
+    }
+
     if (!this.textures.exists("icon-hammer")) {
       const g = this.make.graphics({ x: 0, y: 0 });
       // Handle

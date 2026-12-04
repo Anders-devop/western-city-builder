@@ -17,6 +17,7 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
    - Press **A** (or Space) near:
      - **Foreman Mae** (wanders the town) — RPG talk: empty-town greetings push Forest → Campfire; then you choose what to ask (how to play / what to build / open the **Build yard**). Until the fire is up, other landmarks stay locked.
      - **Campfire** (once built — glowing walkable pad) — full HP heal and clears any status. Press **A** beside it or walk onto it. No free starter fire; no weak +5 heal just for returning to town.
+     - **Wanted board** (wooden post with scrap papers, near the Cave gate) — pin a soft canyon job (ore/scrap/relic haul or Dustjaw depth), run the Cave, turn in at the board for a town payout. Gives a clear reason to dive vs only foraging the Forest.
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT. Floors **3 / 5 / 7** are depth milestones with a boss-lite fight and a relic cache. After a clear: **Leave** (town) or **Continue** (next floor, same HP, stacking loot bonus). Local fog of war + explored minimap; a **floor map** scrap unlocks the full minimap only.
      - **Doors** on enterable buildings (**Mae's Foreman Hut**, **Frontier Saloon**, **Stash Shed**) — press **A** beside the building (look for the **IN** mark) to step into a simple interior; **OUT** / **A** returns you to the same spot in town.
