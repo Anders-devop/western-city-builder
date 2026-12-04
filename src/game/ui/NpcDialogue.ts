@@ -54,8 +54,8 @@ function isAskElseChoice(label: string): boolean {
 
 /**
  * Cap Board choices at MAX_CHOICES without dropping the exit row.
- * Prefer shedding "Ask something else" before content (lure / improve / yard)
- * so Goodbye / Never mind stays one tap away — never buried behind re-open.
+ * Prefer shedding Ask-else → lure → how-to before Build / town report /
+ * improve so Goodbye / Never mind stays one tap away.
  */
 function capChoices(options: MenuOption[]): MenuOption[] {
   if (options.length <= MAX_CHOICES) return options;
@@ -63,10 +63,15 @@ function capChoices(options: MenuOption[]): MenuOption[] {
   const exit = options.find((o) => isExitChoice(o.label));
   const rest = options.filter((o) => !isExitChoice(o.label));
 
-  if (rest.length >= MAX_CHOICES) {
-    const askIdx = rest.findIndex((o) => isAskElseChoice(o.label));
-    if (askIdx >= 0) rest.splice(askIdx, 1);
-  }
+  const shedFirst = (pred: (label: string) => boolean): void => {
+    if (rest.length < MAX_CHOICES) return;
+    const idx = rest.findIndex((o) => pred(o.label));
+    if (idx >= 0) rest.splice(idx, 1);
+  };
+
+  shedFirst((l) => isAskElseChoice(l));
+  shedFirst((l) => l.includes("Who might move in"));
+  shedFirst((l) => l.includes("How do I play"));
 
   const kept = rest.slice(0, exit ? MAX_CHOICES - 1 : MAX_CHOICES);
   return exit ? [...kept, exit] : kept;
@@ -265,6 +270,7 @@ export class NpcDialogue {
 
     this.body.setText(body);
     // Cap at 5 rows: when Improve is unlocked, How-to lives on suggestion page.
+    // WES-87 town report is first-class (player-pulled; never overnight summary).
     const opts: MenuOption[] = [];
     const canImprove = upgradeTalkUnlocked();
     if (!canImprove) {
@@ -273,6 +279,10 @@ export class NpcDialogue {
         run: () => this.showHowToPlay(),
       });
     }
+    opts.push({
+      label: "› How's the town?",
+      run: () => this.showTownReport(),
+    });
     opts.push({
       label: "› What should I build next?",
       run: () => this.showSuggestion(),
@@ -302,6 +312,26 @@ export class NpcDialogue {
       },
     );
     this.setOptions(capChoices(opts));
+  }
+
+  /** WES-87 — soft prosperity Board (never a sleep / overnight report). */
+  private showTownReport(): void {
+    GameState.recomputeProsperity({ persist: true });
+    this.body.setText(GameState.maeTownReportText());
+    this.setOptions([
+      {
+        label: "› What should I build next?",
+        run: () => this.showSuggestion(),
+      },
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    ]);
   }
 
   private showHowToPlay(): void {
@@ -337,6 +367,10 @@ export class NpcDialogue {
     const lines = [`Mae: ${suggest}`, forage ? `\n\nMae: ${forage}` : ""];
     this.body.setText(lines.join(""));
     const opts: MenuOption[] = [
+      {
+        label: "› How's the town?",
+        run: () => this.showTownReport(),
+      },
       {
         label: "› How do I play?",
         run: () => this.showHowToPlay(),

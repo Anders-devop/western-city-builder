@@ -17,6 +17,7 @@ import {
 } from "../data/materials";
 import { GameState } from "../GameState";
 import { evaluateLure, openSiteStatuses } from "./lureAdvisor";
+import { prosperityAdvisorNudge } from "./prosperity";
 
 /** Prefer these early rebuilds — campfire is always first; pad after fire. */
 const STARTER_ORDER: BuildingId[] = [
@@ -215,6 +216,17 @@ export function buildAdvice(): BuildAdvice {
       "Need more canyon haul? Push a Cave floor or two — ore, relics, and deep scrap don't grow in the sagebrush.";
   } else if (scrapTip && GameState.data.blueprints.unlocked.length > 0) {
     forageNudge = scrapTip;
+  }
+
+  // WES-87: soft prosperity nudge only while still Dust (< Stirring)
+  const prosperTip = prosperityAdvisorNudge(GameState.prosperityScore());
+  if (prosperTip && !forageNudge && hasFire) {
+    forageNudge = prosperTip;
+  } else if (prosperTip && hasFire && suggestText && !constructing && !plantedSite) {
+    // Append one short line when Build advice is quiet on mats
+    if (!suggestText.includes("Dust") && GameState.prosperityScore() < 20) {
+      suggestText = `${suggestText} ${prosperTip}`;
+    }
   }
 
   return { howToPlay, suggestId, suggestText, forageNudge };

@@ -186,6 +186,13 @@ export class BootScene extends Phaser.Scene {
       calSpawn = GameState.seedCalPlaytest();
       setTownPeriodOverride("evening");
     }
+    // ?prosper=1 — WES-87: roads + both cabins + satisfied want ≥ Settled; Day Mae
+    const startProsper = params.get("prosper") === "1";
+    let prosperSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startProsper) {
+      prosperSpawn = GameState.seedProsperityPlaytest();
+      setTownPeriodOverride("day");
+    }
     // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
     const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
@@ -245,6 +252,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: calSpawn.spawnX,
           spawnY: calSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startProsper && prosperSpawn) {
+        this.scene.start("Town", {
+          spawnX: prosperSpawn.spawnX,
+          spawnY: prosperSpawn.spawnY,
           skipHeal: true,
         });
         return;
