@@ -22,6 +22,7 @@ import {
   type MilestoneDef,
 } from "../data/dungeonDepth";
 import { Player } from "../entities/Player";
+import { followPlayerInWorld } from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
@@ -219,8 +220,7 @@ export class DungeonScene extends Phaser.Scene {
     const worldW = map.width * TILE;
     const worldH = map.height * TILE;
     this.physics.world.setBounds(0, 0, worldW, worldH);
-    this.cameras.main.setBounds(0, 0, worldW, worldH);
-    this.cameras.main.startFollow(this.player, true, 0.15, 0.15);
+    followPlayerInWorld(this, this.player, worldW, worldH);
 
     this.physics.add.collider(this.player, this.walls);
     this.physics.add.collider(this.enemies, this.walls);
