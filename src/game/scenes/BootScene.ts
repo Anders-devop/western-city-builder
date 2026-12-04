@@ -54,6 +54,12 @@ export class BootScene extends Phaser.Scene {
     if (params.get("barkeeper") === "done") {
       GameState.debugForceBarkeeperSettled();
     }
+    // ?tradershop=1 — finished Trading Post + settled trader + soft mats (WES-98)
+    const startTraderShop = params.get("tradershop") === "1";
+    let traderShopSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startTraderShop) {
+      traderShopSpawn = GameState.seedTraderShopPlaytest();
+    }
     // ?routines=1 settles Mae hut + ops specialists for job×period Try Live (WES-89)
     if (params.get("routines") === "1") {
       GameState.seedNpcJobRoutines();
@@ -66,6 +72,9 @@ export class BootScene extends Phaser.Scene {
       periodParam === "night"
     ) {
       setTownPeriodOverride(periodParam);
+    } else if (startTraderShop) {
+      // Default Eve so the Post counter shop is the first indoor read
+      setTownPeriodOverride("evening");
     } else if (params.get("routines") === "1") {
       // Default Day so outdoor yard work is the first read
       setTownPeriodOverride("day");
@@ -213,6 +222,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: wantSpawn.spawnX,
           spawnY: wantSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startTraderShop && traderShopSpawn) {
+        this.scene.start("Town", {
+          spawnX: traderShopSpawn.spawnX,
+          spawnY: traderShopSpawn.spawnY,
           skipHeal: true,
         });
         return;
