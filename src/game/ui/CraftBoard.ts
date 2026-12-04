@@ -1,7 +1,7 @@
 /**
- * Smith Craft Board (WES-99) — convert Cave mats into short run buffs.
+ * Smith Craft Board — Canyon mats → tools as a tap-to-craft image tile grid.
  * Same D1 Board chrome as Mae / Barkeeper / Trader / Wanted.
- * Opens on floating A when the settled smith is present (Day porch or Eve anvil).
+ * Opens from Smith Board › Craft (Day porch or Eve anvil).
  */
 
 import Phaser from "phaser";
@@ -9,8 +9,9 @@ import { canAfford, formatMissingMaterials } from "../data/materials";
 import {
   CRAFT_HOME_IDS,
   CRAFT_OTHER_IDS,
+  craftIconKey,
   craftRecipesFor,
-  formatCraftCost,
+  formatCraftCostShort,
   type CraftRecipe,
 } from "../data/craftBench";
 import { GameState } from "../GameState";
@@ -31,31 +32,57 @@ interface MenuOption {
   emphasize?: boolean;
 }
 
-/** Home: 4 crafts + Other + Walk · Other page: kits + Back + Walk */
-const MAX_CHOICES = 6;
+interface CraftTileView {
+  root: Phaser.GameObjects.Container;
+  plate: Phaser.GameObjects.Rectangle;
+  rim: Phaser.GameObjects.Rectangle;
+  icon: Phaser.GameObjects.Image;
+  cost: Phaser.GameObjects.Text;
+  hit: Phaser.GameObjects.Rectangle;
+}
+
+/** Footer text rows only (Other / Back / Walk) — crafts are tiles. */
+const MAX_FOOTER = 3;
+const TILE_W = 88;
+const TILE_H = 84;
+const TILE_GAP_X = 12;
+const TILE_GAP_Y = 10;
+const TILE_COLS = 2;
 
 export class CraftBoard {
+  private readonly scene: Phaser.Scene;
   private root: Phaser.GameObjects.Container;
   private body!: Phaser.GameObjects.Text;
   private optionTexts: Phaser.GameObjects.Text[] = [];
+  private tiles: CraftTileView[] = [];
   private open = false;
   private onDone: ((result: CraftBoardResult) => void) | null = null;
   private lastResult: CraftBoardResult = "close";
+  private page: "home" | "other" = "home";
+  private selectedId: string | null = null;
 
   private readonly panelW: number;
   private readonly panelH: number;
+  private readonly panelX: number;
+  private readonly panelY: number;
   private readonly cx: number;
   private readonly cy: number;
-  private readonly optionsTop: number;
+  private readonly gridTop: number;
+  private readonly footerTop: number;
 
   constructor(scene: Phaser.Scene) {
+    this.scene = scene;
     const { width, height } = scene.scale;
     const depth = 1100;
     this.panelW = Math.min(width - SCREEN_MARGIN * 2, 340);
-    this.panelH = Math.min(400, height - 180);
+    // Tall enough for body + 2×2 tiles + ≤2 footer rows on 390×780
+    this.panelH = Math.min(420, height - 160);
     this.cx = width / 2;
-    this.cy = Math.min(height * 0.38, height - this.panelH / 2 - 100);
-    this.optionsTop = this.cy + this.panelH / 2 - 48;
+    this.cy = Math.min(height * 0.4, height - this.panelH / 2 - 96);
+    this.panelX = this.cx - this.panelW / 2;
+    this.panelY = this.cy - this.panelH / 2;
+    this.gridTop = this.panelY + BOARD_HEADER_H + 52;
+    this.footerTop = this.panelY + this.panelH - 36;
 
     this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
     this.root.setVisible(false);
@@ -68,11 +95,9 @@ export class CraftBoard {
       /* swallow */
     });
 
-    const panelX = this.cx - this.panelW / 2;
-    const panelY = this.cy - this.panelH / 2;
     const chrome = drawBoardChrome(scene, {
-      x: panelX,
-      y: panelY,
+      x: this.panelX,
+      y: this.panelY,
       width: this.panelW,
       height: this.panelH,
       depth: 0,
@@ -88,7 +113,7 @@ export class CraftBoard {
       .setScrollFactor(0);
 
     const title = scene.add
-      .text(panelX + 14, panelY + 7, "CRAFT", {
+      .text(this.panelX + 14, this.panelY + 7, "CRAFT", {
         fontFamily: Fonts.display,
         fontSize: "16px",
         color: Theme.ink,
@@ -97,11 +122,11 @@ export class CraftBoard {
       .setScrollFactor(0);
 
     this.body = scene.add
-      .text(panelX + 14, panelY + BOARD_HEADER_H + 10, "", {
+      .text(this.panelX + 14, this.panelY + BOARD_HEADER_H + 8, "", {
         fontFamily: Fonts.body,
         fontSize: "13px",
         color: Theme.ink,
-        lineSpacing: 5,
+        lineSpacing: 4,
         wordWrap: { width: this.panelW - 28 },
       })
       .setOrigin(0, 0)
@@ -109,14 +134,19 @@ export class CraftBoard {
 
     this.root.add([dim, chrome, panelHit, title, this.body]);
 
-    for (let i = 0; i < MAX_CHOICES; i++) {
+    // Pre-build up to 6 tile slots (2×3) — home uses 4, Other uses 1
+    for (let i = 0; i < 6; i++) {
+      this.tiles.push(this.makeTileSlot());
+    }
+
+    for (let i = 0; i < MAX_FOOTER; i++) {
       const t = scene.add
-        .text(this.cx, this.optionsTop, "", {
+        .text(this.cx, this.footerTop, "", {
           fontFamily: Fonts.body,
           fontSize: "13px",
           color: Theme.ink,
           backgroundColor: Theme.panelRaisedCss,
-          padding: { x: 12, y: 8 },
+          padding: { x: 12, y: 7 },
           align: "center",
           wordWrap: { width: this.panelW - 40 },
         })
@@ -137,6 +167,7 @@ export class CraftBoard {
     this.onDone = onDone;
     this.open = true;
     this.lastResult = "close";
+    this.selectedId = null;
     this.root.setVisible(true);
     this.showHome();
   }
@@ -145,6 +176,7 @@ export class CraftBoard {
     this.open = false;
     this.onDone = null;
     this.clearOptions();
+    this.hideTiles();
     this.root.setVisible(false);
   }
 
@@ -152,178 +184,188 @@ export class CraftBoard {
     this.root.destroy(true);
   }
 
-  private recipeStatusLine(r: CraftRecipe): string {
-    const costTxt = formatCraftCost(r.cost);
-    const kits =
-      r.effect === "wallLantern"
-        ? ` · kits ${GameState.wallLanternKitCount()}`
-        : "";
-    const owned =
-      r.effect === "pocketWatch" && GameState.hasPocketWatch()
-        ? " · owned"
-        : GameState.craftEffectArmed(r.effect) && r.effect !== "wallLantern"
-          ? " · armed"
-          : kits;
-    const afford = canAfford(GameState.data.inventory, r.cost)
-      ? "ready"
-      : "short";
-    return `· ${r.title} — ${costTxt} (${afford}${owned})`;
+  private makeTileSlot(): CraftTileView {
+    const plate = this.scene.add
+      .rectangle(0, 0, TILE_W, TILE_H, Theme.panelRaised, 1)
+      .setStrokeStyle(2, Theme.inkMuted, 0.55)
+      .setScrollFactor(0);
+    const rim = this.scene.add
+      .rectangle(0, 0, TILE_W + 4, TILE_H + 4, Theme.accent, 0)
+      .setStrokeStyle(2, Theme.accent, 0)
+      .setScrollFactor(0);
+    const icon = this.scene.add
+      .image(0, -10, "icon-craft-torch")
+      .setDisplaySize(40, 40)
+      .setScrollFactor(0);
+    const cost = this.scene.add
+      .text(0, 28, "", {
+        fontFamily: Fonts.body,
+        fontSize: "11px",
+        color: Theme.inkMutedCss,
+        align: "center",
+        wordWrap: { width: TILE_W - 8 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0);
+    // Invisible hit ≥44px for phone taps
+    const hit = this.scene.add
+      .rectangle(0, 0, Math.max(TILE_W, 48), Math.max(TILE_H, 48), Theme.bg, 0.001)
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0);
+    const root = this.scene.add.container(0, 0, [rim, plate, icon, cost, hit]);
+    root.setVisible(false).setScrollFactor(0);
+    this.root.add(root);
+    return { root, plate, rim, icon, cost, hit };
   }
 
   private showHome(): void {
-    const home = craftRecipesFor(CRAFT_HOME_IDS);
-    const lines = home.map((r) => this.recipeStatusLine(r)).join("\n");
-
-    this.body.setText(
-      `Smith: Canyon mats make tools.\nForest wood alone won't cut it.\n\n${lines}`,
-    );
-
-    const opts: MenuOption[] = home.map((recipe) => ({
-      label: `› ${recipe.title}`,
-      run: () => this.showRecipe(recipe, "home"),
-    }));
-    opts.push({
-      label: "› Other crafts",
-      run: () => this.showOther(),
-    });
-    opts.push({
-      label: "› Walk away",
-      run: () => this.finish(this.lastResult),
-      muted: true,
-    });
-    this.setOptions(opts.slice(0, MAX_CHOICES));
+    this.page = "home";
+    this.selectedId = null;
+    this.body.setText("Smith: Canyon mats → tools.\nTap a tile to craft.");
+    this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
+    this.setOptions([
+      {
+        label: "› Other crafts",
+        run: () => this.showOther(),
+      },
+      {
+        label: "› Walk away",
+        run: () => this.finish(this.lastResult),
+        muted: true,
+      },
+    ]);
   }
 
   private showOther(): void {
-    const other = craftRecipesFor(CRAFT_OTHER_IDS);
-    const lines = other.map((r) => this.recipeStatusLine(r)).join("\n");
-    this.body.setText(
-      `More forge work.\nWall lanterns hang in the Cave.\n\n${lines}`,
-    );
-    const opts: MenuOption[] = other.map((recipe) => ({
-      label: `› ${recipe.title}`,
-      run: () => this.showRecipe(recipe, "other"),
-    }));
-    opts.push({
-      label: "› Back",
-      run: () => this.showHome(),
-    });
-    opts.push({
-      label: "› Walk away",
-      run: () => this.finish(this.lastResult),
-      muted: true,
-    });
-    this.setOptions(opts.slice(0, MAX_CHOICES));
+    this.page = "other";
+    this.selectedId = null;
+    this.body.setText("More forge work.\nWall lanterns hang in the Cave.");
+    this.renderTileGrid(craftRecipesFor(CRAFT_OTHER_IDS));
+    this.setOptions([
+      {
+        label: "› Back",
+        run: () => this.showHome(),
+      },
+      {
+        label: "› Walk away",
+        run: () => this.finish(this.lastResult),
+        muted: true,
+      },
+    ]);
   }
 
-  private showRecipe(
-    recipe: CraftRecipe,
-    back: "home" | "other" = "home",
-  ): void {
-    const goBack = () => (back === "other" ? this.showOther() : this.showHome());
-    const costTxt = formatCraftCost(recipe.cost);
-    const afford = canAfford(GameState.data.inventory, recipe.cost);
-    const ownedWatch =
-      recipe.effect === "pocketWatch" && GameState.hasPocketWatch();
-    const armed =
-      recipe.effect !== "wallLantern" && GameState.craftEffectArmed(recipe.effect);
-    const kitLine =
-      recipe.effect === "wallLantern"
-        ? `\nKits in pack: ${GameState.wallLanternKitCount()}`
-        : "";
-
-    this.body.setText(
-      `${recipe.title}\n\n${recipe.blurb}\n\nPay: ${costTxt}\n${recipe.effectLine}${kitLine}${
-        ownedWatch
-          ? "\nYou already carry a watch."
-          : armed
-            ? "\nAlready armed — crafting again refreshes it."
-            : ""
-      }\n\n${
-        ownedWatch
-          ? "Nothing more to forge here."
-          : afford
-            ? "You've got the mats."
-            : "Short on canyon mats for this one."
-      }`,
-    );
-
-    const opts: MenuOption[] = [];
-    if (ownedWatch) {
-      opts.push({
-        label: "› Already own",
-        muted: true,
-        run: () => goBack(),
-      });
-    } else if (afford) {
-      opts.push({
-        label: `› Craft · ${costTxt}`,
-        emphasize: true,
-        run: () => {
-          const result = GameState.craftAtSmith(recipe.id);
-          if (!result.ok) {
-            this.body.setText(result.message);
-            this.setOptions([
-              {
-                label: "› Back",
-                run: () => goBack(),
-              },
-            ]);
-            return;
-          }
-          this.lastResult = "crafted";
-          this.body.setText(`Done.\n\n${result.toast}`);
-          this.setOptions([
-            {
-              label: "› Craft more",
-              run: () => goBack(),
-            },
-            {
-              label: "› Walk away",
-              run: () => this.finish("crafted"),
-              muted: true,
-            },
-          ]);
-        },
-      });
-    } else {
-      opts.push({
-        label: "› Can't afford",
-        muted: true,
-        run: () => {
-          this.body.setText(
-            `Short.\n\n${formatMissingMaterials(GameState.data.inventory, recipe.cost)}`,
-          );
-          this.setOptions([
-            {
-              label: "› Back",
-              run: () => goBack(),
-            },
-            {
-              label: "› Walk away",
-              run: () => this.finish(this.lastResult),
-              muted: true,
-            },
-          ]);
-        },
-      });
+  private renderTileGrid(recipes: CraftRecipe[]): void {
+    this.hideTiles();
+    const cols = TILE_COLS;
+    const rows = Math.max(1, Math.ceil(recipes.length / cols));
+    const gridW = cols * TILE_W + (cols - 1) * TILE_GAP_X;
+    const gridH = rows * TILE_H + (rows - 1) * TILE_GAP_Y;
+    const originX = this.cx - gridW / 2 + TILE_W / 2;
+    // Keep grid between body and footer; center when Other has one tile
+    const maxGridBottom = this.footerTop - 40;
+    let top = this.gridTop;
+    if (top + gridH > maxGridBottom) {
+      top = Math.max(this.panelY + BOARD_HEADER_H + 44, maxGridBottom - gridH);
     }
-    opts.push({
-      label: "› Back",
-      run: () => goBack(),
+
+    recipes.forEach((recipe, i) => {
+      const slot = this.tiles[i];
+      if (!slot) return;
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = originX + col * (TILE_W + TILE_GAP_X);
+      const y = top + TILE_H / 2 + row * (TILE_H + TILE_GAP_Y);
+      this.bindTile(slot, recipe, x, y);
     });
-    opts.push({
-      label: "› Walk away",
-      run: () => this.finish(this.lastResult),
-      muted: true,
-    });
-    this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  private bindTile(
+    slot: CraftTileView,
+    recipe: CraftRecipe,
+    x: number,
+    y: number,
+  ): void {
+    const blocked = this.isBlocked(recipe);
+    const afford = !blocked && canAfford(GameState.data.inventory, recipe.cost);
+    const muted = blocked || !afford;
+    const selected = this.selectedId === recipe.id;
+
+    slot.root.setPosition(x, y).setVisible(true);
+    slot.icon.setTexture(craftIconKey(recipe.id)).setDisplaySize(40, 40);
+    slot.icon.setAlpha(muted ? 0.4 : 1);
+    slot.cost.setText(formatCraftCostShort(recipe.cost));
+    slot.cost.setColor(muted ? "#8a7050" : Theme.inkMutedCss);
+    slot.plate.setFillStyle(Theme.panelRaised, muted ? 0.55 : 1);
+    slot.plate.setStrokeStyle(
+      2,
+      muted ? 0x5a4838 : Theme.inkMuted,
+      muted ? 0.35 : 0.55,
+    );
+    // Soft gold rim when selected (unaffordable / owned feedback)
+    slot.rim.setStrokeStyle(2, Theme.accent, selected ? 1 : 0);
+    slot.rim.setFillStyle(Theme.accent, 0);
+
+    slot.hit.removeAllListeners("pointerdown");
+    slot.hit.on("pointerdown", () => this.onTileTap(recipe));
+  }
+
+  private isBlocked(recipe: CraftRecipe): boolean {
+    return (
+      recipe.effect === "pocketWatch" && GameState.hasPocketWatch()
+    );
+  }
+
+  private onTileTap(recipe: CraftRecipe): void {
+    this.selectedId = recipe.id;
+
+    if (this.isBlocked(recipe)) {
+      this.body.setText(
+        `${recipe.title}\nAlready own — nothing more to forge.`,
+      );
+      this.refreshTilesOnly();
+      return;
+    }
+
+    if (!canAfford(GameState.data.inventory, recipe.cost)) {
+      this.body.setText(
+        `${recipe.title}\nShort — ${formatMissingMaterials(GameState.data.inventory, recipe.cost)}`,
+      );
+      this.refreshTilesOnly();
+      return;
+    }
+
+    // Single tap crafts when affordable + not blocked
+    const result = GameState.craftAtSmith(recipe.id);
+    if (!result.ok) {
+      this.body.setText(result.message);
+      this.refreshTilesOnly();
+      return;
+    }
+
+    this.lastResult = "crafted";
+    this.body.setText(`Done.\n${result.toast}`);
+    this.selectedId = recipe.id;
+    this.refreshTilesOnly();
+  }
+
+  /** Re-bind current page recipes after a craft / select (keep footer). */
+  private refreshTilesOnly(): void {
+    const ids = this.page === "other" ? CRAFT_OTHER_IDS : CRAFT_HOME_IDS;
+    this.renderTileGrid(craftRecipesFor(ids));
+  }
+
+  private hideTiles(): void {
+    for (const slot of this.tiles) {
+      slot.root.setVisible(false);
+      slot.hit.removeAllListeners("pointerdown");
+      slot.rim.setStrokeStyle(2, Theme.accent, 0);
+    }
   }
 
   private setOptions(options: MenuOption[]): void {
     this.clearOptions();
-    const rowH = 42;
-    const firstY = this.optionsTop - (options.length - 1) * rowH;
+    const rowH = 40;
+    const firstY = this.footerTop - (options.length - 1) * rowH;
     options.forEach((opt, i) => {
       const t = this.optionTexts[i];
       if (!t) return;
@@ -333,11 +375,7 @@ export class CraftBoard {
       t.removeAllListeners("pointerdown");
       t.on("pointerdown", () => opt.run());
 
-      if (
-        opt.muted ||
-        opt.label.includes("Walk away") ||
-        opt.label.includes("Can't afford")
-      ) {
+      if (opt.muted || opt.label.includes("Walk away")) {
         t.setStyle({
           backgroundColor: Theme.bgCss,
           color: Theme.inkMutedCss,
