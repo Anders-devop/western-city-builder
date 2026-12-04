@@ -351,6 +351,8 @@ class DebugPanel {
     addBtn("Lure: skip stage", 0x4a3a28, () => this.skipLureStage());
     addBtn("Lure: force finish", 0x3a4a28, () => this.forceLureFinish());
     addBtn("Lure: reset", 0x4a2a28, () => this.resetLure());
+    // Barkeeper trade — settle Saloon + mats for food/drink Board
+    addBtn("Barkeeper: settle", 0x5a4020, () => this.forceBarkeeper());
     // A2 Tier-2 improve — ops at T1 then start / finish upgrade
     addBtn("Ops T1: ready", 0x3a4a38, () => this.forceOpsT1());
     addBtn("Upgrade: start/fin", 0x2a4a38, () => this.forceUpgrade());
@@ -376,6 +378,13 @@ class DebugPanel {
 
   private forceLure(): void {
     const msg = GameState.debugForceLureReady();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceBarkeeper(): void {
+    const msg = GameState.debugForceBarkeeperSettled();
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);

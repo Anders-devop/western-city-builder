@@ -54,6 +54,15 @@ import {
   payCost,
 } from "./data/materials";
 import {
+  BARKEEPER_OFFERS,
+  CONSUMABLES,
+  CONSUMABLE_IDS,
+  consumableTotal,
+  emptyConsumables,
+  type ConsumableBag,
+  type ConsumableId,
+} from "./data/barkeeperTrade";
+import {
   depthGoalHint,
   getMilestone,
   isMilestoneFloor,
@@ -209,6 +218,11 @@ export interface SaveData {
   interiorVerbs: InteriorVerbSave;
   /** D6 Wanted scrap board — soft Cave jobs. */
   wanted: WantedSave;
+  /**
+   * Pack consumables from citizen shops (barkeeper food/drink).
+   * Count toward inventoryCap; absent on older saves → empty bag.
+   */
+  consumables: ConsumableBag;
 }
 
 /** Soft Cave jobs pinned on the town Wanted board. */
@@ -415,6 +429,7 @@ function defaultSave(): SaveData {
     npcs: defaultNpcs(),
     interiorVerbs: defaultInteriorVerbs(),
     wanted: defaultWanted(),
+    consumables: defaultConsumables(),
   };
 }
 
@@ -424,6 +439,23 @@ function defaultWanted(): WantedSave {
     deepestAtAccept: 0,
     turnIns: 0,
   };
+}
+
+function defaultConsumables(): ConsumableBag {
+  return emptyConsumables();
+}
+
+function normalizeConsumables(raw: unknown): ConsumableBag {
+  const base = defaultConsumables();
+  if (!raw || typeof raw !== "object") return base;
+  const bag = raw as Partial<ConsumableBag>;
+  const next = emptyConsumables();
+  for (const id of CONSUMABLE_IDS) {
+    const n = bag[id];
+    next[id] =
+      typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  }
+  return next;
 }
 
 function normalizeWanted(raw: unknown): WantedSave {
@@ -604,6 +636,9 @@ class GameStateStore {
         ),
         wanted: normalizeWanted(
           (v2 as SaveData & { wanted?: unknown }).wanted,
+        ),
+        consumables: normalizeConsumables(
+          (v2 as SaveData & { consumables?: unknown }).consumables,
         ),
       };
       this.recomputeMaxHp();
@@ -993,10 +1028,11 @@ class GameStateStore {
   }
 
   totalItems(): number {
-    return (Object.keys(this.data.inventory) as MaterialId[]).reduce(
+    const mats = (Object.keys(this.data.inventory) as MaterialId[]).reduce(
       (sum, k) => sum + this.data.inventory[k],
       0,
     );
+    return mats + consumableTotal(this.data.consumables);
   }
 
   gainMaterials(loot: Partial<Inventory>): Partial<Inventory> {
@@ -2272,6 +2308,114 @@ class GameStateStore {
     this.data.inventory = addLoot(this.data.inventory, { ore: 2 });
     this.save();
     return "Wanted: Ore haul pinned + 2 Ore seeded.";
+  }
+
+  /**
+   * Barkeeper shop — pay soft mats, gain a pack consumable (food / drink).
+   * Requires settled barkeeper (caller gates UI on presence).
+   */
+  buyBarkeeperGoods(
+    id: ConsumableId,
+  ): { ok: true; id: ConsumableId } | { ok: false; message: string } {
+    if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
+      return { ok: false, message: "Nobody behind the bar yet." };
+    }
+    const offer = BARKEEPER_OFFERS.find((o) => o.id === id);
+    if (!offer) return { ok: false, message: "Not on the menu." };
+    if (!canAfford(this.data.inventory, offer.cost)) {
+      return {
+        ok: false,
+        message: `Short: ${formatMissingMaterials(this.data.inventory, offer.cost)}.`,
+      };
+    }
+    const room = Math.max(0, this.inventoryCap() - this.totalItems());
+    if (room < 1) {
+      return { ok: false, message: "Pack's full — make room first." };
+    }
+    this.data.inventory = payCost(this.data.inventory, offer.cost);
+    this.data.consumables[id] = (this.data.consumables[id] ?? 0) + 1;
+    this.save();
+    return { ok: true, id };
+  }
+
+  /**
+   * Use a pack consumable for a soft heal (campfire remains full rest).
+   * Food / drink from the barkeeper — separate from free Saloon Sip.
+   */
+  useConsumable(
+    id: ConsumableId,
+  ):
+    | { ok: true; healed: number; hp: number; maxHp: number; toast: string }
+    | { ok: false; message: string } {
+    const have = this.data.consumables[id] ?? 0;
+    if (have < 1) {
+      return { ok: false, message: `No ${CONSUMABLES[id].name.toLowerCase()} in the pack.` };
+    }
+    const def = CONSUMABLES[id];
+    const { hp, maxHp } = this.data;
+    this.data.consumables[id] = have - 1;
+    if (hp >= maxHp) {
+      this.save();
+      return {
+        ok: true,
+        healed: 0,
+        hp,
+        maxHp,
+        toast: `${def.name} · already steady`,
+      };
+    }
+    const healed = Math.min(def.heal, maxHp - hp);
+    this.data.hp = hp + healed;
+    this.save();
+    return {
+      ok: true,
+      healed,
+      hp: this.data.hp,
+      maxHp,
+      toast: `${def.name} · +${healed} HP`,
+    };
+  }
+
+  /**
+   * Try Live / DEBUG: plant Saloon + settle barkeeper + soft mats for trade.
+   * Does not force Rust home — Regular rules stay independent.
+   */
+  debugForceBarkeeperSettled(): string {
+    const ready = this.debugForceLureReady();
+    void ready;
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (!saloon) return "No Saloon tile to settle.";
+    if ((saloon.phase ?? "complete") !== "complete") {
+      const err = this.beginLureConstruction(BARKEEPER_LURE);
+      if (!err) {
+        this.finishLureJob(saloon, BARKEEPER_LURE);
+        this.data.lure.jobs = this.data.lure.jobs.filter(
+          (j) => j.placementId !== saloon.id,
+        );
+      } else {
+        saloon.phase = "complete";
+        delete saloon.constructStage;
+        this.markSpecialistSettled(BARKEEPER_LURE.id);
+      }
+    } else if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
+      this.markSpecialistSettled(BARKEEPER_LURE.id);
+    }
+    // Soft mats for a few buys — leave pack headroom (seedAllMaterials ignores cap).
+    this.data.inventory = {
+      ...emptyInventory(),
+      wood: 12,
+      herbs: 16,
+      scrap: 12,
+      hide: 8,
+      ore: 6,
+      relics: 2,
+    };
+    this.data.consumables = emptyConsumables();
+    // Hurt a little so pack food/drink heals read clearly in Try Live
+    this.recomputeMaxHp();
+    this.data.hp = Math.max(1, Math.min(this.data.maxHp - 35, this.data.maxHp));
+    this.save();
+    return BARKEEPER_LURE.settledToast;
   }
 
   inventorySummary(): string {

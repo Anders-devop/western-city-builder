@@ -16,6 +16,12 @@ import Phaser from "phaser";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
 import {
+  CONSUMABLE_IDS,
+  CONSUMABLES,
+  consumableIconKey,
+  type ConsumableId,
+} from "../data/barkeeperTrade";
+import {
   MATERIALS,
   materialIconKey,
   type MaterialId,
@@ -243,15 +249,18 @@ export class Hud {
     this.panelRows = [];
   }
 
-  /** Stable signature of pack contents — capacity + per-mat counts. */
+  /** Stable signature of pack contents — capacity + mat + consumable counts. */
   private inventorySignature(): string {
-    const { inventory } = GameState.data;
+    const { inventory, consumables } = GameState.data;
     const cap = GameState.inventoryCap();
     const used = GameState.totalItems();
     const mats = (Object.keys(MATERIALS) as MaterialId[])
       .map((k) => `${k}:${inventory[k] ?? 0}`)
       .join(",");
-    return `${used}/${cap}|${mats}`;
+    const eats = CONSUMABLE_IDS.map(
+      (k) => `${k}:${consumables[k] ?? 0}`,
+    ).join(",");
+    return `${used}/${cap}|${mats}|${eats}`;
   }
 
   private refreshPanelBody(): void {
@@ -259,7 +268,7 @@ export class Hud {
     if (sig === this.panelInvSig) return;
     this.panelInvSig = sig;
 
-    const { inventory } = GameState.data;
+    const { inventory, consumables } = GameState.data;
     const cap = GameState.inventoryCap();
     const used = GameState.totalItems();
     this.panelCap.setText(`Capacity ${used}/${cap}`);
@@ -268,8 +277,9 @@ export class Hud {
     const held = (Object.keys(MATERIALS) as MaterialId[]).filter(
       (k) => inventory[k] > 0,
     );
+    const heldEats = CONSUMABLE_IDS.filter((k) => (consumables[k] ?? 0) > 0);
     const rowsTop = this.panelY + BOARD_HEADER_H + 28;
-    if (held.length === 0) {
+    if (held.length === 0 && heldEats.length === 0) {
       const empty = this.scene.add
         .text(this.panelX + 14, rowsTop, "Empty — go forage or delve.", {
           fontFamily: Fonts.body,
@@ -285,6 +295,9 @@ export class Hud {
     }
 
     let rowY = rowsTop;
+    for (const k of heldEats) {
+      rowY = this.addConsumableRow(k, consumables[k] ?? 0, rowY);
+    }
     for (const k of held) {
       const icon = this.scene.add
         .image(this.panelX + 22, rowY + 8, materialIconKey(k))
@@ -304,6 +317,49 @@ export class Hud {
       this.panelRows.push(icon, label);
       rowY += 20;
     }
+  }
+
+  /** Tap food/drink rows to soft-heal (separate from free Saloon Sip). */
+  private addConsumableRow(
+    id: ConsumableId,
+    count: number,
+    rowY: number,
+  ): number {
+    const def = CONSUMABLES[id];
+    const icon = this.scene.add
+      .image(this.panelX + 22, rowY + 8, consumableIconKey(id))
+      .setDisplaySize(16, 16)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setVisible(this.panelOpen);
+    const label = this.scene.add
+      .text(
+        this.panelX + 36,
+        rowY,
+        `${def.name}  ${count}  · tap +${def.heal}`,
+        {
+          fontFamily: Fonts.body,
+          fontSize: "13px",
+          color: Theme.ink,
+        },
+      )
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setVisible(this.panelOpen)
+      .setInteractive({ useHandCursor: true });
+    label.on("pointerdown", () => {
+      const result = GameState.useConsumable(id);
+      if (!result.ok) {
+        this.flash(result.message, 1800, { keepPanel: true });
+        return;
+      }
+      this.flash(result.toast, 1800, { keepPanel: true });
+      this.panelInvSig = "";
+      this.refreshPanelBody();
+      this.refresh();
+    });
+    this.panelRows.push(icon, label);
+    return rowY + 22;
   }
 
   /**

@@ -1178,7 +1178,9 @@ export class TownScene extends Phaser.Scene {
       return;
     }
     if (resident.recipeId === BARKEEPER_LURE.id) {
-      this.hud.flash(`${name}: Porch is open — belly up inside come evening.`);
+      this.hud.flash(
+        `${name}: Porch is open — food and drinks inside come evening.`,
+      );
     } else if (resident.recipeId === SMITH_LURE.id) {
       this.hud.flash(`${name}: Anvil's hot — step inside come evening.`);
     } else if (resident.recipeId === TRADER_LURE.id) {
