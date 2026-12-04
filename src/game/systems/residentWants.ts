@@ -105,7 +105,7 @@ export function normalizeResidentWants(raw: unknown): ResidentWantsSave {
 
 /**
  * Soft yard tiles to glow for an active layout want (no text).
- * Barkeeper: Chebyshev ring around finished Saloon.
+ * Outline ring only (Chebyshev == radius) so two wants don't flood the yard.
  */
 export function wantZoneTiles(
   placements: PlacedBuilding[],
@@ -113,24 +113,7 @@ export function wantZoneTiles(
 ): Array<{ gx: number; gy: number }> {
   const saloon = placements.find((p) => p.buildingId === "saloon");
   if (!isCompleteLandmark(saloon)) return [];
-  const { w, h } = rotatedSize(saloon!);
-  const tiles = footprintTiles(saloon!.gx, saloon!.gy, w, h);
-  const out: Array<{ gx: number; gy: number }> = [];
-  const seen = new Set<string>();
-  for (const t of tiles) {
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) > radius) continue;
-        const gx = t.gx + dx;
-        const gy = t.gy + dy;
-        const key = `${gx},${gy}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({ gx, gy });
-      }
-    }
-  }
-  return out;
+  return layoutWantRingTiles(saloon!, radius);
 }
 
 /** Rust want: Campfire within radius of finished cabin. */
@@ -147,23 +130,40 @@ export function rustWantZoneTiles(
 ): Array<{ gx: number; gy: number }> {
   const cabin = placements.find((p) => p.buildingId === "rusts_cabin");
   if (!isCompleteLandmark(cabin)) return [];
-  const { w, h } = rotatedSize(cabin!);
-  const tiles = footprintTiles(cabin!.gx, cabin!.gy, w, h);
-  const out: Array<{ gx: number; gy: number }> = [];
-  const seen = new Set<string>();
-  const radius = RUST_WANT_LAYOUT_RADIUS;
-  for (const t of tiles) {
+  return layoutWantRingTiles(cabin!, RUST_WANT_LAYOUT_RADIUS);
+}
+
+/**
+ * Perimeter cells at exactly `radius` from any footprint tile.
+ * Skips interior fill + building footprint itself so dual wants stay light.
+ */
+function layoutWantRingTiles(
+  anchor: PlacedBuilding,
+  radius: number,
+): Array<{ gx: number; gy: number }> {
+  const { w, h } = rotatedSize(anchor);
+  const footprint = footprintTiles(anchor.gx, anchor.gy, w, h);
+  const footprintSet = new Set(footprint.map((t) => `${t.gx},${t.gy}`));
+  const best = new Map<string, number>();
+  for (const t of footprint) {
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) > radius) continue;
+        const d = Math.max(Math.abs(dx), Math.abs(dy));
+        if (d === 0 || d > radius) continue;
         const gx = t.gx + dx;
         const gy = t.gy + dy;
         const key = `${gx},${gy}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({ gx, gy });
+        if (footprintSet.has(key)) continue;
+        const prev = best.get(key);
+        if (prev == null || d < prev) best.set(key, d);
       }
     }
+  }
+  const out: Array<{ gx: number; gy: number }> = [];
+  for (const [key, d] of best) {
+    if (d !== radius) continue;
+    const [gx, gy] = key.split(",").map(Number) as [number, number];
+    out.push({ gx, gy });
   }
   return out;
 }

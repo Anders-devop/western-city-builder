@@ -146,6 +146,11 @@ export class TownScene extends Phaser.Scene {
   private campSleepers: Phaser.GameObjects.GameObject[] = [];
   /** Soft want-zone glow tiles (active layout want — no text). */
   private wantZoneGfx: Phaser.GameObjects.GameObject[] = [];
+  /**
+   * Day↔Night camp/scaffold swap deferred while Rest/talk Boards are open.
+   * Applied once menus close so soft-reload never kills mid-Board UI.
+   */
+  private pendingNightCampResync = false;
   /** Wagon + hitch + citizen during an active caravan arrival. */
   private arrivalWagon: Phaser.GameObjects.Container | null = null;
   private arrivalCitizen: Phaser.GameObjects.Image | null = null;
@@ -771,22 +776,27 @@ export class TownScene extends Phaser.Scene {
       const sx = cx + Math.cos(angle) * radius;
       const sy = cy + Math.sin(angle) * radius * 0.72;
 
-      // Camping mat
+      // Camping mat — cooler/darker so bedroll reads under firelight
       const mat = this.add
-        .ellipse(sx, sy + 6, 28, 14, 0x5a4632, 0.92)
-        .setStrokeStyle(1, 0x3d2a1a, 0.7)
+        .ellipse(sx, sy + 6, 30, 15, 0x3a3228, 0.95)
+        .setStrokeStyle(1, 0x1a1410, 0.85)
         .setDepth(5);
       this.campSleepers.push(mat);
 
-      // Blanket fold
+      // Blanket — cooler slate-blue fold over warm mat (mat-under-blanket read)
       const blanket = this.add
-        .ellipse(sx, sy + 2, 22, 10, 0x6b5344, 0.95)
+        .ellipse(sx, sy + 2, 24, 11, 0x4a5a6a, 0.95)
         .setDepth(5);
       this.campSleepers.push(blanket);
       const fold = this.add
-        .ellipse(sx + 2, sy, 16, 7, 0x8a6a48, 0.85)
+        .ellipse(sx + 2, sy, 17, 7, 0x7a8a9a, 0.9)
         .setDepth(5);
       this.campSleepers.push(fold);
+      // Light bedroll stripe for 390 contrast
+      const stripe = this.add
+        .ellipse(sx - 3, sy + 1, 10, 3, 0xc4d0dc, 0.75)
+        .setDepth(5);
+      this.campSleepers.push(stripe);
 
       // Sleeper silhouette (sideways / tucked)
       const body = this.add
@@ -803,11 +813,20 @@ export class TownScene extends Phaser.Scene {
 
   /**
    * Soft glow on yard tiles for active layout wants — no text labels.
-   * Barkeeper Saloon ring + optional Rust cabin ring (cap 2).
+   * Drawn ABOVE Night period wash so the pulse reads at 390 on phone.
+   * Outline ring only (not a filled disk) so dual wants don't flood the yard.
    */
   private placeWantZoneHighlight(): void {
     for (const g of this.wantZoneGfx) g.destroy();
     this.wantZoneGfx = [];
+
+    // Above wash RT (PERIOD_OVERLAY_DEPTH + 1); below HUD (~900) / temp floats (~20 ok under wash — zones need wash+)
+    const zoneDepth = PERIOD_OVERLAY_DEPTH + 2;
+    const night = getTownPeriod() === "night";
+    // Night: stronger fill/stroke so mint/amber survive dark wash
+    const fillA = night ? 0.34 : 0.2;
+    const strokeA = night ? 0.62 : 0.4;
+    const pulseA = night ? 0.48 : 0.32;
 
     const drawTiles = (
       tiles: Array<{ gx: number; gy: number }>,
@@ -817,13 +836,13 @@ export class TownScene extends Phaser.Scene {
         const x = (t.gx + 0.5) * TILE;
         const y = (t.gy + 0.5) * TILE;
         const glow = this.add
-          .rectangle(x, y, TILE - 4, TILE - 4, color, 0.16)
-          .setStrokeStyle(1, color, 0.35)
-          .setDepth(2);
+          .rectangle(x, y, TILE - 6, TILE - 6, color, fillA)
+          .setStrokeStyle(2, color, strokeA)
+          .setDepth(zoneDepth);
         this.wantZoneGfx.push(glow);
         this.tweens.add({
           targets: glow,
-          alpha: 0.28,
+          alpha: pulseA,
           duration: 1100,
           yoyo: true,
           repeat: -1,
@@ -840,6 +859,59 @@ export class TownScene extends Phaser.Scene {
     if (r.status === "active" || r.status === "building") {
       drawTiles(rustWantZoneTiles(GameState.data.placements), 0xd4a05a);
     }
+  }
+
+  /**
+   * Swap scaffold workers ↔ campfire sleep mats without a full Town restart.
+   * Safe while Rest/talk Boards are closed — used on Day↔Night chrome flips.
+   */
+  private resyncNightCampVisuals(): void {
+    // Drop old builder labels + sprites
+    const builderSet = new Set(this.builders);
+    this.tempNameFollowers = this.tempNameFollowers.filter((f) => {
+      if (builderSet.has(f.target as Phaser.GameObjects.Image)) {
+        f.label.destroy();
+        return false;
+      }
+      return true;
+    });
+    for (const b of this.builders) b.destroy();
+    this.builders = [];
+
+    // Drop camp sleeper art + any floats that tracked them
+    const sleeperSet = new Set(
+      this.campSleepers.filter(
+        (g): g is Phaser.GameObjects.Image =>
+          g instanceof Phaser.GameObjects.Image,
+      ),
+    );
+    this.tempNameFollowers = this.tempNameFollowers.filter((f) => {
+      if (sleeperSet.has(f.target as Phaser.GameObjects.Image)) {
+        f.label.destroy();
+        return false;
+      }
+      return true;
+    });
+    for (const g of this.campSleepers) g.destroy();
+    this.campSleepers = [];
+
+    this.spawnConstructionWorkers();
+    this.spawnNightCampSleepers();
+    // Want-zone strength differs Day vs Night
+    this.placeWantZoneHighlight();
+    this.pendingNightCampResync = false;
+  }
+
+  private townMenusOpen(): boolean {
+    return (
+      this.dialogue.isOpen() ||
+      this.restMenu.isOpen() ||
+      this.rustDialogue.isOpen() ||
+      this.barkeeperBoard.isOpen() ||
+      this.wantedBoard.isOpen() ||
+      this.paintPicker.isOpen() ||
+      this.beatBoard.isOpen()
+    );
   }
 
   /**
@@ -954,7 +1026,7 @@ export class TownScene extends Phaser.Scene {
     });
   }
 
-  /** Drop any pending soft reloads (sleep / finish Board must stay readable). */
+  /** Drop any pending soft reloads (finish Board / heal toast must stay readable). */
   private cancelPendingTownReloads(): void {
     this.townReloadGen += 1;
   }
@@ -1243,6 +1315,7 @@ export class TownScene extends Phaser.Scene {
    * Also advances construction + forage by the skipped in-game span so Rest
    * matches waiting awake (period look still via cycleAnchorMs).
    * No overnight / morning status Board (Anders cut) — heal toast only.
+   * Avoids immediate Town reload so the heal toast stays readable (~2.2s).
    */
   private sleepAtCampfire(target: TownPeriod): void {
     const before = GameState.data.hp;
@@ -1251,6 +1324,7 @@ export class TownScene extends Phaser.Scene {
       this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
       return;
     }
+    const periodBefore = getTownPeriod();
     const { skippedMs } = sleepUntilPeriod(target);
     const report = GameState.applySleepTimeSkip(skippedMs);
     this.refreshPeriodChrome();
@@ -1264,13 +1338,18 @@ export class TownScene extends Phaser.Scene {
         gained,
         heal.clearedStatus,
       ),
+      2800,
     );
-    // Rebuild scaffolds / camp / settled NPCs after sleep-advanced work
+    const crossedNight =
+      periodBefore === "night" || target === "night" || getTownPeriod() === "night";
+    // Full reload only when builds advanced — delay past toast hold
     if (report.anyFinished || report.anyStageAdvance) {
-      this.scheduleTownReload(500);
-    } else {
-      // Period may have jumped Day↔Night — refresh camp sleepers / workers
-      this.scheduleTownReload(350);
+      this.scheduleTownReload(2900);
+      return;
+    }
+    // Period/camp swap: rebuild sleepers/workers in place (keep Hud toast alive)
+    if (crossedNight || periodBefore !== getTownPeriod()) {
+      this.resyncNightCampVisuals();
     }
   }
 
@@ -1454,13 +1533,18 @@ export class TownScene extends Phaser.Scene {
     const prev = this.appliedPeriod;
     this.appliedPeriod = look.period;
 
-    // Day↔Night swaps scaffold workers ↔ campfire sleep mats
+    // Day↔Night swaps scaffold workers ↔ campfire sleep mats (in-place).
+    // Never soft-reload while Rest/talk Boards are open — defer instead.
     if (
       prev != null &&
       (prev === "night" || look.period === "night") &&
       prev !== look.period
     ) {
-      this.scheduleTownReload(280);
+      if (this.townMenusOpen()) {
+        this.pendingNightCampResync = true;
+      } else {
+        this.resyncNightCampVisuals();
+      }
     }
     const duration =
       instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
@@ -1771,14 +1855,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    const menuOpen =
-      this.dialogue.isOpen() ||
-      this.restMenu.isOpen() ||
-      this.rustDialogue.isOpen() ||
-      this.barkeeperBoard.isOpen() ||
-      this.wantedBoard.isOpen() ||
-      this.paintPicker.isOpen() ||
-      this.beatBoard.isOpen();
+    const menuOpen = this.townMenusOpen();
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
@@ -1788,6 +1865,10 @@ export class TownScene extends Phaser.Scene {
     // Temp name floats track Mae / residents / site workers / you
     syncTempNameFollowers(this.tempNameFollowers);
     this.refreshPeriodChrome();
+    // Apply deferred Day↔Night camp swap after Boards close
+    if (this.pendingNightCampResync && !menuOpen) {
+      this.resyncNightCampVisuals();
+    }
 
     // Caravan arrival is wall-clock driven — refresh sprites every frame
     if (!menuOpen && GameState.activeArrival()) {
@@ -2000,6 +2081,10 @@ export class TownScene extends Phaser.Scene {
         if (result === "rewarded") {
           this.hud.flash("Porch lantern's up");
           this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        } else if (result === "wantAccepted") {
+          // Refresh want-zone glow without waiting for a later Town reload
+          this.placeWantZoneHighlight();
+          this.hud.flash("Barkeeper wants a well near the Saloon.");
         } else if (result === "bought") {
           this.hud.refresh();
         }

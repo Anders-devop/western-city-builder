@@ -800,10 +800,11 @@ export class DungeonScene extends Phaser.Scene {
 
   /**
    * D4g find beat — claim the pending milestone scrap from the world pickup.
-   * Visible Board + toast so the Geostone find lands on phone (not toast-only).
+   * World pickup: PLANS BeatBoard + toast. EXIT auto-claim: toast only so
+   * Leave/Continue stays clickable (Board depth would bury the EXIT panel).
    * Returns the unlock toast when a new scrap was claimed.
    */
-  private collectBlueprintScrap(): string | null {
+  private collectBlueprintScrap(opts?: { board?: boolean }): string | null {
     if (!this.blueprintPickup?.active) return null;
     const scrap = GameState.claimBlueprintFromFloor(this.floor);
     this.blueprintPickup.destroy();
@@ -811,11 +812,13 @@ export class DungeonScene extends Phaser.Scene {
     if (!scrap) return null;
     GameAudio.lootSfx();
     this.flashHeld(scrap.unlockToast, 4500);
-    this.showBlueprintFindBoard(scrap.title, scrap.unlockToast);
+    if (opts?.board !== false) {
+      this.showBlueprintFindBoard(scrap.title, scrap.unlockToast);
+    }
     return scrap.unlockToast;
   }
 
-  /** Short find Board — “I found plans” beat after boss scrap pickup / EXIT claim. */
+  /** Short find Board — world pickup only (not under Leave/Continue). */
   private showBlueprintFindBoard(title: string, line: string): void {
     this.beatBoard.show({
       title: "PLANS",
@@ -1085,10 +1088,10 @@ export class DungeonScene extends Phaser.Scene {
     let clearLoot: Partial<Record<MaterialId, number>>;
     let banner: string;
 
-    // D4g: if the boss dropped plans and you walked past them, claim on EXIT
+    // D4g: claim leftover scrap on EXIT — toast only (Leave/Continue must stay on top)
     let blueprintToast: string | null = null;
     if (this.blueprintPickup?.active) {
-      blueprintToast = this.collectBlueprintScrap();
+      blueprintToast = this.collectBlueprintScrap({ board: false });
     } else if (
       this.milestone &&
       GameState.pendingBlueprintForFloor(this.floor)
@@ -1097,7 +1100,6 @@ export class DungeonScene extends Phaser.Scene {
       const scrap = GameState.claimBlueprintFromFloor(this.floor);
       if (scrap) {
         blueprintToast = scrap.unlockToast;
-        this.showBlueprintFindBoard(scrap.title, scrap.unlockToast);
       }
     }
 

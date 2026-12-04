@@ -1889,6 +1889,8 @@ class GameStateStore {
    * - Ages forage harvest stamps by how many day-cycle indices that span
    *   crosses on the wall clock.
    *
+   * Sleep settle always runs once even when waking into Night (so finishes
+   * that elapsed during the skip land). Remaining open jobs then re-freeze.
    * Period lighting stays on cycleAnchorMs (unchanged here).
    * No overnight / morning status Board — callers use heal toast only.
    */
@@ -1899,7 +1901,7 @@ class GameStateStore {
     let forageCycleDelta = 0;
     let forageLine: string | null = null;
 
-    // Clear Night freeze so a wake-into-Day tick can settle jobs
+    // Clear Night freeze so the settle tick can finish elapsed jobs
     delete this.data.lure.nightFrozenAtMs;
 
     if (skippedMs > 0) {
@@ -1939,7 +1941,16 @@ class GameStateStore {
       this.save();
     }
 
-    const buildToasts = this.tickLureConstruction(nowMs);
+    // Force settle once (ignore Night gate) so sleep-into-Night still finishes
+    // builds whose windows elapsed during the skip — same as waiting awake.
+    const buildToasts = this.tickLureConstruction(nowMs, {
+      ignoreNightFreeze: true,
+    });
+    // Re-arm Night freeze for any jobs still open after settle
+    if (getTownPeriod(nowMs) === "night") {
+      this.freezeLureJobsForNight(nowMs);
+    }
+
     const anyFinished = buildToasts.some((t) => this.isFinishToast(t));
     const anyStageAdvance = buildToasts.some((t) => !this.isFinishToast(t));
     const reportLines = [...buildToasts];
@@ -2399,38 +2410,54 @@ class GameStateStore {
   /**
    * Shift job windows forward while Night so progress freezes.
    * Wall-clock Night must not count as construction time.
+   * Throttles localStorage writes — stamp in memory every tick; save ≤1/15s.
    */
   private freezeLureJobsForNight(nowMs: number): void {
     const last = this.data.lure.nightFrozenAtMs;
+    let dirty = false;
     if (last != null && nowMs > last && this.data.lure.jobs.length > 0) {
       const dt = nowMs - last;
       for (const job of this.data.lure.jobs) {
         job.startedAtMs += dt;
         job.finishAtMs += dt;
       }
-      this.data.lure.nightFrozenAtMs = nowMs;
-      this.save();
-      return;
+      dirty = true;
     }
     if (this.data.lure.nightFrozenAtMs !== nowMs) {
       this.data.lure.nightFrozenAtMs = nowMs;
+      dirty = true;
+    }
+    if (!dirty) return;
+    // Persist at most every 15s while Night holds open jobs
+    const lastSave = this.nightFreezeSavedAtMs ?? 0;
+    if (nowMs - lastSave >= 15_000 || lastSave === 0) {
+      this.nightFreezeSavedAtMs = nowMs;
       this.save();
     }
   }
+
+  /** Wall-clock of last Night-freeze persist (memory only — not in save). */
+  private nightFreezeSavedAtMs = 0;
 
   /**
    * Tick all jobs against the day clock.
    * Returns toasts for stage advances / completions (caller flashes).
    * Night: nobody constructs — freeze job windows so wall-clock Night
    * does not eat build time (campfire sleep picture).
+   * Pass `ignoreNightFreeze` for sleep settle so wake-into-Night still finishes
+   * jobs whose windows already elapsed during the skip.
    */
-  tickLureConstruction(nowMs: number = Date.now()): string[] {
-    if (getTownPeriod(nowMs) === "night") {
+  tickLureConstruction(
+    nowMs: number = Date.now(),
+    opts?: { ignoreNightFreeze?: boolean },
+  ): string[] {
+    if (!opts?.ignoreNightFreeze && getTownPeriod(nowMs) === "night") {
       this.freezeLureJobsForNight(nowMs);
       return [];
     }
     if (this.data.lure.nightFrozenAtMs != null) {
       delete this.data.lure.nightFrozenAtMs;
+      this.nightFreezeSavedAtMs = 0;
       this.save();
     }
 
