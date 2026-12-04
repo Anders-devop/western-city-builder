@@ -2175,8 +2175,8 @@ class GameStateStore {
 
   /**
    * Try Live (?caveengine=1): Campfire + settled specialists + active
-   * barkeeper want (zone glow) + Night pin + spawn near the fire.
-   * Phone check for Night camp sleep + want highlight (+ scrap tips via Mae).
+   * barkeeper want (zone glow in Build mode) + Night pin + spawn near the fire.
+   * Phone check for Night camp sleep + Build want highlight (+ scrap tips via Mae).
    * Leaves Watchtower mid-build so scaffolds show with no Night workers.
    */
   seedCaveEnginePlaytest(): { spawnX: number; spawnY: number } {
