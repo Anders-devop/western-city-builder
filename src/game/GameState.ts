@@ -72,6 +72,12 @@ import {
   payCost,
 } from "./data/materials";
 import {
+  discountedShopPay,
+  matUnitCount,
+  traderDealById,
+  type TraderDealId,
+} from "./data/traderShop";
+import {
   BARKEEPER_OFFERS,
   CONSUMABLES,
   CONSUMABLE_IDS,
@@ -4037,6 +4043,109 @@ class GameStateStore {
       maxHp,
       toast: `${def.name} · +${healed} HP`,
     };
+  }
+
+  /**
+   * Trading Post shop gate — finished Post + settled trader (WES-98).
+   * Caller still checks sprite presence / busy-on-job for A.
+   */
+  canOpenTraderShop(): boolean {
+    return (
+      this.completedBuildings().includes("trading_post") &&
+      this.isSpecialistSettled(TRADER_LURE.id) &&
+      !this.isSpecialistBusyOnJob(TRADER_LURE.id)
+    );
+  }
+
+  /**
+   * Trader shop — soft mats in, soft mats out. Honors tradeDiscount steps.
+   * Fail messages stay short for phone toasts / Board body.
+   */
+  tradeAtTrader(
+    id: TraderDealId,
+  ):
+    | {
+        ok: true;
+        id: TraderDealId;
+        paid: Partial<Inventory>;
+        gained: Partial<Inventory>;
+      }
+    | { ok: false; message: string } {
+    if (!this.canOpenTraderShop()) {
+      return { ok: false, message: "Trader's away — come back when the Post is open." };
+    }
+    const deal = traderDealById(id);
+    if (!deal) return { ok: false, message: "Not on the counter." };
+
+    const pay = discountedShopPay(deal.pay, this.tradeDiscountSteps());
+    if (!canAfford(this.data.inventory, pay)) {
+      return {
+        ok: false,
+        message: `Short: ${formatMissingMaterials(this.data.inventory, pay)}.`,
+      };
+    }
+
+    const payUnits = matUnitCount(pay);
+    const getUnits = matUnitCount(deal.get);
+    const room = Math.max(0, this.inventoryCap() - this.totalItems());
+    // Paying frees slots first; require room for the full receive.
+    if (room + payUnits < getUnits) {
+      return { ok: false, message: "Pack's full — make room first." };
+    }
+
+    this.data.inventory = payCost(this.data.inventory, pay);
+    this.data.inventory = addLoot(this.data.inventory, deal.get);
+    this.save();
+    return { ok: true, id, paid: pay, gained: deal.get };
+  }
+
+  /**
+   * Try Live (?tradershop=1): finished Trading Post + settled trader + soft mats.
+   * Spawn by the Post door; pin Evening separately for indoor counter.
+   */
+  seedTraderShopPlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceTradingPostReady();
+    this.debugForceFinishConstruction();
+    const post = this.data.placements.find((p) => p.buildingId === "trading_post");
+    if (post && (post.phase ?? "complete") !== "complete") {
+      post.phase = "complete";
+      delete post.constructStage;
+    }
+    if (!this.isSpecialistSettled(TRADER_LURE.id)) {
+      this.markSpecialistSettled(TRADER_LURE.id);
+    }
+    // Soft mats for buys + one sell — leave pack headroom.
+    this.data.inventory = {
+      ...emptyInventory(),
+      wood: 6,
+      herbs: 14,
+      scrap: 10,
+      hide: 6,
+      ore: 8,
+      relics: 1,
+    };
+    this.data.consumables = emptyConsumables();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    if (post) {
+      const { w, h } = this.footprintFor(post.buildingId, post.rotation);
+      const spawn = preferredDoorSpawnTile(
+        post.gx,
+        post.gy,
+        w,
+        h,
+        post.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) || isBorder(tx, ty) || isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
   }
 
   /**

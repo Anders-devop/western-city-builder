@@ -84,6 +84,7 @@ import { PaintPicker } from "../ui/PaintPicker";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { RustDialogue } from "../ui/RustDialogue";
+import { TraderBoard } from "../ui/TraderBoard";
 import { WantedBoard } from "../ui/WantedBoard";
 import { Theme } from "../ui/theme";
 import {
@@ -128,6 +129,7 @@ export class TownScene extends Phaser.Scene {
   private restMenu!: RestMenu;
   private rustDialogue!: RustDialogue;
   private barkeeperBoard!: BarkeeperBoard;
+  private traderBoard!: TraderBoard;
   private wantedBoard!: WantedBoard;
   private paintPicker!: PaintPicker;
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
@@ -423,6 +425,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu = new RestMenu(this);
     this.rustDialogue = new RustDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
+    this.traderBoard = new TraderBoard(this);
     this.wantedBoard = new WantedBoard(this);
     this.paintPicker = new PaintPicker(this);
     this.beatBoard = new BeatBoard(this);
@@ -912,6 +915,7 @@ export class TownScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
+      this.traderBoard.isOpen() ||
       this.wantedBoard.isOpen() ||
       this.paintPicker.isOpen() ||
       this.beatBoard.isOpen()
@@ -929,6 +933,7 @@ export class TownScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
+      this.traderBoard.isOpen() ||
       this.beatBoard.isOpen()
     ) {
       this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
@@ -1034,6 +1039,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
+    this.traderBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.beatBoard.destroy();
@@ -1326,7 +1332,8 @@ export class TownScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
-      this.barkeeperBoard.isOpen()
+      this.barkeeperBoard.isOpen() ||
+      this.traderBoard.isOpen()
     ) {
       return;
     }
@@ -2122,6 +2129,20 @@ export class TownScene extends Phaser.Scene {
       });
       return;
     }
+    if (resident.recipeId === TRADER_LURE.id) {
+      this.prompt.hide();
+      if (!GameState.canOpenTraderShop()) {
+        this.hud.flash("Trader's away — come back when the Post is open.");
+        return;
+      }
+      this.traderBoard.show((result) => {
+        if (result === "traded") {
+          this.hud.flash("Pack updated");
+        }
+        this.hud.refresh();
+      });
+      return;
+    }
     const job = jobIdForRecipe(resident.recipeId);
     if (job) {
       this.hud.flash(dayJobToast(job));
@@ -2153,6 +2174,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
+    this.traderBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.scene.start("Interior", {
@@ -2180,6 +2202,7 @@ export class TownScene extends Phaser.Scene {
         this.restMenu.destroy();
         this.rustDialogue.destroy();
         this.barkeeperBoard.destroy();
+        this.traderBoard.destroy();
         this.wantedBoard.destroy();
         this.paintPicker.destroy();
         this.beatBoard.destroy();
@@ -2206,6 +2229,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu.destroy();
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
+    this.traderBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.beatBoard.destroy();

@@ -202,7 +202,7 @@ export function dayJobToast(jobId: NpcJobId): string {
     case "smith":
       return "Smith: Yard forge first — anvil inside come evening.";
     case "trader":
-      return "Trader: Counter's set — come inside after sundown.";
+      return "Trader: Scale's open — soft mats at the counter.";
     case "rust":
       return "Rust: Porch day's fine — Saloon stories come evening.";
     case "scout":

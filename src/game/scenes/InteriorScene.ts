@@ -7,9 +7,9 @@
  * Barkeeper (settled, Eve/Night): Board trade — buy food/drinks for soft mats.
  * Sip at the bar prop stays a separate free soft heal.
  * Workshop: smith at the anvil Eve/Night when settled (job×period routine).
- * Trading Post: trader at the counter Eve/Night when settled (job×period routine).
- * Schedules: systems/npcRoutines.ts — Day outdoor work / Eve+Night indoor.
- * NPC talk / barkeeper Board beat Bar A (prefs / D4 UI).
+ * Trading Post: trader at the counter Eve when settled — WES-98 shop Board (buy soft mats).
+ * Schedules: systems/npcRoutines.ts — Day outdoor work / Eve indoor / Night camp.
+ * NPC talk / barkeeper + trader Boards beat prop A (prefs / D4 UI).
  */
 
 import Phaser from "phaser";
@@ -55,6 +55,7 @@ import { Theme } from "../ui/theme";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
+import { TraderBoard } from "../ui/TraderBoard";
 import {
   TEMP_BUILDING_LABEL,
   makeTempNameLabel,
@@ -94,6 +95,7 @@ export class InteriorScene extends Phaser.Scene {
   private dialogue!: NpcDialogue;
   private rustDialogue!: RustDialogue;
   private barkeeperBoard!: BarkeeperBoard;
+  private traderBoard!: TraderBoard;
   private restMenu!: RestMenu;
   /** Overnight report Board after bed Rest (same Lure C beat as campfire). */
   private beatBoard!: BeatBoard;
@@ -348,6 +350,7 @@ export class InteriorScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
     this.rustDialogue = new RustDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
+    this.traderBoard = new TraderBoard(this);
     this.restMenu = new RestMenu(this);
     this.beatBoard = new BeatBoard(this);
 
@@ -611,6 +614,7 @@ export class InteriorScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
+      this.traderBoard.isOpen() ||
       this.restMenu.isOpen();
     if (menuOpen) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
@@ -711,11 +715,21 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Trader one-liner at the counter (Trading Post Eve/Night)
+    // Trader shop Board at the counter (Trading Post Eve) — WES-98
     if (this.isNearTrader() && this.traderSprite) {
       this.prompt.showAt(this.traderSprite.x, this.traderSprite.y, -42);
       if (this.controls.consumeAction()) {
-        this.hud.flash("Trader: Relics buy goodwill — caravans notice.");
+        this.prompt.hide();
+        if (!GameState.canOpenTraderShop()) {
+          this.hud.flash("Trader's away — come back when the Post is open.");
+          return;
+        }
+        this.traderBoard.show((result) => {
+          if (result === "traded") {
+            this.hud.flash("Pack updated");
+          }
+          this.hud.refresh();
+        });
       }
       return;
     }
@@ -797,7 +811,8 @@ export class InteriorScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
-      this.barkeeperBoard.isOpen()
+      this.barkeeperBoard.isOpen() ||
+      this.traderBoard.isOpen()
     ) {
       return;
     }
@@ -870,6 +885,7 @@ export class InteriorScene extends Phaser.Scene {
         this.dialogue.destroy();
         this.rustDialogue.destroy();
         this.barkeeperBoard.destroy();
+        this.traderBoard.destroy();
         this.restMenu.destroy();
         this.beatBoard.destroy();
         this.scene.start("Build");
@@ -883,6 +899,7 @@ export class InteriorScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
+    this.traderBoard.destroy();
     this.restMenu.destroy();
     this.beatBoard.destroy();
     this.scene.start("Town", {

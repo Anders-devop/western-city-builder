@@ -97,7 +97,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Trading Post",
     blurb: "Hides on the rail, a scale on the counter, caravan dust in the air.",
     floorColor: 0x5a4830,
-    // Props only — soft trade verb can wait; trader talk is the Eve/Night beat.
+    // Props only — trader shop Board is on the NPC (WES-98), not a counter verb.
     props: [
       { gx: 2, gy: 4, label: "Counter", color: 0x6b4a28 },
       { gx: 6, gy: 4, label: "Scale", color: 0x8a9098 },
