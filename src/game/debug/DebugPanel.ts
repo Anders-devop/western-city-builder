@@ -456,6 +456,8 @@ class DebugPanel {
     addBtn("Prosper: status", 0x3a4a38, () => this.prosperityStatus());
     addBtn("Prosper: Settled", 0x2a4a3a, () => this.forceProsperity(45));
     addBtn("Prosper: recompute", 0x3a3a28, () => this.recomputeProsperity());
+    // Demolish / soft sell-back — tear nearest finished landmark
+    addBtn("Demolish: force", 0x5a3028, () => this.forceDemolish());
     // D4g blueprint scraps — Floor 3 / all milestone unlocks
     addBtn("Blueprint: F3", 0x4a3a28, () => this.unlockBlueprint(false));
     addBtn("Blueprint: all", 0x3a4a28, () => this.unlockBlueprint(true));
@@ -623,6 +625,13 @@ class DebugPanel {
     );
     this.closePanel();
     this.hooks.onRefresh?.();
+  }
+
+  private forceDemolish(): void {
+    const msg = GameState.debugForceDemolish();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
   }
 
   private restartAfterLure(msg: string): void {

@@ -10,7 +10,7 @@
  */
 
 import Phaser from "phaser";
-import { BUILDINGS, effectiveRecipe } from "../data/buildings";
+import { BUILDINGS, effectiveRecipe, type BuildingId } from "../data/buildings";
 import { canAfford } from "../data/materials";
 import type { BuildAdvice } from "../systems/buildAdvisor";
 import {
@@ -21,6 +21,11 @@ import {
   formatUpgradeBoardPage,
   upgradeTalkUnlocked,
 } from "../systems/upgradeAdvisor";
+import {
+  demolishConfirmBody,
+  demolishTalkUnlocked,
+  listDemolishCandidates,
+} from "../systems/demolishAdvisor";
 import { GameState } from "../GameState";
 import {
   BOARD_HEADER_H,
@@ -30,7 +35,7 @@ import {
   drawBoardChrome,
 } from "./theme";
 
-export type NpcDialogueResult = "build" | "close" | "upgrade";
+export type NpcDialogueResult = "build" | "close" | "upgrade" | "demolish";
 
 interface MenuOption {
   label: string;
@@ -39,6 +44,12 @@ interface MenuOption {
   muted?: boolean;
   /** Accent "selected" treatment (State B Build). */
   emphasize?: boolean;
+}
+
+/** Player tile when Mae talk opened — sorts Tear-down by nearby. */
+export interface MaeTalkContext {
+  playerGx?: number;
+  playerGy?: number;
 }
 
 /** Greeting needs lure + yard + goodbye — keep at least 5 slots. */
@@ -72,6 +83,9 @@ function capChoices(options: MenuOption[]): MenuOption[] {
   shedFirst((l) => isAskElseChoice(l));
   shedFirst((l) => l.includes("Who might move in"));
   shedFirst((l) => l.includes("How do I play"));
+  // Prefer Tear-down over Improve when the Board is full (demolish slice).
+  shedFirst((l) => l.includes("Improve what's standing"));
+  shedFirst((l) => l.includes("Tear something down"));
 
   const kept = rest.slice(0, exit ? MAX_CHOICES - 1 : MAX_CHOICES);
   return exit ? [...kept, exit] : kept;
@@ -93,6 +107,12 @@ export class NpcDialogue {
   private lurePageIndex = 0;
   /** Active Tier-2 upgrade checklist page (one ops building). */
   private upgradePageIndex = 0;
+  /** Optional player tile for nearby Tear-down sorting. */
+  private talkCtx: MaeTalkContext = {};
+  /** Outdoor toast after a successful demolish (TownScene flashes). */
+  private pendingDemolishToast: string | null = null;
+  /** Footprint already cleared — any Board exit must soft-reload Town. */
+  private demolishNeedsReload = false;
 
   private readonly panelW: number;
   private readonly panelH: number;
@@ -215,9 +235,16 @@ export class NpcDialogue {
     return this.open;
   }
 
-  show(advice: BuildAdvice, onDone: (result: NpcDialogueResult) => void): void {
+  show(
+    advice: BuildAdvice,
+    onDone: (result: NpcDialogueResult) => void,
+    ctx: MaeTalkContext = {},
+  ): void {
     this.advice = advice;
     this.onDone = onDone;
+    this.talkCtx = ctx;
+    this.pendingDemolishToast = null;
+    this.demolishNeedsReload = false;
     this.open = true;
     this.lurePageIndex = 0;
     this.root.setVisible(true);
@@ -225,10 +252,18 @@ export class NpcDialogue {
     this.showGreeting();
   }
 
+  /** Toast line from the last demolish (cleared on read). */
+  consumeDemolishToast(): string | null {
+    const t = this.pendingDemolishToast;
+    this.pendingDemolishToast = null;
+    return t;
+  }
+
   hide(): void {
     this.open = false;
     this.onDone = null;
     this.advice = null;
+    this.talkCtx = {};
     this.clearOptions();
     this.root.setVisible(false);
   }
@@ -299,6 +334,12 @@ export class NpcDialogue {
         run: () => this.showUpgradeBoard(),
       });
     }
+    if (demolishTalkUnlocked()) {
+      opts.push({
+        label: "› Tear something down",
+        run: () => this.showDemolishList(),
+      });
+    }
     opts.push(
       {
         label: "› Open the Build yard",
@@ -312,6 +353,146 @@ export class NpcDialogue {
       },
     );
     this.setOptions(capChoices(opts));
+  }
+
+  /**
+   * Demolish list — up to 4 finished landmarks (nearby first).
+   * Campfire never appears; mid-build sites stay off this Board.
+   */
+  private showDemolishList(): void {
+    const gx =
+      typeof this.talkCtx.playerGx === "number" ? this.talkCtx.playerGx : null;
+    const gy =
+      typeof this.talkCtx.playerGy === "number" ? this.talkCtx.playerGy : null;
+    const candidates = listDemolishCandidates(gx, gy, 4);
+
+    if (candidates.length === 0) {
+      this.body.setText(
+        "Mae: Nothing finished worth tearing — plant a landmark first, then we can salvage.",
+      );
+      this.setOptions([
+        {
+          label: "› Ask something else",
+          run: () => this.showGreeting(),
+        },
+        {
+          label: "› Goodbye",
+          run: () => this.finish("close"),
+        },
+      ]);
+      return;
+    }
+
+    this.body.setText(
+      "Mae: Which roof comes down? Soft salvage — about half the mats. Campfire stays put.",
+    );
+    const opts: MenuOption[] = candidates.map((c) => ({
+      label: `› ${c.label}`,
+      muted: c.blocked,
+      run: () => {
+        if (c.blocked) {
+          this.body.setText(
+            `Mae: ${c.blockReason ?? "Can't tear that down right now."}`,
+          );
+          this.setOptions([
+            {
+              label: "› Pick another",
+              run: () => this.showDemolishList(),
+            },
+            {
+              label: "› Ask something else",
+              run: () => this.showGreeting(),
+            },
+            {
+              label: "› Never mind",
+              run: () => this.finish("close"),
+            },
+          ]);
+          return;
+        }
+        this.showDemolishConfirm(c.placement.id, c.buildingId);
+      },
+    }));
+    opts.push({
+      label: "› Ask something else",
+      run: () => this.showGreeting(),
+    });
+    opts.push({
+      label: "› Never mind",
+      run: () => this.finish("close"),
+    });
+    this.setOptions(capChoices(opts));
+  }
+
+  private showDemolishConfirm(placementId: number, buildingId: BuildingId): void {
+    this.body.setText(demolishConfirmBody(buildingId));
+    this.setOptions([
+      {
+        label: "› Tear down",
+        emphasize: true,
+        run: () => this.runDemolish(placementId),
+      },
+      {
+        label: "› Pick another",
+        run: () => this.showDemolishList(),
+      },
+      {
+        label: "› Never mind",
+        run: () => this.finish("close"),
+      },
+    ]);
+  }
+
+  private runDemolish(placementId: number): void {
+    const result = GameState.demolishBuilding(placementId);
+    if (!result.ok) {
+      this.body.setText(`Mae: ${result.error ?? "Can't tear that down."}`);
+      this.setOptions([
+        {
+          label: "› Pick another",
+          run: () => this.showDemolishList(),
+        },
+        {
+          label: "› Ask something else",
+          run: () => this.showGreeting(),
+        },
+        {
+          label: "› Goodbye",
+          run: () => this.finish("close"),
+        },
+      ]);
+      return;
+    }
+
+    this.pendingDemolishToast = result.toast;
+    this.demolishNeedsReload = true;
+    const lines = [
+      result.toast ? `Mae: ${result.toast}` : "Mae: It's down.",
+      result.prosperityDropLine ? `\n\n${result.prosperityDropLine}` : "",
+    ];
+    this.body.setText(lines.join(""));
+    this.setOptions([
+      {
+        label: "› How's the town?",
+        run: () => this.showTownReportAfterDemolish(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("demolish"),
+      },
+    ]);
+  }
+
+  /** Town report after teardown — exit still soft-reloads sprites. */
+  private showTownReportAfterDemolish(): void {
+    GameState.recomputeProsperity({ persist: true });
+    this.body.setText(GameState.maeTownReportText());
+    this.setOptions([
+      {
+        label: "› Goodbye",
+        run: () => this.finish("demolish"),
+      },
+    ]);
   }
 
   /** WES-87 — soft prosperity Board (never a sleep / overnight report). */
@@ -565,7 +746,10 @@ export class NpcDialogue {
 
   private finish(result: NpcDialogueResult): void {
     const cb = this.onDone;
+    const needsReload = this.demolishNeedsReload;
+    const out: NpcDialogueResult =
+      needsReload && result !== "build" ? "demolish" : result;
     this.hide();
-    cb?.(result);
+    cb?.(out);
   }
 }

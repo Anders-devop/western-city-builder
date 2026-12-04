@@ -2337,35 +2337,48 @@ export class TownScene extends Phaser.Scene {
     }
 
     const advice = buildAdvice();
-    this.dialogue.show(advice, (result) => {
-      if (result === "build") {
-        GameState.markCoachReturnMae();
-        this.cancelPendingTownReloads();
-        this.prompt.destroy();
-        this.controls.destroy();
-        this.dialogue.destroy();
-        this.restMenu.destroy();
-        this.rustDialogue.destroy();
-        this.calDialogue.destroy();
-        this.barkeeperBoard.destroy();
-        this.traderBoard.destroy();
-        this.smithBoard.destroy();
-        this.wantedBoard.destroy();
-        this.paintPicker.destroy();
-        this.beatBoard.destroy();
-        this.scene.start("Build");
-        return;
-      }
-      if (result === "upgrade") {
-        // A2: mats handed over — flash raise toast + redraw scaffold/worker
-        const job = GameState.data.lure.jobs.find(
-          (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
-        );
-        const recipe = job ? upgradeById(job.recipeId) : null;
-        this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
-        this.scheduleTownReload(450);
-      }
-    });
+    const playerGx = Math.floor(this.player.x / TILE);
+    const playerGy = Math.floor(this.player.y / TILE);
+    this.dialogue.show(
+      advice,
+      (result) => {
+        if (result === "build") {
+          GameState.markCoachReturnMae();
+          this.cancelPendingTownReloads();
+          this.prompt.destroy();
+          this.controls.destroy();
+          this.dialogue.destroy();
+          this.restMenu.destroy();
+          this.rustDialogue.destroy();
+          this.calDialogue.destroy();
+          this.barkeeperBoard.destroy();
+          this.traderBoard.destroy();
+          this.smithBoard.destroy();
+          this.wantedBoard.destroy();
+          this.paintPicker.destroy();
+          this.beatBoard.destroy();
+          this.scene.start("Build");
+          return;
+        }
+        if (result === "upgrade") {
+          // A2: mats handed over — flash raise toast + redraw scaffold/worker
+          const job = GameState.data.lure.jobs.find(
+            (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
+          );
+          const recipe = job ? upgradeById(job.recipeId) : null;
+          this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
+          this.scheduleTownReload(450);
+          return;
+        }
+        if (result === "demolish") {
+          // Soft sell-back — toast + redraw cleared footprint / NPCs
+          const toast = this.dialogue.consumeDemolishToast();
+          if (toast) this.hud.flash(toast);
+          this.scheduleTownReload(450);
+        }
+      },
+      { playerGx, playerGy },
+    );
   }
 
   private leaveTo(kind: string): void {

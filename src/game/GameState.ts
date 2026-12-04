@@ -163,6 +163,15 @@ import {
   type ProsperitySnapshot,
   type ProsperityTier,
 } from "./systems/prosperity";
+import {
+  demolishBlockReason,
+  demolishProsperityDropLine,
+  demolishRecipeBasis,
+  demolishShortName,
+  isDemolishableBuildingId,
+  salvageToastLine,
+  softSellbackRefund,
+} from "./systems/demolishAdvisor";
 
 const SAVE_KEY = "western-city-builder-v1";
 
@@ -2677,6 +2686,210 @@ class GameStateStore {
     }
     this.save();
     return null;
+  }
+
+  /**
+   * Demolish a finished landmark — soft mat refund + specialty cleanup.
+   * Campfire and mid-build footprints are blocked (see demolishAdvisor).
+   */
+  demolishBuilding(placementId: number): {
+    ok: boolean;
+    error: string | null;
+    toast: string | null;
+    refund: Partial<Inventory>;
+    prosperityDropLine: string | null;
+    buildingId: BuildingId | null;
+  } {
+    const idx = this.data.placements.findIndex((p) => p.id === placementId);
+    if (idx < 0) {
+      return {
+        ok: false,
+        error: "Building not found.",
+        toast: null,
+        refund: {},
+        prosperityDropLine: null,
+        buildingId: null,
+      };
+    }
+    const placed = this.data.placements[idx]!;
+    const block = demolishBlockReason(placed);
+    if (block) {
+      return {
+        ok: false,
+        error: block,
+        toast: null,
+        refund: {},
+        prosperityDropLine: null,
+        buildingId: placed.buildingId,
+      };
+    }
+
+    const buildingId = placed.buildingId;
+    const prevTier = prosperityTier(this.prosperityScore());
+    const basis = demolishRecipeBasis(buildingId);
+    const refundPlan = softSellbackRefund(basis);
+
+    // Remove footprint first so benefits / specialists drop before refund cap
+    this.data.placements.splice(idx, 1);
+    this.data.lure.jobs = this.data.lure.jobs.filter(
+      (j) => j.placementId !== placementId,
+    );
+    if (this.data.lure.arrival?.placementId === placementId) {
+      this.data.lure.arrival = null;
+    }
+    this.data.lure.caravanParks = (this.data.lure.caravanParks ?? []).filter(
+      (park) => park.placementId !== placementId,
+    );
+
+    this.clearDemolishLinkedState(buildingId);
+
+    const refund = this.gainMaterials(refundPlan);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+
+    const prosper = this.recomputeProsperity({ persist: false });
+    const nextTier = prosperityTier(prosper.score);
+    const prosperityDropLine = demolishProsperityDropLine(
+      prevTier.id,
+      nextTier.id,
+    );
+    // Demolish can drop a tier — don't flash upward toast leftovers
+    void prosper.toasts;
+
+    this.save();
+    return {
+      ok: true,
+      error: null,
+      toast: salvageToastLine(buildingId, refund),
+      refund,
+      prosperityDropLine,
+      buildingId,
+    };
+  }
+
+  /** Unsettle specialists / Regulars tied to a demolished landmark. */
+  private clearDemolishLinkedState(buildingId: BuildingId): void {
+    const lure = (() => {
+      for (const r of [
+        BARKEEPER_LURE,
+        SMITH_LURE,
+        TRADER_LURE,
+        SCOUT_LURE,
+        RUST_LURE,
+        CAL_LURE,
+      ]) {
+        if (r.builds === buildingId) return r;
+      }
+      return null;
+    })();
+
+    if (lure) {
+      this.data.lure.settledSpecialists =
+        this.data.lure.settledSpecialists.filter((id) => id !== lure.id);
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.recipeId !== lure.id,
+      );
+    }
+
+    if (buildingId === "rusts_cabin") {
+      this.data.npcs.metRust = false;
+      this.data.npcs.sawRustToast = false;
+      // Cal's roof still needs Rust's — keep Cal flags if cabin stands
+    }
+    if (buildingId === "cals_cabin") {
+      this.data.npcs.metCal = false;
+      this.data.npcs.sawCalToast = false;
+    }
+    if (buildingId === "saloon") {
+      this.data.residentWants.barkeeper = {
+        wantId: BARKEEPER_WANT_ID,
+        status: "idle",
+      };
+      this.data.interiorVerbs.lastSipStamp = null;
+    }
+    if (buildingId === "workshop") {
+      this.data.interiorVerbs.lastSmithTipStamp = null;
+      this.data.interiorVerbs.lastSmithEdgeStamp = null;
+    }
+  }
+
+  /**
+   * Try Live (?demolish=1): ≥2 finished demolishable landmarks + Day Mae pin.
+   * Seeds Saloon + Stash (+ campfire/pad civic) so Tear-down Board is ready.
+   */
+  seedDemolishPlaytest(): { spawnX: number; spawnY: number } {
+    // Finished Saloon + barkeeper (ops landmark to tear)
+    const barkMsg = this.debugForceBarkeeperSettled();
+    void barkMsg;
+    // Stash + Well + Mae hut for a second tear target + Day talk spot
+    this.seedEnterableBuildings();
+    // Ensure stash is complete if seedEnterable skipped it somehow
+    const stash = this.data.placements.find((p) => p.buildingId === "stash");
+    if (stash) stash.phase = "complete";
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon) {
+      saloon.phase = "complete";
+      delete saloon.constructStage;
+    }
+    this.recomputeProsperity({ persist: true });
+    // Quiet enter — Mae Board is the beat, not outdoor tier toasts
+    if (this.data.prosperity) {
+      this.data.prosperity.toastedTiers = [20, 40, 60, 80].filter(
+        (t) => t <= this.data.prosperity.score,
+      );
+    }
+    // Thin pack so soft salvage reads clearly after tear-down
+    this.data.inventory = emptyInventory();
+    this.data.inventory.wood = 2;
+    this.data.inventory.scrap = 1;
+    this.save();
+
+    const hut = this.data.placements.find((p) => p.buildingId === "maes_hut");
+    if (hut) {
+      const { w, h } = this.footprintFor(hut.buildingId, hut.rotation);
+      const spawn = preferredDoorSpawnTile(
+        hut.gx,
+        hut.gy,
+        w,
+        h,
+        hut.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /** DEBUG: tear down the nearest finished demolishable landmark. */
+  debugForceDemolish(nearGx = 5, nearGy = 5): string {
+    const candidates = this.data.placements
+      .filter(
+        (p) =>
+          isDemolishableBuildingId(p.buildingId) &&
+          (p.phase ?? "complete") === "complete" &&
+          !demolishBlockReason(p),
+      )
+      .map((p) => {
+        const { w, h } = this.footprintFor(p.buildingId, p.rotation);
+        const cx = p.gx + (w - 1) / 2;
+        const cy = p.gy + (h - 1) / 2;
+        const dx = cx - nearGx;
+        const dy = cy - nearGy;
+        return { p, dist2: dx * dx + dy * dy };
+      })
+      .sort((a, b) => a.dist2 - b.dist2);
+    const first = candidates[0];
+    if (!first) return "No finished landmark to demolish.";
+    const result = this.demolishBuilding(first.p.id);
+    if (!result.ok) return result.error ?? "Demolish failed.";
+    const name = demolishShortName(first.p.buildingId);
+    return result.toast ?? `${name} demolished.`;
   }
 
   /** Placements shaped for town pathing (footprint after rotation). */

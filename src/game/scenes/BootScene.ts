@@ -193,6 +193,13 @@ export class BootScene extends Phaser.Scene {
       prosperSpawn = GameState.seedProsperityPlaytest();
       setTownPeriodOverride("day");
     }
+    // ?demolish=1 — soft sell-back: ≥2 finished landmarks + Day Mae Board
+    const startDemolish = params.get("demolish") === "1";
+    let demolishSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startDemolish) {
+      demolishSpawn = GameState.seedDemolishPlaytest();
+      setTownPeriodOverride("day");
+    }
     // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
     const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
@@ -260,6 +267,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: prosperSpawn.spawnX,
           spawnY: prosperSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startDemolish && demolishSpawn) {
+        this.scene.start("Town", {
+          spawnX: demolishSpawn.spawnX,
+          spawnY: demolishSpawn.spawnY,
           skipHeal: true,
         });
         return;
