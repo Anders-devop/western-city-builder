@@ -2,7 +2,9 @@
  * Phone fullscreen helper — small maps (town 572×572) on tall phones leave
  * empty camera background under A / drag chrome ("brown control dock").
  *
- * World camera: cover-zoom + custom follow (exact-fit axes pinned).
+ * World camera: cover-zoom (fill the screen) + Phaser startFollow so the view
+ * tracks the player. Zoom is at least cover-min, and bumped when needed so
+ * both axes keep scroll room (cover must not pin the camera on map mid).
  * UI camera ("ui"): zoom 1 so HUD / A / drag arrow stay screen-fixed and sharp.
  *
  * Mark chrome with asUi(); world sprites with asWorld() (or classifyUiLayer).
@@ -15,13 +17,21 @@ import Phaser from "phaser";
 
 export interface CoverCameraResult {
   zoom: number;
-  /** Always false — helper owns world-cam follow. */
   follow: boolean;
   uiCam: Phaser.Cameras.Scene2D.Camera;
 }
 
-const TICK_KEY = "_dustwellCoverTick";
 const RESIZE_KEY = "_dustwellCoverResize";
+
+/**
+ * Max fraction of the world visible on either axis after cover zoom.
+ * Below 1 so tall phones keep vertical scroll room (cover-min alone pins Y
+ * on a square map — Anders: screen must move with the player).
+ */
+const MAX_VIEW_FRAC = 0.78;
+
+/** Smooth but snappy enough that walking on phone reads as “camera follows”. */
+const FOLLOW_LERP = 0.18;
 
 function uiCamera(scene: Phaser.Scene): Phaser.Cameras.Scene2D.Camera {
   let ui = scene.cameras.getCamera("ui") as Phaser.Cameras.Scene2D.Camera | null;
@@ -83,56 +93,74 @@ export function classifyUiLayer(scene: Phaser.Scene): void {
   }
 }
 
+/**
+ * Soft pan toward a world point (e.g. off-screen caravan enter), then return
+ * follow to the player. Safe no-op if the target is missing. Does not change
+ * cover zoom / UI cam.
+ */
+export function softNudgeThenFollow(
+  scene: Phaser.Scene,
+  lookAt: { x: number; y: number },
+  player: Phaser.GameObjects.GameObject,
+  durationMs = 900,
+): void {
+  const cam = scene.cameras.main;
+  cam.stopFollow();
+  cam.pan(lookAt.x, lookAt.y, durationMs, "Sine.easeInOut", true, (
+    _c,
+    progress,
+  ) => {
+    if (progress < 1) return;
+    cam.startFollow(player, true, FOLLOW_LERP, FOLLOW_LERP);
+  });
+}
+
 export function coverWorldCamera(
   scene: Phaser.Scene,
   worldW: number,
   worldH: number,
-  target?: () => { x: number; y: number } | undefined,
+  target?: () => Phaser.GameObjects.GameObject | undefined | null,
 ): CoverCameraResult {
   const cam = scene.cameras.main;
   const uiCam = uiCamera(scene);
 
-  const applyZoom = (): number => {
+  const applyZoomAndFollow = (): { zoom: number; follow: boolean } => {
     uiCam.setSize(scene.scale.width, scene.scale.height);
-    const zoom = Math.max(1, cam.width / worldW, cam.height / worldH);
+
+    // Cover: no empty dock. Follow floor: crop enough that both axes can pan.
+    const cover = Math.max(cam.width / worldW, cam.height / worldH);
+    const followFloor = Math.max(
+      cam.width / (worldW * MAX_VIEW_FRAC),
+      cam.height / (worldH * MAX_VIEW_FRAC),
+    );
+    const zoom = Math.max(1, cover, followFloor);
     cam.setZoom(zoom);
     cam.setBounds(0, 0, worldW, worldH);
+
+    // Phaser startFollow uses midPoint scroll (scroll = target - viewport/2).
+    // The old custom tick used displayWidth/2 and pinned exact-fit axes —
+    // that left the camera stuck on map mid on tall phones.
+    const t = target?.() ?? undefined;
     cam.stopFollow();
-    return zoom;
-  };
-
-  let zoom = applyZoom();
-
-  const tick = (): void => {
-    const z = cam.zoom || 1;
-    const viewW = cam.width / z;
-    const viewH = cam.height / z;
-    const maxX = Math.max(0, worldW - viewW);
-    const maxY = Math.max(0, worldH - viewH);
-    const t = target?.();
-    if (t && (maxX > 0 || maxY > 0)) {
-      cam.scrollX =
-        maxX > 0 ? Phaser.Math.Clamp(t.x - viewW / 2, 0, maxX) : 0;
-      cam.scrollY =
-        maxY > 0 ? Phaser.Math.Clamp(t.y - viewH / 2, 0, maxY) : 0;
-    } else {
-      cam.scrollX = maxX / 2;
-      cam.scrollY = maxY / 2;
+    if (t) {
+      const pos = t as Phaser.GameObjects.GameObject & {
+        x?: number;
+        y?: number;
+      };
+      if (typeof pos.x === "number" && typeof pos.y === "number") {
+        cam.centerOn(pos.x, pos.y);
+      }
+      cam.startFollow(t, true, FOLLOW_LERP, FOLLOW_LERP);
+      return { zoom, follow: true };
     }
+    cam.centerOn(worldW / 2, worldH / 2);
+    return { zoom, follow: false };
   };
 
-  // Replace prior listeners if cover is re-applied (resize / scene restart)
-  const prevTick = (scene as unknown as Record<string, unknown>)[TICK_KEY] as
-    | (() => void)
-    | undefined;
-  if (prevTick) scene.events.off("update", prevTick);
-  (scene as unknown as Record<string, unknown>)[TICK_KEY] = tick;
-  scene.events.on("update", tick);
-  tick();
+  let { zoom, follow } = applyZoomAndFollow();
 
   const onResize = (): void => {
-    zoom = applyZoom();
-    tick();
+    ({ zoom, follow } = applyZoomAndFollow());
     classifyUiLayer(scene);
   };
   const prevResize = (scene as unknown as Record<string, unknown>)[
@@ -143,9 +171,8 @@ export function coverWorldCamera(
   scene.scale.on("resize", onResize);
 
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-    scene.events.off("update", tick);
     scene.scale.off("resize", onResize);
   });
 
-  return { zoom, follow: false, uiCam };
+  return { zoom, follow, uiCam };
 }
