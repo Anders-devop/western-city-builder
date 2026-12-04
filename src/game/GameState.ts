@@ -1227,11 +1227,11 @@ class GameStateStore {
 
   /**
    * Try Live (?routines=1): settle Mae hut + workplace ops (+ Rust + scout)
-   * so Day outdoor / Eve+Night indoor job schedules are visible (WES-89).
+   * so job×period schedules are visible (WES-89 / WES-144).
    * Pair with ?period=day|evening|night. Returns a spawn near town center.
    */
   seedNpcJobRoutines(): { spawnX: number; spawnY: number } {
-    // Mae hut so Day outdoor / Eve+Night hut rule is checkable
+    // Mae hut so Day outdoor / Eve+Night bed rule is checkable
     this.seedEnterableBuildings();
     // Workplace ops finished + specialists settled
     this.debugForceBarkeeperSettled();
@@ -4564,7 +4564,7 @@ class GameStateStore {
 
   /**
    * Try Live (?cal=1): Saloon + Rust + Cal settled; spawn near Cal cabin.
-   * Pair with Evening pin so Saloon bar has both Regulars.
+   * Pair with Day for porch, or Evening/Night for cabin bed sleep (WES-144).
    */
   seedCalPlaytest(): { spawnX: number; spawnY: number } {
     this.debugForceCalSettle();
@@ -4577,6 +4577,89 @@ class GameStateStore {
         w,
         h,
         cabin.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /**
+   * Try Live (?bedsleep=1): Mae hut + Rust + Cal cabins settled.
+   * Spawn by Rust cabin door — enter for Eve/Night bed sleeper read (WES-144).
+   * Pair with ?period=evening|night (Boot defaults Evening when unset).
+   */
+  seedBedSleepPlaytest(): { spawnX: number; spawnY: number } {
+    // Mae hut + Saloon + civic enterables
+    this.seedEnterableBuildings();
+    // Rust + Cal cabins finished (also ensures Saloon / barkeeper)
+    this.debugForceCalSettle();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    const cabin =
+      this.data.placements.find((p) => p.buildingId === "rusts_cabin") ??
+      this.data.placements.find((p) => p.buildingId === "cals_cabin") ??
+      this.data.placements.find((p) => p.buildingId === "maes_hut");
+    if (cabin) {
+      const { w, h } = this.footprintFor(cabin.buildingId, cabin.rotation);
+      const spawn = preferredDoorSpawnTile(
+        cabin.gx,
+        cabin.gy,
+        w,
+        h,
+        cabin.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /**
+   * Try Live (?dayops=1): Saloon + Workshop + Trading Post settled.
+   * Spawn by Saloon door — enter for Day indoor ops read (WES-144).
+   * Boot pins Day when unset. Barkeeper / smith / trader work indoors until Evening.
+   */
+  seedDayOpsPlaytest(): { spawnX: number; spawnY: number } {
+    this.seedEnterableBuildings();
+    this.debugForceBarkeeperSettled();
+    this.debugForceWorkshopReady();
+    this.debugForceFinishConstruction();
+    this.debugForceTradingPostReady();
+    this.debugForceFinishConstruction();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    const workplace =
+      this.data.placements.find((p) => p.buildingId === "saloon") ??
+      this.data.placements.find((p) => p.buildingId === "workshop") ??
+      this.data.placements.find((p) => p.buildingId === "trading_post");
+    if (workplace) {
+      const { w, h } = this.footprintFor(
+        workplace.buildingId,
+        workplace.rotation,
+      );
+      const spawn = preferredDoorSpawnTile(
+        workplace.gx,
+        workplace.gy,
+        w,
+        h,
+        workplace.rotation,
         (tx, ty) =>
           !inBounds(tx, ty) ||
           isBorder(tx, ty) ||

@@ -206,14 +206,15 @@ export function maeIsIndoors(hasMaeHut: boolean): boolean {
 }
 
 /**
- * Workplace residents (barkeeper / smith / trader): Day outdoors near their building;
- * Evening inside. Night = campfire sleep outdoors (not indoors).
+ * Workplace residents (barkeeper / smith / trader): Day + Evening indoors
+ * (Day = open; Evening = closing up). Night = campfire sleep outdoors if unhoused.
  * No workplace → always outdoors.
- * Job table: systems/npcRoutines.ts.
+ * Job table: systems/npcRoutines.ts (do not fork a second schedule).
  */
 export function residentIsIndoors(hasWorkplace: boolean): boolean {
   if (!hasWorkplace) return false;
-  return getTownPeriod() === "evening";
+  const p = getTownPeriod();
+  return p === "day" || p === "evening";
 }
 
 /**
@@ -225,18 +226,19 @@ export function regularIsSettled(hasHome: boolean): boolean {
 }
 
 /**
- * Rust schedule: Day near home porch; Evening at Saloon hangout;
- * Night camps by the fire (outdoors — not indoors).
- * Needs both home + Saloon finished — hangout is workplace, not the cabin.
+ * Housed Regular schedule (WES-144): Day near home porch;
+ * Evening + Night sleep in bed at home (not Saloon, not campfire).
+ * `hasSaloon` kept for call-site compat — no longer required for indoors.
+ * Source of truth: systems/npcRoutines.ts (housedNpcSleepsInBed).
  */
-export function regularIsIndoors(hasHome: boolean, hasSaloon: boolean): boolean {
-  if (!regularIsSettled(hasHome) || !hasSaloon) return false;
-  return getTownPeriod() === "evening";
+export function regularIsIndoors(hasHome: boolean, _hasSaloon = true): boolean {
+  if (!regularIsSettled(hasHome)) return false;
+  const p = getTownPeriod();
+  return p === "evening" || p === "night";
 }
 
 /**
- * Generic resident clock: Day outdoors at dayAnchor; Eve+Night at hangout.
- * Barkeeper: dayAnchor = hangout = Saloon. Rust: dayAnchor = Cabin, hangout = Saloon.
+ * Generic resident clock for indoor-native workplaces.
  * Prefer recipe-aware helpers in npcRoutines for new call sites.
  */
 export function residentScheduleIndoors(hasHangout: boolean): boolean {

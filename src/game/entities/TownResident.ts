@@ -1,7 +1,8 @@
 /**
- * Settled resident — job × time-of-day outdoor sprite (WES-89).
+ * Settled resident — job × time-of-day outdoor sprite (WES-89 / WES-144).
  * Day: outdoors near dayAnchor (porch / workplace yard) when the job is outdoors.
  * Eve/Night: indoors at hangout when the job table says indoors (hidden outdoors).
+ * Housed Regulars hangout = own cabin (bed sleep); ops hangout = workplace.
  *
  * Schedules live in systems/npcRoutines.ts — not one-off Mae/Saloon special cases.
  * Outdoor move: tile-to-tile via shared town walkability (WES-129) — no footprint clip.
@@ -42,13 +43,13 @@ export interface TownResidentOpts {
   /** Save key in lure.settledSpecialists / recipe id */
   recipeId: string;
   /**
-   * Day outdoor wander center (cabin porch for Rust, Saloon for barkeeper).
+   * Day outdoor wander center (cabin porch for Regulars; ops rarely outdoor after Day flip).
    * Defaults from npcRoutines when omitted.
    */
   dayAnchorId?: BuildingId;
   /**
    * Eve/Night indoor hangout. Defaults to dayAnchorId / routine hangout.
-   * Rust: Saloon. Barkeeper: Saloon.
+   * Rust/Cal: own cabin. Barkeeper: Saloon.
    */
   hangoutId?: BuildingId;
   /**
