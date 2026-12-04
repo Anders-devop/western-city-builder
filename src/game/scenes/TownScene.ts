@@ -460,6 +460,9 @@ export class TownScene extends Phaser.Scene {
       });
     }
 
+    // Roads matter: once-per-period Mae tip + comfort heal when landmarks share roads
+    this.queueRoadsMatterPayoff(700);
+
     // Lure C: tick day-aware construction + start ready jobs
     this.time.delayedCall(400, () => this.syncLureConstruction(true));
 
@@ -922,6 +925,25 @@ export class TownScene extends Phaser.Scene {
    * Progress keeps going while the player is away (finish toast on return).
    * Night: jobs freeze; camp sleepers show instead of scaffold workers.
    */
+  /**
+   * Soft roads-matter payoff — Mae tip + once-per-period +5 HP when linked.
+   * Staggered so it doesn't stack under prosperity / enter toasts.
+   */
+  private queueRoadsMatterPayoff(delayMs: number): void {
+    this.time.delayedCall(delayMs, () => {
+      const payoff = GameState.tryRoadsMatterPayoff();
+      if (payoff.healToast) {
+        this.hud.flash(payoff.healToast);
+      }
+      if (payoff.tipToast) {
+        const tipDelay = payoff.healToast ? 2400 : 0;
+        this.time.delayedCall(tipDelay, () => {
+          this.hud.flash(payoff.tipToast!, 3200);
+        });
+      }
+    });
+  }
+
   private syncLureConstruction(fromEnter: boolean): void {
     if (
       this.dialogue.isOpen() ||
@@ -1632,6 +1654,11 @@ export class TownScene extends Phaser.Scene {
       prev === look.period && this.appliedMoon !== look.moon;
     this.appliedPeriod = look.period;
     this.appliedMoon = look.moon;
+
+    // Period rolled — roads comfort resets with the stamp; try soft payoff
+    if (prev != null && prev !== look.period) {
+      this.queueRoadsMatterPayoff(400);
+    }
 
     // Day↔Night swaps scaffold workers ↔ campfire sleep mats (in-place).
     // Never soft-reload while Rest/talk Boards are open — defer instead.

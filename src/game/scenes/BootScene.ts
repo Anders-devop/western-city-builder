@@ -193,6 +193,13 @@ export class BootScene extends Phaser.Scene {
       prosperSpawn = GameState.seedProsperityPlaytest();
       setTownPeriodOverride("day");
     }
+    // ?roads=1 — roads matter: Campfire + Saloon + road run + Day Mae; thin HP
+    const startRoadsMatter = params.get("roads") === "1";
+    let roadsMatterSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startRoadsMatter) {
+      roadsMatterSpawn = GameState.seedRoadsMatterPlaytest();
+      setTownPeriodOverride("day");
+    }
     // ?demolish=1 — soft sell-back: ≥2 finished landmarks + Day Mae Board
     const startDemolish = params.get("demolish") === "1";
     let demolishSpawn: { spawnX: number; spawnY: number } | null = null;
@@ -275,6 +282,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: prosperSpawn.spawnX,
           spawnY: prosperSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startRoadsMatter && roadsMatterSpawn) {
+        this.scene.start("Town", {
+          spawnX: roadsMatterSpawn.spawnX,
+          spawnY: roadsMatterSpawn.spawnY,
           skipHeal: true,
         });
         return;
