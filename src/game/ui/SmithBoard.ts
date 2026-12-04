@@ -255,9 +255,8 @@ export class SmithBoard {
 
     const { hp, maxHp } = GameState.data;
     if (hp >= maxHp) {
-      // Full HP: Edge is fine — marks period, no mats (heal-only v1)
+      // Full HP: toast only — no stamp (Edge still available after damage)
       const result = trySmithEdge("ore");
-      this.lastResult = "edged";
       this.body.setText(`${result.toast}\n\nNothing to hone right now.`);
       this.setOptions([
         {
@@ -266,7 +265,7 @@ export class SmithBoard {
         },
         {
           label: "› Walk away",
-          run: () => this.finish("edged"),
+          run: () => this.finish(this.lastResult),
           muted: true,
         },
       ]);

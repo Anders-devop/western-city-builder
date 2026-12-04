@@ -129,7 +129,7 @@ export interface SmithEdgeResult {
 
 /**
  * Soft Edge — spend ore 1 or scrap 2 for +5 HP once per period.
- * Full HP: toast "Edge is fine", mark period used, no mat spend (no dmg buff v1).
+ * Stamp only on successful pay+heal. Full HP: "Edge is fine", no stamp, no mats.
  */
 export function trySmithEdge(pay: SmithEdgePay): SmithEdgeResult {
   const { hp, maxHp } = GameState.data;
@@ -155,9 +155,9 @@ export function trySmithEdge(pay: SmithEdgePay): SmithEdgeResult {
   }
 
   if (hp >= maxHp) {
-    markSmithEdgeUsed();
+    // Do not stamp — player can Edge later this period after taking damage
     return {
-      ok: true,
+      ok: false,
       healed: 0,
       hp,
       maxHp,
