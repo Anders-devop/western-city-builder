@@ -98,18 +98,47 @@ export function setTownPeriodOverride(period: TownPeriod | null): void {
   }
 }
 
+/** Result of sleeping to a period — period look jump + skipped in-game span. */
+export interface SleepUntilPeriodResult {
+  /** Period woken into (always the requested target). */
+  period: TownPeriod;
+  /**
+   * Wall-clock-equivalent ms skipped by the sleep.
+   * Construction + forage should advance by this same span so Rest matches
+   * waiting awake (Anders 2026-12-04).
+   */
+  skippedMs: number;
+}
+
+/**
+ * How many full day→night cycle indices a sleep of `skippedMs` crosses
+ * on the wall clock (same floor math as getTownCycleIndex).
+ */
+export function forageCycleDeltaForSleep(
+  skippedMs: number,
+  wallMs: number = Date.now(),
+): number {
+  if (skippedMs <= 0) return 0;
+  return (
+    Math.floor((wallMs + skippedMs) / TOWN_DAY_CYCLE_MS) -
+    Math.floor(wallMs / TOWN_DAY_CYCLE_MS)
+  );
+}
+
 /**
  * Advance the town clock to the **next** start of `target` period.
  * Clears a DEBUG period pin so lighting / Mae routines follow the real clock.
  *
  * If the player is already inside that period (or exactly on its start),
  * skips ahead to the next matching boundary (e.g. Day → next Day).
- * Returns the period woken into (always `target`).
+ *
+ * Period look jumps via `cycleAnchorMs`. Callers must also apply `skippedMs`
+ * to construction finish windows + forage harvest ages (see GameState).
  */
 export function sleepUntilPeriod(
   target: TownPeriod,
   nowMs: number = Date.now(),
-): TownPeriod {
+): SleepUntilPeriodResult {
   periodOverride = null;
 
   const elapsed = nowMs - cycleAnchorMs;
@@ -126,9 +155,12 @@ export function sleepUntilPeriod(
     (cycleIndex + cyclesAhead) * TOWN_DAY_CYCLE_MS +
     targetStart * TOWN_DAY_CYCLE_MS;
 
+  const skippedMs = Math.max(0, targetAbs - nowMs);
+
   // Shift the anchor so wall-clock "now" reads as the target period start.
-  cycleAnchorMs -= targetAbs - nowMs;
-  return target;
+  // Lighting / Mae / resident routines keep using Date.now() + this anchor.
+  cycleAnchorMs -= skippedMs;
+  return { period: target, skippedMs };
 }
 
 /**

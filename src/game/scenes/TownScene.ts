@@ -612,7 +612,11 @@ export class TownScene extends Phaser.Scene {
     });
   }
 
-  /** Full heal + advance town clock to the next matching period boundary. */
+  /**
+   * Full heal + advance town clock to the next matching period boundary.
+   * Also advances construction + forage by the skipped in-game span so Rest
+   * matches waiting awake (period look still via cycleAnchorMs).
+   */
   private sleepAtCampfire(target: TownPeriod): void {
     const before = GameState.data.hp;
     const heal = GameState.restAtCampfire();
@@ -620,7 +624,8 @@ export class TownScene extends Phaser.Scene {
       this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
       return;
     }
-    sleepUntilPeriod(target);
+    const { skippedMs } = sleepUntilPeriod(target);
+    const buildToasts = GameState.applySleepTimeSkip(skippedMs);
     this.refreshPeriodChrome();
     this.hud.refresh();
     const gained = heal.healedTo - before;
@@ -633,6 +638,11 @@ export class TownScene extends Phaser.Scene {
         heal.clearedStatus,
       ),
     );
+    for (const t of buildToasts) this.hud.flash(t);
+    // Rebuild scaffolds / settled NPCs after sleep-advanced stages or finishes.
+    if (buildToasts.length > 0) {
+      this.time.delayedCall(800, () => this.reloadTownPreservePos());
+    }
   }
 
   /**

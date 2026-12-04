@@ -729,6 +729,10 @@ export class InteriorScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Full heal + advance town clock (same as campfire Rest).
+   * Also advances construction + forage by the skipped in-game span.
+   */
   private sleepAtHomesteadBed(target: TownPeriod): void {
     const before = GameState.data.hp;
     const heal = GameState.restAtHomestead();
@@ -736,7 +740,8 @@ export class InteriorScene extends Phaser.Scene {
       this.hud.flash("No Homestead yet — ask Mae to open the yard.");
       return;
     }
-    sleepUntilPeriod(target);
+    const { skippedMs } = sleepUntilPeriod(target);
+    const buildToasts = GameState.applySleepTimeSkip(skippedMs);
     this.refreshPeriodWash(true);
     this.hud.refresh();
     const gained = heal.healedTo - before;
@@ -749,6 +754,7 @@ export class InteriorScene extends Phaser.Scene {
         heal.clearedStatus,
       ),
     );
+    for (const t of buildToasts) this.hud.flash(t);
   }
 
   /** Brief accent pulse on use (D4 motion note). */
