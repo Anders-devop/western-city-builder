@@ -3,11 +3,7 @@
  */
 
 import { BUILDINGS, type BuildingId } from "../data/buildings";
-import {
-  ACTIVE_LURES,
-  type LureRecipe,
-  activeLureForBuilding,
-} from "../data/lureRecipes";
+import { type LureRecipe } from "../data/lureRecipes";
 import {
   MATERIALS,
   canAfford,
@@ -198,12 +194,13 @@ export interface LureBoardPage {
 
 /** One specialist checklist — sized for Mae's Board body on 390×780. */
 export function formatLureBoardPage(pageIndex: number): LureBoardPage {
-  const pageCount = ACTIVE_LURES.length;
+  const lures = GameState.unlockedLures();
+  const pageCount = lures.length;
   const i =
     pageCount === 0
       ? 0
       : ((Math.floor(pageIndex) % pageCount) + pageCount) % pageCount;
-  const recipe = ACTIVE_LURES[i];
+  const recipe = lures[i];
   if (!recipe) {
     return {
       text: "Mae: Nobody's sniffing around yet.",
@@ -233,10 +230,10 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
   );
 
   const next =
-    pageCount > 1 ? ACTIVE_LURES[(i + 1) % pageCount]!.specialistName : null;
+    pageCount > 1 ? lures[(i + 1) % pageCount]!.specialistName : null;
   const prev =
     pageCount > 1
-      ? ACTIVE_LURES[(i - 1 + pageCount) % pageCount]!.specialistName
+      ? lures[(i - 1 + pageCount) % pageCount]!.specialistName
       : null;
 
   return {
@@ -251,10 +248,11 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
 
 /** All open recipes joined — debug / tests only; Board uses formatLureBoardPage. */
 export function formatLureBoardBody(): string {
-  if (ACTIVE_LURES.length === 0) {
+  const lures = GameState.unlockedLures();
+  if (lures.length === 0) {
     return "Mae: Nobody's sniffing around yet.";
   }
-  return ACTIVE_LURES.map((_, i) => formatLureBoardPage(i).text).join("\n\n");
+  return lures.map((_, i) => formatLureBoardPage(i).text).join("\n\n");
 }
 
 /** Show Mae's lure choice once Campfire exists (first Mae ask). */
@@ -264,7 +262,7 @@ export function lureTalkUnlocked(): boolean {
 
 /** First ready active lure, if any. */
 export function firstReadyLure(): LureStatus | null {
-  for (const recipe of ACTIVE_LURES) {
+  for (const recipe of GameState.unlockedLures()) {
     const status = evaluateLure(recipe);
     if (status.ready) return status;
   }
@@ -273,12 +271,13 @@ export function firstReadyLure(): LureStatus | null {
 
 /** Open unfinished ops sites that already have an active recipe. */
 export function openSiteStatuses(): LureStatus[] {
-  return ACTIVE_LURES.map(evaluateLure).filter(
-    (s) => s.site && !s.settled,
-  );
+  return GameState.unlockedLures()
+    .map(evaluateLure)
+    .filter((s) => s.site && !s.settled);
 }
 
 export function statusForBuilding(id: BuildingId): LureStatus | null {
-  const recipe = activeLureForBuilding(id);
+  const recipe =
+    GameState.unlockedLures().find((r) => r.builds === id) ?? null;
   return recipe ? evaluateLure(recipe) : null;
 }

@@ -87,6 +87,11 @@ export class DungeonScene extends Phaser.Scene {
   private minimapTitle?: Phaser.GameObjects.Text;
   private mapPickup?: Phaser.Physics.Arcade.Image;
   /**
+   * D4g: visible blueprint scrap after milestone boss (Geostones find beat).
+   * Claim on A / walk-on; EXIT clear auto-collects if still on the floor.
+   */
+  private blueprintPickup?: Phaser.Physics.Arcade.Image;
+  /**
    * WES-39: EXIT reveal deadline in `game.loop.time` (not scene Clock —
    * Clock.now is still 0 in create() for a freshly started Dungeon).
    */
@@ -517,6 +522,17 @@ export class DungeonScene extends Phaser.Scene {
       if (d < 36) this.collectFloorMap();
     }
 
+    // Blueprint scrap — walk-on also claims (A path below for floating prompt)
+    if (this.blueprintPickup?.active) {
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        this.blueprintPickup.x,
+        this.blueprintPickup.y,
+      );
+      if (d < 36) this.collectBlueprintScrap();
+    }
+
     const nearEntry =
       Phaser.Math.Distance.Between(
         this.player.x,
@@ -567,9 +583,13 @@ export class DungeonScene extends Phaser.Scene {
       this.bossBlockToasted = false;
     }
 
+    const scrapInRange = this.blueprintScrapInReach(CHEST_REACH);
+
     if (canShowPrompt) {
       if (foeInRange) {
         this.prompt.showAt(foeInRange.x, foeInRange.y, -32);
+      } else if (scrapInRange) {
+        this.prompt.showAt(scrapInRange.x, scrapInRange.y, -30);
       } else if (chestInRange) {
         this.prompt.showAt(chestInRange.x, chestInRange.y, -30);
       } else {
@@ -581,9 +601,11 @@ export class DungeonScene extends Phaser.Scene {
 
     if (!pressedA) return;
 
-    // A-button priority: melee first, chests only when nothing to hit
+    // A-button priority: melee → blueprint find → chests → swing air
     if (foeInRange && this.attackCooldown <= 0) {
       this.swingAttack();
+    } else if (scrapInRange && !foeInRange) {
+      this.collectBlueprintScrap();
     } else if (chestInRange && !foeInRange) {
       this.openChest(chestInRange);
     } else if (this.attackCooldown <= 0) {
@@ -690,6 +712,11 @@ export class DungeonScene extends Phaser.Scene {
     if (this.mapPickup?.active) {
       this.mapPickup.setVisible(inVision(this.mapPickup.x, this.mapPickup.y));
     }
+    if (this.blueprintPickup?.active) {
+      this.blueprintPickup.setVisible(
+        inVision(this.blueprintPickup.x, this.blueprintPickup.y),
+      );
+    }
   }
 
   private redrawMinimap(): void {
@@ -752,6 +779,63 @@ export class DungeonScene extends Phaser.Scene {
       "Floor map! Minimap shows the full layout (vision stays local).",
     );
     this.redrawMinimap();
+  }
+
+  private blueprintScrapInReach(
+    reach: number,
+  ): Phaser.Physics.Arcade.Image | null {
+    if (!this.blueprintPickup?.active) return null;
+    const d = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.blueprintPickup.x,
+      this.blueprintPickup.y,
+    );
+    return d <= reach ? this.blueprintPickup : null;
+  }
+
+  /**
+   * D4g find beat — claim the pending milestone scrap from the world pickup.
+   * Returns the unlock toast when a new scrap was claimed.
+   */
+  private collectBlueprintScrap(): string | null {
+    if (!this.blueprintPickup?.active) return null;
+    const scrap = GameState.claimBlueprintFromFloor(this.floor);
+    this.blueprintPickup.destroy();
+    this.blueprintPickup = undefined;
+    if (!scrap) return null;
+    GameAudio.lootSfx();
+    this.flashHeld(scrap.unlockToast, 4500);
+    return scrap.unlockToast;
+  }
+
+  /**
+   * After milestone boss dies: drop a visible plan scrap if still unclaimed.
+   * Icon only — floating A when in range; no permanent world label.
+   */
+  private spawnBlueprintScrapAt(x: number, y: number): void {
+    if (this.blueprintPickup?.active) return;
+    if (!GameState.pendingBlueprintForFloor(this.floor)) return;
+    this.blueprintPickup = this.physics.add.staticImage(
+      x,
+      y,
+      "blueprint-scrap",
+    );
+    this.blueprintPickup.setDisplaySize(26, 26).setDepth(12).refreshBody();
+    // Soft pulse so the find reads as treasure under fog
+    this.tweens.add({
+      targets: this.blueprintPickup,
+      scale: 1.12,
+      duration: 520,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    this.time.delayedCall(400, () => {
+      if (this.blueprintPickup?.active) {
+        this.flashHeld("Plans on the ground — press A to take them.", 2800);
+      }
+    });
   }
 
   /** Flash a HUD toast and keep update() from overwriting it briefly. */
@@ -935,7 +1019,11 @@ export class DungeonScene extends Phaser.Scene {
       this.flashHeld(
         `${name} down! ${parts || ""} +${heal} HP → EXIT is open.`.trim(),
       );
+      const dropX = e.x;
+      const dropY = e.y;
       e.destroy();
+      // D4g: visible Geostone find — scrap on the boss tile (first claim only)
+      this.spawnBlueprintScrapAt(dropX, dropY);
       return;
     }
 
@@ -981,6 +1069,19 @@ export class DungeonScene extends Phaser.Scene {
     let clearLoot: Partial<Record<MaterialId, number>>;
     let banner: string;
 
+    // D4g: if the boss dropped plans and you walked past them, claim on EXIT
+    let blueprintToast: string | null = null;
+    if (this.blueprintPickup?.active) {
+      blueprintToast = this.collectBlueprintScrap();
+    } else if (
+      this.milestone &&
+      GameState.pendingBlueprintForFloor(this.floor)
+    ) {
+      // Safety net if boss skipped spawn somehow — still grant on first clear
+      const scrap = GameState.claimBlueprintFromFloor(this.floor);
+      if (scrap) blueprintToast = scrap.unlockToast;
+    }
+
     if (this.milestone) {
       const result = GameState.milestoneClearLoot(this.floor);
       clearLoot = result.loot;
@@ -1000,6 +1101,9 @@ export class DungeonScene extends Phaser.Scene {
     const msg = `${banner}${parts ? ` ${parts}` : ""}`;
     // Hold so Leave/Continue panel toast is not eaten by floating-A rewrite
     this.flashHeld(msg, 4000);
+    if (blueprintToast) {
+      this.time.delayedCall(900, () => this.flashHeld(blueprintToast!, 4500));
+    }
     this.showLeaveOrContinue();
   }
 

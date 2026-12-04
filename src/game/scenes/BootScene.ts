@@ -115,6 +115,20 @@ export class BootScene extends Phaser.Scene {
     const startDungeon = params.get("dungeon") === "1";
     // ?wanted=1 seeds a ready Ore haul + spawns beside the Wanted board (D6 Try Live)
     const startWanted = params.get("wanted") === "1";
+    // ?blueprint=1 unlocks Floor 3 tower plans (Watchtower + Scout lure)
+    // ?blueprint=all unlocks every milestone scrap
+    const blueprintParam = params.get("blueprint");
+    if (blueprintParam === "1" || blueprintParam === "all") {
+      GameState.debugUnlockBlueprints(blueprintParam === "all");
+    }
+    // ?georama=1 — early Cave-teaches seed: tower plans + campfire/stash mats
+    if (params.get("georama") === "1") {
+      GameState.debugUnlockBlueprints(false);
+      if (!GameState.hasCampfire()) {
+        GameState.seedEnterableBuildings();
+      }
+      GameState.seedAllMaterials(40);
+    }
     // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
     const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
@@ -258,6 +272,7 @@ export class BootScene extends Phaser.Scene {
     this.makeDenTextures();
     this.makeBossTexture();
     this.makeFloorMapTexture();
+    this.makeBlueprintScrapTexture();
 
     this.makeIconTextures();
     this.makeMaterialIconTextures();
@@ -345,6 +360,32 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xd4a017, 1);
     g.fillRect(20, 18, 3, 3);
     g.generateTexture("floor-map", 32, 32);
+    g.destroy();
+  }
+
+  /**
+   * Blueprint scrap (D4g) — folded plan paper + brass pin.
+   * Distinct from floor-map grid so the Geostone find reads as treasure.
+   */
+  private makeBlueprintScrapTexture(): void {
+    if (this.textures.exists("blueprint-scrap")) return;
+    const g = this.make.graphics({ x: 0, y: 0 });
+    // Cream plan sheet (slightly skewed fold)
+    g.fillStyle(0xf3e6d0, 1);
+    g.fillRoundedRect(3, 4, 26, 24, 2);
+    g.fillStyle(0xe8d5b0, 1);
+    g.fillTriangle(22, 4, 29, 4, 29, 11);
+    g.lineStyle(1, 0x6b5344, 1);
+    g.strokeRoundedRect(3, 4, 26, 24, 2);
+    // Plan lines (building footprint sketch — not letters)
+    g.lineStyle(1, 0x8b6a4a, 0.85);
+    g.strokeRect(8, 10, 14, 12);
+    g.lineBetween(8, 16, 22, 16);
+    g.lineBetween(15, 10, 15, 22);
+    // Brass pin
+    g.fillStyle(0xd4a05a, 1);
+    g.fillCircle(9, 8, 2);
+    g.generateTexture("blueprint-scrap", 32, 32);
     g.destroy();
   }
 

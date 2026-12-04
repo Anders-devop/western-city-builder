@@ -162,8 +162,9 @@ export class WantedBoard {
   private showOfferList(): void {
     const offers = offeredWantedJobs(GameState.data.wanted.turnIns);
     const tip = GameState.depthGoalText();
+    const scrapTip = GameState.blueprintWantedTip();
     this.body.setText(
-      `Town scrap board — canyon work that pays.\nForest warms you up; Cave funds the rebuild.\n\n${tip}`,
+      `Town scrap board — canyon work that pays.\nForest warms you up; Cave funds the rebuild.\n\n${tip}\n${scrapTip}`,
     );
 
     // Show every unlocked job (MAX_CHOICES=5 fits 4 offers + Walk away).

@@ -44,6 +44,17 @@ import {
 } from "./data/upgradeRecipes";
 import { preferredDoorSpawnTile } from "./data/doorFacing";
 import {
+  BLUEPRINT_SCRAPS,
+  BLUEPRINT_SCRAP_LIST,
+  CATALOG_LOCKED_BUILDINGS,
+  PAINT_LOCKED_STAINS,
+  UPGRADE_LOCKED_IDS,
+  blueprintScrapForFloor,
+  isBlueprintScrapId,
+  type BlueprintScrapDef,
+  type BlueprintScrapId,
+} from "./data/blueprintScraps";
+import {
   TILE,
   footprintTiles,
   inBounds,
@@ -271,10 +282,20 @@ export interface SaveData {
    */
   consumables: ConsumableBag;
   /**
+   * D4g blueprint scraps (Geostones-lite) claimed from milestone floors.
+   * Absent on older saves → empty (with grandfather for owned unlocks).
+   */
+  blueprints: BlueprintSave;
+  /**
    * Immigrant wants v1 — absent on older saves → {}.
    * Only barkeeper layout want ships in v1.
    */
   residentWants: ResidentWantsSave;
+}
+
+/** Claimed Canyon blueprint scraps — unlock catalog / lure / paint / improve. */
+export interface BlueprintSave {
+  unlocked: BlueprintScrapId[];
 }
 
 /** Soft Cave jobs pinned on the town Wanted board. */
@@ -482,6 +503,7 @@ function defaultSave(): SaveData {
     interiorVerbs: defaultInteriorVerbs(),
     wanted: defaultWanted(),
     consumables: defaultConsumables(),
+    blueprints: defaultBlueprints(),
     residentWants: defaultResidentWants(),
   };
 }
@@ -492,6 +514,23 @@ function defaultWanted(): WantedSave {
     deepestAtAccept: 0,
     turnIns: 0,
   };
+}
+
+function defaultBlueprints(): BlueprintSave {
+  return { unlocked: [] };
+}
+
+function normalizeBlueprints(raw: unknown): BlueprintSave {
+  const base = defaultBlueprints();
+  if (!raw || typeof raw !== "object") return base;
+  const b = raw as Partial<BlueprintSave>;
+  const unlocked: BlueprintScrapId[] = [];
+  if (Array.isArray(b.unlocked)) {
+    for (const id of b.unlocked) {
+      if (isBlueprintScrapId(id) && !unlocked.includes(id)) unlocked.push(id);
+    }
+  }
+  return { unlocked };
 }
 
 function defaultConsumables(): ConsumableBag {
@@ -717,10 +756,14 @@ class GameStateStore {
         consumables: normalizeConsumables(
           (v2 as SaveData & { consumables?: unknown }).consumables,
         ),
+        blueprints: normalizeBlueprints(
+          (v2 as SaveData & { blueprints?: unknown }).blueprints,
+        ),
         residentWants: normalizeResidentWants(
           (v2 as SaveData & { residentWants?: unknown }).residentWants,
         ),
       };
+      this.grandfatherBlueprintUnlocks();
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     } catch {
@@ -1694,6 +1737,18 @@ class GameStateStore {
       ) {
         return "Mae wants a campfire first — forage, then plant the fire.";
       }
+      // D4g: some catalog rows wait on Canyon blueprint scraps
+      if (
+        options.ignorePlacementId === undefined &&
+        !this.isCatalogBuildingUnlocked(def.id)
+      ) {
+        const scrap = BLUEPRINT_SCRAP_LIST.find((s) =>
+          (s.catalogBuildings as readonly string[]).includes(def.id),
+        );
+        return scrap
+          ? `Need ${scrap.title} from Cave Floor ${scrap.floor} first.`
+          : "Need a Canyon blueprint scrap first.";
+      }
       for (const other of this.data.placements) {
         if (other.id === options.ignorePlacementId) continue;
         const o = this.footprintFor(other.buildingId, other.rotation);
@@ -1865,6 +1920,9 @@ class GameStateStore {
       (p) => p.buildingId === recipe.buildingId,
     );
     const bName = BUILDINGS[recipe.buildingId].name;
+    if (!this.isUpgradeRecipeUnlocked(recipe.id)) {
+      return "Need a deeper Canyon blueprint scrap before that improve.";
+    }
     if (!site || (site.phase ?? "complete") !== "complete") {
       return `Finish the ${bName} before improving it.`;
     }
@@ -2280,7 +2338,7 @@ class GameStateStore {
     if (this.hasActiveUpgradeJob()) {
       return this.debugForceFinishConstruction();
     }
-    for (const recipe of ACTIVE_UPGRADES) {
+    for (const recipe of this.unlockedUpgrades()) {
       const site = this.data.placements.find(
         (p) => p.buildingId === recipe.buildingId,
       );
@@ -2297,7 +2355,7 @@ class GameStateStore {
       if (!err) return recipe.raisingToast;
       return err;
     }
-    return "No Tier-2 upgrade ready — run Ops T1 ready first.";
+    return "No Tier-2 upgrade ready — run Ops T1 ready first (and Floor 7 scrap for tower).";
   }
 
   /**
@@ -2435,9 +2493,10 @@ class GameStateStore {
 
   /**
    * DEBUG: plant a finished Watchtower (dungeonHint) for WES-39 scout-ping Try Live.
-   * Scout lure is not in ACTIVE_LURES yet — this skips the unfinished site wave.
+   * Also unlocks tower_plans scrap so Scout lure / catalog stay consistent.
    */
   debugForceWatchtowerComplete(): string {
+    this.unlockBlueprintScrap("tower_plans");
     const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
       { buildingId: "campfire", gx: 5, gy: 5 },
       { buildingId: "stash", gx: 2, gy: 2 },
@@ -2589,12 +2648,12 @@ class GameStateStore {
 
   /** Settled recipe ids that should spawn outdoor residents. */
   settledResidentRecipes(): LureRecipe[] {
-    return ACTIVE_LURES.filter((r) => this.isSpecialistSettled(r.id)).filter(
-      (r) => {
+    return this.unlockedLures()
+      .filter((r) => this.isSpecialistSettled(r.id))
+      .filter((r) => {
         const p = this.data.placements.find((x) => x.buildingId === r.builds);
         return !!p && (p.phase ?? "complete") === "complete";
-      },
-    );
+      });
   }
 
 
@@ -2799,6 +2858,9 @@ class GameStateStore {
     } else {
       const id = normalizePaintId(paintId);
       if (!id) return "Unknown paint stain.";
+      if (!this.isPaintUnlocked(id)) {
+        return "That stain's sealed — clear a deeper Canyon floor for the ledger.";
+      }
       placed.paintId = id;
     }
     this.save();
@@ -2903,6 +2965,194 @@ class GameStateStore {
   depthGoalText(): string {
     const d = this.data.dungeon;
     return depthGoalHint(d.deepestFloor, d.milestonesClaimed, d.currentFloor);
+  }
+
+  // --- D4g Blueprint scraps (Geostones-lite) ------------------------------
+
+  isBlueprintUnlocked(id: BlueprintScrapId): boolean {
+    return this.data.blueprints.unlocked.includes(id);
+  }
+
+  /**
+   * Older saves that already planted a gated unlock keep it (no soft-lock).
+   * Runs once on load; may write if grandfather adds ids.
+   */
+  grandfatherBlueprintUnlocks(): void {
+    let changed = false;
+    const unlock = (id: BlueprintScrapId): void => {
+      if (!this.data.blueprints.unlocked.includes(id)) {
+        this.data.blueprints.unlocked.push(id);
+        changed = true;
+      }
+    };
+    // Watchtower already planted / Scout settled → tower plans known
+    if (
+      this.ownedBuildings().includes("watchtower") ||
+      this.isSpecialistSettled(SCOUT_LURE.id)
+    ) {
+      unlock("tower_plans");
+    }
+    // Existing painted stains from the locked set → stain ledger known
+    const usedLockedPaint = this.data.placements.some(
+      (p) =>
+        !!p.paintId &&
+        (PAINT_LOCKED_STAINS as readonly string[]).includes(p.paintId),
+    );
+    if (usedLockedPaint) unlock("stain_ledger");
+    // Watchtower already Tier 2 → tower glass known
+    const tower = this.data.placements.find((p) => p.buildingId === "watchtower");
+    if (tower && this.buildingTierOf(tower) >= 2) unlock("tower_glass");
+    if (changed) this.save();
+  }
+
+  /**
+   * Scrap still waiting on this milestone floor (not yet picked / claimed).
+   * Used to spawn a visible find pickup after the boss drops.
+   */
+  pendingBlueprintForFloor(floor: number): BlueprintScrapDef | null {
+    const scrap = blueprintScrapForFloor(floor);
+    if (!scrap || this.isBlueprintUnlocked(scrap.id)) return null;
+    return scrap;
+  }
+
+  /** Claim the scrap for a milestone floor (pickup or EXIT fallback). */
+  claimBlueprintFromFloor(floor: number): BlueprintScrapDef | null {
+    const scrap = blueprintScrapForFloor(floor);
+    if (!scrap) return null;
+    if (this.isBlueprintUnlocked(scrap.id)) return null;
+    this.data.blueprints.unlocked = [
+      ...this.data.blueprints.unlocked,
+      scrap.id,
+    ];
+    this.save();
+    return scrap;
+  }
+
+  /** Force-unlock one scrap (DEBUG / Try Live). */
+  unlockBlueprintScrap(id: BlueprintScrapId): BlueprintScrapDef | null {
+    const scrap = BLUEPRINT_SCRAPS[id];
+    if (!scrap) return null;
+    if (!this.isBlueprintUnlocked(id)) {
+      this.data.blueprints.unlocked = [...this.data.blueprints.unlocked, id];
+      this.save();
+    }
+    return scrap;
+  }
+
+  /** DEBUG / ?blueprint=1 — unlock Floor 3 tower plans (+ optional all). */
+  debugUnlockBlueprints(all = false): string {
+    if (all) {
+      for (const scrap of BLUEPRINT_SCRAP_LIST) {
+        this.unlockBlueprintScrap(scrap.id);
+      }
+      return "All blueprint scraps unlocked.";
+    }
+    const scrap = this.unlockBlueprintScrap("tower_plans");
+    return scrap
+      ? `${scrap.title} unlocked — Watchtower + Scout lure.`
+      : "Tower plans already unlocked.";
+  }
+
+  isCatalogBuildingUnlocked(buildingId: BuildingId): boolean {
+    if (!(CATALOG_LOCKED_BUILDINGS as readonly string[]).includes(buildingId)) {
+      return true;
+    }
+    return BLUEPRINT_SCRAP_LIST.some(
+      (s) =>
+        this.isBlueprintUnlocked(s.id) &&
+        (s.catalogBuildings as readonly string[]).includes(buildingId),
+    );
+  }
+
+  isLureRecipeUnlocked(recipeId: string): boolean {
+    // Base active lures ship unlocked; scrap-gated lures need their scrap
+    if (ACTIVE_LURES.some((r) => r.id === recipeId)) return true;
+    return BLUEPRINT_SCRAP_LIST.some(
+      (s) =>
+        this.isBlueprintUnlocked(s.id) &&
+        (s.lureIds as readonly string[]).includes(recipeId),
+    );
+  }
+
+  /** ACTIVE_LURES plus scrap-unlocked lure pages (Scout after Floor 3). */
+  unlockedLures(): LureRecipe[] {
+    const out: LureRecipe[] = [...ACTIVE_LURES];
+    for (const scrap of BLUEPRINT_SCRAP_LIST) {
+      if (!this.isBlueprintUnlocked(scrap.id)) continue;
+      for (const lureId of scrap.lureIds) {
+        const recipe = lureById(lureId);
+        if (recipe && !out.some((r) => r.id === recipe.id)) out.push(recipe);
+      }
+    }
+    return out;
+  }
+
+  isPaintUnlocked(paintId: BuildingPaintId): boolean {
+    if (!(PAINT_LOCKED_STAINS as readonly string[]).includes(paintId)) {
+      return true;
+    }
+    return BLUEPRINT_SCRAP_LIST.some(
+      (s) =>
+        this.isBlueprintUnlocked(s.id) &&
+        (s.paintIds as readonly string[]).includes(paintId),
+    );
+  }
+
+  isUpgradeRecipeUnlocked(upgradeId: string): boolean {
+    if (!(UPGRADE_LOCKED_IDS as readonly string[]).includes(upgradeId)) {
+      return true;
+    }
+    return BLUEPRINT_SCRAP_LIST.some(
+      (s) =>
+        this.isBlueprintUnlocked(s.id) &&
+        (s.upgradeIds as readonly string[]).includes(upgradeId),
+    );
+  }
+
+  /** ACTIVE_UPGRADES filtered by scrap unlocks (Watchtower T2 after Floor 7). */
+  unlockedUpgrades(): UpgradeRecipe[] {
+    return ACTIVE_UPGRADES.filter((r) => this.isUpgradeRecipeUnlocked(r.id));
+  }
+
+  /** Next unclaimed scrap (for Mae / Wanted tips), or null when all claimed. */
+  nextBlueprintGoal(): BlueprintScrapDef | null {
+    for (const scrap of BLUEPRINT_SCRAP_LIST) {
+      if (!this.isBlueprintUnlocked(scrap.id)) return scrap;
+    }
+    return null;
+  }
+
+  /** Mae tip naming the latest scrap find, or the next depth goal. */
+  blueprintMaeTip(): string | null {
+    const unlocked = this.data.blueprints.unlocked;
+    if (unlocked.length > 0) {
+      const lastId = unlocked[unlocked.length - 1]!;
+      const last = BLUEPRINT_SCRAPS[lastId];
+      if (last) return last.maeTip;
+    }
+    const next = this.nextBlueprintGoal();
+    return next
+      ? `Cave Floor ${next.floor} hides ${next.title.toLowerCase()} — scraps teach what Dustwell can plant.`
+      : null;
+  }
+
+  /** Wanted board tip — names a find or points at the next milestone scrap. */
+  blueprintWantedTip(): string {
+    const unlocked = this.data.blueprints.unlocked;
+    if (unlocked.length > 0) {
+      const lastId = unlocked[unlocked.length - 1]!;
+      const last = BLUEPRINT_SCRAPS[lastId];
+      if (last) {
+        const next = this.nextBlueprintGoal();
+        return next
+          ? `${last.wantedTip} Next scrap: Floor ${next.floor}.`
+          : last.wantedTip;
+      }
+    }
+    const next = this.nextBlueprintGoal();
+    return next
+      ? next.wantedTip
+      : "Canyon scraps are mastered — every blueprint's in Dustwell's hands.";
   }
 
   // --- D6 Wanted scrap board ---------------------------------------------
