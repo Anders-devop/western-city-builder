@@ -7,6 +7,7 @@
  * walkable rest pad once the player builds it. A at the fire opens Sleep until
  * Day / Evening / Night (full heal + town clock). No permanent name tags;
  * in-range interactables get a floating A (InteractPrompt), not HUD text boxes.
+ * D6 Wanted scrap board (near Cave) pins soft canyon jobs so Cave isn't optional.
  */
 
 import Phaser from "phaser";
@@ -19,7 +20,13 @@ import {
   lureById,
 } from "../data/lureRecipes";
 import { isEnterable } from "../data/interiors";
-import { MAP_H, MAP_W, TILE, footprintTiles } from "../data/townGrid";
+import {
+  MAP_H,
+  MAP_W,
+  TILE,
+  WANTED_BOARD_TILE,
+  footprintTiles,
+} from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
@@ -45,6 +52,7 @@ import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { RustDialogue } from "../ui/RustDialogue";
+import { WantedBoard } from "../ui/WantedBoard";
 import { Theme } from "../ui/theme";
 
 /** Natural light pool used to punch holes in the night/evening wash. */
@@ -74,6 +82,9 @@ export class TownScene extends Phaser.Scene {
   private dialogue!: NpcDialogue;
   private restMenu!: RestMenu;
   private rustDialogue!: RustDialogue;
+  private wantedBoard!: WantedBoard;
+  /** World anchor for the Wanted scrap board (no permanent label). */
+  private wantedBoardPos = { x: 0, y: 0 };
   private mae!: TownNpc;
   /** Settled residents (barkeeper porch / Rust cabin) with Mae-parity routines. */
   private residents: TownResident[] = [];
@@ -219,6 +230,9 @@ export class TownScene extends Phaser.Scene {
     this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
     this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
 
+    // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
+    this.placeWantedBoard();
+
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
     this.spawnSettledResidents();
@@ -235,6 +249,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
     this.restMenu = new RestMenu(this);
     this.rustDialogue = new RustDialogue(this);
+    this.wantedBoard = new WantedBoard(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Snap first when coming back from an interior so the view doesn't ease
@@ -433,6 +448,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.wantedBoard.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
@@ -885,11 +901,33 @@ export class TownScene extends Phaser.Scene {
     return best;
   }
 
+  /** Wooden post + paper scraps — readable without a letter tag. */
+  private placeWantedBoard(): void {
+    const gx = WANTED_BOARD_TILE.gx;
+    const gy = WANTED_BOARD_TILE.gy;
+    const x = gx * TILE + TILE / 2;
+    const y = gy * TILE + TILE / 2;
+    this.wantedBoardPos = { x, y };
+    this.add.image(x, y, "prop-wanted").setDisplaySize(40, 44).setDepth(4);
+  }
+
+  private nearWantedBoard(): boolean {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    return (
+      Math.max(
+        Math.abs(pgx - WANTED_BOARD_TILE.gx),
+        Math.abs(pgy - WANTED_BOARD_TILE.gy),
+      ) <= 1
+    );
+  }
+
   update(_time: number, delta: number): void {
     const menuOpen =
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
-      this.rustDialogue.isOpen();
+      this.rustDialogue.isOpen() ||
+      this.wantedBoard.isOpen();
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
@@ -985,6 +1023,15 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
+    // Wanted board before gates — Cave jobs should win when both are adjacent
+    if (this.nearWantedBoard()) {
+      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40);
+      if (this.controls.consumeAction()) {
+        this.openWantedBoard();
+      }
+      return;
+    }
+
     const nearest = this.nearestAdjacentGate();
 
     if (nearest) {
@@ -997,6 +1044,18 @@ export class TownScene extends Phaser.Scene {
       this.prompt.hide();
       this.controls.consumeAction();
     }
+  }
+
+  private openWantedBoard(): void {
+    this.prompt.hide();
+    this.wantedBoard.show((result) => {
+      if (result === "accepted") {
+        this.hud.flash("Job pinned — Cave pays.");
+      } else if (result === "turned_in") {
+        this.hud.flash("Wanted paid — pack updated.");
+      }
+      this.hud.refresh();
+    });
   }
 
   private talkToResident(resident: TownResident): void {
@@ -1042,6 +1101,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.wantedBoard.destroy();
     this.scene.start("Interior", {
       buildingId,
       returnX: this.player.x,
@@ -1065,6 +1125,7 @@ export class TownScene extends Phaser.Scene {
         this.dialogue.destroy();
         this.restMenu.destroy();
         this.rustDialogue.destroy();
+        this.wantedBoard.destroy();
         this.scene.start("Build");
       }
     });
@@ -1076,6 +1137,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.wantedBoard.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
   }

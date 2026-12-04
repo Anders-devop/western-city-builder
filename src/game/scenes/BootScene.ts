@@ -4,6 +4,7 @@
 
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
+import { TILE, WANTED_BOARD_TILE } from "../data/townGrid";
 import { GameState } from "../GameState";
 import { APP_VERSION } from "../../version";
 import { Fonts, Theme } from "../ui/theme";
@@ -75,10 +76,30 @@ export class BootScene extends Phaser.Scene {
 
     // ?dungeon=1 jumps straight into the Cave after the boot tap (scout-ping / floor tests)
     const startDungeon = params.get("dungeon") === "1";
+    // ?wanted=1 seeds a ready Ore haul + spawns beside the Wanted board (D6 Try Live)
+    const startWanted = params.get("wanted") === "1";
+    if (startWanted) {
+      GameState.debugSeedWantedReady();
+    }
     this.input.once("pointerdown", () => {
       // First gesture unlocks Web Audio on mobile browsers
       GameAudio.unlock();
-      this.scene.start(startDungeon ? "Dungeon" : "Town");
+      if (startDungeon) {
+        this.scene.start("Dungeon");
+        return;
+      }
+      if (startWanted) {
+        // One tile west of the Wanted board — floating A ready
+        const gx = WANTED_BOARD_TILE.gx - 1;
+        const gy = WANTED_BOARD_TILE.gy;
+        this.scene.start("Town", {
+          spawnX: (gx + 0.5) * TILE,
+          spawnY: (gy + 0.5) * TILE,
+          skipHeal: true,
+        });
+        return;
+      }
+      this.scene.start("Town");
     });
   }
 
@@ -292,6 +313,32 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(Theme.bg, 1);
       g.fillEllipse(16, 22, 12, 14);
       g.generateTexture("icon-cave", 32, 32);
+      g.destroy();
+    }
+
+    // D6 Wanted board — post + two scrap papers (no letter tags)
+    if (!this.textures.exists("prop-wanted")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Post
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(18, 8, 5, 36);
+      // Crossbar
+      g.fillStyle(0x6b4528, 1);
+      g.fillRect(6, 10, 28, 4);
+      // Paper scraps (cream + brass pin dots)
+      g.fillStyle(0xf3e6d0, 1);
+      g.fillRoundedRect(4, 16, 14, 18, 2);
+      g.fillRoundedRect(20, 18, 14, 16, 2);
+      g.fillStyle(Theme.accent, 1);
+      g.fillRect(9, 18, 3, 3);
+      g.fillRect(25, 20, 3, 3);
+      // Tiny ink lines (not letters)
+      g.lineStyle(1, 0x2e2118, 0.55);
+      g.lineBetween(7, 24, 15, 24);
+      g.lineBetween(7, 28, 14, 28);
+      g.lineBetween(23, 26, 31, 26);
+      g.lineBetween(23, 30, 30, 30);
+      g.generateTexture("prop-wanted", 36, 44);
       g.destroy();
     }
 

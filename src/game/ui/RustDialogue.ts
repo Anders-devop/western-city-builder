@@ -195,7 +195,7 @@ export class RustDialogue {
 
   private showWork(): void {
     this.body.setText(
-      "Rust: Wanted scrap's going up on the board soon — not my job to pin it. Mae builds, I drink; you haul the scrap.",
+      "Rust: Wanted board's up by the Cave gate — pin a scrap, haul canyon mats, get paid. Mae builds, I drink; you run the Cave.",
     );
     this.setOptions([
       {

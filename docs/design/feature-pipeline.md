@@ -43,7 +43,7 @@ Optional hybrid (not blocking ship-gate): C’s site+actor + B’s checklist cla
 | D3 | Saloon Regular (2nd NPC when Saloon exists) | High | Gameplay implementer |
 | D4 | Interior verbs (stash browse / saloon sip) | Medium | Gameplay implementer |
 | D5 | Dustwell dusk tint (day/evening/night feel) | Medium | UI + light gameplay |
-| D6 | Wanted scrap board (soft dungeon jobs) | Medium | Gameplay implementer |
+| D6 | Wanted scrap board (soft dungeon jobs) | **In PR** | Gameplay — town board near Cave; deliver/depth pins |
 | D7 | Workshop craft bench (short buffs) | Low | Gameplay + balance |
 | D8 | Balance pass from phone play | After D2–D3 | Balance agent |
 

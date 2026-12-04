@@ -32,7 +32,7 @@ import {
   footprintTiles,
   inBounds,
   isBorder,
-  isReservedPortal,
+  isReservedTownProp,
   rectsOverlap,
 } from "./data/townGrid";
 import {
@@ -51,6 +51,11 @@ import {
   scaleLootByContinue,
   type MilestoneFloor,
 } from "./data/dungeonDepth";
+import {
+  formatWantedDeliver,
+  wantedJobById,
+  type WantedJobId,
+} from "./data/wantedJobs";
 import {
   computeConstructionFinishAt,
   constructionComplete,
@@ -186,6 +191,18 @@ export interface SaveData {
   npcs: NpcFlags;
   /** D4 soft interior verbs (sip once per town period). */
   interiorVerbs: InteriorVerbSave;
+  /** D6 Wanted scrap board — soft Cave jobs. */
+  wanted: WantedSave;
+}
+
+/** Soft Cave jobs pinned on the town Wanted board. */
+export interface WantedSave {
+  /** Currently pinned job, or null when the board is idle. */
+  activeId: WantedJobId | null;
+  /** deepestFloor snapshot when the active job was accepted (depth jobs). */
+  deepestAtAccept: number;
+  /** Successful turn-ins — soft-unlocks harder scraps. */
+  turnIns: number;
 }
 
 /** Persisted soft-verb cooldowns — absent on older saves → defaults. */
@@ -362,6 +379,33 @@ function defaultSave(): SaveData {
     lure: defaultLure(),
     npcs: defaultNpcs(),
     interiorVerbs: defaultInteriorVerbs(),
+    wanted: defaultWanted(),
+  };
+}
+
+function defaultWanted(): WantedSave {
+  return {
+    activeId: null,
+    deepestAtAccept: 0,
+    turnIns: 0,
+  };
+}
+
+function normalizeWanted(raw: unknown): WantedSave {
+  const base = defaultWanted();
+  if (!raw || typeof raw !== "object") return base;
+  const w = raw as Partial<WantedSave>;
+  const job = wantedJobById(w.activeId ?? null);
+  return {
+    activeId: job ? job.id : null,
+    deepestAtAccept:
+      typeof w.deepestAtAccept === "number" && w.deepestAtAccept >= 0
+        ? Math.floor(w.deepestAtAccept)
+        : 0,
+    turnIns:
+      typeof w.turnIns === "number" && w.turnIns >= 0
+        ? Math.floor(w.turnIns)
+        : 0,
   };
 }
 
@@ -521,6 +565,9 @@ class GameStateStore {
         interiorVerbs: normalizeInteriorVerbs(
           (v2 as SaveData & { interiorVerbs?: unknown }).interiorVerbs,
         ),
+        wanted: normalizeWanted(
+          (v2 as SaveData & { wanted?: unknown }).wanted,
+        ),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -605,7 +652,7 @@ class GameStateStore {
           return (
             inBounds(c.gx, c.gy) &&
             !isBorder(c.gx, c.gy) &&
-            !isReservedPortal(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
             !this.buildingAt(c.gx, c.gy)
           );
         }
@@ -923,7 +970,9 @@ class GameStateStore {
     for (const t of tiles) {
       if (!inBounds(t.gx, t.gy)) return "Footprint goes off the map.";
       if (isBorder(t.gx, t.gy)) return "Can't build on the fence.";
-      if (isReservedPortal(t.gx, t.gy)) return "That tile is a town gate.";
+      if (isReservedTownProp(t.gx, t.gy)) {
+        return "That tile is reserved for town props.";
+      }
     }
 
     if (def.kind === "building") {
@@ -1230,7 +1279,7 @@ class GameStateStore {
           return (
             inBounds(c.gx, c.gy) &&
             !isBorder(c.gx, c.gy) &&
-            !isReservedPortal(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
             !this.buildingAt(c.gx, c.gy)
           );
         }
@@ -1309,7 +1358,7 @@ class GameStateStore {
           return (
             inBounds(c.gx, c.gy) &&
             !isBorder(c.gx, c.gy) &&
-            !isReservedPortal(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
             !this.buildingAt(c.gx, c.gy)
           );
         }
@@ -1376,7 +1425,7 @@ class GameStateStore {
           return (
             inBounds(c.gx, c.gy) &&
             !isBorder(c.gx, c.gy) &&
-            !isReservedPortal(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
             !this.buildingAt(c.gx, c.gy)
           );
         }
@@ -1668,6 +1717,96 @@ class GameStateStore {
   depthGoalText(): string {
     const d = this.data.dungeon;
     return depthGoalHint(d.deepestFloor, d.milestonesClaimed, d.currentFloor);
+  }
+
+  // --- D6 Wanted scrap board ---------------------------------------------
+
+  acceptWantedJob(id: WantedJobId): boolean {
+    if (this.data.wanted.activeId) return false;
+    const job = wantedJobById(id);
+    if (!job) return false;
+    this.data.wanted.activeId = job.id;
+    this.data.wanted.deepestAtAccept = this.data.dungeon.deepestFloor;
+    this.save();
+    return true;
+  }
+
+  abandonWantedJob(): void {
+    this.data.wanted.activeId = null;
+    this.data.wanted.deepestAtAccept = 0;
+    this.save();
+  }
+
+  /** Whether the pinned job can be turned in right now. */
+  wantedJobReady(): boolean {
+    const job = wantedJobById(this.data.wanted.activeId);
+    if (!job) return false;
+    if (job.kind === "deliver" && job.deliver) {
+      return canAfford(this.data.inventory, job.deliver);
+    }
+    if (job.kind === "depth" && typeof job.minDeepest === "number") {
+      const deepest = this.data.dungeon.deepestFloor;
+      return (
+        deepest >= job.minDeepest &&
+        deepest > this.data.wanted.deepestAtAccept
+      );
+    }
+    return false;
+  }
+
+  /** Short status line for the Board body. */
+  wantedStatusLine(): string {
+    const job = wantedJobById(this.data.wanted.activeId);
+    if (!job) return "No scrap pinned.";
+    if (job.kind === "deliver" && job.deliver) {
+      if (this.wantedJobReady()) {
+        return `Ready — hand over ${formatWantedDeliver(job.deliver)}.`;
+      }
+      return `Still short: ${formatMissingMaterials(this.data.inventory, job.deliver)}.`;
+    }
+    if (job.kind === "depth" && typeof job.minDeepest === "number") {
+      const deepest = this.data.dungeon.deepestFloor;
+      if (this.wantedJobReady()) {
+        return `Depth cleared — Floor ${deepest} beats the pin.`;
+      }
+      if (deepest >= job.minDeepest) {
+        return `Already past Floor ${job.minDeepest} — dive deeper past Floor ${this.data.wanted.deepestAtAccept} to re-prove it.`;
+      }
+      return `Deepest so far: Floor ${deepest}. Need Floor ${job.minDeepest}.`;
+    }
+    return "Check the pin.";
+  }
+
+  turnInWantedJob():
+    | { ok: true; reward: Partial<Inventory>; title: string }
+    | { ok: false; message: string } {
+    const job = wantedJobById(this.data.wanted.activeId);
+    if (!job) return { ok: false, message: "Nothing pinned on the board." };
+    if (!this.wantedJobReady()) {
+      return { ok: false, message: this.wantedStatusLine() };
+    }
+    if (job.kind === "deliver" && job.deliver) {
+      this.data.inventory = payCost(this.data.inventory, job.deliver);
+    }
+    const gained = this.gainMaterials(job.reward);
+    this.data.wanted.activeId = null;
+    this.data.wanted.deepestAtAccept = 0;
+    this.data.wanted.turnIns += 1;
+    this.save();
+    return {
+      ok: true,
+      reward: gained,
+      title: job.title,
+    };
+  }
+
+  /** DEBUG / Try Live: pin ore haul + seed canyon mats so turn-in is one tap away. */
+  debugSeedWantedReady(): string {
+    this.data.wanted.activeId = "ore_haul";
+    this.data.wanted.deepestAtAccept = this.data.dungeon.deepestFloor;
+    this.data.inventory = addLoot(this.data.inventory, { ore: 2 });
+    this.save();
+    return "Wanted: Ore haul pinned + 2 Ore seeded.";
   }
 
   inventorySummary(): string {

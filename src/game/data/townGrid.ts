@@ -18,8 +18,23 @@ export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
   { gx: 5, gy: 9 }, // Cave
 ];
 
+/**
+ * D6 Wanted scrap board — fixed town prop near the Cave gate.
+ * Keep buildable footprints off this tile.
+ */
+export const WANTED_BOARD_TILE = { gx: 7, gy: 8 } as const;
+
 export function isReservedPortal(gx: number, gy: number): boolean {
   return RESERVED_PORTALS.some((p) => p.gx === gx && p.gy === gy);
+}
+
+export function isReservedWantedBoard(gx: number, gy: number): boolean {
+  return gx === WANTED_BOARD_TILE.gx && gy === WANTED_BOARD_TILE.gy;
+}
+
+/** Gates + Wanted board — never build / wander-block these tiles. */
+export function isReservedTownProp(gx: number, gy: number): boolean {
+  return isReservedPortal(gx, gy) || isReservedWantedBoard(gx, gy);
 }
 
 export function inBounds(gx: number, gy: number): boolean {
