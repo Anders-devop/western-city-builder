@@ -5,6 +5,7 @@
 
 import { BUILDINGS, type BuildingId } from "../data/buildings";
 import {
+  OPS_BUILDINGS,
   isDwellingLureBuilding,
   lureForBuilding,
 } from "../data/lureRecipes";
@@ -192,7 +193,26 @@ export function listDemolishCandidates(
     if (a.dist2 !== b.dist2) return a.dist2 - b.dist2;
     return a.label.localeCompare(b.label);
   });
-  return rows.slice(0, Math.max(0, limit));
+
+  const cap = Math.max(0, limit);
+  const capped = rows.slice(0, cap);
+  // Try Live from Mae pin: keep at least one finished ops landmark in the
+  // phone list so Saloon tear stays reachable without walking first.
+  const hasOps = capped.some(
+    (c) =>
+      !c.blocked && (OPS_BUILDINGS as readonly string[]).includes(c.buildingId),
+  );
+  if (!hasOps && cap > 0) {
+    const ops = rows.find(
+      (c) =>
+        !c.blocked &&
+        (OPS_BUILDINGS as readonly string[]).includes(c.buildingId),
+    );
+    if (ops && !capped.some((c) => c.placement.id === ops.placement.id)) {
+      capped[capped.length - 1] = ops;
+    }
+  }
+  return capped;
 }
 
 export function demolishTalkUnlocked(): boolean {

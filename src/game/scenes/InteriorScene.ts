@@ -34,6 +34,13 @@ import {
   TRADER_LURE,
 } from "../data/lureRecipes";
 import {
+  isUpgradeRecipeId,
+  upgradeById,
+} from "../data/upgradeRecipes";
+import {
+  TILE as TOWN_TILE,
+} from "../data/townGrid";
+import {
   getTownPeriod,
   getTownPeriodLook,
   interiorWashAlpha,
@@ -978,22 +985,51 @@ export class InteriorScene extends Phaser.Scene {
       GameState.markCoachReturnMae();
     }
     const advice = buildAdvice();
-    this.dialogue.show(advice, (result) => {
-      if (result === "build") {
-        GameState.markCoachReturnMae();
-        this.prompt.destroy();
-        this.controls.destroy();
-        this.dialogue.destroy();
-        this.rustDialogue.destroy();
-        this.calDialogue.destroy();
-        this.barkeeperBoard.destroy();
-        this.traderBoard.destroy();
-        this.smithBoard.destroy();
-        this.restMenu.destroy();
-        this.beatBoard.destroy();
-        this.scene.start("Build");
-      }
-    });
+    // Tear-down sorts by town tile — interior pixels aren't the yard grid
+    const host = GameState.data.placements.find(
+      (p) => p.buildingId === this.buildingId,
+    );
+    const playerGx =
+      host?.gx ?? Math.floor(this.returnX / TOWN_TILE);
+    const playerGy =
+      host?.gy ?? Math.floor(this.returnY / TOWN_TILE);
+    this.dialogue.show(
+      advice,
+      (result) => {
+        if (result === "build") {
+          GameState.markCoachReturnMae();
+          this.prompt.destroy();
+          this.controls.destroy();
+          this.dialogue.destroy();
+          this.rustDialogue.destroy();
+          this.calDialogue.destroy();
+          this.barkeeperBoard.destroy();
+          this.traderBoard.destroy();
+          this.smithBoard.destroy();
+          this.restMenu.destroy();
+          this.beatBoard.destroy();
+          this.scene.start("Build");
+          return;
+        }
+        if (result === "upgrade") {
+          // Mats handed over indoors — toast then yard so scaffold reads
+          const job = GameState.data.lure.jobs.find(
+            (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
+          );
+          const recipe = job ? upgradeById(job.recipeId) : null;
+          this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
+          this.time.delayedCall(450, () => this.leaveToTown());
+          return;
+        }
+        if (result === "demolish") {
+          // Soft sell-back can remove this hut — leave before Interior dangles
+          const toast = this.dialogue.consumeDemolishToast();
+          if (toast) this.hud.flash(toast);
+          this.time.delayedCall(450, () => this.leaveToTown());
+        }
+      },
+      { playerGx, playerGy },
+    );
   }
 
   private leaveToTown(): void {
