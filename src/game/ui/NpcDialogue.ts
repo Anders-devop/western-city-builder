@@ -337,7 +337,12 @@ export class NpcDialogue {
   private showHowToPlay(): void {
     const tip = this.advice?.howToPlay ?? "";
     const forage = this.advice?.forageNudge;
-    const lines = [`Mae: ${tip}`, forage ? `\n\nMae: ${forage}` : ""];
+    const craftWant = GameState.craftWantNailNudge();
+    const lines = [
+      `Mae: ${tip}`,
+      forage ? `\n\nMae: ${forage}` : "",
+      craftWant ? `\n\nMae: ${craftWant}` : "",
+    ];
     this.body.setText(lines.join(""));
     this.setOptions([
       {
@@ -364,7 +369,12 @@ export class NpcDialogue {
     const suggest =
       this.advice?.suggestText ?? "Keep scrapin' mats and we'll figure it.";
     const forage = this.advice?.forageNudge;
-    const lines = [`Mae: ${suggest}`, forage ? `\n\nMae: ${forage}` : ""];
+    const craftWant = GameState.craftWantNailNudge();
+    const lines = [
+      `Mae: ${suggest}`,
+      forage ? `\n\nMae: ${forage}` : "",
+      craftWant ? `\n\nMae: ${craftWant}` : "",
+    ];
     this.body.setText(lines.join(""));
     const opts: MenuOption[] = [
       {

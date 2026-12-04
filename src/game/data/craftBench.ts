@@ -76,9 +76,11 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     id: "nail_kit",
     effect: "nailKit",
     title: "Nail kit",
-    blurb: "Scrap + ore for yard tools. Next site frame costs one less wood.",
-    toast: "Nail kit ready · next site −1 wood",
-    effectLine: "Next building site −1 wood (until used or next Day)",
+    blurb:
+      "Scrap + ore for yard tools. Next site frame costs one less wood — or finish a neighbor porch want without the mat tax.",
+    toast: "Nail kit ready · site −1 wood or porch want",
+    effectLine:
+      "Next site −1 wood · or › Use nail kit on a porch want (until used or next Day)",
     cost: { scrap: 4, ore: 2 },
   },
   {
