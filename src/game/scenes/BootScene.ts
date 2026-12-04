@@ -210,6 +210,8 @@ export class BootScene extends Phaser.Scene {
     const startRoutines = params.get("routines") === "1";
     // ?want=1 — immigrant wants v1: settled barkeeper + Well near Saloon, Day porch
     const startWant = params.get("want") === "1";
+    // ?craftwant=1 — craft → want wire: active barkeeper want + layout met + nail kit
+    const startCraftWant = params.get("craftwant") === "1";
     if (startWanted) {
       GameState.debugSeedWantedReady();
     }
@@ -230,6 +232,12 @@ export class BootScene extends Phaser.Scene {
     let wantSpawn: { spawnX: number; spawnY: number } | null = null;
     if (startWant) {
       wantSpawn = GameState.seedBarkeeperWantPlaytest();
+      setTownPeriodOverride("day");
+    }
+    let craftWantSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startCraftWant) {
+      craftWantSpawn = GameState.seedCraftWantPlaytest();
+      // Day porch — barkeeper Ask → › Use nail kit
       setTownPeriodOverride("day");
     }
     this.input.once("pointerdown", () => {
@@ -294,6 +302,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: wantSpawn.spawnX,
           spawnY: wantSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startCraftWant && craftWantSpawn) {
+        this.scene.start("Town", {
+          spawnX: craftWantSpawn.spawnX,
+          spawnY: craftWantSpawn.spawnY,
           skipHeal: true,
         });
         return;

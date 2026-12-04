@@ -400,6 +400,11 @@ export interface CraftBuffSave {
   maeCanyonTipShown: boolean;
   /** First pitch-black Cave toast already shown. */
   darkCaveToastShown: boolean;
+  /**
+   * Once-tip: active layout want + Workshop unlocked + no nail kit
+   * (WES-120 craft → want wire).
+   */
+  craftWantNailNudgeShown: boolean;
 }
 
 /** Claimed Canyon blueprint scraps — unlock catalog / lure / paint / improve. */
@@ -737,6 +742,7 @@ function defaultCraftBuffs(): CraftBuffSave {
     wallLanterns: [],
     maeCanyonTipShown: false,
     darkCaveToastShown: false,
+    craftWantNailNudgeShown: false,
   };
 }
 
@@ -785,6 +791,7 @@ function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
     wallLanterns: normalizeWallLanterns(c.wallLanterns),
     maeCanyonTipShown: !!c.maeCanyonTipShown,
     darkCaveToastShown: !!c.darkCaveToastShown,
+    craftWantNailNudgeShown: !!c.craftWantNailNudgeShown,
   };
 }
 
@@ -1443,7 +1450,11 @@ class GameStateStore {
       this.data.prosperity.stainTeasePending = undefined;
       this.save();
     }
-    return formatMaeTownReport(snap, { stainTeaseLine });
+    // Optional one-line craft→want nudge reuse (scoring untouched).
+    const craftWantLine = this.craftWantNailNudge();
+    const body = formatMaeTownReport(snap, { stainTeaseLine });
+    if (!craftWantLine) return body;
+    return `${body}\n\nMae: ${craftWantLine}`;
   }
 
   /** DEBUG: show raw score + tier + breakdown. */
@@ -1883,6 +1894,78 @@ class GameStateStore {
     return "Porch lantern's up";
   }
 
+  /** True when a crafted nail kit is packed (day-bound soft craft). */
+  hasNailKitReady(): boolean {
+    return this.data.craft.nailKitReady;
+  }
+
+  /**
+   * Workshop craft unlock for Board nudges — finished Workshop + settled smith.
+   * Does not require the smith sprite to be present right now.
+   */
+  isWorkshopCraftUnlocked(): boolean {
+    return (
+      this.completedBuildings().includes("workshop") &&
+      this.isSpecialistSettled(SMITH_LURE.id)
+    );
+  }
+
+  /**
+   * Craft → want wire: layout met + nail kit → instant porch, no Path B tax.
+   */
+  canUseNailKitOnBarkeeperWant(): boolean {
+    this.tickBarkeeperWantBuild();
+    const cur = this.barkeeperWant();
+    return (
+      cur.status === "active" &&
+      this.isBarkeeperWantLayoutMet() &&
+      this.data.craft.nailKitReady
+    );
+  }
+
+  /**
+   * Consume nail kit → porch lantern now (no mat tax / no Path B wait).
+   * Layout unmet leaves the kit alone.
+   */
+  completeBarkeeperWantWithNailKit(): string {
+    this.tickBarkeeperWantBuild();
+    const cur = this.barkeeperWant();
+    if (cur.status === "satisfied" && cur.rewarded) {
+      return "Porch is already set.";
+    }
+    if (cur.status === "building") {
+      return "Already hanging the lantern — hang on.";
+    }
+    if (cur.status !== "active") {
+      return "They haven't asked yet.";
+    }
+    if (!this.isBarkeeperWantLayoutMet()) {
+      return this.barkeeperWantShortageText() || "Well still too far.";
+    }
+    if (!this.data.craft.nailKitReady) {
+      return "No nail kit — craft one at the Workshop.";
+    }
+    this.data.craft.nailKitReady = false;
+    this.applyBarkeeperLanternReward();
+    return "Nail kit spent · porch lantern's up";
+  }
+
+  /**
+   * Once Board tip when a layout want is active, Workshop craft is open,
+   * and the nail kit is missing — teaches Cave → craft → porch.
+   */
+  craftWantNailNudge(): string | null {
+    if (this.data.craft.craftWantNailNudgeShown) return null;
+    if (!this.isWorkshopCraftUnlocked()) return null;
+    if (this.data.craft.nailKitReady) return null;
+    const barkeeperActive = this.barkeeperWant().status === "active";
+    const rustActive = this.rustWant().status === "active";
+    if (!barkeeperActive && !rustActive) return null;
+    this.data.craft.craftWantNailNudgeShown = true;
+    this.save();
+    return "A nail kit from the Workshop would finish the porch fast.";
+  }
+
   /** Path B — leave mats after layout met; short build beat. */
   startBarkeeperWantPathB(): string {
     this.tickBarkeeperWantBuild();
@@ -1959,6 +2042,83 @@ class GameStateStore {
     };
     this.save();
     const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon) {
+      const { w, h } = this.footprintFor(saloon.buildingId, saloon.rotation);
+      return {
+        spawnX: (saloon.gx + w / 2) * TILE,
+        spawnY: (saloon.gy + h) * TILE + TILE * 0.6,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /**
+   * Try Live (?craftwant=1): Saloon + barkeeper want active + Well in range,
+   * Workshop + smith, nail kit packed. Day porch — › Use nail kit.
+   */
+  seedCraftWantPlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceBarkeeperSettled();
+    this.debugForceFinishConstruction();
+    // Ensure Well sits within want radius of Saloon
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon) {
+      let well = this.data.placements.find((p) => p.buildingId === "well");
+      if (!well || (well.phase ?? "complete") !== "complete") {
+        const spot = this.debugFindWellNearSaloon(saloon);
+        if (spot) {
+          this.data.placements = this.data.placements.filter(
+            (p) => p.buildingId !== "well",
+          );
+          this.data.placements.push({
+            id: this.data.nextPlacementId++,
+            buildingId: "well",
+            gx: spot.gx,
+            gy: spot.gy,
+            rotation: 0,
+          });
+        }
+      } else if (!isBarkeeperLayoutMet(this.data.placements)) {
+        const spot = this.debugFindWellNearSaloon(saloon);
+        if (spot) {
+          well.gx = spot.gx;
+          well.gy = spot.gy;
+        }
+      }
+    }
+    this.data.residentWants.barkeeper = {
+      wantId: BARKEEPER_WANT_ID,
+      status: "active",
+    };
+    // Workshop + smith so the craft → want loop is on the map
+    this.debugForceWorkshopReady();
+    this.debugForceFinishConstruction();
+    const workshop = this.data.placements.find((p) => p.buildingId === "workshop");
+    if (workshop && (workshop.phase ?? "complete") !== "complete") {
+      workshop.phase = "complete";
+      delete workshop.constructStage;
+    }
+    if (!this.isSpecialistSettled(SMITH_LURE.id)) {
+      this.markSpecialistSettled(SMITH_LURE.id);
+    }
+    // Nail kit packed; leave Canyon mats so a second craft is possible
+    this.data.craft = {
+      ...defaultCraftBuffs(),
+      nailKitReady: true,
+    };
+    this.data.inventory = {
+      ...emptyInventory(),
+      wood: 10,
+      scrap: 14,
+      ore: 12,
+      relics: 2,
+      hide: 4,
+      herbs: 4,
+    };
+    this.data.consumables = emptyConsumables();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
     if (saloon) {
       const { w, h } = this.footprintFor(saloon.buildingId, saloon.rotation);
       return {

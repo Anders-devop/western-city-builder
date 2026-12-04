@@ -248,8 +248,11 @@ export class RustDialogue {
       ]);
       return;
     }
+    const nudge = GameState.craftWantNailNudge();
     this.body.setText(
-      "Rust: Still need that campfire near the cabin — too far and it don't warm the porch.",
+      nudge
+        ? `Rust: Still need that campfire near the cabin — too far and it don't warm the porch.\n\n${nudge}`
+        : "Rust: Still need that campfire near the cabin — too far and it don't warm the porch.",
     );
     this.setOptions([
       {

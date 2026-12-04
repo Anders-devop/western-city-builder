@@ -266,7 +266,12 @@ export class BarkeeperBoard {
     if (!GameState.isBarkeeperWantLayoutMet()) {
       const shortage =
         GameState.barkeeperWantShortageText() || "Well still too far.";
-      this.body.setText(`Barkeeper: Still short.\n\n${shortage}`);
+      const nudge = GameState.craftWantNailNudge();
+      this.body.setText(
+        nudge
+          ? `Barkeeper: Still short.\n\n${shortage}\n\n${nudge}`
+          : `Barkeeper: Still short.\n\n${shortage}`,
+      );
       this.setOptions([
         {
           label: "› Back to the bar",
@@ -281,15 +286,19 @@ export class BarkeeperBoard {
       return;
     }
 
+    const canNail = GameState.canUseNailKitOnBarkeeperWant();
     this.body.setText(
-      "Barkeeper: Well's right where it should be. I can hang a porch lantern now — or you leave me the mats and I'll raise it myself.",
+      canNail
+        ? "Barkeeper: Well's right where it should be. That nail kit'll hang the porch lantern now — or I can raise it myself with mats."
+        : "Barkeeper: Well's right where it should be. I can hang a porch lantern now — or you leave me the mats and I'll raise it myself.",
     );
-    const opts: MenuOption[] = [
-      {
-        label: "› That's done",
+    const opts: MenuOption[] = [];
+    if (canNail) {
+      opts.push({
+        label: "› Use nail kit",
         emphasize: true,
         run: () => {
-          const msg = GameState.completeBarkeeperWantPathA();
+          const msg = GameState.completeBarkeeperWantWithNailKit();
           this.lastResult = "rewarded";
           this.body.setText(`Barkeeper: ${msg}.`);
           this.setOptions([
@@ -300,8 +309,24 @@ export class BarkeeperBoard {
             },
           ]);
         },
+      });
+    }
+    opts.push({
+      label: "› That's done",
+      emphasize: !canNail,
+      run: () => {
+        const msg = GameState.completeBarkeeperWantPathA();
+        this.lastResult = "rewarded";
+        this.body.setText(`Barkeeper: ${msg}.`);
+        this.setOptions([
+          {
+            label: "› Walk away",
+            run: () => this.finish("rewarded"),
+            muted: true,
+          },
+        ]);
       },
-    ];
+    });
     if (GameState.canAffordBarkeeperLanternTax()) {
       opts.push({
         label: "› Leave the mats",
@@ -324,10 +349,29 @@ export class BarkeeperBoard {
           this.body.setText(
             `Barkeeper: Well's right — still need scrap for the lantern.\n\n${formatMissingMaterials(GameState.data.inventory, PORCH_LANTERN_TAX)}`,
           );
-          this.setOptions([
+          const shortOpts: MenuOption[] = [];
+          if (GameState.canUseNailKitOnBarkeeperWant()) {
+            shortOpts.push({
+              label: "› Use nail kit",
+              emphasize: true,
+              run: () => {
+                const msg = GameState.completeBarkeeperWantWithNailKit();
+                this.lastResult = "rewarded";
+                this.body.setText(`Barkeeper: ${msg}.`);
+                this.setOptions([
+                  {
+                    label: "› Walk away",
+                    run: () => this.finish("rewarded"),
+                    muted: true,
+                  },
+                ]);
+              },
+            });
+          }
+          shortOpts.push(
             {
               label: "› That's done",
-              emphasize: true,
+              emphasize: !GameState.canUseNailKitOnBarkeeperWant(),
               run: () => {
                 const msg = GameState.completeBarkeeperWantPathA();
                 this.lastResult = "rewarded";
@@ -346,7 +390,8 @@ export class BarkeeperBoard {
               run: () => this.finish("close"),
               muted: true,
             },
-          ]);
+          );
+          this.setOptions(shortOpts.slice(0, MAX_CHOICES));
         },
       });
     }
