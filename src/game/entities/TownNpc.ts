@@ -16,6 +16,7 @@ import {
   MAP_W,
   TILE,
 } from "../data/townGrid";
+import { preferDoorPorchTiles } from "../data/doorFacing";
 import { GameState, type PlacedBuilding } from "../GameState";
 import { maeIsIndoors } from "../systems/townTime";
 
@@ -143,16 +144,21 @@ export class TownNpc {
     return this.hutFootprintTiles().some((t) => t.gx === gx && t.gy === gy);
   }
 
-  /** Daytime start: outdoor tile by the hut door, else plaza. */
+  /** Daytime start: outdoor tile by the hut door (follows rotation), else plaza. */
   private pickOutdoorStart(): { gx: number; gy: number } | null {
     const hut = this.getHutPlacement();
     if (!hut) return null;
     const yard = this.outdoorTilesNearHut(2);
     if (yard.length === 0) return null;
-    const { h } = GameState.footprintFor(hut.buildingId, hut.rotation);
-    const doorGy = hut.gy + h;
-    const doorSide = yard.filter((t) => t.gy === doorGy || t.gy === doorGy - 1);
-    const pool = doorSide.length > 0 ? doorSide : yard;
+    const { w, h } = GameState.footprintFor(hut.buildingId, hut.rotation);
+    const pool = preferDoorPorchTiles(
+      yard,
+      hut.gx,
+      hut.gy,
+      w,
+      h,
+      hut.rotation,
+    );
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 

@@ -4,7 +4,14 @@
 
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
-import { TILE, WANTED_BOARD_TILE } from "../data/townGrid";
+import { preferredDoorSpawnTile } from "../data/doorFacing";
+import {
+  TILE,
+  WANTED_BOARD_TILE,
+  inBounds,
+  isBorder,
+  isReservedTownProp,
+} from "../data/townGrid";
 import { GameState } from "../GameState";
 import { setTownPeriodOverride } from "../systems/townTime";
 import { APP_VERSION } from "../../version";
@@ -174,9 +181,20 @@ export class BootScene extends Phaser.Scene {
             saloon.buildingId,
             saloon.rotation,
           );
+          const spawn = preferredDoorSpawnTile(
+            saloon.gx,
+            saloon.gy,
+            w,
+            h,
+            saloon.rotation,
+            (tx, ty) =>
+              !inBounds(tx, ty) ||
+              isBorder(tx, ty) ||
+              isReservedTownProp(tx, ty),
+          );
           this.scene.start("Town", {
-            spawnX: (saloon.gx + w / 2) * TILE,
-            spawnY: (saloon.gy + h) * TILE + 8,
+            spawnX: (spawn.gx + 0.5) * TILE,
+            spawnY: (spawn.gy + 0.5) * TILE,
             skipHeal: true,
           });
           return;
