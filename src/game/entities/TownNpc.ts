@@ -3,21 +3,21 @@
  * When indoors she is hidden in the town view (visible only in Interior).
  * Schedule matches NPC_JOB_ROUTINES.mae (WES-89) — keep Day out / Eve+Night hut.
  * Talk range uses her live outdoor tile (Chebyshev ≤ 1).
+ * Outdoor move: tile-to-tile via shared town walkability (WES-129) — no footprint clip.
  * No permanent name tag — floating A marks talk when nearby.
  */
 
 import Phaser from "phaser";
 import {
   footprintTiles,
-  inBounds,
-  isBorder,
-  isReservedTownProp,
   MAP_H,
   MAP_W,
   TILE,
 } from "../data/townGrid";
 import { preferDoorPorchTiles } from "../data/doorFacing";
 import { GameState, type PlacedBuilding } from "../GameState";
+import { OutdoorGridStepper } from "../systems/outdoorGridStep";
+import { isTownWanderTile } from "../systems/townWalkability";
 import { maeIsIndoors } from "../systems/townTime";
 
 const WALK_SPEED = 42;
@@ -27,21 +27,21 @@ const IDLE_MS_MAX = 2200;
 /** Slightly longer linger near the hut door during daytime */
 const NEAR_HUT_IDLE_MS_MIN = 1600;
 const NEAR_HUT_IDLE_MS_MAX = 3200;
+/** Brief pause when a path is blocked mid-wander (repick). */
+const BLOCKED_RETRY_MS = 500;
 
 export class TownNpc {
   readonly sprite: Phaser.GameObjects.Image;
-  private targetGx: number;
-  private targetGy: number;
+  private readonly stepper: OutdoorGridStepper;
   private idleUntil = 0;
   private paused = false;
   private outdoorsVisible = true;
+  private waitingForIdle = true;
 
   constructor(scene: Phaser.Scene) {
     const start =
       this.pickOutdoorStart() ??
       this.pickWalkableNearCenter() ?? { gx: 5, gy: 5 };
-    this.targetGx = start.gx;
-    this.targetGy = start.gy;
     const x = (start.gx + 0.5) * TILE;
     const y = (start.gy + 0.5) * TILE;
 
@@ -50,7 +50,9 @@ export class TownNpc {
       .setDisplaySize(40, 44)
       .setDepth(6);
 
+    this.stepper = new OutdoorGridStepper(start.gx, start.gy);
     this.idleUntil = scene.time.now + 400;
+    this.waitingForIdle = true;
     this.applyOutdoorVisibility();
   }
 
@@ -84,36 +86,41 @@ export class TownNpc {
     this.applyOutdoorVisibility();
     if (!this.outdoorsVisible || this.paused) return;
 
-    const tx = (this.targetGx + 0.5) * TILE;
-    const ty = (this.targetGy + 0.5) * TILE;
-    const dx = tx - this.sprite.x;
-    const dy = ty - this.sprite.y;
-    const dist = Math.hypot(dx, dy);
+    this.stepper.ensureWalkableStand(this.sprite);
 
-    if (dist > 2) {
-      const step = (WALK_SPEED * delta) / 1000;
-      const nx = dx / dist;
-      const ny = dy / dist;
-      this.sprite.x += nx * Math.min(step, dist);
-      this.sprite.y += ny * Math.min(step, dist);
-      if (nx < -0.05) this.sprite.setFlipX(true);
-      else if (nx > 0.05) this.sprite.setFlipX(false);
+    if (!this.waitingForIdle) {
+      const result = this.stepper.step(this.sprite, delta, WALK_SPEED);
+      if (result === "moving") return;
+      if (result === "blocked") {
+        this.waitingForIdle = true;
+        this.idleUntil = time + BLOCKED_RETRY_MS;
+        return;
+      }
+      // arrived
+      this.waitingForIdle = true;
+      const nearHut = this.isNearHutYard(
+        this.stepper.goalGx,
+        this.stepper.goalGy,
+      );
+      const idleMin = nearHut ? NEAR_HUT_IDLE_MS_MIN : IDLE_MS_MIN;
+      const idleMax = nearHut ? NEAR_HUT_IDLE_MS_MAX : IDLE_MS_MAX;
+      this.idleUntil = time + idleMin + Math.random() * (idleMax - idleMin);
       return;
     }
 
-    this.sprite.setPosition(tx, ty);
     if (time < this.idleUntil) return;
 
-    const next = this.pickNextTile();
-    if (next) {
-      this.targetGx = next.gx;
-      this.targetGy = next.gy;
+    // Try a few goals so a newly blocked lot doesn't stall Mae
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const next = this.pickNextTile();
+      if (!next) break;
+      if (next.gx === this.gx && next.gy === this.gy) continue;
+      if (this.stepper.setGoal(this.sprite, next)) {
+        this.waitingForIdle = false;
+        return;
+      }
     }
-
-    const nearHut = this.isNearHutYard(this.targetGx, this.targetGy);
-    const idleMin = nearHut ? NEAR_HUT_IDLE_MS_MIN : IDLE_MS_MIN;
-    const idleMax = nearHut ? NEAR_HUT_IDLE_MS_MAX : IDLE_MS_MAX;
-    this.idleUntil = time + idleMin + Math.random() * (idleMax - idleMin);
+    this.idleUntil = time + BLOCKED_RETRY_MS;
   }
 
   private applyOutdoorVisibility(): void {
@@ -172,7 +179,7 @@ export class TownNpc {
       const yard = this.outdoorTilesNearHut(3);
       if (yard.length === 0) return this.pickWalkableNearCenter();
       const others = yard.filter(
-        (c) => c.gx !== this.targetGx || c.gy !== this.targetGy,
+        (c) => c.gx !== this.gx || c.gy !== this.gy,
       );
       const pool = others.length > 0 ? others : yard;
       return pool[Math.floor(Math.random() * pool.length)] ?? null;
@@ -181,7 +188,7 @@ export class TownNpc {
     const candidates = this.walkableCenterTiles();
     if (candidates.length === 0) return null;
     const others = candidates.filter(
-      (c) => c.gx !== this.targetGx || c.gy !== this.targetGy,
+      (c) => c.gx !== this.gx || c.gy !== this.gy,
     );
     const pool = others.length > 0 ? others : candidates;
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
@@ -213,11 +220,8 @@ export class TownNpc {
     const out: Array<{ gx: number; gy: number }> = [];
     for (let gy = hut.gy - radius; gy < hut.gy + h + radius; gy++) {
       for (let gx = hut.gx - radius; gx < hut.gx + w + radius; gx++) {
-        if (!inBounds(gx, gy)) continue;
-        if (isBorder(gx, gy)) continue;
-        if (isReservedTownProp(gx, gy)) continue;
+        if (!isTownWanderTile(gx, gy)) continue;
         if (this.isOnHutTile(gx, gy)) continue;
-        if (GameState.isBuildingTile(gx, gy)) continue;
         const cheb = Math.max(
           Math.abs(gx + 0.5 - cx),
           Math.abs(gy + 0.5 - cy),
@@ -233,9 +237,7 @@ export class TownNpc {
     const out: Array<{ gx: number; gy: number }> = [];
     for (let gy = 3; gy <= MAP_H - 4; gy++) {
       for (let gx = 3; gx <= MAP_W - 4; gx++) {
-        if (isBorder(gx, gy)) continue;
-        if (isReservedTownProp(gx, gy)) continue;
-        if (GameState.isBuildingTile(gx, gy)) continue;
+        if (!isTownWanderTile(gx, gy)) continue;
         out.push({ gx, gy });
       }
     }

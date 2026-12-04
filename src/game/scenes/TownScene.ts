@@ -55,6 +55,7 @@ import {
 } from "../systems/caravanArrival";
 import { firstReadyLure } from "../systems/lureAdvisor";
 import { dayJobToast, jobIdForRecipe } from "../systems/npcRoutines";
+import { nearestTownWalkableTile } from "../systems/townWalkability";
 import {
   getTownPeriod,
   getTownPeriodLook,
@@ -682,8 +683,21 @@ export class TownScene extends Phaser.Scene {
       if (!upgrade && !recipe) continue;
 
       const { w, h } = GameState.footprintFor(site.buildingId, site.rotation);
-      const cx = (site.gx + w / 2) * TILE;
-      const cy = (site.gy + h) * TILE + 6;
+      // Stand on a walkable porch/south tile — never inside a footprint (WES-129)
+      const preferGx = site.gx + Math.floor((w - 1) / 2);
+      const preferGy = site.gy + h;
+      const stand =
+        nearestTownWalkableTile(preferGx, preferGy) ??
+        nearestTownWalkableTile(
+          Math.floor(site.gx + w / 2),
+          Math.floor(site.gy + h / 2),
+        );
+      const cx = stand
+        ? (stand.gx + 0.5) * TILE
+        : (site.gx + w / 2) * TILE;
+      const cy = stand
+        ? (stand.gy + 0.5) * TILE
+        : (site.gy + h) * TILE + 6;
       const specialist =
         upgrade?.specialistName ?? recipe?.specialistName ?? "Builder";
       const smithWork =
@@ -721,7 +735,7 @@ export class TownScene extends Phaser.Scene {
         .setTint(tint);
       this.tweens.add({
         targets: worker,
-        x: cx + 10,
+        x: cx + 8,
         duration: 700,
         yoyo: true,
         repeat: -1,
