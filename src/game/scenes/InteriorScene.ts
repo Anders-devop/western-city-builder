@@ -571,23 +571,41 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Barkeeper goods Board (settled Eve/Night) beats free Sip at the rail
-    if (this.isNearBarkeeper() && this.barkeeperSprite) {
-      this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42);
-      if (this.controls.consumeAction()) {
-        this.prompt.hide();
-        this.barkeeperBoard.show((result) => {
-          if (result === "bought") {
-            this.hud.flash("Pack updated — eat or drink from backpack.");
-          }
-          this.hud.refresh();
-        });
+    // Barkeeper Board vs Bar Sip: closer target wins so Sip stays reachable
+    // on the rail while trade stays on the barkeeper (behind the bar).
+    const nearVerb = this.nearestVerbProp();
+    const nearBarkeeper = this.isNearBarkeeper() && this.barkeeperSprite;
+    if (nearBarkeeper && this.barkeeperSprite) {
+      const dBark = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        this.barkeeperSprite.x,
+        this.barkeeperSprite.y,
+      );
+      const dVerb = nearVerb
+        ? Phaser.Math.Distance.Between(
+            this.player.x,
+            this.player.y,
+            nearVerb.x,
+            nearVerb.y,
+          )
+        : Number.POSITIVE_INFINITY;
+      if (dBark <= dVerb) {
+        this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42);
+        if (this.controls.consumeAction()) {
+          this.prompt.hide();
+          this.barkeeperBoard.show((result) => {
+            if (result === "bought") {
+              this.hud.flash("Pack updated — eat or drink from backpack.");
+            }
+            this.hud.refresh();
+          });
+        }
+        return;
       }
-      return;
     }
 
     // D4 soft verbs (Desk / Shelves / Bar Sip) — floating A only
-    const nearVerb = this.nearestVerbProp();
     if (nearVerb) {
       this.prompt.showAt(nearVerb.x, nearVerb.y, -36);
       if (this.controls.consumeAction()) {

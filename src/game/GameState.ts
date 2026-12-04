@@ -2400,9 +2400,20 @@ class GameStateStore {
     } else if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
       this.markSpecialistSettled(BARKEEPER_LURE.id);
     }
-    this.seedAllMaterials(100);
+    // Soft mats for a few buys — leave pack headroom (seedAllMaterials ignores cap).
+    this.data.inventory = {
+      ...emptyInventory(),
+      wood: 12,
+      herbs: 16,
+      scrap: 12,
+      hide: 8,
+      ore: 6,
+      relics: 2,
+    };
+    this.data.consumables = emptyConsumables();
+    // Hurt a little so pack food/drink heals read clearly in Try Live
     this.recomputeMaxHp();
-    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.data.hp = Math.max(1, Math.min(this.data.maxHp - 35, this.data.maxHp));
     this.save();
     return BARKEEPER_LURE.settledToast;
   }
