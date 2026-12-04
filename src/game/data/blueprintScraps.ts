@@ -62,15 +62,16 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
   stain_ledger: {
     id: "stain_ledger",
     floor: 5,
-    title: "Stain ledger",
-    unlockToast: "Blueprint scrap! Stain ledger — new paint stains unlocked.",
+    title: "Slate scrap",
+    unlockToast: "Blueprint scrap! Slate stain — one Canyon accent for the tray.",
     maeTip:
-      "Floor 5 left a stain ledger — Slate, Barn, and Prairie paints are in the tray now.",
+      "Floor 5 left a slate scrap — that cool Canyon stain is in the paint tray now.",
     wantedTip:
-      "Canyon tip: Floor 5 scrap opens deeper paint stains (Slate / Barn / Prairie).",
+      "Canyon tip: Floor 5 scrap unlocks the Slate paint accent (base stains stay free).",
     catalogBuildings: [],
     lureIds: [],
-    paintIds: ["slate", "barn", "prairie"],
+    // Soft gate: ≤1 accent from Cave — don't deep-lock Georama paint authorship
+    paintIds: ["slate"],
     upgradeIds: [],
   },
   tower_glass: {
@@ -121,12 +122,11 @@ export function blueprintScrapForFloor(
 /** Buildings that stay hidden/locked in the catalog until a scrap unlocks them. */
 export const CATALOG_LOCKED_BUILDINGS: readonly BuildingId[] = ["watchtower"];
 
-/** Paint stains locked until stain_ledger (base palette stays free). */
-export const PAINT_LOCKED_STAINS: readonly BuildingPaintId[] = [
-  "slate",
-  "barn",
-  "prairie",
-];
+/**
+ * Paint stains locked until stain_ledger.
+ * Soft: only one Canyon accent (Slate). Barn/Prairie stay free with the base tray.
+ */
+export const PAINT_LOCKED_STAINS: readonly BuildingPaintId[] = ["slate"];
 
 /** Upgrade recipes locked until their scrap. */
 export const UPGRADE_LOCKED_IDS: readonly string[] = [WATCHTOWER_T2.id];

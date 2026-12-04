@@ -136,13 +136,8 @@ export class PaintPicker {
         unlocked ? paint.wall : 0x4a4038,
         () => {
           if (!GameState.isPaintUnlocked(paint.id)) {
-            const next = GameState.nextBlueprintGoal();
             this.hint.setColor("#f0c060");
-            this.hint.setText(
-              next?.id === "stain_ledger"
-                ? `Sealed — Cave Floor ${next.floor} stain ledger`
-                : "Sealed — need Canyon stain ledger",
-            );
+            this.hint.setText("Sealed Slate — Cave Floor 5 scrap");
             return;
           }
           this.finish(paint.id);
@@ -176,9 +171,9 @@ export class PaintPicker {
     this.open = true;
     this.hint.setColor(Theme.inkMutedCss);
     this.hint.setText(
-      GameState.isBlueprintUnlocked("stain_ledger")
+      GameState.isPaintUnlocked("slate")
         ? ""
-        : "Dim discs need a Canyon scrap",
+        : "Dim Slate needs Floor 5 scrap",
     );
     this.syncPreview();
     this.root.setVisible(true);

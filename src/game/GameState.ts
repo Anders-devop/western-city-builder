@@ -2545,7 +2545,17 @@ class GameStateStore {
     if (changed) this.save();
   }
 
-  /** Claim the scrap for a milestone floor (first clear only). */
+  /**
+   * Scrap still waiting on this milestone floor (not yet picked / claimed).
+   * Used to spawn a visible find pickup after the boss drops.
+   */
+  pendingBlueprintForFloor(floor: number): BlueprintScrapDef | null {
+    const scrap = blueprintScrapForFloor(floor);
+    if (!scrap || this.isBlueprintUnlocked(scrap.id)) return null;
+    return scrap;
+  }
+
+  /** Claim the scrap for a milestone floor (pickup or EXIT fallback). */
   claimBlueprintFromFloor(floor: number): BlueprintScrapDef | null {
     const scrap = blueprintScrapForFloor(floor);
     if (!scrap) return null;
