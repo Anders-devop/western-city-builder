@@ -43,7 +43,7 @@ export function getTownCycleIndex(nowMs: number = Date.now()): number {
 /** Thin full-bleed sky band (logical px) at screen top under HUD chrome. */
 export const SKY_STRIP_H = 36;
 
-/** Overlay depth: above ground / sprites, below HUD (~900) and stick (~1000). */
+/** Overlay depth: above ground / sprites, below HUD (~900) and A (~1000). */
 export const PERIOD_OVERLAY_DEPTH = 100;
 
 /** Campfire light pool radius (logical px) at full night strength. */

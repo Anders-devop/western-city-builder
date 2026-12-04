@@ -34,8 +34,8 @@ export const Fonts = {
 
 export const BOARD_RADIUS = 6;
 export const BOARD_HEADER_H = 30;
-/** Bottom chrome clearance for virtual stick / A. */
-export const CONTROLS_CLEAR_BOTTOM = 96;
+/** Bottom chrome clearance for smaller A (no always-on stick); brief ~64–72. */
+export const CONTROLS_CLEAR_BOTTOM = 68;
 export const SCREEN_MARGIN = 12;
 /** Top HUD band (HP / pack) — keep coach scraps below this. */
 export const HUD_SAFE_TOP = 88;

@@ -55,7 +55,7 @@ export class RestMenu {
       .setInteractive()
       .setScrollFactor(0);
     dim.on("pointerdown", () => {
-      /* swallow — stick / world stay frozen while resting */
+      /* swallow — drag-move / world stay frozen while resting */
     });
 
     const chrome = drawBoardChrome(scene, {

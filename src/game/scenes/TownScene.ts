@@ -59,6 +59,10 @@ import {
   type TownPeriod,
   type TownPeriodLook,
 } from "../systems/townTime";
+import {
+  classifyUiLayer,
+  coverWorldCamera,
+} from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
@@ -365,7 +369,7 @@ export class TownScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.walls);
 
     this.controls = new TouchControls(this);
-    // No idle banner / period chip / scene title — HP, pack, DEBUG, stick, A only
+    // No idle banner / period chip / scene title — HP, pack, DEBUG, A only
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
     this.dialogue = new NpcDialogue(this);
@@ -377,9 +381,9 @@ export class TownScene extends Phaser.Scene {
     this.beatBoard = new BeatBoard(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
-    // Snap first when coming back from an interior so the view doesn't ease
-    this.cameras.main.centerOn(this.player.x, this.player.y);
-    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+    // Cover tall phones + UI camera so tiles fill under sharp A/HUD (no brown dock).
+    coverWorldCamera(this, MAP_W * TILE, MAP_H * TILE, () => this.player);
+    classifyUiLayer(this);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
 
     // Short toast only (auto-clears) — never a permanent Stick-to-move banner
@@ -872,7 +876,7 @@ export class TownScene extends Phaser.Scene {
 
   /**
    * Screen-fixed dual sky strip + world-space wash RTs with light cutouts.
-   * Depth stays below HUD so stick / pack stay crisp.
+   * Depth stays below HUD so pack / A stay crisp.
    */
   private createPeriodOverlay(): void {
     const w = this.scale.width;

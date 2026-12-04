@@ -61,7 +61,7 @@ class DebugPanel {
 
   private makeToggle(): void {
     const { width } = this.scene.scale;
-    // Top-right, inside HUD_SAFE_TOP so the virtual stick ignores it
+    // Top-right, inside HUD_SAFE_TOP so drag-to-move ignores it
     const cx = width - 42;
     const cy = 30;
 
@@ -118,7 +118,7 @@ class DebugPanel {
       .setDepth(DEPTH + 2)
       .setInteractive();
     bg.on("pointerdown", () => {
-      /* swallow so world / stick don't get the tap */
+      /* swallow so world / drag-move don't get the tap */
     });
     this.panelRoot.push(bg);
 

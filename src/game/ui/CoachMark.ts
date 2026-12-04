@@ -112,7 +112,7 @@ export class CoachMark {
 
   /**
    * Show a coach scrap. World target → screen, clamped into the playable
-   * band between HUD and stick/A. Pulses once on spawn.
+   * band between HUD and A. Pulses once on spawn.
    */
   show(
     copy: CoachMarkCopy,
