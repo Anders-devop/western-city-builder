@@ -124,6 +124,11 @@ export class TownScene extends Phaser.Scene {
   /** Last construct toast time — avoid spamming every frame. */
   private lastConstructTickAt = 0;
   /**
+   * Soft-reload generation — bump to cancel pending reloadTownPreservePos
+   * (e.g. begin-construction reload must not wipe a morning/finish Board).
+   */
+  private townReloadGen = 0;
+  /**
    * D5: dual-layer strip + wash so period changes true-crossfade.
    * Colors never swap under the previous period’s alpha (no white flash).
    * No period chip / world title — DEBUG panel shows time if needed.
@@ -609,7 +614,7 @@ export class TownScene extends Phaser.Scene {
         const pos = this.buildingWorldPos(ready.site);
         playWorldBeatBurst(this, pos.x, pos.y);
         // Refresh so scaffold / worker appear
-        this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        this.scheduleTownReload(500);
         return;
       }
       if (fromEnter) this.hud.flash(err);
@@ -629,6 +634,7 @@ export class TownScene extends Phaser.Scene {
 
     // Finish pop — clear Board (not only a HUD flash that dies on reload)
     if (finished.length > 0) {
+      this.cancelPendingTownReloads();
       playWorldBeatBurst(this, this.player.x, this.player.y - 24);
       this.beatBoard.show({
         title: "OPEN",
@@ -636,13 +642,27 @@ export class TownScene extends Phaser.Scene {
         holdMs: 2800,
         celebrate: true,
       });
-      this.time.delayedCall(1600, () => this.reloadTownPreservePos());
+      this.scheduleTownReload(2000);
       return;
     }
 
     if (stages.length > 0) {
-      this.time.delayedCall(600, () => this.reloadTownPreservePos());
+      this.scheduleTownReload(600);
     }
+  }
+
+  /** Queue a soft Town restart; bumping townReloadGen cancels older queues. */
+  private scheduleTownReload(delayMs: number): void {
+    const gen = ++this.townReloadGen;
+    this.time.delayedCall(delayMs, () => {
+      if (gen !== this.townReloadGen) return;
+      this.reloadTownPreservePos();
+    });
+  }
+
+  /** Drop any pending soft reloads (sleep / finish Board must stay readable). */
+  private cancelPendingTownReloads(): void {
+    this.townReloadGen += 1;
   }
 
   private reloadTownPreservePos(): void {
@@ -757,6 +777,8 @@ export class TownScene extends Phaser.Scene {
     target: TownPeriod,
     report: ReturnType<typeof GameState.applySleepTimeSkip>,
   ): void {
+    // Cancel begin-construction / stage reloads so they don't wipe this Board.
+    this.cancelPendingTownReloads();
     const lines =
       report.reportLines.length > 0
         ? report.reportLines
@@ -769,7 +791,7 @@ export class TownScene extends Phaser.Scene {
     });
     // Rebuild scaffolds / settled NPCs after sleep-advanced stages or finishes.
     if (report.anyFinished || report.anyStageAdvance) {
-      this.time.delayedCall(1400, () => this.reloadTownPreservePos());
+      this.scheduleTownReload(2200);
     }
   }
 
@@ -1231,7 +1253,8 @@ export class TownScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.wantedBoard.isOpen() ||
-      this.paintPicker.isOpen();
+      this.paintPicker.isOpen() ||
+      this.beatBoard.isOpen();
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
@@ -1475,6 +1498,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.show(advice, (result) => {
       if (result === "build") {
         GameState.markCoachReturnMae();
+        this.cancelPendingTownReloads();
         this.prompt.destroy();
         this.controls.destroy();
         this.dialogue.destroy();
@@ -1482,6 +1506,7 @@ export class TownScene extends Phaser.Scene {
         this.rustDialogue.destroy();
         this.wantedBoard.destroy();
         this.paintPicker.destroy();
+        this.beatBoard.destroy();
         this.scene.start("Build");
         return;
       }
@@ -1492,12 +1517,13 @@ export class TownScene extends Phaser.Scene {
         );
         const recipe = job ? upgradeById(job.recipeId) : null;
         this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
-        this.time.delayedCall(450, () => this.reloadTownPreservePos());
+        this.scheduleTownReload(450);
       }
     });
   }
 
   private leaveTo(kind: string): void {
+    this.cancelPendingTownReloads();
     this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
@@ -1505,6 +1531,7 @@ export class TownScene extends Phaser.Scene {
     this.rustDialogue.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
+    this.beatBoard.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
   }

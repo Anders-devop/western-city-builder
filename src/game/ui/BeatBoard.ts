@@ -17,6 +17,8 @@ import {
 const BEAT_DEPTH = 1120;
 const FADE_MS = 180;
 const DEFAULT_HOLD_MS = 3400;
+/** Ignore taps briefly so a sticky pointer / Rest confirm doesn't auto-dismiss. */
+const DISMISS_GRACE_MS = 450;
 
 export interface BeatBoardShowOpts {
   /** Header strip title (e.g. MORNING / OPEN). */
@@ -38,6 +40,8 @@ export class BeatBoard {
   private panelHit: Phaser.GameObjects.Rectangle;
   private open = false;
   private hideTimer?: Phaser.Time.TimerEvent;
+  /** Earliest time a tap may dismiss (avoids Rest/A pointer bleed-through). */
+  private dismissibleAt = 0;
   private panelW = 280;
   private panelH = 120;
   private panelX = 0;
@@ -58,13 +62,13 @@ export class BeatBoard {
       .rectangle(width / 2, height / 2, width, height, Theme.bg, 0.35)
       .setInteractive()
       .setScrollFactor(0);
-    this.dim.on("pointerdown", () => this.hide());
+    this.dim.on("pointerdown", () => this.requestHide());
 
     this.panelHit = scene.add
       .rectangle(0, 0, this.panelW, this.panelH, Theme.bg, 0.001)
       .setInteractive({ useHandCursor: true })
       .setScrollFactor(0);
-    this.panelHit.on("pointerdown", () => this.hide());
+    this.panelHit.on("pointerdown", () => this.requestHide());
 
     this.titleText = scene.add
       .text(0, 0, "", {
@@ -149,6 +153,7 @@ export class BeatBoard {
     }
 
     this.open = true;
+    this.dismissibleAt = this.scene.time.now + DISMISS_GRACE_MS;
     this.root.setVisible(true);
     this.root.setAlpha(0);
     this.root.setScale(opts.celebrate ? 0.86 : 0.94);
@@ -164,6 +169,13 @@ export class BeatBoard {
 
     const hold = opts.holdMs ?? DEFAULT_HOLD_MS;
     this.hideTimer = this.scene.time.delayedCall(hold, () => this.hide());
+  }
+
+  /** Tap dismiss — ignored during the grace window after open. */
+  private requestHide(): void {
+    if (!this.open) return;
+    if (this.scene.time.now < this.dismissibleAt) return;
+    this.hide();
   }
 
   hide(): void {
