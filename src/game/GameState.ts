@@ -42,6 +42,7 @@ import {
   upgradeById,
   type UpgradeRecipe,
 } from "./data/upgradeRecipes";
+import { preferredDoorSpawnTile } from "./data/doorFacing";
 import {
   TILE,
   footprintTiles,
@@ -86,7 +87,11 @@ import {
   stageFromProgress,
   type ConstructStage,
 } from "./systems/lureConstruction";
-import { forageCycleDeltaForSleep } from "./systems/townTime";
+import {
+  FORAGE_REGROW_CYCLES,
+  forageCycleDeltaForSleep,
+  getTownCycleIndex,
+} from "./systems/townTime";
 import {
   BARKEEPER_WANT_ID,
   PORCH_LANTERN_TAX,
@@ -104,6 +109,24 @@ const SAVE_KEY = "western-city-builder-v1";
 
 /** Lure C: scaffold → constructing → finished landmark. */
 export type BuildPhase = "site" | "constructing" | "complete";
+
+/**
+ * Overnight Rest summary — morning report Board + finish detection.
+ * `buildToasts` stay the same stage/finish strings tickLureConstruction emits.
+ */
+export interface SleepAdvanceReport {
+  buildToasts: string[];
+  /** Short forage line, or null when the sleep did not age patches. */
+  forageLine: string | null;
+  /** How many full day-cycles forage harvest stamps aged. */
+  forageCycleDelta: number;
+  /** True when any lure/upgrade job finished during the skip. */
+  anyFinished: boolean;
+  /** True when any mid-build stage advanced (without a finish). */
+  anyStageAdvance: boolean;
+  /** Phone Board lines: builds first, then forage (empty if nothing moved). */
+  reportLines: string[];
+}
 
 export interface PlacedBuilding {
   id: number;
@@ -613,7 +636,29 @@ function normalizeRoads(raw: PlacedRoad[] | undefined): PlacedRoad[] {
     }));
 }
 
+/** Session-only Build-yard undo (not saved). v1: last PLACE / MOVE / ROTATE. */
+export type PlaceUndoKind = "place" | "move" | "rotate";
+
+export interface PlaceUndoEntry {
+  kind: PlaceUndoKind;
+  editKind: "building" | "road";
+  id: number;
+  placeableId: PlaceableId;
+  /** Mats restored on place-undo */
+  recipe?: Partial<Inventory>;
+  fromGx?: number;
+  fromGy?: number;
+  fromRot?: Rotation;
+  toGx?: number;
+  toGy?: number;
+  toRot?: Rotation;
+}
+
+const PLACE_UNDO_MAX = 3;
+
 class GameStateStore {
+  /** Ephemeral phone place UX undo — cleared on BACK / wipe, not persisted. */
+  private placeUndoStack: PlaceUndoEntry[] = [];
   data: SaveData = defaultSave();
 
   load(): void {
@@ -898,21 +943,19 @@ class GameStateStore {
 
     const hx = home?.gx ?? 1;
     const hy = home?.gy ?? 6;
-    const { w, h } = this.footprintFor("homestead", home?.rotation ?? 0);
-    // Prefer south door face; fall back west if that tile is fence / portal
-    let sgx = hx + Math.min(1, w - 1);
-    let sgy = hy + h;
-    if (
-      !inBounds(sgx, sgy) ||
-      isBorder(sgx, sgy) ||
-      isReservedTownProp(sgx, sgy)
-    ) {
-      sgx = Math.max(1, hx - 1);
-      sgy = hy + Math.floor(h / 2);
-    }
+    const rot = home?.rotation ?? 0;
+    const { w, h } = this.footprintFor("homestead", rot);
+    // Spawn outside the rotated door face (catalog south at 0°)
+    const spawn = preferredDoorSpawnTile(hx, hy, w, h, rot, (tx, ty) => {
+      return (
+        !inBounds(tx, ty) ||
+        isBorder(tx, ty) ||
+        isReservedTownProp(tx, ty)
+      );
+    });
     return {
-      spawnX: (sgx + 0.5) * TILE,
-      spawnY: (sgy + 0.5) * TILE,
+      spawnX: (spawn.gx + 0.5) * TILE,
+      spawnY: (spawn.gy + 0.5) * TILE,
     };
   }
 
@@ -1513,28 +1556,82 @@ class GameStateStore {
    * - Ages forage harvest stamps by how many day-cycle indices that span
    *   crosses on the wall clock.
    *
-   * Period lighting stays on cycleAnchorMs (unchanged here). Returns tick toasts.
+   * Period lighting stays on cycleAnchorMs (unchanged here).
+   * Returns a structured overnight report for the morning Board.
    */
   applySleepTimeSkip(
     skippedMs: number,
     nowMs: number = Date.now(),
-  ): string[] {
+  ): SleepAdvanceReport {
+    let forageCycleDelta = 0;
+    let forageLine: string | null = null;
+
     if (skippedMs > 0) {
       for (const job of this.data.lure.jobs) {
         job.startedAtMs -= skippedMs;
         job.finishAtMs -= skippedMs;
       }
 
-      const cycleDelta = forageCycleDeltaForSleep(skippedMs, nowMs);
-      if (cycleDelta > 0) {
+      forageCycleDelta = forageCycleDeltaForSleep(skippedMs, nowMs);
+      if (forageCycleDelta > 0) {
+        const cycleNow = getTownCycleIndex(nowMs);
+        let newlyReady = 0;
         for (const id of Object.keys(this.data.forageHarvests)) {
-          this.data.forageHarvests[id]! -= cycleDelta;
+          const wasReady = this.isForageNodeReady(
+            id,
+            cycleNow,
+            FORAGE_REGROW_CYCLES,
+          );
+          this.data.forageHarvests[id]! -= forageCycleDelta;
+          const nowReady = this.isForageNodeReady(
+            id,
+            cycleNow,
+            FORAGE_REGROW_CYCLES,
+          );
+          if (!wasReady && nowReady) newlyReady += 1;
         }
+        const dayBit =
+          forageCycleDelta === 1
+            ? "Forest aged a day"
+            : `Forest aged ${forageCycleDelta} days`;
+        forageLine =
+          newlyReady > 0
+            ? `${dayBit} · ${newlyReady} patch${newlyReady === 1 ? "" : "es"} ready`
+            : dayBit;
       }
 
       this.save();
     }
-    return this.tickLureConstruction(nowMs);
+
+    const buildToasts = this.tickLureConstruction(nowMs);
+    const anyFinished = buildToasts.some((t) => this.isFinishToast(t));
+    const anyStageAdvance = buildToasts.some((t) => !this.isFinishToast(t));
+    const reportLines = [...buildToasts];
+    if (forageLine) reportLines.push(forageLine);
+
+    return {
+      buildToasts,
+      forageLine,
+      forageCycleDelta,
+      anyFinished,
+      anyStageAdvance,
+      reportLines,
+    };
+  }
+
+  /** Settled / open finish lines from lure + upgrade recipes. */
+  isFinishToast(toast: string): boolean {
+    return (
+      toast.includes("open") ||
+      toast.includes("moved in") ||
+      toast.includes("up —") ||
+      toast.includes("Neighbor settled") ||
+      toast.includes("porch") ||
+      toast.includes("sturdier") ||
+      toast.includes("hotter") ||
+      toast.includes("humming") ||
+      toast.includes("taller")
+    );
   }
 
   /** Debug / future combat: set a status label the campfire can clear. */
@@ -1653,6 +1750,7 @@ class GameStateStore {
 
     this.data.inventory = payCost(this.data.inventory, recipe);
     const id = this.data.nextPlacementId++;
+    const recipePaid: Partial<Inventory> = { ...recipe };
 
     if (isBuildingId(placeableId)) {
       const asSite = isLureSiteBuilding(placeableId);
@@ -1670,6 +1768,13 @@ class GameStateStore {
       this.data.placements.push(placed);
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+      this.pushPlaceUndo({
+        kind: "place",
+        editKind: "building",
+        id,
+        placeableId,
+        recipe: recipePaid,
+      });
     } else {
       this.data.roads.push({
         id,
@@ -1677,6 +1782,13 @@ class GameStateStore {
         gx,
         gy,
         rotation: rot,
+      });
+      this.pushPlaceUndo({
+        kind: "place",
+        editKind: "road",
+        id,
+        placeableId,
+        recipe: recipePaid,
       });
     }
 
@@ -2495,9 +2607,13 @@ class GameStateStore {
     gx: number,
     gy: number,
     rotation?: Rotation,
+    opts?: { recordUndo?: boolean },
   ): string | null {
     const placed = this.data.placements.find((p) => p.id === placementId);
     if (!placed) return "Building not found.";
+    const fromGx = placed.gx;
+    const fromGy = placed.gy;
+    const fromRot = placed.rotation;
     const rot = normalizeRotation(rotation ?? placed.rotation);
     const blocked = this.canPlace(placed.buildingId, gx, gy, {
       rotation: rot,
@@ -2507,6 +2623,22 @@ class GameStateStore {
     placed.gx = gx;
     placed.gy = gy;
     placed.rotation = rot;
+    if (opts?.recordUndo !== false) {
+      const isRotateOnly =
+        fromGx === gx && fromGy === gy && fromRot !== rot;
+      this.pushPlaceUndo({
+        kind: isRotateOnly ? "rotate" : "move",
+        editKind: "building",
+        id: placementId,
+        placeableId: placed.buildingId,
+        fromGx,
+        fromGy,
+        fromRot,
+        toGx: gx,
+        toGy: gy,
+        toRot: rot,
+      });
+    }
     this.save();
     return null;
   }
@@ -2517,9 +2649,13 @@ class GameStateStore {
     gx: number,
     gy: number,
     rotation?: Rotation,
+    opts?: { recordUndo?: boolean },
   ): string | null {
     const placed = this.data.roads.find((r) => r.id === roadPlacementId);
     if (!placed) return "Road not found.";
+    const fromGx = placed.gx;
+    const fromGy = placed.gy;
+    const fromRot = placed.rotation;
     const rot = normalizeRotation(rotation ?? placed.rotation);
     const blocked = this.canPlace(placed.roadId, gx, gy, {
       rotation: rot,
@@ -2529,6 +2665,22 @@ class GameStateStore {
     placed.gx = gx;
     placed.gy = gy;
     placed.rotation = rot;
+    if (opts?.recordUndo !== false) {
+      const isRotateOnly =
+        fromGx === gx && fromGy === gy && fromRot !== rot;
+      this.pushPlaceUndo({
+        kind: isRotateOnly ? "rotate" : "move",
+        editKind: "road",
+        id: roadPlacementId,
+        placeableId: placed.roadId,
+        fromGx,
+        fromGy,
+        fromRot,
+        toGx: gx,
+        toGy: gy,
+        toRot: rot,
+      });
+    }
     this.save();
     return null;
   }
@@ -2542,6 +2694,81 @@ class GameStateStore {
     if (!placed) return "Building not found.";
     const next = ((placed.rotation + 90) % 360) as Rotation;
     return this.moveBuilding(placementId, placed.gx, placed.gy, next);
+  }
+
+  /** True when Build yard UNDO has something to rewind. */
+  canPlaceUndo(): boolean {
+    return this.placeUndoStack.length > 0;
+  }
+
+  /** Drop session undo (BACK to town / cancel place mode). */
+  clearPlaceUndo(): void {
+    this.placeUndoStack = [];
+  }
+
+  private pushPlaceUndo(entry: PlaceUndoEntry): void {
+    this.placeUndoStack.push(entry);
+    while (this.placeUndoStack.length > PLACE_UNDO_MAX) {
+      this.placeUndoStack.shift();
+    }
+  }
+
+  /**
+   * Phone place UX: undo last PLACE (refund mats), MOVE, or ROTATE.
+   * Returns a short status flash on success.
+   */
+  undoLastPlaceAction(): string | null {
+    const entry = this.placeUndoStack.pop();
+    if (!entry) return null;
+
+    if (entry.kind === "place") {
+      if (entry.editKind === "building") {
+        const idx = this.data.placements.findIndex((p) => p.id === entry.id);
+        if (idx < 0) return "Nothing to undo.";
+        this.data.placements.splice(idx, 1);
+        this.data.lure.jobs = this.data.lure.jobs.filter(
+          (j) => j.placementId !== entry.id,
+        );
+        this.recomputeMaxHp();
+        this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+      } else {
+        const idx = this.data.roads.findIndex((r) => r.id === entry.id);
+        if (idx < 0) return "Nothing to undo.";
+        this.data.roads.splice(idx, 1);
+      }
+      if (entry.recipe) {
+        this.data.inventory = addLoot(this.data.inventory, entry.recipe);
+      }
+      this.save();
+      return "Undid last place";
+    }
+
+    if (
+      entry.fromGx === undefined ||
+      entry.fromGy === undefined ||
+      entry.fromRot === undefined
+    ) {
+      return "Nothing to undo.";
+    }
+
+    const err =
+      entry.editKind === "building"
+        ? this.moveBuilding(
+            entry.id,
+            entry.fromGx,
+            entry.fromGy,
+            entry.fromRot,
+            { recordUndo: false },
+          )
+        : this.moveRoad(
+            entry.id,
+            entry.fromGx,
+            entry.fromGy,
+            entry.fromRot,
+            { recordUndo: false },
+          );
+    if (err) return err;
+    return entry.kind === "rotate" ? "Undid rotate" : "Undid move";
   }
 
   /**

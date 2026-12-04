@@ -41,6 +41,7 @@ import {
   type TownPeriod,
 } from "../systems/townTime";
 import { TouchControls } from "../systems/TouchControls";
+import { BeatBoard, sleepReportTitle } from "../ui/BeatBoard";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
@@ -81,6 +82,8 @@ export class InteriorScene extends Phaser.Scene {
   private rustDialogue!: RustDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private restMenu!: RestMenu;
+  /** Overnight report Board after bed Rest (same Lure C beat as campfire). */
+  private beatBoard!: BeatBoard;
   private exitZone!: Phaser.Physics.Arcade.Image;
   private buildingId!: BuildingId;
   private returnX = 0;
@@ -311,6 +314,7 @@ export class InteriorScene extends Phaser.Scene {
     this.rustDialogue = new RustDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.restMenu = new RestMenu(this);
+    this.beatBoard = new BeatBoard(this);
 
     // D5: soft indoor wash under HUD/stick (no sky strip indoors)
     const makeWash = () =>
@@ -741,6 +745,7 @@ export class InteriorScene extends Phaser.Scene {
   /**
    * Full heal + advance town clock (same as campfire Rest).
    * Also advances construction + forage by the skipped in-game span.
+   * Morning report Board summarizes overnight builds + forage.
    */
   private sleepAtHomesteadBed(target: TownPeriod): void {
     const before = GameState.data.hp;
@@ -750,7 +755,7 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
     const { skippedMs } = sleepUntilPeriod(target);
-    const buildToasts = GameState.applySleepTimeSkip(skippedMs);
+    const report = GameState.applySleepTimeSkip(skippedMs);
     this.refreshPeriodWash(true);
     this.hud.refresh();
     const gained = heal.healedTo - before;
@@ -763,7 +768,16 @@ export class InteriorScene extends Phaser.Scene {
         heal.clearedStatus,
       ),
     );
-    for (const t of buildToasts) this.hud.flash(t);
+    const lines =
+      report.reportLines.length > 0
+        ? report.reportLines
+        : ["Town rested. Nothing rose overnight."];
+    this.beatBoard.show({
+      title: sleepReportTitle(target),
+      lines,
+      holdMs: report.anyFinished ? 3800 : 3200,
+      celebrate: report.anyFinished,
+    });
   }
 
   /** Brief accent pulse on use (D4 motion note). */
@@ -801,6 +815,7 @@ export class InteriorScene extends Phaser.Scene {
         this.rustDialogue.destroy();
         this.barkeeperBoard.destroy();
         this.restMenu.destroy();
+        this.beatBoard.destroy();
         this.scene.start("Build");
       }
     });
@@ -813,6 +828,7 @@ export class InteriorScene extends Phaser.Scene {
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.restMenu.destroy();
+    this.beatBoard.destroy();
     this.scene.start("Town", {
       spawnX: this.returnX,
       spawnY: this.returnY,
