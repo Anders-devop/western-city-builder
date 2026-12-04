@@ -169,7 +169,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     footprint: { w: 1, h: 2 },
     recipe: { wood: 10, ore: 3, hide: 2 },
     benefit: "dungeonHint",
-    benefitText: "Shows exit direction in dungeon",
+    benefitText: "Scout EXIT ping + direction in dungeon",
     description: "Scout the canyon trails from above.",
     unique: true,
   },

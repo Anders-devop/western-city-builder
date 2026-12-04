@@ -28,6 +28,10 @@ export class BootScene extends Phaser.Scene {
     if (params.get("interiors") === "1") {
       GameState.seedEnterableBuildings();
     }
+    // ?watchtower=1 finishes a Watchtower (dungeonHint) for WES-39 scout-ping Try Live
+    if (params.get("watchtower") === "1") {
+      GameState.debugForceWatchtowerComplete();
+    }
     this.makeTextures();
 
     const { width, height } = this.scale;
@@ -69,10 +73,12 @@ export class BootScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
 
+    // ?dungeon=1 jumps straight into the Cave after the boot tap (scout-ping / floor tests)
+    const startDungeon = params.get("dungeon") === "1";
     this.input.once("pointerdown", () => {
       // First gesture unlocks Web Audio on mobile browsers
       GameAudio.unlock();
-      this.scene.start("Town");
+      this.scene.start(startDungeon ? "Dungeon" : "Town");
     });
   }
 

@@ -1350,6 +1350,64 @@ class GameStateStore {
   }
 
   /**
+   * DEBUG: plant a finished Watchtower (dungeonHint) for WES-39 scout-ping Try Live.
+   * Scout lure is not in ACTIVE_LURES yet — this skips the unfinished site wave.
+   */
+  debugForceWatchtowerComplete(): string {
+    const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "campfire", gx: 5, gy: 5 },
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "watchtower", gx: 8, gy: 2 },
+    ];
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: spot.gx, gy: spot.gy + 1 },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+        { gx: 3, gy: 6 },
+        { gx: 8, gy: 4 },
+      ];
+      const open = candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedPortal(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      const placed: PlacedBuilding = {
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "complete",
+      };
+      this.data.placements.push(placed);
+    }
+    const tower = this.data.placements.find(
+      (p) => p.buildingId === "watchtower",
+    );
+    if (tower) {
+      tower.phase = "complete";
+      delete tower.constructStage;
+    }
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Watchtower complete — dungeonHint (scout ping) active.";
+  }
+
+  /**
    * DEBUG: finish Saloon + plant/finish Rust cabin so the Regular spawns.
    * Leaves Campfire/Stash/Well if missing.
    */

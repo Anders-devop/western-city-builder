@@ -75,7 +75,7 @@ npm run preview
 | Town Well | 1×1 | wood + ore + herbs | Watering-hole landmark |
 | Frontier Saloon | 2×2 | wood + hide + herbs | +20 max HP |
 | Tinker Workshop | 2×1 | wood + ore + scrap | +4 melee damage |
-| Watchtower | 1×2 | wood + ore + hide | Exit direction arrow in dungeon |
+| Watchtower | 1×2 | wood + ore + hide | Scout EXIT ping + direction arrow in dungeon |
 | Trading Post | 2×1 | wood + hide + relics | Slightly cheaper recipes |
 | Mae's Foreman Hut | 2×2 | wood + scrap + hide | +5 pack capacity |
 | Straight Road | 1×1 | wood | Walkable dirt track |
