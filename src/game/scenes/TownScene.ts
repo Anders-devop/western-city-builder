@@ -45,12 +45,11 @@ import { TownNpc } from "../entities/TownNpc";
 import { TownResident } from "../entities/TownResident";
 import { buildAdvice } from "../systems/buildAdvisor";
 import {
-  caravanEntryWorld,
-  lerp2,
   arrivalSegmentProgress,
-  PAD_NEEDED_HINT,
-  padWorldCenter,
-  siteWorkerWorld,
+  arrivalWorldPolyline,
+  caravanParkWorld,
+  pointAlongPolyline,
+  siteParkWorld,
 } from "../systems/caravanArrival";
 import { firstReadyLure } from "../systems/lureAdvisor";
 import { dayJobToast, jobIdForRecipe } from "../systems/npcRoutines";
@@ -165,10 +164,14 @@ export class TownScene extends Phaser.Scene {
   private actionUnlockAt = 0;
   /** Last construct toast time — avoid spamming every frame. */
   private lastConstructTickAt = 0;
-  /** Soft pad-needed toast once per Town visit. */
-  private padHintShown = false;
   /** Night-hold toast once while parked waiting for Day. */
   private nightHoldHintShown = false;
+  /** Parked wagons on site / behind (after arrival clears). */
+  private parkedCaravans: Array<{
+    placementId: number;
+    wagon: Phaser.GameObjects.Container;
+    horse: Phaser.GameObjects.Rectangle;
+  }> = [];
   /**
    * Soft-reload generation — bump to cancel pending reloadTownPreservePos
    * (e.g. begin-construction reload must not wipe a morning/finish Board).
@@ -405,6 +408,7 @@ export class TownScene extends Phaser.Scene {
     this.spawnConstructionWorkers();
     this.spawnNightCampSleepers();
     this.spawnArrivalActors();
+    this.spawnParkedCaravans();
 
     const spawn = this.resolveSpawn();
     this.player = new Player(this, spawn.x, spawn.y);
@@ -931,12 +935,19 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    // Active caravan — advance hold / start construct when walk completes
+    // Active caravan — advance path / Night hold / start construct at site
     if (GameState.activeArrival()) {
       const result = GameState.tickLureArrival();
       if (result.holdingNight && !this.nightHoldHintShown) {
         this.nightHoldHintShown = true;
-        this.hud.flash("Parked for the night — build waits for Day.");
+        this.hud.flash(
+          GameState.hasCampfire()
+            ? "Team sleeps by the fire — build waits for Day."
+            : "Parked for the night — build waits for Day.",
+        );
+        // Night camp sleepers pick up construction crew once jobs exist;
+        // arrival hold keeps them at site until Day — soft reload for camp art
+        this.scheduleTownReload(600);
       }
       if (result.startedConstruct) {
         if (result.toast) this.hud.flash(result.toast);
@@ -945,46 +956,33 @@ export class TownScene extends Phaser.Scene {
         return;
       }
       if (result.toast && fromEnter) this.hud.flash(result.toast);
-      // Keep polling while arrival runs (shorter than construct tick)
       return;
     }
 
-    // Ready lure → start caravan arrival (pad required)
+    // Ready lure → start caravan arrival (no pad — WES-108)
     const ready = firstReadyLure();
     if (ready?.site) {
-      if (!GameState.hasCaravanPad()) {
-        if (!this.padHintShown) {
-          this.padHintShown = true;
-          this.hud.flash(
-            GameState.lureConstructHardBlocked()
-              ? "No pad yet — they won't start until the team has a hitch."
-              : PAD_NEEDED_HINT,
-          );
+      const err = GameState.beginLureArrival(ready.recipe);
+      if (!err) {
+        this.hud.flash(
+          `${ready.recipe.specialistName} rolling into Dustwell…`,
+        );
+        const pos = this.buildingWorldPos(ready.site);
+        playWorldBeatBurst(this, pos.x, pos.y, 0xc4a574);
+        this.spawnArrivalActors();
+        const entry = this.arrivalWagon?.getData("entry") as
+          | { x: number; y: number }
+          | undefined;
+        if (entry) {
+          softNudgeThenFollow(this, entry, this.player);
         }
-      } else {
-        const err = GameState.beginLureArrival(ready.recipe);
-        if (!err) {
-          this.hud.flash(
-            `${ready.recipe.specialistName} rolling into Dustwell…`,
-          );
-          const pad = GameState.caravanPadPlacement();
-          if (pad) {
-            const pos = this.buildingWorldPos(pad);
-            playWorldBeatBurst(this, pos.x, pos.y, 0xc4a574);
-          }
-          this.spawnArrivalActors();
-          // Soft-nudge toward the off-screen entry edge, then follow player again
-          const entry = this.arrivalWagon?.getData("entry") as
-            | { x: number; y: number }
-            | undefined;
-          if (entry) {
-            softNudgeThenFollow(this, entry, this.player);
-          }
-          return;
-        }
-        if (fromEnter) this.hud.flash(err);
+        return;
       }
+      if (fromEnter) this.hud.flash(err);
     }
+
+    GameState.tickCaravanParks();
+    this.syncParkedCaravanVisuals();
 
     const toasts = GameState.tickLureConstruction();
     if (toasts.length === 0) return;
@@ -992,13 +990,11 @@ export class TownScene extends Phaser.Scene {
     const finished = toasts.filter((t) => GameState.isFinishToast(t));
     const stages = toasts.filter((t) => !GameState.isFinishToast(t));
 
-    // Stage advances — short toast + burst; redraw scaffold after a beat
     for (const t of stages) this.hud.flash(t);
     if (stages.length > 0) {
       playWorldBeatBurst(this, this.player.x, this.player.y - 20, 0xc4a574);
     }
 
-    // Finish pop — clear Board (not only a HUD flash that dies on reload)
     if (finished.length > 0) {
       this.cancelPendingTownReloads();
       playWorldBeatBurst(this, this.player.x, this.player.y - 24);
@@ -1008,6 +1004,7 @@ export class TownScene extends Phaser.Scene {
         holdMs: 2800,
         celebrate: true,
       });
+      // Behind-park move starts in finishLureJob — reload after OPEN
       this.scheduleTownReload(2000);
       return;
     }
@@ -1138,7 +1135,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   /**
-   * Wagon + horse + citizen for an in-progress arrival.
+   * Wagon + horse + citizen for an in-progress arrival (path to site).
    * Positions are wall-clock driven so leave/re-enter Town resumes cleanly.
    */
   private spawnArrivalActors(): void {
@@ -1146,38 +1143,25 @@ export class TownScene extends Phaser.Scene {
     const arrival = GameState.activeArrival();
     if (!arrival) return;
 
-    const pad = GameState.data.placements.find(
-      (p) => p.id === arrival.padPlacementId,
-    );
     const site = GameState.data.placements.find(
       (p) => p.id === arrival.placementId,
     );
     const recipe = lureById(arrival.recipeId);
-    if (!pad || !site || !recipe) return;
+    if (!site || !recipe || !arrival.path?.length) return;
 
-    const { w: pw, h: ph } = GameState.footprintFor(
-      pad.buildingId,
-      pad.rotation,
-    );
     const { w: sw, h: sh } = GameState.footprintFor(
       site.buildingId,
       site.rotation,
     );
-    const park = padWorldCenter(pad.gx, pad.gy, pw, ph);
-    const entry = caravanEntryWorld(park.x, park.y, arrival.entrySide);
-    const sitePos = siteWorkerWorld(site.gx, site.gy, sw, sh);
+    const poly = arrivalWorldPolyline(arrival);
+    const entry = poly[0] ?? { x: 0, y: 0 };
+    const park = siteParkWorld(site.gx, site.gy, sw, sh);
 
-    const wagon = this.add.container(entry.x, entry.y).setDepth(14);
-    const body = this.add
-      .rectangle(0, 0, 44, 22, 0x6a4a28, 1)
-      .setStrokeStyle(2, 0xc4a574, 0.9);
-    const wheelL = this.add.circle(-14, 12, 6, 0x2a2018, 1);
-    const wheelR = this.add.circle(14, 12, 6, 0x2a2018, 1);
-    wagon.add([body, wheelL, wheelR]);
+    const wagon = this.makeWagonContainer(entry.x, entry.y);
     this.arrivalWagon = wagon;
 
     const horse = this.add
-      .rectangle(park.x, park.y + 18, 18, 12, 0x5a4a38, 1)
+      .rectangle(park.x + 22, park.y + 10, 18, 12, 0x5a4a38, 1)
       .setStrokeStyle(1, 0x1a1410, 0.6)
       .setDepth(13)
       .setVisible(false);
@@ -1206,11 +1190,21 @@ export class TownScene extends Phaser.Scene {
     this.arrivalCitizen = citizen;
     this.attachTempFollowLabel(citizen, recipe.specialistName, -38);
 
-    // Stash endpoints for updateArrivalVisuals
     wagon.setData("entry", entry);
     wagon.setData("park", park);
-    wagon.setData("site", sitePos);
+    wagon.setData("poly", poly);
     this.updateArrivalVisuals();
+  }
+
+  private makeWagonContainer(x: number, y: number): Phaser.GameObjects.Container {
+    const wagon = this.add.container(x, y).setDepth(14);
+    const body = this.add
+      .rectangle(0, 0, 44, 22, 0x6a4a28, 1)
+      .setStrokeStyle(2, 0xc4a574, 0.9);
+    const wheelL = this.add.circle(-14, 12, 6, 0x2a2018, 1);
+    const wheelR = this.add.circle(14, 12, 6, 0x2a2018, 1);
+    wagon.add([body, wheelL, wheelR]);
+    return wagon;
   }
 
   private clearArrivalActors(): void {
@@ -1222,52 +1216,85 @@ export class TownScene extends Phaser.Scene {
     this.arrivalCitizen = null;
   }
 
-  /** Drive caravan / walk positions from persisted wall-clock progress. */
+  /** Drive caravan along road-prefer path from persisted wall-clock progress. */
   private updateArrivalVisuals(): void {
     const arrival = GameState.activeArrival();
     if (!arrival || !this.arrivalWagon) return;
 
-    const entry = this.arrivalWagon.getData("entry") as {
+    const park = this.arrivalWagon.getData("park") as { x: number; y: number };
+    const poly = (this.arrivalWagon.getData("poly") as Array<{
       x: number;
       y: number;
-    };
-    const park = this.arrivalWagon.getData("park") as { x: number; y: number };
-    const site = this.arrivalWagon.getData("site") as { x: number; y: number };
+    }>) ?? [];
     const { beat, t } = arrivalSegmentProgress(arrival);
 
     if (beat === "enter") {
-      const pos = lerp2(entry, park, t);
+      const pos = pointAlongPolyline(poly, t);
       this.arrivalWagon.setPosition(pos.x, pos.y).setVisible(true);
       this.arrivalHorse?.setVisible(false);
-      this.arrivalCitizen?.setVisible(false);
+      // Citizen rides with the team
+      this.arrivalCitizen?.setPosition(pos.x - 6, pos.y - 4).setVisible(true);
       return;
     }
 
-    // Parked wagon stays on the pad; horse hitch appears
+    // Parked on the building site
     this.arrivalWagon.setPosition(park.x, park.y).setVisible(true);
     this.arrivalHorse
       ?.setPosition(park.x + 22, park.y + 10)
       .setVisible(true);
 
-    if (beat === "park" || beat === "dismount" || beat === "hold_night") {
+    if (beat === "park_site" || beat === "hold_night") {
+      // Night: citizen heads to campfire sleep (Town reload shows camp ring)
+      const hideCitizen =
+        beat === "hold_night" && GameState.hasCampfire();
       this.arrivalCitizen
         ?.setPosition(park.x - 8, park.y + 6)
-        .setVisible(beat !== "park");
+        .setVisible(!hideCitizen);
       return;
     }
 
-    if (beat === "walk") {
-      const pos = lerp2(
-        { x: park.x - 8, y: park.y + 6 },
-        site,
-        t,
+    // done — construct handoff; park save takes over wagon
+    this.arrivalCitizen?.setPosition(park.x - 8, park.y + 6).setVisible(true);
+  }
+
+  /** Wagons parked on site during construct, or rolling/idle behind after OPEN. */
+  private spawnParkedCaravans(): void {
+    for (const c of this.parkedCaravans) {
+      c.wagon.destroy(true);
+      c.horse.destroy();
+    }
+    this.parkedCaravans = [];
+    // Active arrival owns the rolling wagon — don't double-draw
+    if (GameState.activeArrival()) return;
+    for (const park of GameState.caravanParks()) {
+      const pos = caravanParkWorld(park);
+      const wagon = this.makeWagonContainer(pos.x, pos.y);
+      const horse = this.add
+        .rectangle(pos.x + 22, pos.y + 10, 18, 12, 0x5a4a38, 1)
+        .setStrokeStyle(1, 0x1a1410, 0.6)
+        .setDepth(13);
+      this.parkedCaravans.push({
+        placementId: park.placementId,
+        wagon,
+        horse,
+      });
+    }
+  }
+
+  private syncParkedCaravanVisuals(): void {
+    if (this.parkedCaravans.length === 0 && GameState.caravanParks().length > 0) {
+      this.spawnParkedCaravans();
+      return;
+    }
+    for (const park of GameState.caravanParks()) {
+      const row = this.parkedCaravans.find(
+        (c) => c.placementId === park.placementId,
       );
-      this.arrivalCitizen?.setPosition(pos.x, pos.y).setVisible(true);
-      return;
+      if (!row) continue;
+      const pos = caravanParkWorld(park);
+      row.wagon.setPosition(pos.x, pos.y);
+      row.horse.setPosition(pos.x + 22, pos.y + 10);
     }
-
-    // done — hide; sync will begin construct + reload
-    this.arrivalCitizen?.setPosition(site.x, site.y).setVisible(true);
   }
 
   private onCampfireTile(): boolean {
@@ -1870,9 +1897,13 @@ export class TownScene extends Phaser.Scene {
       this.resyncNightCampVisuals();
     }
 
-    // Caravan arrival is wall-clock driven — refresh sprites every frame
+    // Caravan arrival / behind-park moves are wall-clock driven
     if (!menuOpen && GameState.activeArrival()) {
       this.updateArrivalVisuals();
+    }
+    if (!menuOpen && GameState.caravanParks().length > 0) {
+      GameState.tickCaravanParks();
+      this.syncParkedCaravanVisuals();
     }
 
     // Construction / arrival keep ticking on the day clock (even mid-visit)

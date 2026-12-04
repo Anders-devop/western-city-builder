@@ -16,7 +16,6 @@ import {
   type Inventory,
 } from "../data/materials";
 import { GameState } from "../GameState";
-import { PAD_HARD_BLOCK_HINT, PAD_NEEDED_HINT } from "./caravanArrival";
 import { evaluateLure, openSiteStatuses } from "./lureAdvisor";
 
 /** Prefer these early rebuilds — campfire is always first; pad after fire. */
@@ -92,25 +91,17 @@ export function buildAdvice(): BuildAdvice {
     (s) => s.site && GameState.buildingPhaseOf(s.site) === "site",
   );
   const arriving = GameState.activeArrival();
-  const readyNeedsPad = openSites.find(
-    (s) => s.ready && !GameState.hasCaravanPad(),
-  );
 
   if (arriving) {
     const lureRecipe =
       GameState.unlockedLures().find((r) => r.id === arriving.recipeId) ?? null;
     if (lureRecipe) {
       suggestId = lureRecipe.builds;
-      suggestText = `Caravan's rolling in — watch the pad, then the ${BUILDINGS[lureRecipe.builds].name}.`;
+      suggestText = `Caravan's rolling in — watch them park on the ${BUILDINGS[lureRecipe.builds].name} site.`;
     } else {
-      suggestId = "caravan_pad";
-      suggestText = "Caravan's rolling in — watch the pad.";
+      suggestId = null;
+      suggestText = "Caravan's rolling in — watch them park on the site.";
     }
-  } else if (readyNeedsPad) {
-    suggestId = "caravan_pad";
-    suggestText = GameState.lureConstructHardBlocked()
-      ? PAD_HARD_BLOCK_HINT
-      : PAD_NEEDED_HINT;
   } else if (constructing) {
     suggestId = constructing.recipe.builds;
     suggestText = constructing.stillShort;
@@ -152,19 +143,12 @@ export function buildAdvice(): BuildAdvice {
   }
 
   // Nudge toward a ready lure if nothing else is urgent
-  if (hasFire && !constructing && !plantedSite && !arriving && !readyNeedsPad) {
+  if (hasFire && !constructing && !plantedSite && !arriving) {
     for (const recipe of GameState.unlockedLures()) {
       const status = evaluateLure(recipe);
       if (status.ready) {
-        if (!GameState.hasCaravanPad()) {
-          suggestText = GameState.lureConstructHardBlocked()
-            ? PAD_HARD_BLOCK_HINT
-            : PAD_NEEDED_HINT;
-          suggestId = "caravan_pad";
-        } else {
-          suggestText = `${status.recipe.specialistName} is ready — hang around town and watch the caravan.`;
-          suggestId = status.recipe.builds;
-        }
+        suggestText = `${status.recipe.specialistName} is ready — hang around town and watch the caravan.`;
+        suggestId = status.recipe.builds;
         break;
       }
     }
@@ -177,7 +161,6 @@ export function buildAdvice(): BuildAdvice {
     !constructing &&
     !plantedSite &&
     !arriving &&
-    !readyNeedsPad &&
     scrapTip &&
     !GameState.isCatalogBuildingUnlocked("watchtower") &&
     !owned.has("watchtower")

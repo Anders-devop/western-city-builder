@@ -136,6 +136,13 @@ export class BootScene extends Phaser.Scene {
       caveEngineSpawn = GameState.seedCaveEnginePlaytest();
       setTownPeriodOverride("night");
     }
+    // ?caravanpath=1 — WES-108: ready lure + roads, no pad; Day caravan→site
+    const startCaravanPath = params.get("caravanpath") === "1";
+    let caravanPathSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startCaravanPath) {
+      caravanPathSpawn = GameState.seedCaravanPathPlaytest();
+      setTownPeriodOverride("day");
+    }
     // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
     const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
@@ -179,6 +186,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: caveEngineSpawn.spawnX,
           spawnY: caveEngineSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startCaravanPath && caravanPathSpawn) {
+        this.scene.start("Town", {
+          spawnX: caravanPathSpawn.spawnX,
+          spawnY: caravanPathSpawn.spawnY,
           skipHeal: true,
         });
         return;
