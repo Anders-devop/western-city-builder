@@ -42,6 +42,7 @@ import {
   upgradeById,
   type UpgradeRecipe,
 } from "./data/upgradeRecipes";
+import { preferredDoorSpawnTile } from "./data/doorFacing";
 import {
   TILE,
   footprintTiles,
@@ -877,21 +878,19 @@ class GameStateStore {
 
     const hx = home?.gx ?? 1;
     const hy = home?.gy ?? 6;
-    const { w, h } = this.footprintFor("homestead", home?.rotation ?? 0);
-    // Prefer south door face; fall back west if that tile is fence / portal
-    let sgx = hx + Math.min(1, w - 1);
-    let sgy = hy + h;
-    if (
-      !inBounds(sgx, sgy) ||
-      isBorder(sgx, sgy) ||
-      isReservedTownProp(sgx, sgy)
-    ) {
-      sgx = Math.max(1, hx - 1);
-      sgy = hy + Math.floor(h / 2);
-    }
+    const rot = home?.rotation ?? 0;
+    const { w, h } = this.footprintFor("homestead", rot);
+    // Spawn outside the rotated door face (catalog south at 0°)
+    const spawn = preferredDoorSpawnTile(hx, hy, w, h, rot, (tx, ty) => {
+      return (
+        !inBounds(tx, ty) ||
+        isBorder(tx, ty) ||
+        isReservedTownProp(tx, ty)
+      );
+    });
     return {
-      spawnX: (sgx + 0.5) * TILE,
-      spawnY: (sgy + 0.5) * TILE,
+      spawnX: (spawn.gx + 0.5) * TILE,
+      spawnY: (spawn.gy + 0.5) * TILE,
     };
   }
 
