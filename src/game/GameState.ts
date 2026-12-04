@@ -78,6 +78,14 @@ import {
   type TraderDealId,
 } from "./data/traderShop";
 import {
+  WALL_LANTERN_CAP,
+  WALL_LANTERN_FULL_FUEL,
+  craftRecipeById,
+  type CraftEffectId,
+  type CraftRecipeId,
+  type WallLanternMount,
+} from "./data/craftBench";
+import {
   BARKEEPER_OFFERS,
   CONSUMABLES,
   CONSUMABLE_IDS,
@@ -337,6 +345,31 @@ export interface SaveData {
    * Absent on older saves → A.
    */
   caravanPolicy: CaravanPolicy;
+  /**
+   * Workshop craft bench short buffs (WES-99).
+   * Absent on older saves → all clear.
+   */
+  craft: CraftBuffSave;
+}
+
+/** Workshop crafts — watch / torch / short buffs / wall lanterns (WES-99). */
+export interface CraftBuffSave {
+  /** Pocket watch owned — corner HUD persists. */
+  hasPocketWatch: boolean;
+  /** Torch crafted — lights one Cave run, spent on leave. */
+  torchReady: boolean;
+  /** Next ops site plant pays −1 wood (until used or next Day). */
+  nailKitReady: boolean;
+  /** +1 Cave hit damage until leave Cave or next Day. */
+  whetstoneReady: boolean;
+  /** Pack count of unplaced Cave wall-lantern kits. */
+  wallLanternKits: number;
+  /** Placed Cave wall mounts (persist; fuel pauses in Town). */
+  wallLanterns: WallLanternMount[];
+  /** Mae once-tip about canyon ore for craft. */
+  maeCanyonTipShown: boolean;
+  /** First pitch-black Cave toast already shown. */
+  darkCaveToastShown: boolean;
 }
 
 /** Claimed Canyon blueprint scraps — unlock catalog / lure / paint / improve. */
@@ -640,6 +673,68 @@ function defaultSave(): SaveData {
     blueprints: defaultBlueprints(),
     residentWants: defaultResidentWants(),
     caravanPolicy: DEFAULT_CARAVAN_POLICY,
+    craft: defaultCraftBuffs(),
+  };
+}
+
+function defaultCraftBuffs(): CraftBuffSave {
+  return {
+    hasPocketWatch: false,
+    torchReady: false,
+    nailKitReady: false,
+    whetstoneReady: false,
+    wallLanternKits: 0,
+    wallLanterns: [],
+    maeCanyonTipShown: false,
+    darkCaveToastShown: false,
+  };
+}
+
+function normalizeWallLanterns(raw: unknown): WallLanternMount[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WallLanternMount[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const m = row as Partial<WallLanternMount>;
+    if (
+      typeof m.dungeonSeed !== "number" ||
+      typeof m.floor !== "number" ||
+      typeof m.gx !== "number" ||
+      typeof m.gy !== "number"
+    ) {
+      continue;
+    }
+    out.push({
+      dungeonSeed: Math.floor(m.dungeonSeed),
+      floor: Math.max(1, Math.floor(m.floor)),
+      gx: Math.floor(m.gx),
+      gy: Math.floor(m.gy),
+      fuelFloors:
+        typeof m.fuelFloors === "number" && m.fuelFloors > 0
+          ? Math.min(WALL_LANTERN_FULL_FUEL, Math.floor(m.fuelFloors))
+          : 0,
+    });
+  }
+  return out.slice(0, WALL_LANTERN_CAP);
+}
+
+function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
+  const base = defaultCraftBuffs();
+  if (!raw || typeof raw !== "object") return base;
+  const c = raw as Partial<CraftBuffSave>;
+  const kits =
+    typeof c.wallLanternKits === "number" && c.wallLanternKits > 0
+      ? Math.floor(c.wallLanternKits)
+      : 0;
+  return {
+    hasPocketWatch: !!c.hasPocketWatch,
+    torchReady: !!c.torchReady,
+    nailKitReady: !!c.nailKitReady,
+    whetstoneReady: !!c.whetstoneReady,
+    wallLanternKits: kits,
+    wallLanterns: normalizeWallLanterns(c.wallLanterns),
+    maeCanyonTipShown: !!c.maeCanyonTipShown,
+    darkCaveToastShown: !!c.darkCaveToastShown,
   };
 }
 
@@ -899,6 +994,9 @@ class GameStateStore {
         ),
         caravanPolicy: normalizeCaravanPolicy(
           (v2 as SaveData & { caravanPolicy?: unknown }).caravanPolicy,
+        ),
+        craft: normalizeCraftBuffs(
+          (v2 as SaveData & { craft?: unknown }).craft,
         ),
       };
       this.grandfatherBlueprintUnlocks();
@@ -1787,7 +1885,18 @@ class GameStateStore {
     const def = getPlaceable(placeableId);
     if (def.kind === "building" && isLureSiteBuilding(def.id)) {
       const site = sitePlacementRecipe(def.id);
-      if (site) return site;
+      if (site) {
+        // Nail kit: next ops site frame −1 wood (WES-99)
+        if (this.data.craft.nailKitReady && (site.wood ?? 0) > 0) {
+          const next: Partial<Inventory> = {
+            ...site,
+            wood: Math.max(0, (site.wood ?? 0) - 1),
+          };
+          if ((next.wood ?? 0) <= 0) delete next.wood;
+          return next;
+        }
+        return site;
+      }
     }
     const steps = this.tradeDiscountSteps();
     return effectiveRecipe(def, steps > 0, steps || 1);
@@ -1852,6 +1961,10 @@ class GameStateStore {
     if (this.hasBenefit("damageBonus")) {
       // T1 +4 · T2 +7
       bonus = this.buildingTier("workshop") >= 2 ? 7 : 4;
+    }
+    // Whetstone craft: +1 for one Cave run (stacks with Workshop benefit)
+    if (this.data.craft.whetstoneReady) {
+      bonus += 1;
     }
     return 10 + bonus;
   }
@@ -2055,6 +2168,11 @@ class GameStateStore {
       this.freezeLureJobsForNight(nowMs);
     }
 
+    // Sleep → next Day clears unused day-bound crafts (nail kit / whetstone)
+    if (forageCycleDelta > 0) {
+      this.clearDayBoundCraftBuffs();
+    }
+
     const anyFinished = buildToasts.some((t) => this.isFinishToast(t));
     const anyStageAdvance = buildToasts.some((t) => !this.isFinishToast(t));
     const reportLines = [...buildToasts];
@@ -2237,6 +2355,10 @@ class GameStateStore {
       if (asSite) {
         // Ops buildings: catalog plants a scaffold — benefit waits for the resident.
         placed.phase = "site";
+        // Consume nail kit once a discounted site plant lands
+        if (this.data.craft.nailKitReady) {
+          this.data.craft.nailKitReady = false;
+        }
       }
       this.data.placements.push(placed);
       this.recomputeMaxHp();
@@ -4055,6 +4177,301 @@ class GameStateStore {
       this.isSpecialistSettled(TRADER_LURE.id) &&
       !this.isSpecialistBusyOnJob(TRADER_LURE.id)
     );
+  }
+
+  /**
+   * Workshop craft gate — finished Workshop + settled smith (WES-99).
+   * Caller still checks sprite presence / busy-on-job for A.
+   */
+  canOpenCraftBench(): boolean {
+    return (
+      this.completedBuildings().includes("workshop") &&
+      this.isSpecialistSettled(SMITH_LURE.id) &&
+      !this.isSpecialistBusyOnJob(SMITH_LURE.id)
+    );
+  }
+
+  craftEffectArmed(effect: CraftEffectId): boolean {
+    if (effect === "pocketWatch") return this.data.craft.hasPocketWatch;
+    if (effect === "torch") return this.data.craft.torchReady;
+    if (effect === "nailKit") return this.data.craft.nailKitReady;
+    if (effect === "whetstone") return this.data.craft.whetstoneReady;
+    if (effect === "wallLantern") return this.data.craft.wallLanternKits > 0;
+    return false;
+  }
+
+  wallLanternKitCount(): number {
+    return this.data.craft.wallLanternKits;
+  }
+
+  hasPocketWatch(): boolean {
+    return this.data.craft.hasPocketWatch;
+  }
+
+  /** True when a torch is packed for the next Cave run. */
+  hasTorchReady(): boolean {
+    return this.data.craft.torchReady;
+  }
+
+  /**
+   * Craft at the smith — pay Canyon mats, arm watch / torch / short buff.
+   * Fail messages stay short for phone toasts / Board body.
+   */
+  craftAtSmith(
+    id: CraftRecipeId,
+  ):
+    | { ok: true; id: CraftRecipeId; toast: string; paid: Partial<Inventory> }
+    | { ok: false; message: string } {
+    if (!this.canOpenCraftBench()) {
+      return { ok: false, message: "Smith's away — come back when the forge is open." };
+    }
+    const recipe = craftRecipeById(id);
+    if (!recipe) return { ok: false, message: "Not on the anvil." };
+
+    if (recipe.effect === "pocketWatch" && this.data.craft.hasPocketWatch) {
+      return { ok: false, message: "You already carry a watch." };
+    }
+
+    if (!canAfford(this.data.inventory, recipe.cost)) {
+      return {
+        ok: false,
+        message: `Short: ${formatMissingMaterials(this.data.inventory, recipe.cost)}.`,
+      };
+    }
+
+    this.data.inventory = payCost(this.data.inventory, recipe.cost);
+    if (recipe.effect === "pocketWatch") this.data.craft.hasPocketWatch = true;
+    if (recipe.effect === "torch") this.data.craft.torchReady = true;
+    if (recipe.effect === "nailKit") this.data.craft.nailKitReady = true;
+    if (recipe.effect === "whetstone") this.data.craft.whetstoneReady = true;
+    if (recipe.effect === "wallLantern") {
+      this.data.craft.wallLanternKits += 1;
+    }
+    this.save();
+    return { ok: true, id, toast: recipe.toast, paid: recipe.cost };
+  }
+
+  /** Mounts for the active dungeon seed + floor. */
+  wallLanternsOnFloor(floor: number): WallLanternMount[] {
+    const seed = this.data.dungeon.seed;
+    return this.data.craft.wallLanterns.filter(
+      (m) => m.dungeonSeed === seed && m.floor === floor,
+    );
+  }
+
+  /**
+   * Entering a Cave floor burns 1 fuel on each lit mount already on that floor.
+   * Place mid-visit does not burn until the next create() (generous).
+   */
+  tickWallLanternFuelOnFloorEnter(floor: number): string[] {
+    const seed = this.data.dungeon.seed;
+    const toasts: string[] = [];
+    let dirty = false;
+    for (const m of this.data.craft.wallLanterns) {
+      if (m.dungeonSeed !== seed || m.floor !== floor) continue;
+      if (m.fuelFloors <= 0) continue;
+      m.fuelFloors -= 1;
+      dirty = true;
+      if (m.fuelFloors <= 0) {
+        m.fuelFloors = 0;
+        toasts.push("Lantern burned out");
+      }
+    }
+    // Drop orphan mounts from old dungeon seeds
+    const before = this.data.craft.wallLanterns.length;
+    this.data.craft.wallLanterns = this.data.craft.wallLanterns.filter(
+      (m) => m.dungeonSeed === seed,
+    );
+    if (this.data.craft.wallLanterns.length !== before) dirty = true;
+    if (dirty) this.save();
+    return toasts;
+  }
+
+  /**
+   * Hang a wall lantern kit on a Cave floor cell (wall-adjacent).
+   */
+  placeWallLantern(
+    floor: number,
+    gx: number,
+    gy: number,
+  ): { ok: true; toast: string } | { ok: false; message: string } {
+    if (this.data.craft.wallLanternKits < 1) {
+      return { ok: false, message: "No wall lantern kit — craft one at the Smith." };
+    }
+    if (this.data.craft.wallLanterns.length >= WALL_LANTERN_CAP) {
+      return { ok: false, message: "Enough lanterns for now." };
+    }
+    const seed = this.data.dungeon.seed;
+    const taken = this.data.craft.wallLanterns.some(
+      (m) =>
+        m.dungeonSeed === seed &&
+        m.floor === floor &&
+        m.gx === gx &&
+        m.gy === gy,
+    );
+    if (taken) {
+      return { ok: false, message: "Already a lantern here." };
+    }
+    this.data.craft.wallLanternKits -= 1;
+    this.data.craft.wallLanterns.push({
+      dungeonSeed: seed,
+      floor,
+      gx,
+      gy,
+      fuelFloors: WALL_LANTERN_FULL_FUEL,
+    });
+    this.save();
+    return { ok: true, toast: "Lantern hung" };
+  }
+
+  /**
+   * Refill a burned-out mount with 1 Scrap → full fuel.
+   */
+  refillWallLantern(
+    floor: number,
+    gx: number,
+    gy: number,
+  ): { ok: true; toast: string } | { ok: false; message: string } {
+    const seed = this.data.dungeon.seed;
+    const mount = this.data.craft.wallLanterns.find(
+      (m) =>
+        m.dungeonSeed === seed &&
+        m.floor === floor &&
+        m.gx === gx &&
+        m.gy === gy,
+    );
+    if (!mount) return { ok: false, message: "No lantern here." };
+    if (mount.fuelFloors > 0) {
+      return { ok: false, message: "Still burning." };
+    }
+    if ((this.data.inventory.scrap ?? 0) < 1) {
+      return { ok: false, message: "Need 1 Scrap to refill." };
+    }
+    this.data.inventory = payCost(this.data.inventory, { scrap: 1 });
+    mount.fuelFloors = WALL_LANTERN_FULL_FUEL;
+    this.save();
+    return { ok: true, toast: "Lantern refilled" };
+  }
+
+  /** DEBUG — grant wall lantern kits. */
+  debugGrantWallLanternKits(n = 2): void {
+    this.data.craft.wallLanternKits += Math.max(1, Math.floor(n));
+    this.save();
+  }
+
+  /** DEBUG — clear all Cave wall mounts. */
+  debugClearWallLanterns(): void {
+    this.data.craft.wallLanterns = [];
+    this.save();
+  }
+
+  /**
+   * Enter Cave: torch (if packed) lights this run.
+   * Returns whether the Cave is lit + optional first-dark toast.
+   */
+  beginCaveRunLight(): { lit: boolean; darkToast: string | null } {
+    const lit = this.data.craft.torchReady;
+    const floor = this.data.dungeon.currentFloor;
+    const wallLit = this.wallLanternsOnFloor(floor).some((m) => m.fuelFloors > 0);
+    let darkToast: string | null = null;
+    if (!lit && !wallLit && !this.data.craft.darkCaveToastShown) {
+      this.data.craft.darkCaveToastShown = true;
+      darkToast = "Too dark · craft a torch at the Smith";
+      this.save();
+    }
+    return { lit, darkToast };
+  }
+
+  /** Leave Cave — torch spent + whetstone expires. */
+  clearCraftBuffsOnLeaveCave(): void {
+    const craft = this.data.craft;
+    if (!craft.torchReady && !craft.whetstoneReady) return;
+    craft.torchReady = false;
+    craft.whetstoneReady = false;
+    this.save();
+  }
+
+  /** Sleep into a new Day — unused nail kit / whetstone expire (torch keeps). */
+  clearDayBoundCraftBuffs(): void {
+    const craft = this.data.craft;
+    if (!craft.nailKitReady && !craft.whetstoneReady) return;
+    craft.nailKitReady = false;
+    craft.whetstoneReady = false;
+    this.save();
+  }
+
+  /** Mae once-tip — Canyon ore for craft (soft same-PR). */
+  craftMaeCanyonTip(): string | null {
+    if (this.data.craft.maeCanyonTipShown) return null;
+    if (!this.completedBuildings().includes("workshop")) return null;
+    if (!this.isSpecialistSettled(SMITH_LURE.id)) return null;
+    this.data.craft.maeCanyonTipShown = true;
+    this.save();
+    return "Smith needs canyon ore — Forest won't cut it.";
+  }
+
+  /** DEBUG / Try Live — grant pocket watch without mats. */
+  debugGrantPocketWatch(): void {
+    this.data.craft.hasPocketWatch = true;
+    this.save();
+  }
+
+  /** DEBUG / Try Live — arm a torch for the next Cave run. */
+  debugGrantTorch(): void {
+    this.data.craft.torchReady = true;
+    this.save();
+  }
+
+  /**
+   * Try Live (?craftbench=1): finished Workshop + settled smith + Canyon mats.
+   * Spawn by the Workshop door; pin Evening separately for indoor anvil.
+   */
+  seedCraftBenchPlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceWorkshopReady();
+    this.debugForceFinishConstruction();
+    const workshop = this.data.placements.find((p) => p.buildingId === "workshop");
+    if (workshop && (workshop.phase ?? "complete") !== "complete") {
+      workshop.phase = "complete";
+      delete workshop.constructStage;
+    }
+    if (!this.isSpecialistSettled(SMITH_LURE.id)) {
+      this.markSpecialistSettled(SMITH_LURE.id);
+    }
+    // Canyon-heavy pack so watch / torch / buffs are craftable
+    this.data.inventory = {
+      ...emptyInventory(),
+      wood: 10,
+      scrap: 14,
+      ore: 12,
+      relics: 4,
+      hide: 4,
+      herbs: 4,
+    };
+    this.data.consumables = emptyConsumables();
+    this.data.craft = defaultCraftBuffs();
+    // One wall-lantern kit ready so Cave hang beat is one craft less
+    this.data.craft.wallLanternKits = 1;
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    if (workshop) {
+      const { w, h } = this.footprintFor(workshop.buildingId, workshop.rotation);
+      const spawn = preferredDoorSpawnTile(
+        workshop.gx,
+        workshop.gy,
+        w,
+        h,
+        workshop.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) || isBorder(tx, ty) || isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
   }
 
   /**

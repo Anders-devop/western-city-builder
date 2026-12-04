@@ -82,6 +82,7 @@ import {
 } from "../systems/residentWants";
 import { PaintPicker } from "../ui/PaintPicker";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
+import { CraftBoard } from "../ui/CraftBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { RustDialogue } from "../ui/RustDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
@@ -130,6 +131,7 @@ export class TownScene extends Phaser.Scene {
   private rustDialogue!: RustDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
+  private craftBoard!: CraftBoard;
   private wantedBoard!: WantedBoard;
   private paintPicker!: PaintPicker;
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
@@ -205,6 +207,8 @@ export class TownScene extends Phaser.Scene {
   /** Which dual-layer slot currently holds the visible period look. */
   private periodLayer = 0;
   private appliedPeriod: TownPeriod | null = null;
+  /** Track moon so Night wash refreshes across multi-day phases (WES-99). */
+  private appliedMoon: string | null = null;
 
   constructor() {
     super("Town");
@@ -426,6 +430,7 @@ export class TownScene extends Phaser.Scene {
     this.rustDialogue = new RustDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
+    this.craftBoard = new CraftBoard(this);
     this.wantedBoard = new WantedBoard(this);
     this.paintPicker = new PaintPicker(this);
     this.beatBoard = new BeatBoard(this);
@@ -916,6 +921,7 @@ export class TownScene extends Phaser.Scene {
       this.rustDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.craftBoard.isOpen() ||
       this.wantedBoard.isOpen() ||
       this.paintPicker.isOpen() ||
       this.beatBoard.isOpen()
@@ -934,6 +940,7 @@ export class TownScene extends Phaser.Scene {
       this.rustDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.craftBoard.isOpen() ||
       this.beatBoard.isOpen()
     ) {
       this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
@@ -1040,6 +1047,7 @@ export class TownScene extends Phaser.Scene {
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.craftBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.beatBoard.destroy();
@@ -1333,7 +1341,8 @@ export class TownScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
-      this.traderBoard.isOpen()
+      this.traderBoard.isOpen() ||
+      this.craftBoard.isOpen()
     ) {
       return;
     }
@@ -1422,6 +1431,7 @@ export class TownScene extends Phaser.Scene {
     this.washLayers = [makeWash(), makeWash()];
     this.periodLayer = 0;
     this.appliedPeriod = null;
+    this.appliedMoon = null;
     this.createWindowGlows();
   }
 
@@ -1559,13 +1569,18 @@ export class TownScene extends Phaser.Scene {
    */
   private refreshPeriodChrome(instant = false): void {
     const look = getTownPeriodLook();
-    if (this.appliedPeriod === look.period) return;
+    if (this.appliedPeriod === look.period && this.appliedMoon === look.moon) {
+      return;
+    }
 
     // Retune wind with the visual period (incl. DEBUG pin)
     GameAudio.setTownPeriod(look.period);
 
     const prev = this.appliedPeriod;
+    const moonOnly =
+      prev === look.period && this.appliedMoon !== look.moon;
     this.appliedPeriod = look.period;
+    this.appliedMoon = look.moon;
 
     // Day↔Night swaps scaffold workers ↔ campfire sleep mats (in-place).
     // Never soft-reload while Rest/talk Boards are open — defer instead.
@@ -1580,8 +1595,13 @@ export class TownScene extends Phaser.Scene {
         this.resyncNightCampVisuals();
       }
     }
+    // Moon-only Night retints — short fade, no camp resync
     const duration =
-      instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
+      instant || prev === null || moonOnly
+        ? moonOnly && !instant
+          ? Math.min(400, TOWN_PERIOD_TRANSITION_MS)
+          : 0
+        : TOWN_PERIOD_TRANSITION_MS;
 
     this.tweens.killTweensOf(this.periodOverlayTargets());
 
@@ -2143,6 +2163,20 @@ export class TownScene extends Phaser.Scene {
       });
       return;
     }
+    if (resident.recipeId === SMITH_LURE.id) {
+      this.prompt.hide();
+      if (!GameState.canOpenCraftBench()) {
+        this.hud.flash("Smith's away — come back when the forge is open.");
+        return;
+      }
+      this.craftBoard.show((result) => {
+        if (result === "crafted") {
+          this.hud.flash("Tools ready");
+        }
+        this.hud.refresh();
+      });
+      return;
+    }
     const job = jobIdForRecipe(resident.recipeId);
     if (job) {
       this.hud.flash(dayJobToast(job));
@@ -2175,6 +2209,7 @@ export class TownScene extends Phaser.Scene {
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.craftBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.scene.start("Interior", {
@@ -2203,6 +2238,7 @@ export class TownScene extends Phaser.Scene {
         this.rustDialogue.destroy();
         this.barkeeperBoard.destroy();
         this.traderBoard.destroy();
+        this.craftBoard.destroy();
         this.wantedBoard.destroy();
         this.paintPicker.destroy();
         this.beatBoard.destroy();
@@ -2230,6 +2266,7 @@ export class TownScene extends Phaser.Scene {
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.craftBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.beatBoard.destroy();

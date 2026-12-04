@@ -177,8 +177,13 @@ export function buildAdvice(): BuildAdvice {
     (inv.ore ?? 0) + (inv.relics ?? 0) + (inv.scrap ?? 0) < 6;
   const nextScrap = GameState.nextBlueprintGoal();
 
+  // Soft once-tip: smith craft needs Canyon ore (WES-99)
+  const craftTip = GameState.craftMaeCanyonTip();
+
   let forageNudge: string | null = null;
-  if (!hasFire) {
+  if (craftTip) {
+    forageNudge = craftTip;
+  } else if (!hasFire) {
     forageNudge =
       "No campfire yet — Forest gate for wood and scrap, then talk to me and open the Build yard.";
   } else if (packUsed <= THIN_PACK) {

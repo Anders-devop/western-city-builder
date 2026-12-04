@@ -69,6 +69,8 @@ const PERIOD_START: Record<TownPeriod, number> = {
 let cycleAnchorMs = Date.now();
 /** When set, auto-cycle is paused on this period (DEBUG / tests). */
 let periodOverride: TownPeriod | null = null;
+/** When set, moon phase ignores cycle index (DEBUG / Try Live). */
+let moonOverride: MoonPhase | null = null;
 
 /**
  * 0..1 progress through the current day→night loop (wall clock).
@@ -242,12 +244,52 @@ export function residentScheduleIndoors(hasHangout: boolean): boolean {
 }
 
 /**
+ * Outdoor moon phase (WES-99) — 4 discrete steps from town cycle index.
+ * New = darkest Night fill; full = soft silver so silhouettes barely read.
+ * Cave never uses this (pitch without torch).
+ */
+export type MoonPhase = "new" | "waxing" | "full" | "waning";
+
+const MOON_PHASES: MoonPhase[] = ["new", "waxing", "full", "waning"];
+
+/** Multi-day moon: one phase per full day→night loop. */
+export function getMoonPhase(nowMs: number = Date.now()): MoonPhase {
+  if (moonOverride) return moonOverride;
+  const idx = ((getTownCycleIndex(nowMs) % 4) + 4) % 4;
+  return MOON_PHASES[idx]!;
+}
+
+/** Pin moon phase (DEBUG). Pass null to resume cycle-index moon. */
+export function setMoonPhaseOverride(phase: MoonPhase | null): void {
+  moonOverride = phase;
+}
+
+export function getMoonPhaseOverride(): MoonPhase | null {
+  return moonOverride;
+}
+
+/** 0 = new (darkest) … 1 = full (most silver fill). */
+export function moonFillStrength(phase: MoonPhase = getMoonPhase()): number {
+  switch (phase) {
+    case "new":
+      return 0;
+    case "waxing":
+    case "waning":
+      return 0.45;
+    case "full":
+      return 1;
+  }
+}
+
+/**
  * Matte Saloon Board look for strip + wash.
  * Hexes match Theme (inkMuted / accent / danger / panel / bg) — kept here
  * so this module stays Phaser-free.
  */
 export interface TownPeriodLook {
   period: TownPeriod;
+  /** Outdoor moon phase (meaningful at Night; Day/Eve still stamped). */
+  moon: MoonPhase;
   /** Sky strip top stop. */
   stripTopColor: number;
   stripTopAlpha: number;
@@ -267,13 +309,16 @@ export function interiorWashAlpha(look: TownPeriodLook): number {
 
 export function getTownPeriodLook(
   period: TownPeriod = getTownPeriod(),
+  nowMs: number = Date.now(),
 ): TownPeriodLook {
+  const moon = getMoonPhase(nowMs);
   switch (period) {
     case "day":
       // inkMuted brass dust @ low alpha; no world wash.
       // Wash color is Board bg (not white) so a bad snap stays matte.
       return {
         period,
+        moon,
         stripTopColor: 0xc4a574,
         stripTopAlpha: 0.15,
         stripBottomColor: 0xc4a574,
@@ -285,6 +330,7 @@ export function getTownPeriodLook(
       // accent brass dusk → danger dried-blood; dusk umber wash (deepening)
       return {
         period,
+        moon,
         stripTopColor: 0xd4a05a,
         stripTopAlpha: 0.4,
         stripBottomColor: 0xa63d2e,
@@ -292,16 +338,24 @@ export function getTownPeriodLook(
         washColor: 0x8a4020,
         washAlpha: 0.26,
       };
-    case "night":
-      // Near-black Board bg — quite dark; local lights punch pockets in Town
+    case "night": {
+      // Relatively black Night (WES-99): moon fill softens wash toward full;
+      // campfire / windows still punch local pools. Cave ignores moon.
+      const fill = moonFillStrength(moon);
+      // new ≈ 0.92 (near pitch away from lights) · full ≈ 0.72 (soft silver)
+      const washAlpha = 0.92 - fill * 0.2;
+      const washColor =
+        fill > 0.7 ? 0x101418 : fill > 0.2 ? 0x0c0a0e : 0x060504;
       return {
         period,
-        stripTopColor: 0x2e2118,
-        stripTopAlpha: 0.9,
-        stripBottomColor: 0x1a1410,
-        stripBottomAlpha: 0.7,
-        washColor: 0x1a1410,
-        washAlpha: 0.64,
+        moon,
+        stripTopColor: fill > 0.7 ? 0x1a2228 : 0x120e0c,
+        stripTopAlpha: 0.92 - fill * 0.12,
+        stripBottomColor: fill > 0.7 ? 0x0e1418 : 0x0a0806,
+        stripBottomAlpha: 0.82 - fill * 0.1,
+        washColor,
+        washAlpha,
       };
+    }
   }
 }

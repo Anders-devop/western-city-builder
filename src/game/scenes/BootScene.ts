@@ -13,7 +13,11 @@ import {
   isReservedTownProp,
 } from "../data/townGrid";
 import { GameState } from "../GameState";
-import { setTownPeriodOverride } from "../systems/townTime";
+import {
+  setMoonPhaseOverride,
+  setTownPeriodOverride,
+  type MoonPhase,
+} from "../systems/townTime";
 import { APP_VERSION } from "../../version";
 import { Fonts, Theme } from "../ui/theme";
 
@@ -60,6 +64,12 @@ export class BootScene extends Phaser.Scene {
     if (startTraderShop) {
       traderShopSpawn = GameState.seedTraderShopPlaytest();
     }
+    // ?craftbench=1 — finished Workshop + settled smith + Canyon mats (WES-99)
+    const startCraftBench = params.get("craftbench") === "1";
+    let craftBenchSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startCraftBench) {
+      craftBenchSpawn = GameState.seedCraftBenchPlaytest();
+    }
     // ?routines=1 settles Mae hut + ops specialists for job×period Try Live (WES-89)
     if (params.get("routines") === "1") {
       GameState.seedNpcJobRoutines();
@@ -72,12 +82,25 @@ export class BootScene extends Phaser.Scene {
       periodParam === "night"
     ) {
       setTownPeriodOverride(periodParam);
+    } else if (startCraftBench) {
+      // Default Eve so the Workshop anvil Craft Board is the first indoor read
+      setTownPeriodOverride("evening");
     } else if (startTraderShop) {
       // Default Eve so the Post counter shop is the first indoor read
       setTownPeriodOverride("evening");
     } else if (params.get("routines") === "1") {
       // Default Day so outdoor yard work is the first read
       setTownPeriodOverride("day");
+    }
+    // ?moon=new|waxing|full|waning — pin outdoor Night moon (WES-99 Try Live)
+    const moonParam = params.get("moon");
+    if (
+      moonParam === "new" ||
+      moonParam === "waxing" ||
+      moonParam === "full" ||
+      moonParam === "waning"
+    ) {
+      setMoonPhaseOverride(moonParam as MoonPhase);
     }
     this.makeTextures();
 
@@ -226,6 +249,14 @@ export class BootScene extends Phaser.Scene {
         });
         return;
       }
+      if (startCraftBench && craftBenchSpawn) {
+        this.scene.start("Town", {
+          spawnX: craftBenchSpawn.spawnX,
+          spawnY: craftBenchSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
       if (startTraderShop && traderShopSpawn) {
         this.scene.start("Town", {
           spawnX: traderShopSpawn.spawnX,
@@ -314,6 +345,7 @@ export class BootScene extends Phaser.Scene {
     mk("pickup", 0xd4c4a0, 16);
     mk("chest", 0xd4a017, 24);
     mk("exit", 0x5ad4a0, 28);
+    this.makeCaveWallLanternTextures();
     this.makeCoyoteTexture();
     mk("enemy-bandit", 0x6b3030, 28);
     this.makeDenTextures();
@@ -323,6 +355,34 @@ export class BootScene extends Phaser.Scene {
 
     this.makeIconTextures();
     this.makeMaterialIconTextures();
+  }
+
+  /** Cave wall lantern bracket — lit warm flame / burned-out cold iron (WES-99). */
+  private makeCaveWallLanternTextures(): void {
+    if (!this.textures.exists("cave-wall-lantern")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x4a3828, 1);
+      g.fillRect(8, 18, 8, 10);
+      g.fillStyle(0x2e2118, 1);
+      g.fillRect(6, 16, 12, 4);
+      g.fillStyle(0xe8a040, 1);
+      g.fillTriangle(12, 4, 6, 16, 18, 16);
+      g.fillStyle(0xffe080, 0.9);
+      g.fillCircle(12, 10, 3);
+      g.generateTexture("cave-wall-lantern", 24, 28);
+      g.destroy();
+    }
+    if (!this.textures.exists("cave-wall-lantern-out")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x3a3028, 1);
+      g.fillRect(8, 18, 8, 10);
+      g.fillStyle(0x2a2218, 1);
+      g.fillRect(6, 16, 12, 4);
+      g.fillStyle(0x5a5048, 1);
+      g.fillTriangle(12, 6, 7, 16, 17, 16);
+      g.generateTexture("cave-wall-lantern-out", 24, 28);
+      g.destroy();
+    }
   }
 
   /**

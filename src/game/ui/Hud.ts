@@ -26,6 +26,7 @@ import {
   materialIconKey,
   type MaterialId,
 } from "../data/materials";
+import { PocketWatchHud } from "./PocketWatchHud";
 import {
   BOARD_HEADER_H,
   Fonts,
@@ -60,6 +61,8 @@ export class Hud {
   private readonly depth = 900;
   /** Clears toast/hint text after a short beat so nothing stays on-screen. */
   private hintClearAt = 0;
+  /** Corner watch face once crafted (WES-99) — no period text chip. */
+  private pocketWatch!: PocketWatchHud;
 
   constructor(scene: Phaser.Scene, hint = "") {
     this.scene = scene;
@@ -108,6 +111,7 @@ export class Hud {
       this.flash(hint, 2200);
     }
 
+    this.pocketWatch = new PocketWatchHud(scene);
     this.refresh();
 
     // Removable DEBUG cheats — delete DebugPanel.ts + this call to remove
@@ -422,6 +426,7 @@ export class Hud {
       this.hintText.setText("");
     }
 
+    this.pocketWatch.refresh();
     if (this.panelOpen) this.refreshPanelBody();
   }
 }
