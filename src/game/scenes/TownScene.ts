@@ -4,7 +4,8 @@
  * Enterable buildings (Mae's hut, Saloon, Stash) open a stub Interior scene.
  *
  * Buildings block walking (so roads matter) — except the campfire, which is a
- * walkable rest pad once the player builds it. No permanent name tags on plots;
+ * walkable rest pad once the player builds it. A at the fire opens Sleep until
+ * Day / Evening / Night (full heal + town clock). No permanent name tags;
  * in-range interactables get a floating A (InteractPrompt), not HUD text boxes.
  */
 
@@ -28,6 +29,7 @@ import {
   LIGHT_STRENGTH_EVENING,
   PERIOD_OVERLAY_DEPTH,
   SKY_STRIP_H,
+  sleepUntilPeriod,
   TOWN_PERIOD_TRANSITION_MS,
   type TownPeriod,
   type TownPeriodLook,
@@ -36,6 +38,7 @@ import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { Theme } from "../ui/theme";
 
 /** Natural light pool used to punch holes in the night/evening wash. */
@@ -63,6 +66,7 @@ export class TownScene extends Phaser.Scene {
   private portals!: Phaser.Physics.Arcade.StaticGroup;
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private dialogue!: NpcDialogue;
+  private restMenu!: RestMenu;
   private mae!: TownNpc;
   /** Settled workplace residents (barkeeper, …) with Mae-parity routines. */
   private residents: TownResident[] = [];
@@ -99,8 +103,6 @@ export class TownScene extends Phaser.Scene {
   /** Which dual-layer slot currently holds the visible period look. */
   private periodLayer = 0;
   private appliedPeriod: TownPeriod | null = null;
-  /** Walk-on rest fires once per visit onto the campfire tile until you leave it. */
-  private campfireWalkRestDone = false;
 
   constructor() {
     super("Town");
@@ -224,6 +226,7 @@ export class TownScene extends Phaser.Scene {
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
     this.dialogue = new NpcDialogue(this);
+    this.restMenu = new RestMenu(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Snap first when coming back from an interior so the view doesn't ease
@@ -354,7 +357,7 @@ export class TownScene extends Phaser.Scene {
    * Progress keeps going while the player is away (finish toast on return).
    */
   private syncLureConstruction(fromEnter: boolean): void {
-    if (this.dialogue.isOpen()) {
+    if (this.dialogue.isOpen() || this.restMenu.isOpen()) {
       this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
       return;
     }
@@ -387,6 +390,7 @@ export class TownScene extends Phaser.Scene {
   private reloadTownPreservePos(): void {
     this.controls.destroy();
     this.dialogue.destroy();
+    this.restMenu.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
@@ -436,26 +440,41 @@ export class TownScene extends Phaser.Scene {
     );
   }
 
-  private restAtCampfire(): void {
-    const before = GameState.data.hp;
-    const result = GameState.restAtCampfire();
-    if (!result) {
+  /** Open sleep-until-period picker at the built campfire (heal + clock advance). */
+  private openCampfireRest(): void {
+    if (!GameState.hasCampfire()) {
       this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
       return;
     }
-    this.hud.refresh();
-    const { healedTo, clearedStatus } = result;
-    const gained = healedTo - before;
-    const statusBit = clearedStatus ? ` · cleared ${clearedStatus}` : "";
-    if (gained <= 0 && !clearedStatus) {
-      this.hud.flash(
-        `Campfire · already rested · HP ${healedTo}/${GameState.data.maxHp}`,
-      );
-    } else {
-      this.hud.flash(
-        `Campfire rest · HP ${healedTo}/${GameState.data.maxHp}${gained > 0 ? ` (+${gained})` : ""}${statusBit}`,
-      );
+    if (this.restMenu.isOpen() || this.dialogue.isOpen()) return;
+    this.prompt.hide();
+    this.restMenu.show((result) => {
+      if (result === "cancel") return;
+      this.sleepAtCampfire(result);
+    });
+  }
+
+  /** Full heal + advance town clock to the next matching period boundary. */
+  private sleepAtCampfire(target: TownPeriod): void {
+    const before = GameState.data.hp;
+    const heal = GameState.restAtCampfire();
+    if (!heal) {
+      this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
+      return;
     }
+    sleepUntilPeriod(target);
+    this.refreshPeriodChrome();
+    this.hud.refresh();
+    const gained = heal.healedTo - before;
+    this.hud.flash(
+      restWakeToast(
+        target,
+        heal.healedTo,
+        GameState.data.maxHp,
+        gained,
+        heal.clearedStatus,
+      ),
+    );
   }
 
   /**
@@ -819,25 +838,25 @@ export class TownScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    const talking = this.dialogue.isOpen();
-    this.mae.setPaused(talking);
+    const menuOpen = this.dialogue.isOpen() || this.restMenu.isOpen();
+    this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
-      r.setPaused(talking);
+      r.setPaused(menuOpen);
       r.update(this.time.now, delta);
     }
     this.refreshPeriodChrome();
 
     // Construction keeps ticking on the day clock (even mid-visit)
-    if (!talking && this.time.now - this.lastConstructTickAt > 2000) {
+    if (!menuOpen && this.time.now - this.lastConstructTickAt > 2000) {
       this.lastConstructTickAt = this.time.now;
       if (GameState.data.lure.jobs.length > 0 || firstReadyLure()) {
         this.syncLureConstruction(false);
       }
     }
 
-    if (talking) {
-      // Freeze player while talking; still refresh HP/pack badge
+    if (menuOpen) {
+      // Freeze player while talking / picking rest; still refresh HP/pack badge
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
       this.prompt.hide();
@@ -860,19 +879,11 @@ export class TownScene extends Phaser.Scene {
       const firePos = this.campfireWorldPos();
       if (firePos) this.prompt.showAt(firePos.x, firePos.y, -40);
       else this.prompt.hide();
-      if (onFire && !this.campfireWalkRestDone) {
-        this.campfireWalkRestDone = true;
-        this.restAtCampfire();
-        this.controls.consumeAction();
-        return;
-      }
-      if (!onFire) this.campfireWalkRestDone = false;
       if (this.controls.consumeAction()) {
-        this.restAtCampfire();
+        this.openCampfireRest();
       }
       return;
     }
-    this.campfireWalkRestDone = false;
 
     // Doors win over outdoor Mae — evenings she's only reachable inside
     const enterable = this.nearestEnterableBuilding();
@@ -954,6 +965,7 @@ export class TownScene extends Phaser.Scene {
     this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
+    this.restMenu.destroy();
     this.scene.start("Interior", {
       buildingId,
       returnX: this.player.x,
@@ -975,6 +987,7 @@ export class TownScene extends Phaser.Scene {
         this.prompt.destroy();
         this.controls.destroy();
         this.dialogue.destroy();
+        this.restMenu.destroy();
         this.scene.start("Build");
       }
     });
@@ -984,6 +997,7 @@ export class TownScene extends Phaser.Scene {
     this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
+    this.restMenu.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
   }

@@ -58,6 +58,13 @@ export const LIGHT_STRENGTH_EVENING = 0.65;
 const DAY_END = 0.55;
 const EVENING_END = 0.78;
 
+/** Cycle progress (0..1) at the start of each period. */
+const PERIOD_START: Record<TownPeriod, number> = {
+  day: 0,
+  evening: DAY_END,
+  night: EVENING_END,
+};
+
 let cycleAnchorMs = Date.now();
 /** When set, auto-cycle is paused on this period (DEBUG / tests). */
 let periodOverride: TownPeriod | null = null;
@@ -88,6 +95,39 @@ export function setTownPeriodOverride(period: TownPeriod | null): void {
   if (period === null) {
     cycleAnchorMs = Date.now();
   }
+}
+
+/**
+ * Advance the town clock to the **next** start of `target` period.
+ * Clears a DEBUG period pin so lighting / Mae routines follow the real clock.
+ *
+ * If the player is already inside that period (or exactly on its start),
+ * skips ahead to the next matching boundary (e.g. Day → next Day).
+ * Returns the period woken into (always `target`).
+ */
+export function sleepUntilPeriod(
+  target: TownPeriod,
+  nowMs: number = Date.now(),
+): TownPeriod {
+  periodOverride = null;
+
+  const elapsed = nowMs - cycleAnchorMs;
+  const into =
+    ((elapsed % TOWN_DAY_CYCLE_MS) + TOWN_DAY_CYCLE_MS) % TOWN_DAY_CYCLE_MS;
+  const t = into / TOWN_DAY_CYCLE_MS;
+  const targetStart = PERIOD_START[target];
+
+  // Already at/past this period's start in the current loop → next loop.
+  const cyclesAhead = t >= targetStart ? 1 : 0;
+  const cycleIndex = Math.floor(elapsed / TOWN_DAY_CYCLE_MS);
+  const targetAbs =
+    cycleAnchorMs +
+    (cycleIndex + cyclesAhead) * TOWN_DAY_CYCLE_MS +
+    targetStart * TOWN_DAY_CYCLE_MS;
+
+  // Shift the anchor so wall-clock "now" reads as the target period start.
+  cycleAnchorMs -= targetAbs - nowMs;
+  return target;
 }
 
 /**

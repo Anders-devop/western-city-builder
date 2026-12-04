@@ -763,8 +763,8 @@ class GameStateStore {
   }
 
   /**
-   * Full rest at a placed campfire: max HP + clear any status label.
-   * No-op (returns null) until the campfire exists.
+   * Full heal at a placed campfire (paired with sleepUntilPeriod in Town).
+   * Max HP + clear any status label. No-op (returns null) until the fire exists.
    */
   restAtCampfire(): {
     healedTo: number;
