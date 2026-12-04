@@ -336,12 +336,14 @@ export class TownScene extends Phaser.Scene {
         continue;
       }
       // Workplace ops (barkeeper, smith, …): Day yard / Eve+Night indoors
+      // Smith: short leash by the door/anvil (consult); barkeeper keeps wider porch
       const isSmith = recipe.id === SMITH_LURE.id;
       this.residents.push(
         new TownResident(this, {
           recipeId: recipe.id,
           dayAnchorId: recipe.builds,
           hangoutId: recipe.builds,
+          wanderRadius: isSmith ? 2 : 3,
           textureKey: isSmith ? "npc-smith" : "npc-builder",
           tint: isSmith ? 0xa88868 : 0xc4a070,
         }),
