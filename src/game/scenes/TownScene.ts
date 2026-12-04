@@ -70,6 +70,7 @@ import {
 import {
   classifyUiLayer,
   coverWorldCamera,
+  softNudgeThenFollow,
 } from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
@@ -734,6 +735,13 @@ export class TownScene extends Phaser.Scene {
             playWorldBeatBurst(this, pos.x, pos.y, 0xc4a574);
           }
           this.spawnArrivalActors();
+          // Soft-nudge toward the off-screen entry edge, then follow player again
+          const entry = this.arrivalWagon?.getData("entry") as
+            | { x: number; y: number }
+            | undefined;
+          if (entry) {
+            softNudgeThenFollow(this, entry, this.player);
+          }
           return;
         }
         if (fromEnter) this.hud.flash(err);

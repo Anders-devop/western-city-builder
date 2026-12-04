@@ -101,9 +101,12 @@ export function classifyUiLayer(scene: Phaser.Scene): void {
 export function softNudgeThenFollow(
   scene: Phaser.Scene,
   lookAt: { x: number; y: number },
-  player: Phaser.GameObjects.GameObject,
+  player: Phaser.GameObjects.GameObject | null | undefined,
   durationMs = 900,
 ): void {
+  if (!player || !Number.isFinite(lookAt.x) || !Number.isFinite(lookAt.y)) {
+    return;
+  }
   const cam = scene.cameras.main;
   cam.stopFollow();
   cam.pan(lookAt.x, lookAt.y, durationMs, "Sine.easeInOut", true, (
