@@ -16,6 +16,10 @@ import {
   TILE,
 } from "../data/townGrid";
 import type { BuildingId } from "../data/buildings";
+import {
+  isDoorPorchTile,
+  preferDoorPorchTiles,
+} from "../data/doorFacing";
 import { GameState, type PlacedBuilding } from "../GameState";
 import {
   jobIsOutdoors,
@@ -230,12 +234,16 @@ export class TownResident {
     const startR = Math.max(1, Math.min(2, this.wanderRadius));
     const yard = this.outdoorTilesNearAnchor(startR);
     if (yard.length === 0) return null;
-    const { h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
-    const doorGy = anchor.gy + h;
-    const doorSide = yard.filter(
-      (t) => t.gy === doorGy || t.gy === doorGy - 1,
+    const { w, h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
+    // Porch / work stand follows rotated door (shared with WES-89 isWorkTile)
+    const pool = preferDoorPorchTiles(
+      yard,
+      anchor.gx,
+      anchor.gy,
+      w,
+      h,
+      anchor.rotation,
     );
-    const pool = doorSide.length > 0 ? doorSide : yard;
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 
@@ -256,19 +264,22 @@ export class TownResident {
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 
-  /** South door face — outdoor work beat for workplace / porch jobs. */
+  /** Door-face outdoor work beat — follows building rotation (WES-88). */
   private pickWorkTile(): { gx: number; gy: number } | null {
     const anchor = this.getDayAnchor();
     if (!anchor) return null;
-    const { h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
-    const doorGy = anchor.gy + h;
+    const { w, h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
     const yard = this.outdoorTilesNearAnchor(
       Math.max(1, Math.min(2, this.wanderRadius)),
     );
-    const doorSide = yard.filter(
-      (t) => t.gy === doorGy || t.gy === doorGy - 1 || t.gy === doorGy + 1,
+    const pool = preferDoorPorchTiles(
+      yard,
+      anchor.gx,
+      anchor.gy,
+      w,
+      h,
+      anchor.rotation,
     );
-    const pool = doorSide.length > 0 ? doorSide : yard;
     if (pool.length === 0) return null;
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
@@ -280,13 +291,20 @@ export class TownResident {
     );
   }
 
-  private isWorkTile(_gx: number, gy: number): boolean {
-    // Any door-side tile counts as work linger
+  private isWorkTile(gx: number, gy: number): boolean {
+    // Door porch band follows rotated entrance (not hard-coded south)
     const anchor = this.getDayAnchor();
     if (!anchor) return false;
-    const { h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
-    const doorGy = anchor.gy + h;
-    return gy === doorGy || gy === doorGy - 1 || gy === doorGy + 1;
+    const { w, h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
+    return isDoorPorchTile(
+      gx,
+      gy,
+      anchor.gx,
+      anchor.gy,
+      w,
+      h,
+      anchor.rotation,
+    );
   }
 
   private pickWalkableNearAnchor(): { gx: number; gy: number } | null {

@@ -23,6 +23,8 @@ import {
   type Rotation,
 } from "../data/buildings";
 import { isLureSiteBuilding } from "../data/lureRecipes";
+import { isEnterable } from "../data/interiors";
+import { doorWorldMark } from "../data/doorFacing";
 import {
   MATERIALS,
   MATERIAL_SHORT,
@@ -460,6 +462,20 @@ export class BuildScene extends Phaser.Scene {
           })
           .setOrigin(0.5);
       }
+      // Door notch follows rotation so ROTATE preview matches town entrance
+      if (!site && isEnterable(p.buildingId)) {
+        const door = doorWorldMark(p.gx, p.gy, w, h, p.rotation, GRID);
+        this.add
+          .rectangle(
+            GRID_OX + door.x,
+            GRID_OY + door.y,
+            Math.max(4, door.slabW * 0.85),
+            Math.max(4, door.slabH * 0.85),
+            0x1a1410,
+            0.9,
+          )
+          .setStrokeStyle(1, 0xc4a574, 0.85);
+      }
     }
   }
 
@@ -762,6 +778,23 @@ export class BuildScene extends Phaser.Scene {
         this.ghostGfx.lineStyle(2, 0xffe08a, 0.95);
         this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
       }
+      if (isEnterable(placeableId as never)) {
+        const door = doorWorldMark(
+          this.ghostGx,
+          this.ghostGy,
+          w,
+          h,
+          this.ghostRotation,
+          GRID,
+        );
+        this.ghostGfx.fillStyle(0x1a1410, 0.9);
+        this.ghostGfx.fillRect(
+          GRID_OX + door.x - door.slabW / 2,
+          GRID_OY + door.y - door.slabH / 2,
+          Math.max(4, door.slabW * 0.85),
+          Math.max(4, door.slabH * 0.85),
+        );
+      }
       return;
     }
 
@@ -824,6 +857,25 @@ export class BuildScene extends Phaser.Scene {
       this.ghostGfx.fillRect(px + 1, py + 1, GRID - 2, GRID - 2);
       this.ghostGfx.lineStyle(2, stroke, 0.95);
       this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+    }
+
+    // Ghost door notch — rotates with footprint so entrance side is obvious
+    if (def.kind === "building" && isEnterable(def.id)) {
+      const door = doorWorldMark(
+        this.ghostGx,
+        this.ghostGy,
+        w,
+        h,
+        this.ghostRotation,
+        GRID,
+      );
+      this.ghostGfx.fillStyle(0x1a1410, 0.85);
+      this.ghostGfx.fillRect(
+        GRID_OX + door.x - door.slabW / 2,
+        GRID_OY + door.y - door.slabH / 2,
+        Math.max(4, door.slabW * 0.85),
+        Math.max(4, door.slabH * 0.85),
+      );
     }
 
     this.status.setColor(statusColor);
