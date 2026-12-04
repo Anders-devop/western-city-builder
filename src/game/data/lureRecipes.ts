@@ -60,7 +60,8 @@ export const BARKEEPER_LURE: LureRecipe = {
   requiresLotSize: "2x2",
   requiresBuildings: ["campfire", "stash", "well"],
   requiresPopulation: 1,
-  requiresStashMats: { wood: 8, herbs: 3, hide: 2 },
+  // A5: scrap tax so Saloon can't finish on Forest soft-cap alone (campfire+stash)
+  requiresStashMats: { wood: 8, herbs: 3, hide: 2, scrap: 2 },
   requiresSite: true,
   maeHintLabel: "a barkeeper for the Saloon",
   raisingToast: "Barkeeper raising the Saloon…",

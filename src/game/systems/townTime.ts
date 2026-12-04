@@ -13,14 +13,15 @@ export type TownPeriod = "day" | "evening" | "night";
 
 /**
  * Full day→night loop (real time).
- * Was 3 min on v1.5.0 — Anders playtest: too fast. Now **3×** = 9 min.
+ * Was 3 min on v1.5.0 → 9 min (3×). A5: Anders still found the clock fast —
+ * now **4×** = 12 min so Lure C staging + Mae routines have room to breathe.
  *
  * At the same day/evening/night fractions (0.55 / 0.78):
- * - Day:     0–4.95 min  (0–55%)
- * - Evening: 4.95–7.02 min (55–78%)
- * - Night:   7.02–9.00 min (78–100%)
+ * - Day:     0–6.60 min  (0–55%)
+ * - Evening: 6.60–9.36 min (55–78%)
+ * - Night:   9.36–12.00 min (78–100%)
  */
-export const TOWN_DAY_CYCLE_MS = 9 * 60 * 1000;
+export const TOWN_DAY_CYCLE_MS = 12 * 60 * 1000;
 
 /**
  * Full day→night loops before a harvested forage node respawns.

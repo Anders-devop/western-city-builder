@@ -8,8 +8,12 @@
 
 import { nextPeriodBoundaryMs } from "./townTime";
 
-/** Minimum real-time construction window (watch beat floor). */
-export const MIN_CONSTRUCTION_MS = 55_000;
+/**
+ * Minimum real-time construction window (watch beat floor).
+ * A5: ~one short town period so standing still feels like Georama, not a toast.
+ * Was 55s — too easy to miss if you turn away for a second.
+ */
+export const MIN_CONSTRUCTION_MS = 110_000;
 
 /** Visual stages while constructing (site frame already planted). */
 export type ConstructStage = 0 | 1 | 2;
