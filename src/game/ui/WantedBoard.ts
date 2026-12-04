@@ -166,7 +166,9 @@ export class WantedBoard {
       `Town scrap board — canyon work that pays.\nForest warms you up; Cave funds the rebuild.\n\n${tip}`,
     );
 
-    const opts: MenuOption[] = offers.slice(0, 3).map((job) => ({
+    // Show every unlocked job (MAX_CHOICES=5 fits 4 offers + Walk away).
+    // Do not hard-cap at 3 — that hid dustjaw_reach after turnIns >= 2.
+    const opts: MenuOption[] = offers.map((job) => ({
       label: `› ${job.title}`,
       run: () => this.showJobDetail(job),
     }));
