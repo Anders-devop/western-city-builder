@@ -79,6 +79,12 @@ import {
   type TraderDealId,
 } from "./data/traderShop";
 import {
+  regularSoftDealById,
+  regularSoftDealsFor,
+  type RegularSoftDealId,
+  type RegularTrader,
+} from "./data/regularSoftTrade";
+import {
   WALL_LANTERN_CAP,
   WALL_LANTERN_FULL_FUEL,
   craftRecipeById,
@@ -444,6 +450,10 @@ export interface InteriorVerbSave {
   lastRoadsComfortStamp: string | null;
   /** `${townCycleIndex}:${period}` of last roads Mae tip toast, or null. */
   lastRoadsTipStamp: string | null;
+  /** `${townCycleIndex}:${period}` of last Rust soft trade, or null. */
+  lastRustTradeStamp: string | null;
+  /** `${townCycleIndex}:${period}` of last Cal soft trade, or null. */
+  lastCalTradeStamp: string | null;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -568,6 +578,8 @@ function defaultInteriorVerbs(): InteriorVerbSave {
     lastSmithEdgeStamp: null,
     lastRoadsComfortStamp: null,
     lastRoadsTipStamp: null,
+    lastRustTradeStamp: null,
+    lastCalTradeStamp: null,
   };
 }
 
@@ -597,6 +609,15 @@ function normalizeInteriorVerbs(raw: unknown): InteriorVerbSave {
     lastRoadsTipStamp:
       typeof v.lastRoadsTipStamp === "string" && v.lastRoadsTipStamp.length > 0
         ? v.lastRoadsTipStamp
+        : null,
+    lastRustTradeStamp:
+      typeof v.lastRustTradeStamp === "string" &&
+      v.lastRustTradeStamp.length > 0
+        ? v.lastRustTradeStamp
+        : null,
+    lastCalTradeStamp:
+      typeof v.lastCalTradeStamp === "string" && v.lastCalTradeStamp.length > 0
+        ? v.lastCalTradeStamp
         : null,
   };
 }
@@ -3318,11 +3339,13 @@ class GameStateStore {
     if (buildingId === "rusts_cabin") {
       this.data.npcs.metRust = false;
       this.data.npcs.sawRustToast = false;
+      this.data.interiorVerbs.lastRustTradeStamp = null;
       // Cal's roof still needs Rust's — keep Cal flags if cabin stands
     }
     if (buildingId === "cals_cabin") {
       this.data.npcs.metCal = false;
       this.data.npcs.sawCalToast = false;
+      this.data.interiorVerbs.lastCalTradeStamp = null;
     }
     if (buildingId === "saloon") {
       this.data.residentWants.barkeeper = {
@@ -5409,6 +5432,135 @@ class GameStateStore {
       this.isSpecialistSettled(TRADER_LURE.id) &&
       !this.isSpecialistBusyOnJob(TRADER_LURE.id)
     );
+  }
+
+  /** Soft period stamp shared with sip / smith / roads comfort. */
+  private currentSoftTradeStamp(nowMs = Date.now()): string {
+    return `${getTownCycleIndex(nowMs)}:${getTownPeriod(nowMs)}`;
+  }
+
+  /**
+   * Regular soft trade gate — own cabin settled (Citizen life).
+   * Unsettled Regulars never open Trade; Board itself only mounts when settled.
+   */
+  canSoftTradeWith(who: RegularTrader): boolean {
+    return who === "rust" ? this.isRustSettled() : this.isCalSettled();
+  }
+
+  /** Once-per-period soft cap — one completed porch swap each. */
+  canSoftTradeThisPeriod(who: RegularTrader): boolean {
+    const stamp = this.currentSoftTradeStamp();
+    if (who === "rust") {
+      return this.data.interiorVerbs.lastRustTradeStamp !== stamp;
+    }
+    return this.data.interiorVerbs.lastCalTradeStamp !== stamp;
+  }
+
+  softTradeDeals(who: RegularTrader) {
+    return regularSoftDealsFor(who);
+  }
+
+  /**
+   * Thin mat swap with settled Rust / Cal. Honors once-per-period soft cap.
+   * Fail messages stay short for Board body.
+   */
+  tradeWithRegular(
+    id: RegularSoftDealId,
+  ):
+    | {
+        ok: true;
+        id: RegularSoftDealId;
+        paid: Partial<Inventory>;
+        gained: Partial<Inventory>;
+      }
+    | { ok: false; message: string } {
+    const deal = regularSoftDealById(id);
+    if (!deal) return { ok: false, message: "Not on the porch." };
+
+    if (!this.canSoftTradeWith(deal.who)) {
+      return {
+        ok: false,
+        message:
+          deal.who === "rust"
+            ? "Rust needs his own roof first."
+            : "Cal needs a roof first.",
+      };
+    }
+
+    if (!this.canSoftTradeThisPeriod(deal.who)) {
+      return {
+        ok: false,
+        message: "Already swapped this period — try next beat.",
+      };
+    }
+
+    if (!canAfford(this.data.inventory, deal.pay)) {
+      return {
+        ok: false,
+        message: `Short: ${formatMissingMaterials(this.data.inventory, deal.pay)}.`,
+      };
+    }
+
+    const payUnits = matUnitCount(deal.pay);
+    const getUnits = matUnitCount(deal.get);
+    const room = Math.max(0, this.inventoryCap() - this.totalItems());
+    if (room + payUnits < getUnits) {
+      return { ok: false, message: "Pack's full — make room first." };
+    }
+
+    this.data.inventory = payCost(this.data.inventory, deal.pay);
+    this.data.inventory = addLoot(this.data.inventory, deal.get);
+    if (deal.who === "rust") {
+      this.data.interiorVerbs.lastRustTradeStamp = this.currentSoftTradeStamp();
+    } else {
+      this.data.interiorVerbs.lastCalTradeStamp = this.currentSoftTradeStamp();
+    }
+    this.save();
+    return { ok: true, id, paid: deal.pay, gained: deal.get };
+  }
+
+  /**
+   * Try Live (?regtrade=1): Rust + Cal settled, Day pin, thin mats for porch swaps.
+   * Spawn by Rust cabin so both Regulars are outdoor-day reachable.
+   */
+  seedRegularSoftTradePlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceCalSettle();
+    this.data.inventory = {
+      ...emptyInventory(),
+      wood: 6,
+      herbs: 6,
+      scrap: 5,
+      hide: 3,
+      ore: 2,
+      relics: 0,
+    };
+    this.data.consumables = emptyConsumables();
+    this.data.interiorVerbs.lastRustTradeStamp = null;
+    this.data.interiorVerbs.lastCalTradeStamp = null;
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    const cabin = this.data.placements.find((p) => p.buildingId === "rusts_cabin");
+    if (cabin) {
+      const { w, h } = this.footprintFor(cabin.buildingId, cabin.rotation);
+      const spawn = preferredDoorSpawnTile(
+        cabin.gx,
+        cabin.gy,
+        w,
+        h,
+        cabin.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
   }
 
   /**

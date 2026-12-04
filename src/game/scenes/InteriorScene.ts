@@ -783,8 +783,8 @@ export class InteriorScene extends Phaser.Scene {
           this.hud.flash(BED_SLEEP_TALK_TOAST);
           return;
         }
-        this.rustDialogue.show(() => {
-          /* close only */
+        this.rustDialogue.show((result) => {
+          if (result === "traded") this.hud.refresh();
         });
       }
       return;
@@ -797,8 +797,8 @@ export class InteriorScene extends Phaser.Scene {
           this.hud.flash(BED_SLEEP_TALK_TOAST);
           return;
         }
-        this.calDialogue.show(() => {
-          /* close only — never Build */
+        this.calDialogue.show((result) => {
+          if (result === "traded") this.hud.refresh();
         });
       }
       return;

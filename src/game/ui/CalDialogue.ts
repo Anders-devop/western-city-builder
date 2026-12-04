@@ -2,9 +2,16 @@
  * WES-100 / multi-want — second Regular (Cal) talk Board.
  * Same D1 chrome as Rust/Mae; never opens Build.
  * Soft layout Ask: Well near Cal cabin (Neighbors deepen).
+ * Citizen life: settled › Trade soft mat swap (thin stock, once per period).
  */
 
 import Phaser from "phaser";
+import { canAfford, formatMissingMaterials } from "../data/materials";
+import {
+  formatSoftTradeCost,
+  formatSoftTradeGain,
+  type RegularSoftDeal,
+} from "../data/regularSoftTrade";
 import { GameState } from "../GameState";
 import {
   BOARD_HEADER_H,
@@ -15,11 +22,17 @@ import {
 } from "./theme";
 import { getTownPeriod } from "../systems/townTime";
 
-export type CalDialogueResult = "close" | "wantAccepted" | "rewarded";
+export type CalDialogueResult =
+  | "close"
+  | "wantAccepted"
+  | "rewarded"
+  | "traded";
 
 interface MenuOption {
   label: string;
   run: () => void;
+  muted?: boolean;
+  emphasize?: boolean;
 }
 
 const MAX_CHOICES = 5;
@@ -30,6 +43,7 @@ export class CalDialogue {
   private optionTexts: Phaser.GameObjects.Text[] = [];
   private open = false;
   private onDone: ((result: CalDialogueResult) => void) | null = null;
+  private lastResult: CalDialogueResult = "close";
 
   private readonly panelW: number;
   private readonly panelH: number;
@@ -125,6 +139,7 @@ export class CalDialogue {
   show(onDone: (result: CalDialogueResult) => void): void {
     this.onDone = onDone;
     this.open = true;
+    this.lastResult = "close";
     this.root.setVisible(true);
     GameState.markMetCal();
     this.showGreeting();
@@ -149,11 +164,19 @@ export class CalDialogue {
         : "Cal: Pull up. Canyon gossip's cheaper than a drink.";
 
     this.body.setText(body);
+    const canAsk = GameState.canAskCalWant();
+    const canTrade = GameState.canSoftTradeWith("cal");
     const opts: MenuOption[] = [];
-    if (GameState.canAskCalWant()) {
+    if (canAsk) {
       opts.push({
         label: "› Ask",
         run: () => this.showWantAsk(),
+      });
+    }
+    if (canTrade) {
+      opts.push({
+        label: "› Trade",
+        run: () => this.showTradeHome(),
       });
     }
     opts.push(
@@ -165,15 +188,158 @@ export class CalDialogue {
         label: "› Any work around town?",
         run: () => this.showWork(),
       },
-      {
+    );
+    // Keep ≤5 choices: drop Who when Ask + Trade both claim slots.
+    if (!canAsk || !canTrade) {
+      opts.push({
         label: "› Who are you?",
         run: () => this.showWho(),
-      },
-      {
-        label: "› Goodbye",
-        run: () => this.finish("close"),
-      },
+      });
+    }
+    opts.push({
+      label: "› Goodbye",
+      run: () => this.finish(this.lastResult),
+    });
+    this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  /** Thin porch stock — 2 buys + 1 sell; once-per-period soft cap. */
+  private showTradeHome(): void {
+    if (!GameState.canSoftTradeWith("cal")) {
+      this.body.setText("Cal: Need my own roof before I swap mats.");
+      this.setOptions([
+        {
+          label: "› Ask something else",
+          run: () => this.showGreeting(),
+        },
+        {
+          label: "› Goodbye",
+          run: () => this.finish(this.lastResult),
+        },
+      ]);
+      return;
+    }
+
+    if (!GameState.canSoftTradeThisPeriod("cal")) {
+      this.body.setText(
+        "Cal: Already swapped this period — try me next beat.",
+      );
+      this.setOptions([
+        {
+          label: "› Ask something else",
+          run: () => this.showGreeting(),
+        },
+        {
+          label: "› Goodbye",
+          run: () => this.finish(this.lastResult),
+        },
+      ]);
+      return;
+    }
+
+    const deals = GameState.softTradeDeals("cal");
+    const lines = deals
+      .map((d) => {
+        const payTxt = formatSoftTradeCost(d.pay);
+        const getTxt = formatSoftTradeGain(d.get);
+        const afford = canAfford(GameState.data.inventory, d.pay)
+          ? "ready"
+          : "short";
+        const arrow = d.kind === "sell" ? "→" : "←";
+        return `· ${d.title} — ${payTxt} ${arrow} ${getTxt} (${afford})`;
+      })
+      .join("\n");
+
+    this.body.setText(
+      `Cal: Quiet porch swap — herbs, scrap, hide. Thin and fair.\n\n${lines}`,
     );
+
+    const opts: MenuOption[] = deals.map((deal) => ({
+      label: `› ${deal.title}`,
+      run: () => this.showTradeDeal(deal),
+    }));
+    opts.push({
+      label: "› Ask something else",
+      run: () => this.showGreeting(),
+      muted: true,
+    });
+    this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  private showTradeDeal(deal: RegularSoftDeal): void {
+    const payTxt = formatSoftTradeCost(deal.pay);
+    const getTxt = formatSoftTradeGain(deal.get);
+    const afford = canAfford(GameState.data.inventory, deal.pay);
+
+    this.body.setText(
+      `${deal.title}\n\n${deal.blurb}\n\nPay: ${payTxt}\nGet: ${getTxt}\n\n${
+        afford ? "You've got the mats." : "Short on mats for this one."
+      }`,
+    );
+
+    const opts: MenuOption[] = [];
+    if (afford) {
+      opts.push({
+        label:
+          deal.kind === "sell" ? `› Sell for ${getTxt}` : `› Pay ${payTxt}`,
+        emphasize: true,
+        run: () => {
+          const result = GameState.tradeWithRegular(deal.id);
+          if (!result.ok) {
+            this.body.setText(result.message);
+            this.setOptions([
+              {
+                label: "› Back",
+                run: () => this.showTradeHome(),
+              },
+            ]);
+            return;
+          }
+          this.lastResult = "traded";
+          this.body.setText(
+            `Done.\n\n− ${formatSoftTradeCost(result.paid)}\n+ ${formatSoftTradeGain(result.gained)}`,
+          );
+          this.setOptions([
+            {
+              label: "› Ask something else",
+              run: () => this.showGreeting(),
+            },
+            {
+              label: "› Goodbye",
+              run: () => this.finish("traded"),
+            },
+          ]);
+        },
+      });
+    } else {
+      opts.push({
+        label: "› Can't afford",
+        muted: true,
+        run: () => {
+          this.body.setText(
+            `Short.\n\n${formatMissingMaterials(GameState.data.inventory, deal.pay)}`,
+          );
+          this.setOptions([
+            {
+              label: "› Other deals",
+              run: () => this.showTradeHome(),
+            },
+            {
+              label: "› Goodbye",
+              run: () => this.finish(this.lastResult),
+            },
+          ]);
+        },
+      });
+    }
+    opts.push({
+      label: "› Other deals",
+      run: () => this.showTradeHome(),
+    });
+    opts.push({
+      label: "› Goodbye",
+      run: () => this.finish(this.lastResult),
+    });
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
@@ -191,7 +357,7 @@ export class CalDialogue {
         },
         {
           label: "› Goodbye",
-          run: () => this.finish("close"),
+          run: () => this.finish(this.lastResult),
         },
       ]);
       return;
@@ -216,7 +382,7 @@ export class CalDialogue {
                 },
                 {
                   label: "› Goodbye",
-                  run: () => this.finish("close"),
+                  run: () => this.finish(this.lastResult),
                 },
               ]);
               return;
@@ -264,7 +430,7 @@ export class CalDialogue {
         },
         {
           label: "› Goodbye",
-          run: () => this.finish("close"),
+          run: () => this.finish(this.lastResult),
         },
       ]);
       return;
@@ -284,7 +450,7 @@ export class CalDialogue {
       },
       {
         label: "› Goodbye",
-        run: () => this.finish("close"),
+        run: () => this.finish(this.lastResult),
       },
     ]);
   }
@@ -309,7 +475,7 @@ export class CalDialogue {
       },
       {
         label: "› Goodbye",
-        run: () => this.finish("close"),
+        run: () => this.finish(this.lastResult),
       },
     ]);
   }
@@ -333,7 +499,7 @@ export class CalDialogue {
       },
       {
         label: "› Goodbye",
-        run: () => this.finish("close"),
+        run: () => this.finish(this.lastResult),
       },
     ]);
   }
@@ -357,7 +523,7 @@ export class CalDialogue {
       },
       {
         label: "› Goodbye",
-        run: () => this.finish("close"),
+        run: () => this.finish(this.lastResult),
       },
     ]);
   }
@@ -375,10 +541,21 @@ export class CalDialogue {
       t.removeAllListeners("pointerdown");
       t.on("pointerdown", () => opt.run());
 
-      if (opt.label.includes("Goodbye")) {
+      if (
+        opt.muted ||
+        opt.label.includes("Goodbye") ||
+        opt.label.includes("Not now") ||
+        opt.label.includes("Can't afford")
+      ) {
         t.setStyle({
           backgroundColor: Theme.bgCss,
           color: Theme.inkMutedCss,
+          strokeThickness: 0,
+        });
+      } else if (opt.emphasize) {
+        t.setStyle({
+          backgroundColor: Theme.accentCss,
+          color: Theme.bgCss,
           strokeThickness: 0,
         });
       } else {
