@@ -4,6 +4,7 @@
  * A3  — floors 3/5/7 boss-lite + milestone caches
  * A3b — after clear: Leave (town) or Continue (next floor in-run, same HP, loot streak)
  * A3c — local vision fog; minimap of explored tiles; floor-map unlocks full minimap
+ * WES-39 — Watchtower scout ping: brief accent EXIT ring on minimap at floor enter
  *
  * Exit to town: walk back to the START gate (no FLEE button). Continue never
  * boots you to Town — it reloads the next floor inside this dungeon scene.
@@ -24,6 +25,7 @@ import { Player } from "../entities/Player";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
+import { Theme } from "../ui/theme";
 import {
   generateDungeon,
   type DungeonMap,
@@ -34,6 +36,10 @@ import { nextStepToward, openNeighbors } from "../systems/enemyPathing";
 const TILE = 36;
 const FOG_DEPTH = 80;
 const UI_DEPTH = 1000;
+/** WES-39: two accent pulses (~480ms apart) + EXIT reveal window. */
+const SCOUT_PING_MS = 1100;
+const SCOUT_PULSE_MS = 420;
+const SCOUT_PULSE_GAP_MS = 480;
 /** Interact radius for OUT gate / deeper EXIT (px). */
 const GATE_REACH = 48;
 /** Melee reach — shared by swing hit-test and A-button priority / hints. */
@@ -78,6 +84,9 @@ export class DungeonScene extends Phaser.Scene {
   private minimapGfx?: Phaser.GameObjects.Graphics;
   private minimapTitle?: Phaser.GameObjects.Text;
   private mapPickup?: Phaser.Physics.Arcade.Image;
+  /** WES-39: keep EXIT lit on minimap while scout ring pulses. */
+  private scoutPingUntil = 0;
+  private scoutPingRing?: Phaser.GameObjects.Arc;
 
   constructor() {
     super("Dungeon");
@@ -90,6 +99,9 @@ export class DungeonScene extends Phaser.Scene {
     this.leaving = false;
     this.choosing = false;
     this.minimapFull = false;
+    this.scoutPingUntil = 0;
+    this.scoutPingRing?.destroy();
+    this.scoutPingRing = undefined;
 
     const map = generateDungeon(GameState.data.dungeon.seed, this.floor);
     this.mapTiles = map.tiles;
@@ -237,6 +249,7 @@ export class DungeonScene extends Phaser.Scene {
         .setScrollFactor(0)
         .setDepth(950);
       this.hintArrow.setPosition(this.scale.width - 40, 118);
+      this.playWatchtowerScoutPing();
     }
 
     if (this.milestone) {
@@ -365,6 +378,61 @@ export class DungeonScene extends Phaser.Scene {
     this.minimapGfx.setData("oy", y);
     this.minimapGfx.setData("w", w);
     this.minimapGfx.setData("h", h);
+  }
+
+  /**
+   * WES-39 — Watchtower scout ping (dungeon only).
+   * Brief accent 2px ring × 2 pulses on the EXIT minimap cell; no Board chrome.
+   */
+  private playWatchtowerScoutPing(): void {
+    const g = this.minimapGfx;
+    if (!g) return;
+
+    const ox = g.getData("ox") as number;
+    const oy = g.getData("oy") as number;
+    const w = g.getData("w") as number;
+    const h = g.getData("h") as number;
+    const cellW = w / this.mapW;
+    const cellH = h / this.mapH;
+    const ex = Math.floor(this.exit.x / TILE);
+    const ey = Math.floor(this.exit.y / TILE);
+    const cx = ox + ex * cellW + cellW / 2;
+    const cy = oy + ey * cellH + cellH / 2;
+    // Keep a readable phone-size ring even when minimap cells are tiny
+    const baseR = Math.max(7, Math.max(cellW, cellH) * 1.15);
+
+    this.scoutPingUntil = this.time.now + SCOUT_PING_MS;
+    this.redrawMinimap();
+
+    const ring = this.add
+      .circle(cx, cy, baseR, Theme.accent, 0)
+      .setStrokeStyle(2, Theme.accent, 1)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH + 2)
+      .setScale(1)
+      .setAlpha(1);
+    this.scoutPingRing = ring;
+
+    const pulseAt = (delay: number) => {
+      this.time.delayedCall(delay, () => {
+        if (!ring.active) return;
+        ring.setScale(1).setAlpha(1);
+        this.tweens.add({
+          targets: ring,
+          scale: 2.2,
+          alpha: 0,
+          duration: SCOUT_PULSE_MS,
+          ease: "Sine.easeOut",
+        });
+      });
+    };
+    pulseAt(0);
+    pulseAt(SCOUT_PULSE_GAP_MS);
+
+    this.time.delayedCall(SCOUT_PING_MS, () => {
+      if (ring.active) ring.destroy();
+      if (this.scoutPingRing === ring) this.scoutPingRing = undefined;
+    });
   }
 
   private spawnBoss(tx: number, ty: number, milestone: MilestoneDef): void {
@@ -617,11 +685,13 @@ export class DungeonScene extends Phaser.Scene {
       }
     }
 
-    // Exit (deeper) + entry (OUT) markers if explored or map unlocked
+    // Exit (deeper) + entry (OUT) markers if explored, map unlocked, or scout ping
     const ex = Math.floor(this.exit.x / TILE);
     const ey = Math.floor(this.exit.y / TILE);
-    if (this.minimapFull || this.explored[ey]?.[ex]) {
-      g.fillStyle(0x5ad4a0, 1);
+    const scoutPing =
+      this.scoutPingUntil > 0 && this.time.now < this.scoutPingUntil;
+    if (this.minimapFull || this.explored[ey]?.[ex] || scoutPing) {
+      g.fillStyle(scoutPing ? Theme.accent : 0x5ad4a0, 1);
       g.fillRect(ox + ex * cellW, oy + ey * cellH, cellW + 0.5, cellH + 0.5);
     }
     const ix = Math.floor(this.entryGate.x / TILE);

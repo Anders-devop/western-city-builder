@@ -243,6 +243,7 @@ class DebugPanel {
     // Lure C Try Live cheats
     addBtn("Lure: force ready", 0x5a3a18, () => this.forceLure());
     addBtn("Workshop: force ready", 0x5a4820, () => this.forceWorkshop());
+    addBtn("Watchtower: complete", 0x4a4830, () => this.forceWatchtower());
     addBtn("Lure: skip stage", 0x4a3a28, () => this.skipLureStage());
     addBtn("Lure: force finish", 0x3a4a28, () => this.forceLureFinish());
     addBtn("Lure: reset", 0x4a2a28, () => this.resetLure());
@@ -262,6 +263,13 @@ class DebugPanel {
 
   private forceWorkshop(): void {
     const msg = GameState.debugForceWorkshopReady();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceWatchtower(): void {
+    const msg = GameState.debugForceWatchtowerComplete();
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);
