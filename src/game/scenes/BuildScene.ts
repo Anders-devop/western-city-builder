@@ -239,8 +239,9 @@ export class BuildScene extends Phaser.Scene {
       .setOrigin(0.5, 0);
 
     // Two Board rows under the map (UI brief): ROTATE/PLACE/MOVE · UNDO/SNAP/CANCEL
-    const row1Y = gridBottom + 42;
-    const row2Y = row1Y + 48;
+    // Centers spaced for ≥44px-tall chips (review note: pad must clear thumb bar)
+    const row1Y = gridBottom + 44;
+    const row2Y = row1Y + 52;
     this.rotateBtn = this.makeActionBtn(width * 0.18, row1Y, "ROTATE", Theme.panelRaisedCss);
     this.placeBtn = this.makeActionBtn(width * 0.5, row1Y, "PLACE", Theme.successCss);
     this.moveBtn = this.makeActionBtn(width * 0.82, row1Y, "MOVE", "#2a4a5a");
@@ -276,8 +277,8 @@ export class BuildScene extends Phaser.Scene {
       this.cancelEdit();
     });
 
-    // Catalog below the second action row (44px taps + gap)
-    this.drawCatalog(row2Y + 44);
+    // Catalog below the second action row (≥44px taps + gap)
+    this.drawCatalog(row2Y + 48);
 
     const back = this.add
       .text(width / 2, height - 22, "← BACK TO TOWN", {
@@ -363,13 +364,14 @@ export class BuildScene extends Phaser.Scene {
     bg: string,
   ): Phaser.GameObjects.Text {
     // UI brief: ≥44×40 Board chips, Karla 12–13
+    // 13px font + y-pad 16×2 ≈ 45px hit height (code-review: was ~37)
     return this.add
       .text(x, y, label, {
         fontFamily: Fonts.body,
         fontSize: "13px",
         color: Theme.ink,
         backgroundColor: bg,
-        padding: { x: 14, y: 12 },
+        padding: { x: 14, y: 16 },
       })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true })
