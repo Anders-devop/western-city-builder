@@ -32,8 +32,8 @@ export interface LureArrivalSave {
   /** Approach edge (pad hitch / door face). */
   entrySide: DoorSide;
   /**
-   * When true, walk finished but Night held construct until Day.
-   * Citizen stays near the pad (park + sleep fantasy).
+   * When true, Night held the citizen at the pad after park/dismount.
+   * Day clears this and rebases `startedAtMs` so the pad→site walk plays.
    */
   holdForDay?: boolean;
 }
@@ -44,8 +44,11 @@ export const ARRIVAL_PARK_MS = 1500;
 export const ARRIVAL_DISMOUNT_MS = 1000;
 export const ARRIVAL_WALK_MS = 4500;
 
-export const ARRIVAL_TOTAL_MS =
-  ARRIVAL_ENTER_MS + ARRIVAL_PARK_MS + ARRIVAL_DISMOUNT_MS + ARRIVAL_WALK_MS;
+/** Enter + park + dismount — walk starts after this. */
+export const ARRIVAL_PRE_WALK_MS =
+  ARRIVAL_ENTER_MS + ARRIVAL_PARK_MS + ARRIVAL_DISMOUNT_MS;
+
+export const ARRIVAL_TOTAL_MS = ARRIVAL_PRE_WALK_MS + ARRIVAL_WALK_MS;
 
 export type ArrivalVisualBeat =
   | "enter"
@@ -86,24 +89,24 @@ export function arrivalElapsedMs(
 
 /**
  * Which visual beat the arrival is in (wall-clock).
- * Night hold: after walk timeline, construct waits for Day.
+ * Night hold: after park+dismount (no pad→site walk at Night).
+ * Day release rebases so walk plays, then construct.
  */
 export function arrivalVisualBeat(
   arrival: LureArrivalSave,
   nowMs: number = Date.now(),
 ): ArrivalVisualBeat {
+  // Parked overnight — stay on pad until tick rebases for Day walk
   if (arrival.holdForDay) {
-    return getTownPeriod(nowMs) === "night" ? "hold_night" : "done";
+    return "hold_night";
   }
   const t = arrivalElapsedMs(arrival, nowMs);
   if (t < ARRIVAL_ENTER_MS) return "enter";
   if (t < ARRIVAL_ENTER_MS + ARRIVAL_PARK_MS) return "park";
-  if (t < ARRIVAL_ENTER_MS + ARRIVAL_PARK_MS + ARRIVAL_DISMOUNT_MS) {
-    return "dismount";
-  }
-  if (t < ARRIVAL_TOTAL_MS) return "walk";
-  // Walk timeline finished — Night means park+sleep until Day
+  if (t < ARRIVAL_PRE_WALK_MS) return "dismount";
+  // Past dismount: Night parks here (no walk / no construct teleport)
   if (getTownPeriod(nowMs) === "night") return "hold_night";
+  if (t < ARRIVAL_TOTAL_MS) return "walk";
   return "done";
 }
 
@@ -118,11 +121,9 @@ export function arrivalSegmentProgress(
     return { beat, t: Math.min(1, elapsed / ARRIVAL_ENTER_MS) };
   }
   if (beat === "walk") {
-    const walkStart =
-      ARRIVAL_ENTER_MS + ARRIVAL_PARK_MS + ARRIVAL_DISMOUNT_MS;
     return {
       beat,
-      t: Math.min(1, (elapsed - walkStart) / ARRIVAL_WALK_MS),
+      t: Math.min(1, (elapsed - ARRIVAL_PRE_WALK_MS) / ARRIVAL_WALK_MS),
     };
   }
   return { beat, t: 1 };

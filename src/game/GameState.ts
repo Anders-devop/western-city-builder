@@ -100,6 +100,7 @@ import {
 } from "./systems/lureConstruction";
 import {
   arrivalVisualBeat,
+  ARRIVAL_PRE_WALK_MS,
   DEFAULT_CARAVAN_POLICY,
   entrySideForPadRotation,
   hasAnyOpsSiteStaked,
@@ -113,6 +114,7 @@ import {
   FORAGE_REGROW_CYCLES,
   forageCycleDeltaForSleep,
   getTownCycleIndex,
+  getTownPeriod,
 } from "./systems/townTime";
 import {
   BARKEEPER_WANT_ID,
@@ -2076,7 +2078,7 @@ class GameStateStore {
   }
 
   /**
-   * Advance a persisted arrival: Night hold → Day release → begin construct.
+   * Advance a persisted arrival: Night park hold → Day walk → construct.
    * Returns { toast, startedConstruct } for TownScene to flash / reload.
    */
   tickLureArrival(nowMs: number = Date.now()): {
@@ -2097,6 +2099,14 @@ class GameStateStore {
       return { toast: null, startedConstruct: false, holdingNight: false };
     }
 
+    // Day/Evening after Night park: rebase so pad→site walk plays from 0
+    if (arrival.holdForDay && getTownPeriod(nowMs) !== "night") {
+      arrival.holdForDay = undefined;
+      arrival.startedAtMs = nowMs - ARRIVAL_PRE_WALK_MS;
+      this.save();
+      return { toast: null, startedConstruct: false, holdingNight: false };
+    }
+
     const beat = arrivalVisualBeat(arrival, nowMs);
     if (beat === "hold_night") {
       if (!arrival.holdForDay) {
@@ -2113,7 +2123,7 @@ class GameStateStore {
       return { toast: null, startedConstruct: false, holdingNight: false };
     }
 
-    // Day (or evening) — citizen reached the site; start scaffold
+    // Walk finished in Day/Evening — citizen at site; start scaffold
     this.data.lure.arrival = null;
     const err = this.beginLureConstruction(recipe, nowMs);
     if (err) {
