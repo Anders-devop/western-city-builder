@@ -25,3 +25,7 @@ dist-ssr
 
 # Vite cache
 .vite
+
+# Local phone-preview copies only — never ship in PRs
+dustwell-*/
+dustwell-phone-place-preview/
