@@ -30,6 +30,7 @@ import {
   type LureRecipe,
 } from "./data/lureRecipes";
 import {
+  TILE,
   footprintTiles,
   inBounds,
   isBorder,
@@ -696,6 +697,59 @@ class GameStateStore {
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
       this.save();
     }
+  }
+
+  /**
+   * Try Live / playtest (?fireTalk=1): Mae's hut + a campfire on her yard so
+   * Talk-vs-Rest floating-A priority can be checked without waiting on wander.
+   */
+  seedFireTalkPriority(): { spawnX: number; spawnY: number } {
+    this.seedEnterableBuildings();
+    const hut =
+      this.data.placements.find((p) => p.buildingId === "maes_hut") ?? null;
+    const hx = hut?.gx ?? 2;
+    const hy = hut?.gy ?? 2;
+    const existing = this.data.placements.find((p) => p.buildingId === "campfire");
+    const candidates = [
+      { gx: hx + 2, gy: hy + 2 },
+      { gx: hx + 2, gy: hy + 1 },
+      { gx: hx + 1, gy: hy + 2 },
+      { gx: hx + 2, gy: hy + 3 },
+      { gx: 4, gy: 4 },
+      { gx: 5, gy: 5 },
+    ];
+    const open = candidates.find((c) => {
+      if (!inBounds(c.gx, c.gy) || isBorder(c.gx, c.gy) || isReservedTownProp(c.gx, c.gy)) {
+        return false;
+      }
+      const blocker = this.buildingAt(c.gx, c.gy);
+      return !blocker || blocker.buildingId === "campfire";
+    }) ?? { gx: 4, gy: 4 };
+
+    if (existing) {
+      existing.gx = open.gx;
+      existing.gy = open.gy;
+      existing.rotation = 0;
+      existing.phase = "complete";
+    } else {
+      this.data.placements.push({
+        id: this.data.nextPlacementId++,
+        buildingId: "campfire",
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "complete",
+      });
+    }
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    // Stand on the tile west of the fire — in range of Rest + Mae's yard
+    return {
+      spawnX: (open.gx - 1 + 0.5) * TILE,
+      spawnY: (open.gy + 0.5) * TILE,
+    };
   }
 
   save(): void {

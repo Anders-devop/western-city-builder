@@ -7,7 +7,10 @@
  * walkable rest pad once the player builds it. A at the fire opens Sleep until
  * Day / Evening / Night (full heal + town clock). No permanent name tags;
  * in-range interactables get a floating A (InteractPrompt), not HUD text boxes.
- * D6 Wanted scrap board (near Cave) pins soft canyon jobs so Cave isn't optional.
+ * A-priority outdoors: Talk / Wanted Board beat Rest when both are in range;
+ * Rest still beats doors (fire beside a hut must sleep); doors beat Talk when
+ * the fire is not overlapping. Combat > loot stays in Cave / Forest.
+ * D6 Wanted scrap board (near Cave) pins soft canyon jobs.
  */
 
 import Phaser from "phaser";
@@ -881,9 +884,9 @@ export class TownScene extends Phaser.Scene {
 
   /**
    * Nearest enterable building whose footprint is within Chebyshev ≤ 1 of the player.
-   * Used after campfire checks (fire must beat doors when both are adjacent).
-   * Prefer buildings over Mae when both are in range so hut doors stay usable
-   * even when Mae is standing on her home tiles.
+   * Used after Rest (fire beats doors when both adjacent) and after the Talk/Board
+   * vs-fire exception. Prefer buildings over Mae when both are in range (no fire)
+   * so hut doors stay usable even when Mae is standing on her home tiles.
    */
   private nearestEnterableBuilding(): PlacedBuilding | null {
     const pgx = Math.floor(this.player.x / TILE);
@@ -976,10 +979,60 @@ export class TownScene extends Phaser.Scene {
 
     const onFire = this.onCampfireTile();
     const besideFire = this.nearCampfire();
+    const atFire = onFire || besideFire;
+
+    // Workplace residents (barkeeper / smith / trader porch) before Mae; Mae beats Rust
+    const nearWorker = this.residents.find(
+      (r) =>
+        r.recipeId !== RUST_LURE.id &&
+        r.isNear(this.player.x, this.player.y),
+    );
+    const nearMae = this.mae.isNear(this.player.x, this.player.y);
+    const nearRust = this.residents.find(
+      (r) =>
+        r.recipeId === RUST_LURE.id &&
+        r.isNear(this.player.x, this.player.y),
+    );
+    const nearBoard = this.nearWantedBoard();
+
+    // Talk / Board beat Rest when both are in range (Mae beside the fire must
+    // not lose floating A to Sleep). Doors still win Talk when the fire is not
+    // overlapping — see enterable branch below.
+    if (atFire && (nearWorker || nearMae || nearRust)) {
+      if (nearWorker) {
+        this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42);
+        if (this.controls.consumeAction()) {
+          this.talkToResident(nearWorker);
+        }
+        return;
+      }
+      if (nearMae) {
+        this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
+        if (this.controls.consumeAction()) {
+          this.openBuilderTalk();
+        }
+        return;
+      }
+      if (nearRust) {
+        this.prompt.showAt(nearRust.sprite.x, nearRust.sprite.y, -42);
+        if (this.controls.consumeAction()) {
+          this.talkToResident(nearRust);
+        }
+        return;
+      }
+    }
+
+    if (atFire && nearBoard) {
+      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40);
+      if (this.controls.consumeAction()) {
+        this.openWantedBoard();
+      }
+      return;
+    }
 
     // Campfire before doors — a fire beside hut/saloon/stash must still rest
     // (review: nearestEnterableBuilding used to steal A forever near enterables).
-    if (onFire || besideFire) {
+    if (atFire) {
       const firePos = this.campfireWorldPos();
       if (firePos) this.prompt.showAt(firePos.x, firePos.y, -40);
       else this.prompt.hide();
@@ -1002,12 +1055,6 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    // Workplace residents (barkeeper / smith / trader porch) before Mae; Mae beats Rust
-    const nearWorker = this.residents.find(
-      (r) =>
-        r.recipeId !== RUST_LURE.id &&
-        r.isNear(this.player.x, this.player.y),
-    );
     if (nearWorker) {
       this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42);
       if (this.controls.consumeAction()) {
@@ -1017,7 +1064,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     // Outdoor Mae talk / Build (daytime only when hut exists)
-    if (this.mae.isNear(this.player.x, this.player.y)) {
+    if (nearMae) {
       this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
@@ -1025,11 +1072,6 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    const nearRust = this.residents.find(
-      (r) =>
-        r.recipeId === RUST_LURE.id &&
-        r.isNear(this.player.x, this.player.y),
-    );
     if (nearRust) {
       this.prompt.showAt(nearRust.sprite.x, nearRust.sprite.y, -42);
       if (this.controls.consumeAction()) {
@@ -1039,7 +1081,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     // Wanted board before gates — Cave jobs should win when both are adjacent
-    if (this.nearWantedBoard()) {
+    if (nearBoard) {
       this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40);
       if (this.controls.consumeAction()) {
         this.openWantedBoard();

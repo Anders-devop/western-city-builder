@@ -6,6 +6,7 @@ import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { TILE, WANTED_BOARD_TILE } from "../data/townGrid";
 import { GameState } from "../GameState";
+import { setTownPeriodOverride } from "../systems/townTime";
 import { APP_VERSION } from "../../version";
 import { Fonts, Theme } from "../ui/theme";
 
@@ -87,8 +88,15 @@ export class BootScene extends Phaser.Scene {
     const startDungeon = params.get("dungeon") === "1";
     // ?wanted=1 seeds a ready Ore haul + spawns beside the Wanted board (D6 Try Live)
     const startWanted = params.get("wanted") === "1";
+    // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
+    const startFireTalk = params.get("fireTalk") === "1";
     if (startWanted) {
       GameState.debugSeedWantedReady();
+    }
+    let fireTalkSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startFireTalk) {
+      fireTalkSpawn = GameState.seedFireTalkPriority();
+      setTownPeriodOverride("day");
     }
     this.input.once("pointerdown", () => {
       // First gesture unlocks Web Audio on mobile browsers
@@ -104,6 +112,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: (gx + 0.5) * TILE,
           spawnY: (gy + 0.5) * TILE,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startFireTalk && fireTalkSpawn) {
+        this.scene.start("Town", {
+          spawnX: fireTalkSpawn.spawnX,
+          spawnY: fireTalkSpawn.spawnY,
           skipHeal: true,
         });
         return;

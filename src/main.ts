@@ -46,5 +46,6 @@ const config: Phaser.Types.Core.GameConfig = {
   ],
 };
 
-// eslint-disable-next-line no-new
-new Phaser.Game(config);
+const game = new Phaser.Game(config);
+// Playtest / Try Live probes (A-priority, scene state) read this from the page.
+(window as unknown as { __DUSTWELL__?: Phaser.Game }).__DUSTWELL__ = game;
