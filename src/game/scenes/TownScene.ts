@@ -83,7 +83,7 @@ import {
 } from "../systems/residentWants";
 import { PaintPicker } from "../ui/PaintPicker";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
-import { CraftBoard } from "../ui/CraftBoard";
+import { SmithBoard } from "../ui/SmithBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
@@ -134,7 +134,7 @@ export class TownScene extends Phaser.Scene {
   private calDialogue!: CalDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
-  private craftBoard!: CraftBoard;
+  private smithBoard!: SmithBoard;
   private wantedBoard!: WantedBoard;
   private paintPicker!: PaintPicker;
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
@@ -434,7 +434,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue = new CalDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
-    this.craftBoard = new CraftBoard(this);
+    this.smithBoard = new SmithBoard(this);
     this.wantedBoard = new WantedBoard(this);
     this.paintPicker = new PaintPicker(this);
     this.beatBoard = new BeatBoard(this);
@@ -945,7 +945,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
-      this.craftBoard.isOpen() ||
+      this.smithBoard.isOpen() ||
       this.wantedBoard.isOpen() ||
       this.paintPicker.isOpen() ||
       this.beatBoard.isOpen()
@@ -965,7 +965,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
-      this.craftBoard.isOpen() ||
+      this.smithBoard.isOpen() ||
       this.beatBoard.isOpen()
     ) {
       this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
@@ -1073,7 +1073,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
-    this.craftBoard.destroy();
+    this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.beatBoard.destroy();
@@ -1369,7 +1369,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
-      this.craftBoard.isOpen()
+      this.smithBoard.isOpen()
     ) {
       return;
     }
@@ -2205,9 +2205,13 @@ export class TownScene extends Phaser.Scene {
         this.hud.flash("Smith's away — come back when the forge is open.");
         return;
       }
-      this.craftBoard.show((result) => {
+      this.smithBoard.show((result) => {
         if (result === "crafted") {
           this.hud.flash("Tools ready");
+        } else if (result === "tipped") {
+          this.hud.flash("Smith tip");
+        } else if (result === "edged") {
+          this.hud.flash("Edge true");
         }
         this.hud.refresh();
       });
@@ -2246,7 +2250,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
-    this.craftBoard.destroy();
+    this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.scene.start("Interior", {
@@ -2276,7 +2280,7 @@ export class TownScene extends Phaser.Scene {
         this.calDialogue.destroy();
         this.barkeeperBoard.destroy();
         this.traderBoard.destroy();
-        this.craftBoard.destroy();
+        this.smithBoard.destroy();
         this.wantedBoard.destroy();
         this.paintPicker.destroy();
         this.beatBoard.destroy();
@@ -2305,7 +2309,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
-    this.craftBoard.destroy();
+    this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.beatBoard.destroy();

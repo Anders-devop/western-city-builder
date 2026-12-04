@@ -65,9 +65,13 @@ export class BootScene extends Phaser.Scene {
       traderShopSpawn = GameState.seedTraderShopPlaytest();
     }
     // ?craftbench=1 — finished Workshop + settled smith + Canyon mats (WES-99)
+    // ?smith=1 — same gate + Tip/Edge mats + nicked HP (WES-116 soft consult)
     const startCraftBench = params.get("craftbench") === "1";
+    const startSmithConsult = params.get("smith") === "1";
     let craftBenchSpawn: { spawnX: number; spawnY: number } | null = null;
-    if (startCraftBench) {
+    if (startSmithConsult) {
+      craftBenchSpawn = GameState.seedSmithConsultPlaytest();
+    } else if (startCraftBench) {
       craftBenchSpawn = GameState.seedCraftBenchPlaytest();
     }
     // ?routines=1 settles Mae hut + ops specialists for job×period Try Live (WES-89)
@@ -82,8 +86,8 @@ export class BootScene extends Phaser.Scene {
       periodParam === "night"
     ) {
       setTownPeriodOverride(periodParam);
-    } else if (startCraftBench) {
-      // Default Eve so the Workshop anvil Craft Board is the first indoor read
+    } else if (startCraftBench || startSmithConsult) {
+      // Default Eve so the Workshop anvil Board is the first indoor read
       setTownPeriodOverride("evening");
     } else if (startTraderShop) {
       // Default Eve so the Post counter shop is the first indoor read
@@ -264,7 +268,7 @@ export class BootScene extends Phaser.Scene {
         });
         return;
       }
-      if (startCraftBench && craftBenchSpawn) {
+      if ((startCraftBench || startSmithConsult) && craftBenchSpawn) {
         this.scene.start("Town", {
           spawnX: craftBenchSpawn.spawnX,
           spawnY: craftBenchSpawn.spawnY,
