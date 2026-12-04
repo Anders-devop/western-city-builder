@@ -139,10 +139,10 @@ export function buildAdvice(): BuildAdvice {
       "Pack's thin — Forest for wood/hide, then the Cave for ore and scrap depth.";
   } else if (deepest < 1 && (owned.has("stash") || shortOnCanyon)) {
     forageNudge =
-      "Stash is fine from the flats — but Workshop, Well, and Mae's hut want canyon ore. Take the Cave gate when you're ready.";
+      "Stash is fine from the flats — Saloon scrap, Workshop ore, and the Wanted board live in the Cave. Take that gate when you're ready.";
   } else if (deepest < 3 && shortOnCanyon) {
     forageNudge =
-      "Need more metal? Push a Cave floor or two — ore and relics don't grow in the sagebrush.";
+      "Need more canyon haul? Push a Cave floor or two — ore, relics, and deep scrap don't grow in the sagebrush.";
   }
 
   return { howToPlay, suggestId, suggestText, forageNudge };

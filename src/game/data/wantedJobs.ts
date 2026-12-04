@@ -37,6 +37,10 @@ export interface WantedJobDef {
   unlockAfterTurnIns: number;
 }
 
+/**
+ * A5 payoffs — canyon risk should buy a better town rebuild than Forest farming
+ * the same wood/hide/herbs. Depth jobs return canyon mats for stash taxes.
+ */
 export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
   ore_haul: {
     id: "ore_haul",
@@ -44,7 +48,7 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
     blurb: "Canyon only — haul ore so Mae can set nails.",
     kind: "deliver",
     deliver: { ore: 2 },
-    reward: { wood: 4, hide: 1 },
+    reward: { wood: 6, hide: 2, herbs: 1 },
     unlockAfterTurnIns: 0,
   },
   scrap_haul: {
@@ -53,7 +57,7 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
     blurb: "Flats scrap is thin — Cave scrap pays the board.",
     kind: "deliver",
     deliver: { scrap: 3 },
-    reward: { wood: 3, herbs: 2 },
+    reward: { wood: 5, herbs: 2, hide: 1 },
     unlockAfterTurnIns: 0,
   },
   relic_tip: {
@@ -62,7 +66,7 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
     blurb: "One canyon relic for the town ledger.",
     kind: "deliver",
     deliver: { relics: 1 },
-    reward: { wood: 5, scrap: 2, hide: 1 },
+    reward: { wood: 6, hide: 2, herbs: 2, scrap: 1 },
     unlockAfterTurnIns: 1,
   },
   dustjaw_reach: {
@@ -71,7 +75,7 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
     blurb: "Push to Floor 3 — Dustjaw's den. Come back alive.",
     kind: "depth",
     minDeepest: 3,
-    reward: { ore: 2, relics: 1, scrap: 2 },
+    reward: { ore: 3, relics: 1, scrap: 3 },
     unlockAfterTurnIns: 2,
   },
 };
