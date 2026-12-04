@@ -1,0 +1,141 @@
+/**
+ * Workshop craft bench (WES-99) — Canyon mats → watch, torch, short buffs.
+ * Soft mats only; Board chrome matches barkeeper / trader. No permanent gear tree.
+ * Watch + torch are must; nail kit + whetstone fill the ≤4 Board rows.
+ */
+
+import {
+  MATERIALS,
+  type Inventory,
+  type MaterialId,
+} from "./materials";
+
+export type CraftRecipeId =
+  | "pocket_watch"
+  | "torch"
+  | "nail_kit"
+  | "whetstone"
+  | "wall_lantern";
+
+export type CraftEffectId =
+  | "pocketWatch"
+  | "torch"
+  | "nailKit"
+  | "whetstone"
+  | "wallLantern";
+
+export interface CraftRecipe {
+  id: CraftRecipeId;
+  effect: CraftEffectId;
+  /** Board choice label — plain words. */
+  title: string;
+  blurb: string;
+  /** Toast after a successful craft. */
+  toast: string;
+  /** Short effect line shown on the Board. */
+  effectLine: string;
+  /** Soft mats paid from the pack. */
+  cost: Partial<Inventory>;
+}
+
+/** Home Board rows (≤4) — watch + carried torch stay must. */
+export const CRAFT_HOME_IDS: CraftRecipeId[] = [
+  "pocket_watch",
+  "torch",
+  "nail_kit",
+  "whetstone",
+];
+
+/** › Other crafts — wall lantern kit (Cave mounts). */
+export const CRAFT_OTHER_IDS: CraftRecipeId[] = ["wall_lantern"];
+
+/**
+ * v1 recipes. Watch + torch teach time + Cave light;
+ * nail / whet stay Cave→Georama sinks; wall lantern = placeable Cave pools.
+ */
+export const CRAFT_RECIPES: CraftRecipe[] = [
+  {
+    id: "pocket_watch",
+    effect: "pocketWatch",
+    title: "Pocket watch",
+    blurb: "Ore, scrap, and a relic face. Corner HUD that darkens at Eve and Night.",
+    toast: "Pocket watch ready · check the corner",
+    effectLine: "Corner watch face — persists once crafted",
+    cost: { ore: 2, scrap: 3, relics: 1 },
+  },
+  {
+    id: "torch",
+    effect: "torch",
+    title: "Torch",
+    blurb: "Wood, scrap, and canyon ore. One Cave run of light — without it the Cave is pitch black.",
+    toast: "Torch ready · take it into the Cave",
+    effectLine: "Cave light for one run (spent on leave)",
+    cost: { wood: 2, scrap: 2, ore: 1 },
+  },
+  {
+    id: "nail_kit",
+    effect: "nailKit",
+    title: "Nail kit",
+    blurb: "Scrap + ore for yard tools. Next site frame costs one less wood.",
+    toast: "Nail kit ready · next site −1 wood",
+    effectLine: "Next building site −1 wood (until used or next Day)",
+    cost: { scrap: 4, ore: 2 },
+  },
+  {
+    id: "whetstone",
+    effect: "whetstone",
+    title: "Whetstone",
+    blurb: "Canyon ore edge. Hits harder in the Cave for one run.",
+    toast: "Whetstone ready · Cave hits harder",
+    effectLine: "+1 Cave hit damage for one dungeon run",
+    cost: { ore: 3, scrap: 2 },
+  },
+  {
+    id: "wall_lantern",
+    effect: "wallLantern",
+    title: "Wall lantern",
+    blurb: "A bracket kit for Cave walls. Hang it, light a corridor, refill with scrap when it burns out.",
+    toast: "Wall lantern kit ready · hang it in the Cave",
+    effectLine: "+1 kit — A on a Cave wall to mount (4 floors of fuel)",
+    cost: { wood: 1, scrap: 2, ore: 1 },
+  },
+];
+
+/** Full fuel floors after place / refill (generous). */
+export const WALL_LANTERN_FULL_FUEL = 4;
+/** Soft cap on mounts per save. */
+export const WALL_LANTERN_CAP = 6;
+/** Fixed pool radius (tiles) — same family as carried torch. */
+export const WALL_LANTERN_VISION_TILES = 3.5;
+
+export function craftRecipeById(id: CraftRecipeId): CraftRecipe | undefined {
+  return CRAFT_RECIPES.find((r) => r.id === id);
+}
+
+export function craftRecipesFor(ids: CraftRecipeId[]): CraftRecipe[] {
+  return ids
+    .map((id) => craftRecipeById(id))
+    .filter((r): r is CraftRecipe => !!r);
+}
+
+/** Persisted Cave wall mount (WES-99). */
+export interface WallLanternMount {
+  dungeonSeed: number;
+  floor: number;
+  gx: number;
+  gy: number;
+  /** Remaining floor visits while lit; 0 = burned out. */
+  fuelFloors: number;
+}
+
+export function formatCraftCost(cost: Partial<Inventory>): string {
+  return (Object.keys(cost) as MaterialId[])
+    .filter((k) => (cost[k] ?? 0) > 0)
+    .map((k) => `${cost[k]} ${MATERIALS[k].name}`)
+    .join(", ");
+}
+
+/** Cave main-view vision (tiles) when a torch is active for this run. */
+export const CAVE_TORCH_VISION_TILES = 3.6;
+/** Unlit Cave: tiny glint only (≤½ tile) — pitch black beyond. */
+export const CAVE_UNLIT_VISION_TILES = 0.45;

@@ -109,6 +109,7 @@ export class ForageScene extends Phaser.Scene {
   ];
   private periodLayer = 0;
   private appliedPeriod: TownPeriod | null = null;
+  private appliedMoon: string | null = null;
 
   constructor() {
     super("Forage");
@@ -209,6 +210,7 @@ export class ForageScene extends Phaser.Scene {
     this.washLayers = [makeWash(), makeWash()];
     this.periodLayer = 0;
     this.appliedPeriod = null;
+    this.appliedMoon = null;
     this.refreshPeriodWash(true);
 
     this.physics.add.overlap(this.player, this.pickups, (_p, obj) => {
@@ -223,12 +225,21 @@ export class ForageScene extends Phaser.Scene {
 
   private refreshPeriodWash(instant = false): void {
     const look = getTownPeriodLook();
-    if (this.appliedPeriod === look.period) return;
+    if (this.appliedPeriod === look.period && this.appliedMoon === look.moon) {
+      return;
+    }
 
     const prev = this.appliedPeriod;
+    const moonOnly =
+      prev === look.period && this.appliedMoon !== look.moon;
     this.appliedPeriod = look.period;
+    this.appliedMoon = look.moon;
     const duration =
-      instant || prev === null ? 0 : TOWN_PERIOD_TRANSITION_MS;
+      instant || prev === null || moonOnly
+        ? moonOnly && !instant
+          ? Math.min(400, TOWN_PERIOD_TRANSITION_MS)
+          : 0
+        : TOWN_PERIOD_TRANSITION_MS;
 
     this.tweens.killTweensOf(this.washLayers);
 

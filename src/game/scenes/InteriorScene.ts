@@ -6,10 +6,10 @@
  * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
  * Barkeeper (settled, Eve/Night): Board trade — buy food/drinks for soft mats.
  * Sip at the bar prop stays a separate free soft heal.
- * Workshop: smith at the anvil Eve/Night when settled (job×period routine).
+ * Workshop: smith at the anvil Eve/Night when settled — WES-99 Craft Board (Cave mats → buffs).
  * Trading Post: trader at the counter Eve when settled — WES-98 shop Board (buy soft mats).
  * Schedules: systems/npcRoutines.ts — Day outdoor work / Eve indoor / Night camp.
- * NPC talk / barkeeper + trader Boards beat prop A (prefs / D4 UI).
+ * NPC talk / barkeeper + trader + craft Boards beat prop A (prefs / D4 UI).
  */
 
 import Phaser from "phaser";
@@ -53,6 +53,7 @@ import { InteractPrompt } from "../ui/InteractPrompt";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { Theme } from "../ui/theme";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
+import { CraftBoard } from "../ui/CraftBoard";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
@@ -96,6 +97,7 @@ export class InteriorScene extends Phaser.Scene {
   private rustDialogue!: RustDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
+  private craftBoard!: CraftBoard;
   private restMenu!: RestMenu;
   /** Overnight report Board after bed Rest (same Lure C beat as campfire). */
   private beatBoard!: BeatBoard;
@@ -351,6 +353,7 @@ export class InteriorScene extends Phaser.Scene {
     this.rustDialogue = new RustDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
+    this.craftBoard = new CraftBoard(this);
     this.restMenu = new RestMenu(this);
     this.beatBoard = new BeatBoard(this);
 
@@ -615,6 +618,7 @@ export class InteriorScene extends Phaser.Scene {
       this.rustDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.craftBoard.isOpen() ||
       this.restMenu.isOpen();
     if (menuOpen) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
@@ -706,11 +710,29 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Smith one-liner at the anvil (Workshop Eve/Night)
+    // Smith Craft Board at the anvil (Workshop Eve/Night) — WES-99
     if (this.isNearSmith() && this.smithSprite) {
       this.prompt.showAt(this.smithSprite.x, this.smithSprite.y, -42);
       if (this.controls.consumeAction()) {
-        this.hud.flash("Smith: Ore sings when it's ready — canyon stuff.");
+        this.prompt.hide();
+        if (!GameState.canOpenCraftBench()) {
+          this.hud.flash("Smith's away — come back when the forge is open.");
+          return;
+        }
+        this.craftBoard.show((result) => {
+          if (result === "crafted") {
+            this.hud.flash("Tools ready");
+            // Soft forge flash — no permanent prop label
+            if (this.smithSprite?.active) {
+              const spr = this.smithSprite;
+              spr.setTintFill(0xf0d9b5);
+              this.time.delayedCall(120, () => {
+                if (spr.active) spr.clearTint();
+              });
+            }
+          }
+          this.hud.refresh();
+        });
       }
       return;
     }
@@ -812,7 +834,8 @@ export class InteriorScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
-      this.traderBoard.isOpen()
+      this.traderBoard.isOpen() ||
+      this.craftBoard.isOpen()
     ) {
       return;
     }
@@ -886,6 +909,7 @@ export class InteriorScene extends Phaser.Scene {
         this.rustDialogue.destroy();
         this.barkeeperBoard.destroy();
         this.traderBoard.destroy();
+        this.craftBoard.destroy();
         this.restMenu.destroy();
         this.beatBoard.destroy();
         this.scene.start("Build");
@@ -900,6 +924,7 @@ export class InteriorScene extends Phaser.Scene {
     this.rustDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.craftBoard.destroy();
     this.restMenu.destroy();
     this.beatBoard.destroy();
     this.scene.start("Town", {

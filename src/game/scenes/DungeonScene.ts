@@ -17,10 +17,15 @@ import { MATERIALS, type MaterialId } from "../data/materials";
 import {
   CONTINUE_LOOT_BONUS_PER_FLOOR,
   continueLootBonusPercent,
-  DUNGEON_VISION_TILES,
   getMilestone,
   type MilestoneDef,
 } from "../data/dungeonDepth";
+import {
+  CAVE_TORCH_VISION_TILES,
+  CAVE_UNLIT_VISION_TILES,
+  WALL_LANTERN_VISION_TILES,
+  type WallLanternMount,
+} from "../data/craftBench";
 import { Player } from "../entities/Player";
 import { followPlayerInWorld } from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
@@ -104,6 +109,12 @@ export class DungeonScene extends Phaser.Scene {
   private scoutNextPulseAt = 0;
   private scoutPulsesLeft = 0;
   private scoutPingRing?: Phaser.GameObjects.Arc;
+  /**
+   * WES-99: torch lights this Cave run. Moon never helps underground —
+   * unlit = pitch black (tiny glint only). Wall lanterns add fixed pools.
+   */
+  private caveLit = false;
+  private wallLanternSprites: Phaser.GameObjects.Image[] = [];
 
   constructor() {
     super("Dungeon");
@@ -121,6 +132,12 @@ export class DungeonScene extends Phaser.Scene {
     this.scoutPulsesLeft = 0;
     this.scoutPingRing?.destroy();
     this.scoutPingRing = undefined;
+
+    const light = GameState.beginCaveRunLight();
+    this.caveLit = light.lit;
+    this.wallLanternSprites = [];
+    // Burn 1 fuel on lit mounts already on this floor (place mid-visit waits)
+    const burnToasts = GameState.tickWallLanternFuelOnFloorEnter(this.floor);
 
     const map = generateDungeon(GameState.data.dungeon.seed, this.floor);
     this.mapTiles = map.tiles;
@@ -240,6 +257,7 @@ export class DungeonScene extends Phaser.Scene {
       if (dead) {
         this.leaving = true;
         GameState.resetContinueStreak();
+        GameState.clearCraftBuffsOnLeaveCave();
         this.hud.flash("You collapsed… waking in town.");
         GameState.data.hp = Math.max(20, Math.floor(GameState.data.maxHp * 0.35));
         GameState.save();
@@ -253,6 +271,7 @@ export class DungeonScene extends Phaser.Scene {
 
     this.buildFogLayer(map);
     this.buildMinimap();
+    this.spawnWallLanterns();
 
     this.controls = new TouchControls(this);
     const streak = GameState.data.dungeon.continueStreak;
@@ -261,6 +280,8 @@ export class DungeonScene extends Phaser.Scene {
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
     this.beatBoard = new BeatBoard(this);
+
+    for (const t of burnToasts) this.hud.flash(t);
 
     if (GameState.hasBenefit("dungeonHint")) {
       this.hintArrow = this.add
@@ -271,7 +292,9 @@ export class DungeonScene extends Phaser.Scene {
       this.playWatchtowerScoutPing();
     }
 
-    if (this.milestone) {
+    if (light.darkToast) {
+      this.hud.flash(light.darkToast);
+    } else if (this.milestone) {
       const first = GameState.canClaimMilestone(this.floor);
       this.hud.flash(
         first
@@ -280,6 +303,8 @@ export class DungeonScene extends Phaser.Scene {
       );
     } else if (bonusPct > 0) {
       this.hud.flash(`Loot +${bonusPct}% this floor`);
+    } else if (this.caveLit) {
+      this.hud.flash("Torch lights the way");
     }
 
     this.revealAroundPlayer(true);
@@ -588,12 +613,15 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     const scrapInRange = this.blueprintScrapInReach(CHEST_REACH);
+    const lanternTarget = !foeInRange ? this.nearestWallLanternTarget() : null;
 
     if (canShowPrompt) {
       if (foeInRange) {
         this.prompt.showAt(foeInRange.x, foeInRange.y, -32);
       } else if (scrapInRange) {
         this.prompt.showAt(scrapInRange.x, scrapInRange.y, -30);
+      } else if (lanternTarget) {
+        this.prompt.showAt(lanternTarget.wx, lanternTarget.wy, -30);
       } else if (chestInRange) {
         this.prompt.showAt(chestInRange.x, chestInRange.y, -30);
       } else {
@@ -605,11 +633,13 @@ export class DungeonScene extends Phaser.Scene {
 
     if (!pressedA) return;
 
-    // A-button priority: melee → blueprint find → chests → swing air
+    // A-button priority: melee → scrap → wall lantern → chests → swing air
     if (foeInRange && this.attackCooldown <= 0) {
       this.swingAttack();
     } else if (scrapInRange && !foeInRange) {
       this.collectBlueprintScrap();
+    } else if (lanternTarget) {
+      this.handleWallLanternA(lanternTarget);
     } else if (chestInRange && !foeInRange) {
       this.openChest(chestInRange);
     } else if (this.attackCooldown <= 0) {
@@ -663,38 +693,226 @@ export class DungeonScene extends Phaser.Scene {
     return best;
   }
 
+  /** Player follow light: torch pool or tiny glint. Wall lanterns stack separately. */
+  private cavePlayerVisionTiles(): number {
+    return this.caveLit ? CAVE_TORCH_VISION_TILES : CAVE_UNLIT_VISION_TILES;
+  }
+
+  private litWallLanterns(): WallLanternMount[] {
+    return GameState.wallLanternsOnFloor(this.floor).filter(
+      (m) => m.fuelFloors > 0,
+    );
+  }
+
+  private spawnWallLanterns(): void {
+    for (const spr of this.wallLanternSprites) spr.destroy();
+    this.wallLanternSprites = [];
+    for (const m of GameState.wallLanternsOnFloor(this.floor)) {
+      const lit = m.fuelFloors > 0;
+      const key = lit ? "cave-wall-lantern" : "cave-wall-lantern-out";
+      const spr = this.add
+        .image(m.gx * TILE + TILE / 2, m.gy * TILE + TILE / 2, key)
+        .setDepth(12)
+        .setDisplaySize(22, 26);
+      spr.setData("gx", m.gx);
+      spr.setData("gy", m.gy);
+      spr.setData("lit", lit);
+      // Dim flame cue on last fuel floor
+      if (lit && m.fuelFloors === 1) spr.setTint(0xc08060);
+      this.wallLanternSprites.push(spr);
+    }
+  }
+
+  private refreshWallLanternSprites(): void {
+    this.spawnWallLanterns();
+    this.revealAroundPlayer(true);
+    this.updateEntityFogVisibility();
+  }
+
+  /**
+   * A target: refill burned-out mount, or hang a kit on a wall-adjacent floor cell.
+   */
+  private nearestWallLanternTarget(): {
+    kind: "refill" | "place";
+    gx: number;
+    gy: number;
+    wx: number;
+    wy: number;
+  } | null {
+    const px = this.player.x;
+    const py = this.player.y;
+    const reach = 44;
+
+    // Prefer refill on nearby burned-out bracket
+    let bestRefill: { gx: number; gy: number; d: number } | null = null;
+    for (const m of GameState.wallLanternsOnFloor(this.floor)) {
+      if (m.fuelFloors > 0) continue;
+      const wx = m.gx * TILE + TILE / 2;
+      const wy = m.gy * TILE + TILE / 2;
+      const d = Phaser.Math.Distance.Between(px, py, wx, wy);
+      if (d <= reach && (!bestRefill || d < bestRefill.d)) {
+        bestRefill = { gx: m.gx, gy: m.gy, d };
+      }
+    }
+    if (bestRefill) {
+      return {
+        kind: "refill",
+        gx: bestRefill.gx,
+        gy: bestRefill.gy,
+        wx: bestRefill.gx * TILE + TILE / 2,
+        wy: bestRefill.gy * TILE + TILE / 2,
+      };
+    }
+
+    if (GameState.wallLanternKitCount() < 1) return null;
+
+    // Place on nearest wall-adjacent floor cell near the player
+    const pgx = Math.floor(px / TILE);
+    const pgy = Math.floor(py / TILE);
+    let bestPlace: { gx: number; gy: number; d: number } | null = null;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const gx = pgx + dx;
+        const gy = pgy + dy;
+        if (!this.isWallAdjacentFloor(gx, gy)) continue;
+        if (
+          GameState.wallLanternsOnFloor(this.floor).some(
+            (m) => m.gx === gx && m.gy === gy,
+          )
+        ) {
+          continue;
+        }
+        const wx = gx * TILE + TILE / 2;
+        const wy = gy * TILE + TILE / 2;
+        const d = Phaser.Math.Distance.Between(px, py, wx, wy);
+        if (d <= reach && (!bestPlace || d < bestPlace.d)) {
+          bestPlace = { gx, gy, d };
+        }
+      }
+    }
+    if (!bestPlace) return null;
+    return {
+      kind: "place",
+      gx: bestPlace.gx,
+      gy: bestPlace.gy,
+      wx: bestPlace.gx * TILE + TILE / 2,
+      wy: bestPlace.gy * TILE + TILE / 2,
+    };
+  }
+
+  private isWallAdjacentFloor(gx: number, gy: number): boolean {
+    if (gx < 0 || gy < 0 || gx >= this.mapW || gy >= this.mapH) return false;
+    if (this.mapTiles[gy]![gx] !== 1) return false;
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (const [dx, dy] of dirs) {
+      const nx = gx + dx!;
+      const ny = gy + dy!;
+      if (nx < 0 || ny < 0 || nx >= this.mapW || ny >= this.mapH) continue;
+      if (this.mapTiles[ny]![nx] === 0) return true;
+    }
+    return false;
+  }
+
+  private handleWallLanternA(target: {
+    kind: "refill" | "place";
+    gx: number;
+    gy: number;
+  }): void {
+    if (target.kind === "refill") {
+      const result = GameState.refillWallLantern(
+        this.floor,
+        target.gx,
+        target.gy,
+      );
+      this.hud.flash(result.ok ? result.toast : result.message);
+      if (result.ok) {
+        this.refreshWallLanternSprites();
+        this.hud.refresh();
+      }
+      return;
+    }
+    const result = GameState.placeWallLantern(this.floor, target.gx, target.gy);
+    this.hud.flash(result.ok ? result.toast : result.message);
+    if (result.ok) {
+      this.refreshWallLanternSprites();
+      this.hud.refresh();
+    }
+  }
+
   private revealAroundPlayer(_force: boolean): void {
-    const r = DUNGEON_VISION_TILES;
-    const r2 = r * r;
-    const soft = r + 0.85;
-    const soft2 = soft * soft;
+    const playerR = this.cavePlayerVisionTiles();
+    const softPad = this.caveLit ? 0.85 : 0.25;
     const px = this.player.x / TILE;
     const py = this.player.y / TILE;
+    const lanterns = this.litWallLanterns();
+    const lanternR = WALL_LANTERN_VISION_TILES;
+    const lanternSoft = 0.85;
 
-    // True fog: only the current vision circle is clear on the main view
+    // True fog: clear if inside player torch/glint OR any lit wall lantern pool
     for (let y = 0; y < this.mapH; y++) {
       for (let x = 0; x < this.mapW; x++) {
-        const dx = x + 0.5 - px;
-        const dy = y + 0.5 - py;
-        const dist2 = dx * dx + dy * dy;
-        if (dist2 <= r2) {
-          this.fogCells[y]![x]!.setAlpha(0);
-          this.explored[y]![x] = true;
-        } else if (dist2 <= soft2) {
-          const t = (Math.sqrt(dist2) - r) / 0.85;
-          this.fogCells[y]![x]!.setAlpha(Phaser.Math.Clamp(t, 0, 1));
-          if (t < 0.55) this.explored[y]![x] = true;
-        } else {
-          this.fogCells[y]![x]!.setAlpha(1);
+        const cx = x + 0.5;
+        const cy = y + 0.5;
+        let bestAlpha = 1;
+        let explored = false;
+
+        const pdx = cx - px;
+        const pdy = cy - py;
+        const pDist = Math.sqrt(pdx * pdx + pdy * pdy);
+        if (pDist <= playerR) {
+          bestAlpha = 0;
+          explored = true;
+        } else if (pDist <= playerR + softPad) {
+          const t = (pDist - playerR) / softPad;
+          bestAlpha = Math.min(bestAlpha, Phaser.Math.Clamp(t, 0, 1));
+          if (t < 0.55) explored = true;
         }
+
+        for (const m of lanterns) {
+          const ldx = cx - (m.gx + 0.5);
+          const ldy = cy - (m.gy + 0.5);
+          const lDist = Math.sqrt(ldx * ldx + ldy * ldy);
+          if (lDist <= lanternR) {
+            bestAlpha = 0;
+            explored = true;
+          } else if (lDist <= lanternR + lanternSoft) {
+            const t = (lDist - lanternR) / lanternSoft;
+            bestAlpha = Math.min(bestAlpha, Phaser.Math.Clamp(t, 0, 1));
+            if (t < 0.55) explored = true;
+          }
+        }
+
+        this.fogCells[y]![x]!.setAlpha(bestAlpha);
+        if (explored) this.explored[y]![x] = true;
       }
     }
   }
 
   private updateEntityFogVisibility(): void {
-    const rPx = DUNGEON_VISION_TILES * TILE;
-    const inVision = (x: number, y: number) =>
-      Phaser.Math.Distance.Between(this.player.x, this.player.y, x, y) <= rPx + 8;
+    const playerRPx = this.cavePlayerVisionTiles() * TILE;
+    const lanternRPx = WALL_LANTERN_VISION_TILES * TILE;
+    const lanterns = this.litWallLanterns();
+    const inVision = (x: number, y: number) => {
+      if (
+        Phaser.Math.Distance.Between(this.player.x, this.player.y, x, y) <=
+        playerRPx + 8
+      ) {
+        return true;
+      }
+      for (const m of lanterns) {
+        const wx = m.gx * TILE + TILE / 2;
+        const wy = m.gy * TILE + TILE / 2;
+        if (Phaser.Math.Distance.Between(wx, wy, x, y) <= lanternRPx + 8) {
+          return true;
+        }
+      }
+      return false;
+    };
 
     this.exit.setVisible(inVision(this.exit.x, this.exit.y));
     this.entryGate.setVisible(inVision(this.entryGate.x, this.entryGate.y));
@@ -1220,6 +1438,8 @@ export class DungeonScene extends Phaser.Scene {
     this.leaving = true;
     this.choosing = false;
     GameState.resetContinueStreak();
+    // Torch spent + whetstone expires when leaving the Cave run
+    GameState.clearCraftBuffsOnLeaveCave();
     this.choiceRoot?.destroy(true);
     this.choiceRoot = undefined;
     this.prompt.destroy();

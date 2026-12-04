@@ -16,9 +16,12 @@ import {
   caravanPolicyLabel,
 } from "../systems/caravanArrival";
 import {
+  getMoonPhase,
   getTownPeriod,
+  setMoonPhaseOverride,
   setTownPeriodOverride,
   townPeriodLabel,
+  type MoonPhase,
   type TownPeriod,
 } from "../systems/townTime";
 
@@ -343,6 +346,77 @@ class DebugPanel {
       content.add(cell);
     });
     rowY += 52;
+
+    // WES-99 moon pin — outdoor Night wash Try Live
+    const moons: MoonPhase[] = ["new", "waxing", "full", "waning"];
+    const moonNow = getMoonPhase();
+    const mGap = 6;
+    const mW = (panelW - 24 - mGap * (moons.length - 1)) / moons.length;
+    moons.forEach((phase, i) => {
+      const cx = x + 12 + i * (mW + mGap) + mW / 2;
+      const on = phase === moonNow;
+      const cell = this.scene.add
+        .text(cx, rowY, phase, {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "11px",
+          color: "#fff8e7",
+          backgroundColor: on ? "#5a4820" : "#2a2218",
+          padding: { x: 4, y: 8 },
+        })
+        .setOrigin(0.5, 0)
+        .setScrollFactor(0)
+        .setInteractive({ useHandCursor: true });
+      cell.on("pointerup", () => {
+        if (wasDrag()) return;
+        setMoonPhaseOverride(phase);
+        this.flash(`Moon: ${phase}`);
+        this.closePanel();
+        const key = this.scene.scene.key;
+        // Restart Town/Forest so Night wash + watch rim pick up the moon
+        if (key === "Town" || key === "Interior") {
+          this.scene.time.delayedCall(80, () => {
+            this.scene.scene.start("Town", { skipHeal: true });
+          });
+          return;
+        }
+        if (key === "Forage") {
+          this.scene.time.delayedCall(80, () => {
+            this.scene.scene.restart();
+          });
+          return;
+        }
+        this.hooks.onRefresh?.();
+      });
+      content.add(cell);
+    });
+    rowY += 44;
+
+    addBtn("Craft: watch", 0x5a4828, () => {
+      GameState.debugGrantPocketWatch();
+      this.flash("Pocket watch granted");
+      this.hooks.onRefresh?.();
+      this.closePanel();
+    });
+    addBtn("Craft: torch", 0x5a3a20, () => {
+      GameState.debugGrantTorch();
+      this.flash("Torch ready for Cave");
+      this.hooks.onRefresh?.();
+      this.closePanel();
+    });
+    addBtn("Craft: wall kit×2", 0x4a3820, () => {
+      GameState.debugGrantWallLanternKits(2);
+      this.flash("Wall lantern kits +2");
+      this.hooks.onRefresh?.();
+      this.closePanel();
+    });
+    addBtn("Cave: clear lanterns", 0x3a2a18, () => {
+      GameState.debugClearWallLanterns();
+      this.flash("Wall lanterns cleared");
+      this.closePanel();
+      if (this.scene.scene.key === "Dungeon") {
+        this.scene.time.delayedCall(80, () => this.scene.scene.restart());
+      }
+    });
 
     addBtn("Reset first-run flags", 0x4a3a50, () => this.resetTutorial());
 
