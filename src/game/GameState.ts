@@ -86,12 +86,34 @@ import {
   stageFromProgress,
   type ConstructStage,
 } from "./systems/lureConstruction";
-import { forageCycleDeltaForSleep } from "./systems/townTime";
+import {
+  FORAGE_REGROW_CYCLES,
+  forageCycleDeltaForSleep,
+  getTownCycleIndex,
+} from "./systems/townTime";
 
 const SAVE_KEY = "western-city-builder-v1";
 
 /** Lure C: scaffold → constructing → finished landmark. */
 export type BuildPhase = "site" | "constructing" | "complete";
+
+/**
+ * Overnight Rest summary — morning report Board + finish detection.
+ * `buildToasts` stay the same stage/finish strings tickLureConstruction emits.
+ */
+export interface SleepAdvanceReport {
+  buildToasts: string[];
+  /** Short forage line, or null when the sleep did not age patches. */
+  forageLine: string | null;
+  /** How many full day-cycles forage harvest stamps aged. */
+  forageCycleDelta: number;
+  /** True when any lure/upgrade job finished during the skip. */
+  anyFinished: boolean;
+  /** True when any mid-build stage advanced (without a finish). */
+  anyStageAdvance: boolean;
+  /** Phone Board lines: builds first, then forage (empty if nothing moved). */
+  reportLines: string[];
+}
 
 export interface PlacedBuilding {
   id: number;
@@ -1280,28 +1302,82 @@ class GameStateStore {
    * - Ages forage harvest stamps by how many day-cycle indices that span
    *   crosses on the wall clock.
    *
-   * Period lighting stays on cycleAnchorMs (unchanged here). Returns tick toasts.
+   * Period lighting stays on cycleAnchorMs (unchanged here).
+   * Returns a structured overnight report for the morning Board.
    */
   applySleepTimeSkip(
     skippedMs: number,
     nowMs: number = Date.now(),
-  ): string[] {
+  ): SleepAdvanceReport {
+    let forageCycleDelta = 0;
+    let forageLine: string | null = null;
+
     if (skippedMs > 0) {
       for (const job of this.data.lure.jobs) {
         job.startedAtMs -= skippedMs;
         job.finishAtMs -= skippedMs;
       }
 
-      const cycleDelta = forageCycleDeltaForSleep(skippedMs, nowMs);
-      if (cycleDelta > 0) {
+      forageCycleDelta = forageCycleDeltaForSleep(skippedMs, nowMs);
+      if (forageCycleDelta > 0) {
+        const cycleNow = getTownCycleIndex(nowMs);
+        let newlyReady = 0;
         for (const id of Object.keys(this.data.forageHarvests)) {
-          this.data.forageHarvests[id]! -= cycleDelta;
+          const wasReady = this.isForageNodeReady(
+            id,
+            cycleNow,
+            FORAGE_REGROW_CYCLES,
+          );
+          this.data.forageHarvests[id]! -= forageCycleDelta;
+          const nowReady = this.isForageNodeReady(
+            id,
+            cycleNow,
+            FORAGE_REGROW_CYCLES,
+          );
+          if (!wasReady && nowReady) newlyReady += 1;
         }
+        const dayBit =
+          forageCycleDelta === 1
+            ? "Forest aged a day"
+            : `Forest aged ${forageCycleDelta} days`;
+        forageLine =
+          newlyReady > 0
+            ? `${dayBit} · ${newlyReady} patch${newlyReady === 1 ? "" : "es"} ready`
+            : dayBit;
       }
 
       this.save();
     }
-    return this.tickLureConstruction(nowMs);
+
+    const buildToasts = this.tickLureConstruction(nowMs);
+    const anyFinished = buildToasts.some((t) => this.isFinishToast(t));
+    const anyStageAdvance = buildToasts.some((t) => !this.isFinishToast(t));
+    const reportLines = [...buildToasts];
+    if (forageLine) reportLines.push(forageLine);
+
+    return {
+      buildToasts,
+      forageLine,
+      forageCycleDelta,
+      anyFinished,
+      anyStageAdvance,
+      reportLines,
+    };
+  }
+
+  /** Settled / open finish lines from lure + upgrade recipes. */
+  isFinishToast(toast: string): boolean {
+    return (
+      toast.includes("open") ||
+      toast.includes("moved in") ||
+      toast.includes("up —") ||
+      toast.includes("Neighbor settled") ||
+      toast.includes("porch") ||
+      toast.includes("sturdier") ||
+      toast.includes("hotter") ||
+      toast.includes("humming") ||
+      toast.includes("taller")
+    );
   }
 
   /** Debug / future combat: set a status label the campfire can clear. */

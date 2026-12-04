@@ -19,6 +19,7 @@ import {
   ROADS,
   getPlaceable,
   nextRotation,
+  type BuildingId,
   type PlaceableId,
   type Rotation,
 } from "../data/buildings";
@@ -421,17 +422,25 @@ export class BuildScene extends Phaser.Scene {
         this.editing?.kind === "building" && this.editing.id === p.id;
       if (selected && this.relocating) continue;
       const site = GameState.isConstructionSite(p);
+      const stakedOnly = GameState.buildingPhaseOf(p) === "site";
       const colors = resolveBuildingColors(p.buildingId, p.paintId);
       const bw = w * GRID - 3;
       const bh = h * GRID - 3;
-      // Sites: scaffold silhouette (no permanent name tag)
+      // Sites: ghost of finished landmark (stake beat). No permanent name tag.
       this.add
-        .rectangle(cx, cy, bw, bh, colors.wall, site ? 0.35 : 1)
+        .rectangle(
+          cx,
+          cy,
+          bw,
+          bh,
+          colors.wall,
+          site ? (stakedOnly ? 0.28 : 0.45) : 1,
+        )
         .setStrokeStyle(
           selected ? 3 : 2,
-          selected ? 0xffe08a : site ? 0xc4a574 : 0xf0d9b5,
+          selected ? 0xffe08a : site ? 0xe8a050 : 0xf0d9b5,
         );
-      if (!site) {
+      {
         const roofH = Math.max(5, Math.round(bh * 0.28));
         this.add.rectangle(
           cx,
@@ -439,17 +448,21 @@ export class BuildScene extends Phaser.Scene {
           bw - 2,
           roofH,
           colors.roof,
-          1,
+          site ? (stakedOnly ? 0.32 : 0.55) : 1,
         );
       }
       if (site) {
-        this.add
-          .text(cx, cy, "╳", {
-            fontSize: "14px",
-            color: "#c4a574",
-            fontFamily: "Trebuchet MS, sans-serif",
-          })
-          .setOrigin(0.5);
+        // Corner stakes — geometric markers, not letter tags
+        const hw = bw / 2 - 2;
+        const hh = bh / 2 - 2;
+        for (const [ox, oy] of [
+          [-hw, -hh],
+          [hw, -hh],
+          [-hw, hh],
+          [hw, hh],
+        ] as const) {
+          this.add.rectangle(cx + ox, cy + oy, 4, 4, 0xe8a050, 0.95);
+        }
       }
       if (p.rotation !== 0) {
         this.add
@@ -824,6 +837,24 @@ export class BuildScene extends Phaser.Scene {
       this.ghostGfx.fillRect(px + 1, py + 1, GRID - 2, GRID - 2);
       this.ghostGfx.lineStyle(2, stroke, 0.95);
       this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+    }
+
+    // Ops/dwelling site: ghost silhouette of the finished landmark inside the
+    // footprint so staking shows the reward shape (not only colored tiles).
+    if (sitePlace && !geomErr) {
+      const colors = resolveBuildingColors(def.id as BuildingId, undefined);
+      const gx0 = GRID_OX + this.ghostGx * GRID;
+      const gy0 = GRID_OY + this.ghostGy * GRID;
+      const fw = w * GRID;
+      const fh = h * GRID;
+      const pad = 4;
+      this.ghostGfx.fillStyle(colors.wall, 0.38);
+      this.ghostGfx.fillRect(gx0 + pad, gy0 + pad, fw - pad * 2, fh - pad * 2);
+      const roofH = Math.max(8, Math.round(fh * 0.34));
+      this.ghostGfx.fillStyle(colors.roof, 0.5);
+      this.ghostGfx.fillRect(gx0 + pad + 1, gy0 + pad, fw - pad * 2 - 2, roofH);
+      this.ghostGfx.lineStyle(2, 0xe8a050, 0.85);
+      this.ghostGfx.strokeRect(gx0 + pad - 1, gy0 + pad - 1, fw - pad * 2 + 2, fh - pad * 2 + 2);
     }
 
     this.status.setColor(statusColor);
