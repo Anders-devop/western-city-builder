@@ -361,6 +361,9 @@ class DebugPanel {
     addBtn("Rust: clear", 0x4a3020, () => this.clearRust());
     // D6 Wanted board — pin ore haul + seed canyon mats
     addBtn("Wanted: ready", 0x5a3a28, () => this.seedWanted());
+    // Immigrant wants v1 — barkeeper Well layout + porch lantern
+    addBtn("Want: complete", 0x3a4a2a, () => this.forceBarkeeperWant());
+    addBtn("Want: clear", 0x4a3028, () => this.clearBarkeeperWant());
     // D4g blueprint scraps — Floor 3 / all milestone unlocks
     addBtn("Blueprint: F3", 0x4a3a28, () => this.unlockBlueprint(false));
     addBtn("Blueprint: all", 0x3a4a28, () => this.unlockBlueprint(true));
@@ -465,6 +468,20 @@ class DebugPanel {
 
   private clearRust(): void {
     const msg = GameState.debugClearRust();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceBarkeeperWant(): void {
+    const msg = GameState.debugForceBarkeeperWantComplete();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private clearBarkeeperWant(): void {
+    const msg = GameState.debugClearBarkeeperWant();
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);
