@@ -389,6 +389,93 @@ export class BootScene extends Phaser.Scene {
 
     this.makeIconTextures();
     this.makeMaterialIconTextures();
+    this.makeCraftIconTextures();
+  }
+
+  /**
+   * Craft Board tile silhouettes (WES craft image tiles) — 40×40 forge icons.
+   * Read as the crafted thing on a phone tile; BootScene-generated shapes OK v1.
+   */
+  private makeCraftIconTextures(): void {
+    // Pocket watch — brass rim + face + hand
+    if (!this.textures.exists("icon-craft-pocket-watch")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0xc4a574, 1);
+      g.fillCircle(20, 20, 16);
+      g.fillStyle(0xe0c090, 1);
+      g.fillCircle(20, 20, 13);
+      g.fillStyle(0x2e2118, 1);
+      g.fillCircle(20, 20, 2);
+      g.fillRect(19, 8, 2, 12);
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRect(18, 4, 4, 3);
+      g.generateTexture("icon-craft-pocket-watch", 40, 40);
+      g.destroy();
+    }
+
+    // Torch — stick + warm flame
+    if (!this.textures.exists("icon-craft-torch")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x6b4428, 1);
+      g.fillRoundedRect(17, 16, 6, 20, 1);
+      g.fillStyle(0xe8a040, 1);
+      g.fillTriangle(20, 2, 10, 18, 30, 18);
+      g.fillStyle(0xffe080, 0.95);
+      g.fillCircle(20, 12, 5);
+      g.fillStyle(0xfff0c0, 0.9);
+      g.fillCircle(20, 9, 2.5);
+      g.generateTexture("icon-craft-torch", 40, 40);
+      g.destroy();
+    }
+
+    // Nail kit — small crate + three nails
+    if (!this.textures.exists("icon-craft-nail-kit")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRoundedRect(6, 18, 28, 16, 2);
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(6, 24, 28, 3);
+      g.fillStyle(0xa8b0b8, 1);
+      g.fillRect(11, 6, 3, 16);
+      g.fillRect(19, 4, 3, 18);
+      g.fillRect(27, 8, 3, 14);
+      g.fillStyle(0xd4a05a, 1);
+      g.fillTriangle(12.5, 4, 10, 8, 15, 8);
+      g.fillTriangle(20.5, 2, 18, 6, 23, 6);
+      g.fillTriangle(28.5, 6, 26, 10, 31, 10);
+      g.generateTexture("icon-craft-nail-kit", 40, 40);
+      g.destroy();
+    }
+
+    // Whetstone — stacked slate + brass edge
+    if (!this.textures.exists("icon-craft-whetstone")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x5a6068, 1);
+      g.fillRoundedRect(6, 14, 28, 16, 3);
+      g.fillStyle(0x7a848e, 1);
+      g.fillRoundedRect(8, 10, 24, 14, 2);
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRect(10, 12, 20, 3);
+      g.fillStyle(0x3a4048, 1);
+      g.fillRect(12, 20, 16, 2);
+      g.generateTexture("icon-craft-whetstone", 40, 40);
+      g.destroy();
+    }
+
+    // Wall lantern — bracket + warm lamp (matches Cave mount language)
+    if (!this.textures.exists("icon-craft-wall-lantern")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x4a3828, 1);
+      g.fillRect(16, 26, 8, 10);
+      g.fillStyle(0x2e2118, 1);
+      g.fillRect(12, 24, 16, 4);
+      g.fillStyle(0xe8a040, 1);
+      g.fillTriangle(20, 4, 10, 24, 30, 24);
+      g.fillStyle(0xffe080, 0.9);
+      g.fillCircle(20, 14, 4);
+      g.generateTexture("icon-craft-wall-lantern", 40, 40);
+      g.destroy();
+    }
   }
 
   /** Cave wall lantern bracket — lit warm flame / burned-out cold iron (WES-99). */

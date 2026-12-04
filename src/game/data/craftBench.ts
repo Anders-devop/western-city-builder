@@ -135,6 +135,30 @@ export function formatCraftCost(cost: Partial<Inventory>): string {
     .join(", ");
 }
 
+/** Dense tile chip: "4 scrap · 2 ore" (≥11px on phone). */
+export function formatCraftCostShort(cost: Partial<Inventory>): string {
+  return (Object.keys(cost) as MaterialId[])
+    .filter((k) => (cost[k] ?? 0) > 0)
+    .map((k) => `${cost[k]} ${MATERIALS[k].name.toLowerCase()}`)
+    .join(" · ");
+}
+
+/** BootScene texture key for a craft tile icon. */
+export function craftIconKey(id: CraftRecipeId): string {
+  switch (id) {
+    case "pocket_watch":
+      return "icon-craft-pocket-watch";
+    case "torch":
+      return "icon-craft-torch";
+    case "nail_kit":
+      return "icon-craft-nail-kit";
+    case "whetstone":
+      return "icon-craft-whetstone";
+    case "wall_lantern":
+      return "icon-craft-wall-lantern";
+  }
+}
+
 /** Cave main-view vision (tiles) when a torch is active for this run. */
 export const CAVE_TORCH_VISION_TILES = 3.6;
 /** Unlit Cave: tiny glint only (≤½ tile) — pitch black beyond. */
