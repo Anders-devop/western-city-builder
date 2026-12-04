@@ -98,8 +98,8 @@ class DebugPanel {
     this.open = true;
     const { width, height } = this.scene.scale;
     const panelW = Math.min(280, width - 24);
-    // Extra rows for Lure C cheats — keep readable on 390×780
-    const panelH = Math.min(560, height - 70);
+    // Extra rows for Lure C + D3 Rust cheats — keep readable on 390×780
+    const panelH = Math.min(620, height - 60);
     const x = (width - panelW) / 2;
     const y = 56;
 
@@ -245,6 +245,9 @@ class DebugPanel {
     addBtn("Lure: skip stage", 0x4a3a28, () => this.skipLureStage());
     addBtn("Lure: force finish", 0x3a4a28, () => this.forceLureFinish());
     addBtn("Lure: reset", 0x4a2a28, () => this.resetLure());
+    // D3 Regular — settle cabin / clear for passers-by checks
+    addBtn("Rust: settle", 0x5a4828, () => this.forceRust());
+    addBtn("Rust: clear", 0x4a3020, () => this.clearRust());
 
     addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
   }
@@ -272,6 +275,20 @@ class DebugPanel {
 
   private resetLure(): void {
     const msg = GameState.debugResetLure();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceRust(): void {
+    const msg = GameState.debugForceRustSettle();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private clearRust(): void {
+    const msg = GameState.debugClearRust();
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);

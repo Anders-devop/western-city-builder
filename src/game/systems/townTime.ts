@@ -178,6 +178,32 @@ export function residentIsIndoors(hasWorkplace: boolean): boolean {
 }
 
 /**
+ * D3 Regular: named citizen only after a finished home dwelling exists.
+ * Saloon alone is not enough — until then Saloon only gets passers-by.
+ */
+export function regularIsSettled(hasHome: boolean): boolean {
+  return hasHome;
+}
+
+/**
+ * Rust schedule: Day near home porch; Eve+Night at Saloon hangout.
+ * Needs both home + Saloon finished — hangout is workplace, not the cabin.
+ */
+export function regularIsIndoors(hasHome: boolean, hasSaloon: boolean): boolean {
+  if (!regularIsSettled(hasHome) || !hasSaloon) return false;
+  const p = getTownPeriod();
+  return p === "evening" || p === "night";
+}
+
+/**
+ * Generic resident clock: Day outdoors at dayAnchor; Eve+Night at hangout.
+ * Barkeeper: dayAnchor = hangout = Saloon. Rust: dayAnchor = Cabin, hangout = Saloon.
+ */
+export function residentScheduleIndoors(hasHangout: boolean): boolean {
+  return residentIsIndoors(hasHangout);
+}
+
+/**
  * Matte Saloon Board look for strip + wash.
  * Hexes match Theme (inkMuted / accent / danger / panel / bg) — kept here
  * so this module stays Phaser-free.

@@ -1,7 +1,7 @@
 /**
  * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
  * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
- * Enterable buildings (Mae's hut, Saloon, Stash) open a stub Interior scene.
+ * Enterable buildings (Mae's hut, Saloon, Stash, Rust's cabin) open Interior.
  *
  * Buildings block walking (so roads matter) — except the campfire, which is a
  * walkable rest pad once the player builds it. A at the fire opens Sleep until
@@ -12,7 +12,7 @@
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
-import { BARKEEPER_LURE, lureById } from "../data/lureRecipes";
+import { BARKEEPER_LURE, RUST_LURE, lureById } from "../data/lureRecipes";
 import { isEnterable } from "../data/interiors";
 import { MAP_H, MAP_W, TILE, footprintTiles } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
@@ -39,6 +39,7 @@ import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
+import { RustDialogue } from "../ui/RustDialogue";
 import { Theme } from "../ui/theme";
 
 /** Natural light pool used to punch holes in the night/evening wash. */
@@ -67,8 +68,9 @@ export class TownScene extends Phaser.Scene {
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private dialogue!: NpcDialogue;
   private restMenu!: RestMenu;
+  private rustDialogue!: RustDialogue;
   private mae!: TownNpc;
-  /** Settled workplace residents (barkeeper, …) with Mae-parity routines. */
+  /** Settled residents (barkeeper porch / Rust cabin) with Mae-parity routines. */
   private residents: TownResident[] = [];
   /** Worker silhouettes while a site is under construction. */
   private builders: Phaser.GameObjects.Image[] = [];
@@ -227,6 +229,7 @@ export class TownScene extends Phaser.Scene {
     this.prompt = new InteractPrompt(this);
     this.dialogue = new NpcDialogue(this);
     this.restMenu = new RestMenu(this);
+    this.rustDialogue = new RustDialogue(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Snap first when coming back from an interior so the view doesn't ease
@@ -311,16 +314,32 @@ export class TownScene extends Phaser.Scene {
   private spawnSettledResidents(): void {
     this.residents = [];
     for (const recipe of GameState.settledResidentRecipes()) {
-      // Barkeeper first; other roles inherit the same period table later
-      if (recipe.id !== BARKEEPER_LURE.id) continue;
-      this.residents.push(
-        new TownResident(this, {
-          recipeId: recipe.id,
-          workplaceId: recipe.builds,
-          textureKey: "npc-builder",
-          tint: 0xc4a070,
-        }),
-      );
+      if (recipe.id === BARKEEPER_LURE.id) {
+        this.residents.push(
+          new TownResident(this, {
+            recipeId: recipe.id,
+            dayAnchorId: "saloon",
+            hangoutId: "saloon",
+            textureKey: "npc-builder",
+            tint: 0xc4a070,
+          }),
+        );
+        continue;
+      }
+      // D3 Regular: only after cabin home — day porch, Eve/Night Saloon hangout
+      if (recipe.id === RUST_LURE.id && GameState.isRustSettled()) {
+        this.residents.push(
+          new TownResident(this, {
+            recipeId: recipe.id,
+            dayAnchorId: "rusts_cabin",
+            hangoutId: "saloon",
+            // Spec: porch / ≤1 tile wander — keep him by the cabin
+            wanderRadius: 1,
+            textureKey: "npc-rust",
+            tint: 0xb89060,
+          }),
+        );
+      }
     }
   }
 
@@ -357,7 +376,11 @@ export class TownScene extends Phaser.Scene {
    * Progress keeps going while the player is away (finish toast on return).
    */
   private syncLureConstruction(fromEnter: boolean): void {
-    if (this.dialogue.isOpen() || this.restMenu.isOpen()) {
+    if (
+      this.dialogue.isOpen() ||
+      this.restMenu.isOpen() ||
+      this.rustDialogue.isOpen()
+    ) {
       this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
       return;
     }
@@ -377,7 +400,16 @@ export class TownScene extends Phaser.Scene {
 
     const toasts = GameState.tickLureConstruction();
     for (const t of toasts) this.hud.flash(t);
-    if (toasts.some((t) => t.includes("open") || t.includes("moved in") || t.includes("up —"))) {
+    if (
+      toasts.some(
+        (t) =>
+          t.includes("open") ||
+          t.includes("moved in") ||
+          t.includes("up —") ||
+          t.includes("Neighbor settled") ||
+          t.includes("porch"),
+      )
+    ) {
       this.time.delayedCall(800, () => this.reloadTownPreservePos());
       return;
     }
@@ -391,6 +423,7 @@ export class TownScene extends Phaser.Scene {
     this.controls.destroy();
     this.dialogue.destroy();
     this.restMenu.destroy();
+    this.rustDialogue.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
@@ -446,7 +479,13 @@ export class TownScene extends Phaser.Scene {
       this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
       return;
     }
-    if (this.restMenu.isOpen() || this.dialogue.isOpen()) return;
+    if (
+      this.restMenu.isOpen() ||
+      this.dialogue.isOpen() ||
+      this.rustDialogue.isOpen()
+    ) {
+      return;
+    }
     this.prompt.hide();
     this.restMenu.show((result) => {
       if (result === "cancel") return;
@@ -838,7 +877,10 @@ export class TownScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    const menuOpen = this.dialogue.isOpen() || this.restMenu.isOpen();
+    const menuOpen =
+      this.dialogue.isOpen() ||
+      this.restMenu.isOpen() ||
+      this.rustDialogue.isOpen();
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
@@ -898,14 +940,16 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    // Outdoor residents (barkeeper Day porch) before Mae
-    const nearResident = this.residents.find((r) =>
-      r.isNear(this.player.x, this.player.y),
+    // Barkeeper porch before Mae; Mae beats Rust if both overlap (prefs)
+    const nearBarkeeper = this.residents.find(
+      (r) =>
+        r.recipeId === BARKEEPER_LURE.id &&
+        r.isNear(this.player.x, this.player.y),
     );
-    if (nearResident) {
-      this.prompt.showAt(nearResident.sprite.x, nearResident.sprite.y, -42);
+    if (nearBarkeeper) {
+      this.prompt.showAt(nearBarkeeper.sprite.x, nearBarkeeper.sprite.y, -42);
       if (this.controls.consumeAction()) {
-        this.talkToResident(nearResident);
+        this.talkToResident(nearBarkeeper);
       }
       return;
     }
@@ -915,6 +959,19 @@ export class TownScene extends Phaser.Scene {
       this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
+      }
+      return;
+    }
+
+    const nearRust = this.residents.find(
+      (r) =>
+        r.recipeId === RUST_LURE.id &&
+        r.isNear(this.player.x, this.player.y),
+    );
+    if (nearRust) {
+      this.prompt.showAt(nearRust.sprite.x, nearRust.sprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.talkToResident(nearRust);
       }
       return;
     }
@@ -936,6 +993,13 @@ export class TownScene extends Phaser.Scene {
   private talkToResident(resident: TownResident): void {
     const recipe = lureById(resident.recipeId);
     const name = recipe?.specialistName ?? "Neighbor";
+    if (resident.recipeId === RUST_LURE.id) {
+      this.prompt.hide();
+      this.rustDialogue.show(() => {
+        /* Board only — never Build */
+      });
+      return;
+    }
     if (resident.recipeId === BARKEEPER_LURE.id) {
       this.hud.flash(`${name}: Porch is open — belly up inside come evening.`);
     } else {
@@ -966,6 +1030,7 @@ export class TownScene extends Phaser.Scene {
     this.controls.destroy();
     this.dialogue.destroy();
     this.restMenu.destroy();
+    this.rustDialogue.destroy();
     this.scene.start("Interior", {
       buildingId,
       returnX: this.player.x,
@@ -988,6 +1053,7 @@ export class TownScene extends Phaser.Scene {
         this.controls.destroy();
         this.dialogue.destroy();
         this.restMenu.destroy();
+        this.rustDialogue.destroy();
         this.scene.start("Build");
       }
     });
@@ -998,6 +1064,7 @@ export class TownScene extends Phaser.Scene {
     this.controls.destroy();
     this.dialogue.destroy();
     this.restMenu.destroy();
+    this.rustDialogue.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
   }

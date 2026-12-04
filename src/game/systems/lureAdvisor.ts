@@ -142,7 +142,9 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
     matsMet;
 
   const stillShort = settled
-    ? `They're settled in — the ${bName}'s open for business.`
+    ? recipe.id === "lure_rust"
+      ? "Rust has a roof — you'll find him on the porch by day, Saloon come evening."
+      : `They're settled in — the ${bName}'s open for business.`
     : phase === "constructing"
       ? `They're raising the ${bName} now — hang around and watch.`
       : pickStillShort(recipe, {
@@ -152,7 +154,6 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
           matsMet,
           inv,
         });
-
   return { recipe, rows, ready, settled, stillShort, site };
 }
 

@@ -332,6 +332,53 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
+    // D3 Regular — wider hat brim + vest (panelRaised body, accent hat band)
+    if (!this.textures.exists("npc-rust")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Wider brim
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillEllipse(16, 8, 26, 7);
+      // Crown
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRoundedRect(10, 2, 12, 8, 2);
+      // Accent hat band
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRect(10, 8, 12, 2);
+      // Head
+      g.fillStyle(0xc4a574, 1);
+      g.fillCircle(16, 14, 5);
+      // Vest (panelRaised)
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillRoundedRect(8, 18, 16, 12, 2);
+      // Shirt peek
+      g.fillStyle(0x8a6a48, 1);
+      g.fillRect(14, 19, 4, 8);
+      // Legs
+      g.fillStyle(0x2a1c12, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-rust", 32, 32);
+      g.destroy();
+    }
+
+    // Anonymous passer-by — muted silhouette, no nameplate art
+    if (!this.textures.exists("npc-passer")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x4a3a2a, 1);
+      g.fillEllipse(16, 8, 18, 5);
+      g.fillStyle(0x5a4a38, 1);
+      g.fillRoundedRect(11, 3, 10, 7, 2);
+      g.fillStyle(0xa89070, 1);
+      g.fillCircle(16, 14, 4);
+      g.fillStyle(0x4a3a2c, 1);
+      g.fillRoundedRect(10, 18, 12, 11, 2);
+      g.fillStyle(0x2e2118, 1);
+      g.fillRect(12, 29, 3, 3);
+      g.fillRect(17, 29, 3, 3);
+      g.generateTexture("npc-passer", 32, 32);
+      g.destroy();
+    }
+
     if (!this.textures.exists("sign-wood")) {
       const g = this.make.graphics({ x: 0, y: 0 });
       // Post

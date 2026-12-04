@@ -24,13 +24,18 @@ export interface InteriorDef {
   props: InteriorProp[];
 }
 
-/** First-pass enterable set: Mae's hut + two starter buildings. */
-export type EnterableBuildingId = "maes_hut" | "saloon" | "stash";
+/** Enterable set: Mae's hut, Saloon, Stash, Rust's cabin. */
+export type EnterableBuildingId =
+  | "maes_hut"
+  | "saloon"
+  | "stash"
+  | "rusts_cabin";
 
 export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "maes_hut",
   "saloon",
   "stash",
+  "rusts_cabin",
 ];
 
 export function isEnterable(buildingId: BuildingId): buildingId is EnterableBuildingId {
@@ -71,6 +76,16 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     props: [
       { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820 },
       { gx: 6, gy: 5, label: "Barrel", color: 0x6b542e },
+    ],
+  },
+  rusts_cabin: {
+    buildingId: "rusts_cabin",
+    title: "Rust's Cabin",
+    blurb: "A cot, a table, and canyon dust on the sill.",
+    floorColor: 0x5a4228,
+    props: [
+      { gx: 2, gy: 4, label: "Cot", color: 0x4a3420 },
+      { gx: 6, gy: 5, label: "Table", color: 0x6b4a2e },
     ],
   },
 };

@@ -21,6 +21,7 @@ import {
 import {
   ACTIVE_LURES,
   BARKEEPER_LURE,
+  RUST_LURE,
   isLureSiteBuilding,
   lureById,
   sitePlacementRecipe,
@@ -93,6 +94,12 @@ export interface LureSave {
   /** Recipe ids whose specialist has settled (e.g. lure_barkeeper). */
   settledSpecialists: string[];
   jobs: LureConstructionJob[];
+}
+
+/** Soft NPC meet flags — no permanent world labels. */
+export interface NpcFlags {
+  metRust: boolean;
+  sawRustToast: boolean;
 }
 
 export interface PlacedRoad {
@@ -174,6 +181,8 @@ export interface SaveData {
   destroyedDens: string[];
   /** Lure C site → resident finish progress. */
   lure: LureSave;
+  /** Optional meet / toast flags (absent on older saves → false). */
+  npcs: NpcFlags;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -206,6 +215,13 @@ function defaultLure(): LureSave {
   return {
     settledSpecialists: [],
     jobs: [],
+  };
+}
+
+function defaultNpcs(): NpcFlags {
+  return {
+    metRust: false,
+    sawRustToast: false,
   };
 }
 
@@ -319,6 +335,17 @@ function defaultSave(): SaveData {
     forageHarvests: {},
     destroyedDens: [],
     lure: defaultLure(),
+    npcs: defaultNpcs(),
+  };
+}
+
+function normalizeNpcs(raw: unknown): NpcFlags {
+  const base = defaultNpcs();
+  if (!raw || typeof raw !== "object") return base;
+  const n = raw as Partial<NpcFlags>;
+  return {
+    metRust: !!n.metRust,
+    sawRustToast: !!n.sawRustToast,
   };
 }
 
@@ -464,6 +491,7 @@ class GameStateStore {
           (v2 as SaveData & { destroyedDens?: unknown }).destroyedDens,
         ),
         lure: normalizeLure((v2 as SaveData & { lure?: Partial<LureSave> }).lure),
+        npcs: normalizeNpcs((v2 as SaveData & { npcs?: unknown }).npcs),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -677,6 +705,41 @@ class GameStateStore {
     this.data.lure.settledSpecialists.push(recipeId);
   }
 
+  /** D3: Rust is a named Regular only after his cabin + Saloon are finished. */
+  isRustSettled(): boolean {
+    if (!this.isSpecialistSettled(RUST_LURE.id)) return false;
+    const cabin = this.data.placements.find(
+      (p) => p.buildingId === "rusts_cabin",
+    );
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    return (
+      !!cabin &&
+      (cabin.phase ?? "complete") === "complete" &&
+      !!saloon &&
+      (saloon.phase ?? "complete") === "complete"
+    );
+  }
+
+  /** Finished Saloon landmark (passers-by gate). */
+  hasFinishedSaloon(): boolean {
+    return this.completedBuildings().includes("saloon");
+  }
+
+  markMetRust(): void {
+    if (this.data.npcs.metRust) return;
+    this.data.npcs.metRust = true;
+    this.save();
+  }
+
+  /** One-shot settle toast so we don't spam after reload. */
+  consumeRustSettleToast(): boolean {
+    if (this.data.npcs.sawRustToast) return false;
+    if (!this.isRustSettled()) return false;
+    this.data.npcs.sawRustToast = true;
+    this.save();
+    return true;
+  }
+
   hasBenefit(benefit: BenefitId): boolean {
     return this.completedBuildings().some(
       (id) => BUILDINGS[id].benefit === benefit,
@@ -693,12 +756,13 @@ class GameStateStore {
     return effectiveRecipe(def, this.hasBenefit("tradeDiscount"));
   }
 
-  /** Inventory soft cap — stash + Mae's hut add room */
+  /** Inventory soft cap — stash + Mae's hut + settled dwellings add room */
   inventoryCap(): number {
     const base = 40;
     const bonus = this.hasBenefit("stashBonus") ? 20 : 0;
     const hut = this.hasBenefit("foremanHome") ? 5 : 0;
-    return base + bonus + hut;
+    const cabin = this.hasBenefit("dwellingHome") ? 3 : 0;
+    return base + bonus + hut + cabin;
   }
 
   totalItems(): number {
@@ -1025,6 +1089,10 @@ class GameStateStore {
     site.phase = "complete";
     delete site.constructStage;
     this.markSpecialistSettled(recipe.id);
+    if (recipe.id === RUST_LURE.id) {
+      // Allow the one-shot settle toast on next Town flash path
+      this.data.npcs.sawRustToast = false;
+    }
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
   }
@@ -1158,10 +1226,93 @@ class GameStateStore {
       (p) => !isLureSiteBuilding(p.buildingId),
     );
     this.data.lure = defaultLure();
+    this.data.npcs = defaultNpcs();
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
     return "Lure reset — ops buildings cleared.";
+  }
+
+  /**
+   * DEBUG: finish Saloon + plant/finish Rust cabin so the Regular spawns.
+   * Leaves Campfire/Stash/Well if missing.
+   */
+  debugForceRustSettle(): string {
+    // Ensure civic + Saloon complete first
+    const forceReady = this.debugForceLureReady();
+    void forceReady;
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon && (saloon.phase ?? "complete") !== "complete") {
+      const err = this.beginLureConstruction(BARKEEPER_LURE);
+      if (!err) {
+        this.finishLureJob(saloon, BARKEEPER_LURE);
+        this.data.lure.jobs = this.data.lure.jobs.filter(
+          (j) => j.placementId !== saloon.id,
+        );
+      } else {
+        // Mats / gates already seeded by force ready — finish if still site
+        saloon.phase = "complete";
+        delete saloon.constructStage;
+        this.markSpecialistSettled(BARKEEPER_LURE.id);
+      }
+    }
+
+    let cabin = this.data.placements.find((p) => p.buildingId === "rusts_cabin");
+    if (!cabin) {
+      const candidates = [
+        { gx: 3, gy: 5 },
+        { gx: 7, gy: 4 },
+        { gx: 2, gy: 6 },
+        { gx: 8, gy: 3 },
+        { gx: 4, gy: 6 },
+      ];
+      const open = candidates.find(
+        (c) => this.canPlace("rusts_cabin", c.gx, c.gy) === null,
+      );
+      if (!open) return "No free tile for Rust's cabin.";
+      cabin = {
+        id: this.data.nextPlacementId++,
+        buildingId: "rusts_cabin",
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "site",
+      };
+      this.data.placements.push(cabin);
+    }
+
+    if ((cabin.phase ?? "complete") !== "complete") {
+      cabin.phase = "complete";
+      delete cabin.constructStage;
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== cabin!.id,
+      );
+      this.markSpecialistSettled(RUST_LURE.id);
+      this.data.npcs.sawRustToast = false;
+    }
+
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return RUST_LURE.settledToast;
+  }
+
+  /** DEBUG: remove Rust cabin + unsettled Regular (keep Saloon). */
+  debugClearRust(): string {
+    this.data.placements = this.data.placements.filter(
+      (p) => p.buildingId !== "rusts_cabin",
+    );
+    this.data.lure.settledSpecialists =
+      this.data.lure.settledSpecialists.filter((id) => id !== RUST_LURE.id);
+    this.data.lure.jobs = this.data.lure.jobs.filter(
+      (j) => j.recipeId !== RUST_LURE.id,
+    );
+    this.data.npcs = defaultNpcs();
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Rust cleared — Saloon passers-by only.";
   }
 
   /** Active construction job for a placement, if any. */

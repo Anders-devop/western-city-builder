@@ -2,6 +2,7 @@
  * Stub indoor room for enterable town buildings.
  * Walk around a few props, press A at the OUT door to return to Dustwell.
  * Mae's hut: evenings/nights she is here (talk / Build); daytime the room is empty.
+ * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
  */
 
 import Phaser from "phaser";
@@ -12,10 +13,12 @@ import { Player } from "../entities/Player";
 import { buildAdvice } from "../systems/buildAdvisor";
 import { BARKEEPER_LURE } from "../data/lureRecipes";
 import {
+  getTownPeriod,
   getTownPeriodLook,
   interiorWashAlpha,
   maeIsIndoors,
   PERIOD_OVERLAY_DEPTH,
+  regularIsIndoors,
   residentIsIndoors,
   TOWN_PERIOD_TRANSITION_MS,
   townPeriodLabel,
@@ -25,6 +28,7 @@ import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import { RustDialogue } from "../ui/RustDialogue";
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
 const MAP_W = 9;
@@ -47,6 +51,7 @@ export class InteriorScene extends Phaser.Scene {
   private hud!: Hud;
   private prompt!: InteractPrompt;
   private dialogue!: NpcDialogue;
+  private rustDialogue!: RustDialogue;
   private exitZone!: Phaser.Physics.Arcade.Image;
   private buildingId!: BuildingId;
   private returnX = 0;
@@ -56,6 +61,9 @@ export class InteriorScene extends Phaser.Scene {
   private maePresent = false;
   private barkeeperSprite: Phaser.GameObjects.Image | null = null;
   private barkeeperPresent = false;
+  private rustSprite: Phaser.GameObjects.Image | null = null;
+  private rustPresent = false;
+  private passerSprites: Phaser.GameObjects.Image[] = [];
   /**
    * D5: dual wash layers for true cross-fade (no color-snap flash).
    * Half outdoor strength so rooms stay readable.
@@ -79,6 +87,9 @@ export class InteriorScene extends Phaser.Scene {
     this.maePresent = false;
     this.barkeeperSprite = null;
     this.barkeeperPresent = false;
+    this.rustSprite = null;
+    this.rustPresent = false;
+    this.passerSprites = [];
   }
 
   create(): void {
@@ -178,6 +189,38 @@ export class InteriorScene extends Phaser.Scene {
         .setDepth(8);
     }
 
+    // D3 Regular: Eve+Night at Saloon bar only after cabin home exists
+    const rustHome = GameState.isRustSettled();
+    this.rustPresent =
+      this.buildingId === "saloon" &&
+      rustHome &&
+      regularIsIndoors(true, true);
+    if (this.rustPresent) {
+      // Bar stool — slightly right of barkeeper so both read
+      const rx = ox + 3.6 * TILE + TILE / 2;
+      const ry = 4.6 * TILE + TILE / 2;
+      this.rustSprite = this.add
+        .image(rx, ry, "npc-rust")
+        .setDisplaySize(40, 44)
+        .setTint(0xb89060)
+        .setDepth(8)
+        .setAlpha(0);
+      this.tweens.add({
+        targets: this.rustSprite,
+        alpha: 1,
+        duration: 450,
+        ease: "Sine.easeOut",
+      });
+    }
+
+    // Passers-by: Saloon Eve/Night while no Regular home (and rare after)
+    if (this.buildingId === "saloon") {
+      this.spawnPassersBy(ox);
+    }
+
+    // Rust cabin: Eve/Night he's at Saloon — room stays empty (no sprite)
+    // Day: optional empty / out for air — also no indoor sprite (he's outdoors)
+
     this.player = new Player(
       this,
       ox + doorGx * TILE + TILE / 2,
@@ -191,6 +234,7 @@ export class InteriorScene extends Phaser.Scene {
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
     this.dialogue = new NpcDialogue(this);
+    this.rustDialogue = new RustDialogue(this);
 
     // D5: soft indoor wash under HUD/stick (no sky strip indoors)
     const makeWash = () =>
@@ -214,6 +258,8 @@ export class InteriorScene extends Phaser.Scene {
         this.hud.flash(`Mae is home · ${townPeriodLabel()}`);
       } else if (this.buildingId === "maes_hut" && !maeIsIndoors(true)) {
         this.hud.flash("Mae is out — evening or night.");
+      } else if (this.rustPresent) {
+        this.hud.flash(`Rust at the bar · ${townPeriodLabel()}`);
       } else if (this.barkeeperPresent) {
         this.hud.flash(`Barkeeper's behind the bar · ${townPeriodLabel()}`);
       } else if (
@@ -222,8 +268,60 @@ export class InteriorScene extends Phaser.Scene {
         !residentIsIndoors(true)
       ) {
         this.hud.flash("Barkeeper's out on the porch — come evening.");
+      } else if (this.buildingId === "rusts_cabin" && GameState.isRustSettled()) {
+        this.hud.flash(
+          regularIsIndoors(true, true)
+            ? "Rust is at the Saloon — evening stories."
+            : "Rust is out for air.",
+        );
+      } else if (this.passerSprites.length > 0) {
+        this.hud.flash("Passing trade at the bar…");
       }
     });
+  }
+
+  /**
+   * Anonymous silhouettes — no nameplates. Pre-home: 1–2 Eve/Night.
+   * After Rust settles: occasional single passer so the room stays busy.
+   */
+  private spawnPassersBy(ox: number): void {
+    const period = getTownPeriod();
+    if (period !== "evening" && period !== "night") return;
+    if (!GameState.hasFinishedSaloon()) return;
+
+    const rustHome = GameState.isRustSettled();
+    let count = 0;
+    if (!rustHome) {
+      count = 1 + (Math.random() < 0.55 ? 1 : 0);
+    } else {
+      // Rare after settle — keep Saloon feeling busy without reading as Rust
+      count = Math.random() < 0.35 ? 1 : 0;
+    }
+    if (count <= 0) return;
+
+    const seats: Array<{ gx: number; gy: number }> = [
+      { gx: 5.2, gy: 4.4 },
+      { gx: 6.4, gy: 5.2 },
+    ];
+    for (let i = 0; i < count; i++) {
+      const seat = seats[i]!;
+      const px = ox + seat.gx * TILE + TILE / 2;
+      const py = seat.gy * TILE + TILE / 2;
+      const sprite = this.add
+        .image(px, py, "npc-passer")
+        .setDisplaySize(36, 40)
+        .setTint(i === 0 ? 0x8a7060 : 0x6a5a4a)
+        .setDepth(7)
+        .setAlpha(0);
+      this.tweens.add({
+        targets: sprite,
+        alpha: 0.92,
+        duration: 520,
+        delay: 80 * i,
+        ease: "Sine.easeOut",
+      });
+      this.passerSprites.push(sprite);
+    }
   }
 
   /** Half-strength outdoor wash so evening/night reads without muddying the room. */
@@ -309,10 +407,21 @@ export class InteriorScene extends Phaser.Scene {
     return d < 56;
   }
 
+  private isNearRust(): boolean {
+    if (!this.rustPresent || !this.rustSprite) return false;
+    const d = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.rustSprite.x,
+      this.rustSprite.y,
+    );
+    return d < 56;
+  }
+
   update(): void {
     this.refreshPeriodWash();
 
-    const talking = this.dialogue.isOpen();
+    const talking = this.dialogue.isOpen() || this.rustDialogue.isOpen();
     if (talking) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
       this.hud.refresh();
@@ -335,6 +444,18 @@ export class InteriorScene extends Phaser.Scene {
       this.prompt.showAt(this.maeSprite.x, this.maeSprite.y, -42);
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
+      }
+      return;
+    }
+
+    // Rust at the bar (indoors Saloon) — named Regular Board, never Build
+    if (this.isNearRust() && this.rustSprite) {
+      this.prompt.showAt(this.rustSprite.x, this.rustSprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.prompt.hide();
+        this.rustDialogue.show(() => {
+          /* close only */
+        });
       }
       return;
     }
@@ -379,6 +500,7 @@ export class InteriorScene extends Phaser.Scene {
         this.prompt.destroy();
         this.controls.destroy();
         this.dialogue.destroy();
+        this.rustDialogue.destroy();
         this.scene.start("Build");
       }
     });
@@ -388,6 +510,7 @@ export class InteriorScene extends Phaser.Scene {
     this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
+    this.rustDialogue.destroy();
     this.scene.start("Town", {
       spawnX: this.returnX,
       spawnY: this.returnY,
