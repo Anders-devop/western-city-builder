@@ -4,6 +4,9 @@
  *
  * D1 Saloon Board chrome: wood panel + Display nameplate; keeps lure board,
  * emphasize/muted states, and up to 5 choice rows.
+ *
+ * Lure checklist paginates one specialist per page so Barkeeper + Smith +
+ * Trader + Rust fit the 390×780 body without overflowing Board chrome.
  */
 
 import Phaser from "phaser";
@@ -11,7 +14,7 @@ import { BUILDINGS, effectiveRecipe } from "../data/buildings";
 import { canAfford } from "../data/materials";
 import type { BuildAdvice } from "../systems/buildAdvisor";
 import {
-  formatLureBoardBody,
+  formatLureBoardPage,
   lureTalkUnlocked,
 } from "../systems/lureAdvisor";
 import { GameState } from "../GameState";
@@ -36,30 +39,43 @@ interface MenuOption {
 
 /** Greeting needs lure + yard + goodbye — keep at least 5 slots. */
 const MAX_CHOICES = 5;
+/** Vertical spacing between choice rows. */
+const OPTION_ROW_H = 40;
+/** Half-height pad so clipped body never sits under a choice background. */
+const BODY_OPTION_GAP = 28;
 
 export class NpcDialogue {
   private root: Phaser.GameObjects.Container;
   private body!: Phaser.GameObjects.Text;
+  private bodyMaskGfx: Phaser.GameObjects.Graphics | null = null;
   private optionTexts: Phaser.GameObjects.Text[] = [];
   private open = false;
   private advice: BuildAdvice | null = null;
   private onDone: ((result: NpcDialogueResult) => void) | null = null;
+  /** Active lure checklist page (one specialist). */
+  private lurePageIndex = 0;
 
   private readonly panelW: number;
   private readonly panelH: number;
   private readonly cx: number;
   private readonly cy: number;
   private readonly optionsTop: number;
+  private readonly panelX: number;
+  private readonly panelY: number;
+  private readonly bodyTop: number;
 
   constructor(scene: Phaser.Scene) {
     const { width, height } = scene.scale;
     const depth = 1100;
     this.panelW = Math.min(width - SCREEN_MARGIN * 2, 340);
-    // Tall enough for lure checklist on 390×780
-    this.panelH = Math.min(420, height - 200);
+    // Tall enough for one lure checklist (wrapped mat lines) on 390×780
+    this.panelH = Math.min(460, height - 160);
     this.cx = width / 2;
     this.cy = Math.min(height * 0.38, height - this.panelH / 2 - 100);
     this.optionsTop = this.cy + this.panelH / 2 - 48;
+    this.panelX = this.cx - this.panelW / 2;
+    this.panelY = this.cy - this.panelH / 2;
+    this.bodyTop = this.panelY + BOARD_HEADER_H + 10;
 
     this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
     this.root.setVisible(false);
@@ -72,11 +88,9 @@ export class NpcDialogue {
       /* swallow */
     });
 
-    const panelX = this.cx - this.panelW / 2;
-    const panelY = this.cy - this.panelH / 2;
     const chrome = drawBoardChrome(scene, {
-      x: panelX,
-      y: panelY,
+      x: this.panelX,
+      y: this.panelY,
       width: this.panelW,
       height: this.panelH,
       depth: 0,
@@ -93,7 +107,7 @@ export class NpcDialogue {
       .setScrollFactor(0);
 
     const title = scene.add
-      .text(panelX + 14, panelY + 7, "MAE", {
+      .text(this.panelX + 14, this.panelY + 7, "MAE", {
         fontFamily: Fonts.display,
         fontSize: "16px",
         color: Theme.ink,
@@ -102,7 +116,7 @@ export class NpcDialogue {
       .setScrollFactor(0);
 
     this.body = scene.add
-      .text(panelX + 14, panelY + BOARD_HEADER_H + 10, "", {
+      .text(this.panelX + 14, this.bodyTop, "", {
         fontFamily: Fonts.body,
         fontSize: "13px",
         color: Theme.ink,
@@ -111,6 +125,12 @@ export class NpcDialogue {
       })
       .setOrigin(0, 0)
       .setScrollFactor(0);
+
+    // Clip body so long text never paints over choices / chrome nails
+    this.bodyMaskGfx = scene.make.graphics({ x: 0, y: 0 });
+    this.bodyMaskGfx.setScrollFactor(0);
+    this.applyBodyClip(MAX_CHOICES);
+    this.body.setMask(this.bodyMaskGfx.createGeometryMask());
 
     this.root.add([dim, chrome, panelHit, title, this.body]);
 
@@ -135,6 +155,23 @@ export class NpcDialogue {
     }
   }
 
+  /** Geometry mask height tracks how many choice rows are about to show. */
+  private applyBodyClip(optionCount: number): void {
+    if (!this.bodyMaskGfx) return;
+    const rows = Math.max(1, Math.min(optionCount, MAX_CHOICES));
+    const firstOptY = this.optionsTop - (rows - 1) * OPTION_ROW_H;
+    const clipBottom = firstOptY - BODY_OPTION_GAP;
+    const clipH = Math.max(40, clipBottom - this.bodyTop);
+    this.bodyMaskGfx.clear();
+    this.bodyMaskGfx.fillStyle(0xffffff, 1);
+    this.bodyMaskGfx.fillRect(
+      this.panelX + 8,
+      this.bodyTop,
+      this.panelW - 16,
+      clipH,
+    );
+  }
+
   isOpen(): boolean {
     return this.open;
   }
@@ -143,6 +180,7 @@ export class NpcDialogue {
     this.advice = advice;
     this.onDone = onDone;
     this.open = true;
+    this.lurePageIndex = 0;
     this.root.setVisible(true);
     this.showGreeting();
   }
@@ -156,6 +194,9 @@ export class NpcDialogue {
   }
 
   destroy(): void {
+    this.body.clearMask(true);
+    this.bodyMaskGfx?.destroy();
+    this.bodyMaskGfx = null;
     this.root.destroy(true);
   }
 
@@ -276,10 +317,24 @@ export class NpcDialogue {
     this.setOptions(opts);
   }
 
-  /** Lure C checklist — open ops recipes + still-short lines. */
-  private showLureBoard(): void {
-    this.body.setText(formatLureBoardBody());
-    this.setOptions([
+  /**
+   * Lure C checklist — one specialist page.
+   * Circular "Next — Name" only (no Prev) so 4 choice rows leave room for
+   * Barkeeper's longer checklist on 390×780.
+   */
+  private showLureBoard(pageIndex = this.lurePageIndex): void {
+    const page = formatLureBoardPage(pageIndex);
+    this.lurePageIndex = page.pageIndex;
+    this.body.setText(page.text);
+
+    const opts: MenuOption[] = [];
+    if (page.pageCount > 1 && page.nextName) {
+      opts.push({
+        label: `› Next — ${page.nextName}`,
+        run: () => this.showLureBoard(page.pageIndex + 1),
+      });
+    }
+    opts.push(
       {
         label: "› Open the Build yard",
         run: () => this.finish("build"),
@@ -292,17 +347,18 @@ export class NpcDialogue {
         label: "› Goodbye",
         run: () => this.finish("close"),
       },
-    ]);
+    );
+    this.setOptions(opts);
   }
 
   private setOptions(options: MenuOption[]): void {
     this.clearOptions();
-    const rowH = 40;
-    const firstY = this.optionsTop - (options.length - 1) * rowH;
+    this.applyBodyClip(options.length);
+    const firstY = this.optionsTop - (options.length - 1) * OPTION_ROW_H;
     options.forEach((opt, i) => {
       const t = this.optionTexts[i];
       if (!t) return;
-      t.setY(firstY + i * rowH);
+      t.setY(firstY + i * OPTION_ROW_H);
       t.setText(opt.label);
       t.setVisible(true);
       t.removeAllListeners("pointerdown");
