@@ -47,7 +47,7 @@ import {
 } from "../systems/townTime";
 import { followPlayerCentered } from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
-import { BeatBoard, sleepReportTitle } from "../ui/BeatBoard";
+import { BeatBoard } from "../ui/BeatBoard";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
@@ -811,7 +811,7 @@ export class InteriorScene extends Phaser.Scene {
   /**
    * Full heal + advance town clock (same as campfire Rest).
    * Also advances construction + forage by the skipped in-game span.
-   * Morning report Board summarizes overnight builds + forage.
+   * No overnight / morning status Board (Anders cut) — heal toast only.
    */
   private sleepAtHomesteadBed(target: TownPeriod): void {
     const before = GameState.data.hp;
@@ -821,7 +821,7 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
     const { skippedMs } = sleepUntilPeriod(target);
-    const report = GameState.applySleepTimeSkip(skippedMs);
+    GameState.applySleepTimeSkip(skippedMs);
     this.refreshPeriodWash(true);
     this.hud.refresh();
     const gained = heal.healedTo - before;
@@ -834,16 +834,6 @@ export class InteriorScene extends Phaser.Scene {
         heal.clearedStatus,
       ),
     );
-    const lines =
-      report.reportLines.length > 0
-        ? report.reportLines
-        : ["Town rested. Nothing rose overnight."];
-    this.beatBoard.show({
-      title: sleepReportTitle(target),
-      lines,
-      holdMs: report.anyFinished ? 3800 : 3200,
-      celebrate: report.anyFinished,
-    });
   }
 
   /** Brief accent pulse on use (D4 motion note). */

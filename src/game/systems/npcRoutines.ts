@@ -72,7 +72,8 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Barkeeper",
     dayAnchorId: "saloon",
     hangoutId: "saloon",
-    byPeriod: { day: "outdoors", evening: "indoors", night: "indoors" },
+    // Night: campfire sleep (TownScene draws mats; hide yard wander)
+    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
     outdoorWanderRadius: 3,
     textureKey: "npc-builder",
     tint: 0xc4a070,
@@ -82,7 +83,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Smith",
     dayAnchorId: "workshop",
     hangoutId: "workshop",
-    byPeriod: { day: "outdoors", evening: "indoors", night: "indoors" },
+    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
     // Short leash — day work at the door / yard forge, not plaza wandering
     outdoorWanderRadius: 2,
     textureKey: "npc-smith",
@@ -93,7 +94,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Trader",
     dayAnchorId: "trading_post",
     hangoutId: "trading_post",
-    byPeriod: { day: "outdoors", evening: "indoors", night: "indoors" },
+    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
     outdoorWanderRadius: 2,
     textureKey: "npc-trader",
     tint: 0xb89868,
@@ -101,10 +102,10 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
   rust: {
     jobId: "rust",
     label: "Rust",
-    // Day porch at home; Eve+Night Saloon hangout (not the cabin)
+    // Day porch at home; Evening Saloon; Night campfire sleep
     dayAnchorId: "rusts_cabin",
     hangoutId: "saloon",
-    byPeriod: { day: "outdoors", evening: "indoors", night: "indoors" },
+    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
     outdoorWanderRadius: 1,
     textureKey: "npc-rust",
     tint: 0xb89060,
@@ -114,7 +115,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Scout",
     dayAnchorId: "watchtower",
     hangoutId: "watchtower",
-    // Watchtower isn't enterable yet — job fits outdoor watch all day
+    // Day/Eve tower watch; Night joins the campfire ring
     byPeriod: { day: "outdoors", evening: "outdoors", night: "outdoors" },
     outdoorWanderRadius: 2,
     textureKey: "npc-builder",
@@ -177,15 +178,16 @@ export function maeRoutineIndoors(hasMaeHut: boolean): boolean {
 /**
  * Workplace resident indoors when their hangout building exists.
  * Used by Interior sprites (barkeeper / smith / trader).
+ * Night = campfire sleep outdoors — not indoors.
  */
 export function workplaceRoutineIndoors(hasWorkplace: boolean): boolean {
   if (!hasWorkplace) return false;
-  // Same Day-out / Eve+Night-in pattern as the workplace jobs in the table
-  return getTownPeriod() === "evening" || getTownPeriod() === "night";
+  return getTownPeriod() === "evening";
 }
 
 /**
- * Rust Regular: needs home + Saloon; Eve+Night at Saloon (indoors hangout).
+ * Rust Regular: needs home + Saloon; Evening at Saloon hangout.
+ * Night camps by the fire.
  */
 export function rustRoutineIndoors(hasHome: boolean, hasSaloon: boolean): boolean {
   if (!hasHome || !hasSaloon) return false;

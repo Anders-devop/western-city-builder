@@ -26,6 +26,7 @@ import { followPlayerInWorld } from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
+import { BeatBoard } from "../ui/BeatBoard";
 import { Theme } from "../ui/theme";
 import {
   generateDungeon,
@@ -58,6 +59,8 @@ export class DungeonScene extends Phaser.Scene {
   private controls!: TouchControls;
   private hud!: Hud;
   private prompt!: InteractPrompt;
+  /** Brief scrap-find Board (auto-clears — no permanent labels). */
+  private beatBoard!: BeatBoard;
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private enemies!: Phaser.Physics.Arcade.Group;
   private chests!: Phaser.Physics.Arcade.StaticGroup;
@@ -257,6 +260,7 @@ export class DungeonScene extends Phaser.Scene {
     this.bossBlockToasted = false;
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
+    this.beatBoard = new BeatBoard(this);
 
     if (GameState.hasBenefit("dungeonHint")) {
       this.hintArrow = this.add
@@ -796,6 +800,7 @@ export class DungeonScene extends Phaser.Scene {
 
   /**
    * D4g find beat — claim the pending milestone scrap from the world pickup.
+   * Visible Board + toast so the Geostone find lands on phone (not toast-only).
    * Returns the unlock toast when a new scrap was claimed.
    */
   private collectBlueprintScrap(): string | null {
@@ -806,7 +811,18 @@ export class DungeonScene extends Phaser.Scene {
     if (!scrap) return null;
     GameAudio.lootSfx();
     this.flashHeld(scrap.unlockToast, 4500);
+    this.showBlueprintFindBoard(scrap.title, scrap.unlockToast);
     return scrap.unlockToast;
+  }
+
+  /** Short find Board — “I found plans” beat after boss scrap pickup / EXIT claim. */
+  private showBlueprintFindBoard(title: string, line: string): void {
+    this.beatBoard.show({
+      title: "PLANS",
+      lines: [title, line],
+      holdMs: 3200,
+      celebrate: true,
+    });
   }
 
   /**
@@ -1079,7 +1095,10 @@ export class DungeonScene extends Phaser.Scene {
     ) {
       // Safety net if boss skipped spawn somehow — still grant on first clear
       const scrap = GameState.claimBlueprintFromFloor(this.floor);
-      if (scrap) blueprintToast = scrap.unlockToast;
+      if (scrap) {
+        blueprintToast = scrap.unlockToast;
+        this.showBlueprintFindBoard(scrap.title, scrap.unlockToast);
+      }
     }
 
     if (this.milestone) {

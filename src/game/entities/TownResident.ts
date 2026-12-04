@@ -181,6 +181,12 @@ export class TownResident {
       this.sprite.setVisible(false);
       return;
     }
+    // Night + campfire: sleepers drawn at the fire ring (TownScene) — hide yard wander
+    if (getTownPeriod() === "night" && GameState.hasCampfire()) {
+      this.outdoorsVisible = false;
+      this.sprite.setVisible(false);
+      return;
+    }
     const outdoors = this.jobId
       ? jobIsOutdoors(this.jobId)
       : // Fallback Mae-parity if an unknown recipe somehow settles

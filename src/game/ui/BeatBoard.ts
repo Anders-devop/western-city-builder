@@ -216,7 +216,10 @@ export class BeatBoard {
   }
 }
 
-/** Wake-period Board title for the overnight / sleep report. */
+/**
+ * @deprecated Overnight / morning sleep report Board was cut (Anders 2026-12-04).
+ * Kept only so older call sites compile during cleanup; do not show after Rest.
+ */
 export function sleepReportTitle(period: "day" | "evening" | "night"): string {
   switch (period) {
     case "day":

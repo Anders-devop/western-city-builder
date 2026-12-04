@@ -189,6 +189,9 @@ export function buildAdvice(): BuildAdvice {
   const deepest = GameState.data.dungeon.deepestFloor;
   const shortOnCanyon =
     (inv.ore ?? 0) < 3 || (inv.relics ?? 0) < 1 || (inv.scrap ?? 0) < 4;
+  const forestFat =
+    (inv.wood ?? 0) + (inv.hide ?? 0) >= 16 &&
+    (inv.ore ?? 0) + (inv.relics ?? 0) + (inv.scrap ?? 0) < 6;
   const nextScrap = GameState.nextBlueprintGoal();
 
   let forageNudge: string | null = null;
@@ -198,11 +201,23 @@ export function buildAdvice(): BuildAdvice {
   } else if (packUsed <= THIN_PACK) {
     forageNudge =
       "Pack's thin — Forest for wood/hide, then the Cave for ore and scrap depth.";
+  } else if (forestFat && nextScrap) {
+    // Cave-as-engine: Forest-fat pack still needs Canyon-only mats / scraps
+    forageNudge =
+      nextScrap.floor === 3 && deepest < 3
+        ? "Pack's fat on forest wood — Floor 3 plans still in the dark. Cave teaches what Dustwell can plant."
+        : `Pack's forest-fat — still need Canyon haul. Floor ${nextScrap.floor} hides ${nextScrap.title.toLowerCase()}.`;
+  } else if (forestFat) {
+    forageNudge =
+      "Pack's fat on forest wood — Cave gate's where ore, relics, and deep scrap come from.";
   } else if (deepest < 1 && (owned.has("stash") || shortOnCanyon)) {
     forageNudge =
       "Stash is fine from the flats — Saloon scrap, Workshop ore, and the Wanted board live in the Cave. Take that gate when you're ready.";
   } else if (nextScrap && deepest < nextScrap.floor) {
-    forageNudge = `Depth goal Floor ${nextScrap.floor} hides ${nextScrap.title.toLowerCase()} — Cave scraps unlock what Dustwell can plant.`;
+    forageNudge =
+      nextScrap.floor === 3
+        ? "Floor 3 plans still in the dark — Cave scraps unlock Watchtower + Scout."
+        : `Depth goal Floor ${nextScrap.floor} hides ${nextScrap.title.toLowerCase()} — Cave scraps unlock what Dustwell can plant.`;
   } else if (deepest < 3 && shortOnCanyon) {
     forageNudge =
       "Need more canyon haul? Push a Cave floor or two — ore, relics, and deep scrap don't grow in the sagebrush.";

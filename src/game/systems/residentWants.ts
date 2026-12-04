@@ -24,8 +24,16 @@ export interface ResidentWantState {
   buildingEndsAt?: number;
 }
 
+export interface RustWantState {
+  wantId: typeof RUST_WANT_ID;
+  status: ResidentWantStatus;
+  rewarded?: boolean;
+}
+
 export type ResidentWantsSave = {
   barkeeper?: ResidentWantState;
+  /** Optional second active want (set 1 — after zone highlight). */
+  rust?: RustWantState;
 };
 
 /** Path B mat tax — small porch lantern kit. */
@@ -37,11 +45,22 @@ export const PORCH_LANTERN_TAX: Partial<Inventory> = {
 /** Layout want: civic must be within this Chebyshev distance of Saloon. */
 export const WANT_LAYOUT_RADIUS = 2;
 
+/**
+ * Soft cap for concurrent active layout wants (set 1).
+ * Highlight must Pass before stacking Board chrome — barkeeper + Rust.
+ */
+export const MAX_ACTIVE_RESIDENT_WANTS = 2;
+
 /** Preferred civic for the barkeeper want (catalog-ready). */
 export const WANT_LAYOUT_BUILDING: BuildingId = "well";
 
 /** Fallback if Well somehow unavailable — still layout-readable. */
 export const WANT_LAYOUT_FALLBACK: BuildingId = "campfire";
+
+/** Rust second want — Campfire within 2 of cabin (cabin home fantasy). */
+export const RUST_WANT_ID = "want_rust_fire_nearby" as const;
+export const RUST_WANT_LAYOUT_BUILDING: BuildingId = "campfire";
+export const RUST_WANT_LAYOUT_RADIUS = 2;
 
 export function defaultResidentWants(): ResidentWantsSave {
   return {};
@@ -50,22 +69,103 @@ export function defaultResidentWants(): ResidentWantsSave {
 export function normalizeResidentWants(raw: unknown): ResidentWantsSave {
   if (!raw || typeof raw !== "object") return defaultResidentWants();
   const bag = raw as ResidentWantsSave;
+  const out: ResidentWantsSave = {};
   const b = bag.barkeeper;
-  if (!b || typeof b !== "object") return {};
-  const status = normalizeStatus(b.status);
-  if (!status) return {};
-  const next: ResidentWantState = {
-    wantId: BARKEEPER_WANT_ID,
-    status,
-  };
-  if (b.rewarded) next.rewarded = true;
-  if (
-    typeof b.buildingEndsAt === "number" &&
-    Number.isFinite(b.buildingEndsAt)
-  ) {
-    next.buildingEndsAt = b.buildingEndsAt;
+  if (b && typeof b === "object") {
+    const status = normalizeStatus(b.status);
+    if (status) {
+      const next: ResidentWantState = {
+        wantId: BARKEEPER_WANT_ID,
+        status,
+      };
+      if (b.rewarded) next.rewarded = true;
+      if (
+        typeof b.buildingEndsAt === "number" &&
+        Number.isFinite(b.buildingEndsAt)
+      ) {
+        next.buildingEndsAt = b.buildingEndsAt;
+      }
+      out.barkeeper = next;
+    }
   }
-  return { barkeeper: next };
+  const r = bag.rust;
+  if (r && typeof r === "object") {
+    const status = normalizeStatus(r.status);
+    if (status) {
+      const next: RustWantState = {
+        wantId: RUST_WANT_ID,
+        status,
+      };
+      if (r.rewarded) next.rewarded = true;
+      out.rust = next;
+    }
+  }
+  return out;
+}
+
+/**
+ * Soft yard tiles to glow for an active layout want (no text).
+ * Barkeeper: Chebyshev ring around finished Saloon.
+ */
+export function wantZoneTiles(
+  placements: PlacedBuilding[],
+  radius: number = WANT_LAYOUT_RADIUS,
+): Array<{ gx: number; gy: number }> {
+  const saloon = placements.find((p) => p.buildingId === "saloon");
+  if (!isCompleteLandmark(saloon)) return [];
+  const { w, h } = rotatedSize(saloon!);
+  const tiles = footprintTiles(saloon!.gx, saloon!.gy, w, h);
+  const out: Array<{ gx: number; gy: number }> = [];
+  const seen = new Set<string>();
+  for (const t of tiles) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > radius) continue;
+        const gx = t.gx + dx;
+        const gy = t.gy + dy;
+        const key = `${gx},${gy}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ gx, gy });
+      }
+    }
+  }
+  return out;
+}
+
+/** Rust want: Campfire within radius of finished cabin. */
+export function isRustFireLayoutMet(placements: PlacedBuilding[]): boolean {
+  const cabin = placements.find((p) => p.buildingId === "rusts_cabin");
+  if (!isCompleteLandmark(cabin)) return false;
+  const fire = placements.find((p) => p.buildingId === RUST_WANT_LAYOUT_BUILDING);
+  if (!isCompleteLandmark(fire)) return false;
+  return footprintChebyshev(cabin!, fire!) <= RUST_WANT_LAYOUT_RADIUS;
+}
+
+export function rustWantZoneTiles(
+  placements: PlacedBuilding[],
+): Array<{ gx: number; gy: number }> {
+  const cabin = placements.find((p) => p.buildingId === "rusts_cabin");
+  if (!isCompleteLandmark(cabin)) return [];
+  const { w, h } = rotatedSize(cabin!);
+  const tiles = footprintTiles(cabin!.gx, cabin!.gy, w, h);
+  const out: Array<{ gx: number; gy: number }> = [];
+  const seen = new Set<string>();
+  const radius = RUST_WANT_LAYOUT_RADIUS;
+  for (const t of tiles) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > radius) continue;
+        const gx = t.gx + dx;
+        const gy = t.gy + dy;
+        const key = `${gx},${gy}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ gx, gy });
+      }
+    }
+  }
+  return out;
 }
 
 function normalizeStatus(raw: unknown): ResidentWantStatus | null {

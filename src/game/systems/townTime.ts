@@ -205,13 +205,13 @@ export function maeIsIndoors(hasMaeHut: boolean): boolean {
 
 /**
  * Workplace residents (barkeeper / smith / trader): Day outdoors near their building;
- * Evening + Night inside. No workplace → always outdoors.
+ * Evening inside. Night = campfire sleep outdoors (not indoors).
+ * No workplace → always outdoors.
  * Job table: systems/npcRoutines.ts.
  */
 export function residentIsIndoors(hasWorkplace: boolean): boolean {
   if (!hasWorkplace) return false;
-  const p = getTownPeriod();
-  return p === "evening" || p === "night";
+  return getTownPeriod() === "evening";
 }
 
 /**
@@ -223,13 +223,13 @@ export function regularIsSettled(hasHome: boolean): boolean {
 }
 
 /**
- * Rust schedule: Day near home porch; Eve+Night at Saloon hangout.
+ * Rust schedule: Day near home porch; Evening at Saloon hangout;
+ * Night camps by the fire (outdoors — not indoors).
  * Needs both home + Saloon finished — hangout is workplace, not the cabin.
  */
 export function regularIsIndoors(hasHome: boolean, hasSaloon: boolean): boolean {
   if (!regularIsSettled(hasHome) || !hasSaloon) return false;
-  const p = getTownPeriod();
-  return p === "evening" || p === "night";
+  return getTownPeriod() === "evening";
 }
 
 /**

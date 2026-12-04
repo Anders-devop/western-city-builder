@@ -65,9 +65,9 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     title: "Slate scrap",
     unlockToast: "Blueprint scrap! Slate stain — one Canyon accent for the tray.",
     maeTip:
-      "Floor 5 left a slate scrap — that cool Canyon stain is in the paint tray now.",
+      "Floor 5 left a slate scrap — one cool Canyon accent in the paint tray. Barn and Prairie stay free.",
     wantedTip:
-      "Canyon tip: Floor 5 scrap unlocks the Slate paint accent (base stains stay free).",
+      "Canyon tip: Floor 5 soft-unlocks Slate only — base stains stay free so paint isn't a jail.",
     catalogBuildings: [],
     lureIds: [],
     // Soft gate: ≤1 accent from Cave — don't deep-lock Georama paint authorship
