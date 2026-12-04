@@ -62,6 +62,11 @@ import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import {
+  BeatBoard,
+  playWorldBeatBurst,
+  sleepReportTitle,
+} from "../ui/BeatBoard";
 import { PaintPicker } from "../ui/PaintPicker";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { RustDialogue } from "../ui/RustDialogue";
@@ -103,6 +108,8 @@ export class TownScene extends Phaser.Scene {
   private rustDialogue!: RustDialogue;
   private wantedBoard!: WantedBoard;
   private paintPicker!: PaintPicker;
+  /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
+  private beatBoard!: BeatBoard;
   /** placementId → wall/roof rects for live Georama paint. */
   private buildingArt = new Map<number, BuildingArt>();
   /** World anchor for the Wanted scrap board (no permanent label). */
@@ -117,6 +124,11 @@ export class TownScene extends Phaser.Scene {
   private actionUnlockAt = 0;
   /** Last construct toast time — avoid spamming every frame. */
   private lastConstructTickAt = 0;
+  /**
+   * Soft-reload generation — bump to cancel pending reloadTownPreservePos
+   * (e.g. begin-construction reload must not wipe a morning/finish Board).
+   */
+  private townReloadGen = 0;
   /**
    * D5: dual-layer strip + wash so period changes true-crossfade.
    * Colors never swap under the previous period’s alpha (no white flash).
@@ -212,33 +224,68 @@ export class TownScene extends Phaser.Scene {
         continue;
       }
 
+      const phase = GameState.buildingPhaseOf(placed);
       const site = GameState.isConstructionSite(placed);
+      const stakedOnly = phase === "site";
+      const constructing = phase === "constructing";
       const upgrading = GameState.isUpgrading(placed.buildingId);
       const stage = placed.constructStage ?? 0;
       const tier2 =
         !site &&
         !upgrading &&
         GameState.buildingTierOf(placed) >= 2;
-      // Sites: scaffold stages (frame → walls → roof). No permanent name tags.
+      // Stake: ghost of finished landmark. Constructing: staged scaffold fill.
       // Upgrades keep the solid landmark + scaffold overlay (benefits stay on).
-      const alpha = site ? (stage === 0 ? 0.28 : stage === 1 ? 0.55 : 0.78) : 1;
-      const stroke = site || upgrading ? 0xe8a050 : tier2 ? 0xd4a84a : 0xf0d9b5;
+      // No permanent name tags.
+      const wallAlpha = stakedOnly
+        ? 0.22
+        : constructing
+          ? stage === 0
+            ? 0.18
+            : stage === 1
+              ? 0.58
+              : 0.82
+          : 1;
+      const roofAlpha = stakedOnly
+        ? 0.28
+        : constructing
+          ? stage === 0
+            ? 0
+            : stage === 1
+              ? 0.2
+              : 0.88
+          : 1;
+      const stroke = stakedOnly
+        ? 0xc4a574
+        : site || upgrading
+          ? 0xe8a050
+          : tier2
+            ? 0xd4a84a
+            : 0xf0d9b5;
       const colors = resolveBuildingColors(placed.buildingId, placed.paintId);
       const bw = w * TILE - 8;
       const bh = h * TILE - 8;
       const wall = this.add
-        .rectangle(cx, cy, bw, bh, colors.wall, alpha)
-        .setStrokeStyle(tier2 ? 4 : 3, stroke)
+        .rectangle(cx, cy, bw, bh, colors.wall, wallAlpha)
+        .setStrokeStyle(
+          stakedOnly ? 2 : tier2 ? 4 : 3,
+          stroke,
+          stakedOnly ? 0.75 : 1,
+        )
         .setDepth(3);
       // Roof band — Georama paint reads as walls + roof, not a flat chip
       const roofH = Math.max(12, Math.round(bh * 0.34));
       const roof = this.add
-        .rectangle(cx, cy - bh / 2 + roofH / 2, bw - 2, roofH, colors.roof, alpha)
-        .setStrokeStyle(1, 0x1a1410, 0.35)
-        .setDepth(4);
+        .rectangle(cx, cy - bh / 2 + roofH / 2, bw - 2, roofH, colors.roof, roofAlpha)
+        .setStrokeStyle(1, 0x1a1410, roofAlpha > 0 ? 0.35 : 0)
+        .setDepth(4)
+        .setVisible(roofAlpha > 0.01);
       this.buildingArt.set(placed.id, { wall, roof });
 
-      if (site || upgrading) {
+      if (stakedOnly) {
+        // Ghost preview of the finished place — stake reward beat (no text tag)
+        this.drawStakeGhost(cx, cy, w, h, wall, roof);
+      } else if (constructing || upgrading) {
         this.drawScaffoldExtras(cx, cy, w, h, stage);
       } else if (isEnterable(placed.buildingId)) {
         // Door mark follows rotation (catalog south at 0°) — floating A when in range
@@ -300,6 +347,7 @@ export class TownScene extends Phaser.Scene {
     this.rustDialogue = new RustDialogue(this);
     this.wantedBoard = new WantedBoard(this);
     this.paintPicker = new PaintPicker(this);
+    this.beatBoard = new BeatBoard(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Snap first when coming back from an interior so the view doesn't ease
@@ -344,21 +392,53 @@ export class TownScene extends Phaser.Scene {
       .setDepth(4);
   }
 
-  /** Phone-readable scaffold extras (no text labels). */
-  private drawScaffoldExtras(
+  /**
+   * Stake beat: translucent finished silhouette + breathing outline.
+   * Phone must read “this is what will rise here” without a name tag.
+   */
+  private drawStakeGhost(
     cx: number,
     cy: number,
     w: number,
     h: number,
-    stage: number,
+    wall: Phaser.GameObjects.Rectangle,
+    roof: Phaser.GameObjects.Rectangle,
   ): void {
-    this.add
-      .rectangle(cx, cy, w * TILE - 18, h * TILE - 18)
-      .setStrokeStyle(1, 0xc4a574, 0.85)
+    const bw = w * TILE - 8;
+    const bh = h * TILE - 8;
+    const outline = this.add
+      .rectangle(cx, cy, bw + 4, bh + 4)
+      .setStrokeStyle(2, 0xe8a050, 0.55)
       .setFillStyle()
-      .setDepth(3);
-    const hw = (w * TILE - 8) / 2 - 3;
-    const hh = (h * TILE - 8) / 2 - 3;
+      .setDepth(5);
+    // Soft breath so the ghost reads as “promised building,” not a dead stub
+    this.tweens.add({
+      targets: wall,
+      alpha: { from: 0.18, to: 0.34 },
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    this.tweens.add({
+      targets: roof,
+      alpha: { from: 0.22, to: 0.4 },
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    this.tweens.add({
+      targets: outline,
+      alpha: { from: 0.45, to: 0.95 },
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    // Corner stakes — site markers (no letter / name)
+    const hw = bw / 2 - 2;
+    const hh = bh / 2 - 2;
     for (const [ox, oy] of [
       [-hw, -hh],
       [hw, -hh],
@@ -366,33 +446,77 @@ export class TownScene extends Phaser.Scene {
       [hw, hh],
     ] as const) {
       this.add
-        .rectangle(cx + ox, cy + oy, 8, 8, 0xe8a050, 0.95)
+        .rectangle(cx + ox, cy + oy, 7, 7, 0xe8a050, 0.95)
+        .setDepth(6);
+    }
+  }
+
+  /**
+   * Constructing / upgrade scaffold extras — stages must read apart on phone.
+   * Stage 0 frame → 1 boarded walls → 2 roof peak. No text labels.
+   */
+  private drawScaffoldExtras(
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    stage: number,
+  ): void {
+    const bw = w * TILE - 8;
+    const bh = h * TILE - 8;
+    this.add
+      .rectangle(cx, cy, bw - 10, bh - 10)
+      .setStrokeStyle(1, 0xc4a574, 0.85)
+      .setFillStyle()
+      .setDepth(3);
+    const hw = bw / 2 - 3;
+    const hh = bh / 2 - 3;
+    for (const [ox, oy] of [
+      [-hw, -hh],
+      [hw, -hh],
+      [-hw, hh],
+      [hw, hh],
+    ] as const) {
+      // Tall posts read better than tiny squares at stage 0
+      const postH = stage === 0 ? 14 : 8;
+      this.add
+        .rectangle(cx + ox, cy + oy, 6, postH, 0xe8a050, 0.95)
         .setDepth(4);
     }
     if (stage === 0) {
-      this.add
-        .text(cx, cy, "╳", {
-          fontSize: "22px",
-          color: "#e8a050",
-          fontFamily: "Trebuchet MS, sans-serif",
-        })
-        .setOrigin(0.5)
-        .setDepth(4);
+      // Cross-brace frame (not an ╳ letter tag — geometric braces)
+      const brace = this.add.graphics().setDepth(4);
+      brace.lineStyle(3, 0xe8a050, 0.9);
+      const inset = 10;
+      brace.lineBetween(cx - hw + inset, cy - hh + inset, cx + hw - inset, cy + hh - inset);
+      brace.lineBetween(cx + hw - inset, cy - hh + inset, cx - hw + inset, cy + hh - inset);
     } else if (stage === 1) {
-      // Boarded walls — horizontal planks
-      for (const oy of [-10, 0, 10]) {
+      // Boarded walls — denser planks + mid rail
+      for (const oy of [-14, -5, 4, 13]) {
         this.add
-          .rectangle(cx, cy + oy, w * TILE - 22, 4, 0xc4a574, 0.7)
+          .rectangle(cx, cy + oy, bw - 16, 5, 0xc4a574, 0.78)
           .setDepth(4);
       }
+      this.add
+        .rectangle(cx, cy, 4, bh - 18, 0xe8a050, 0.7)
+        .setDepth(4);
     } else {
-      // Roof / sign silhouette (simple peak bar — phone-readable)
+      // Roof / sign silhouette — peak + ridge clearly denser than stage 1
       this.add
-        .rectangle(cx, cy - h * TILE * 0.28, w * TILE - 14, 8, 0xe8a050, 0.9)
-        .setDepth(4);
+        .rectangle(cx, cy - h * TILE * 0.3, bw - 6, 10, 0xe8a050, 0.95)
+        .setDepth(5);
       this.add
-        .rectangle(cx, cy - h * TILE * 0.18, Math.min(18, w * TILE * 0.35), 10, 0xc45a28, 0.9)
-        .setDepth(4);
+        .rectangle(cx, cy - h * TILE * 0.2, Math.min(20, bw * 0.4), 12, 0xc45a28, 0.95)
+        .setDepth(5);
+      // Remaining scaffold poles peek at corners
+      for (const [ox, oy] of [
+        [-hw, -hh],
+        [hw, -hh],
+      ] as const) {
+        this.add
+          .rectangle(cx + ox, cy + oy - 4, 5, 16, 0xc4a574, 0.75)
+          .setDepth(4);
+      }
     }
   }
 
@@ -480,7 +604,8 @@ export class TownScene extends Phaser.Scene {
     if (
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
-      this.rustDialogue.isOpen()
+      this.rustDialogue.isOpen() ||
+      this.beatBoard.isOpen()
     ) {
       this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
       return;
@@ -492,36 +617,58 @@ export class TownScene extends Phaser.Scene {
       const err = GameState.beginLureConstruction(ready.recipe);
       if (!err) {
         this.hud.flash(ready.recipe.raisingToast);
+        const pos = this.buildingWorldPos(ready.site);
+        playWorldBeatBurst(this, pos.x, pos.y);
         // Refresh so scaffold / worker appear
-        this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        this.scheduleTownReload(500);
         return;
       }
       if (fromEnter) this.hud.flash(err);
     }
 
     const toasts = GameState.tickLureConstruction();
-    for (const t of toasts) this.hud.flash(t);
-    if (
-      toasts.some(
-        (t) =>
-          t.includes("open") ||
-          t.includes("moved in") ||
-          t.includes("up —") ||
-          t.includes("Neighbor settled") ||
-          t.includes("porch") ||
-          t.includes("sturdier") ||
-          t.includes("hotter") ||
-          t.includes("humming") ||
-          t.includes("taller"),
-      )
-    ) {
-      this.time.delayedCall(800, () => this.reloadTownPreservePos());
+    if (toasts.length === 0) return;
+
+    const finished = toasts.filter((t) => GameState.isFinishToast(t));
+    const stages = toasts.filter((t) => !GameState.isFinishToast(t));
+
+    // Stage advances — short toast + burst; redraw scaffold after a beat
+    for (const t of stages) this.hud.flash(t);
+    if (stages.length > 0) {
+      playWorldBeatBurst(this, this.player.x, this.player.y - 20, 0xc4a574);
+    }
+
+    // Finish pop — clear Board (not only a HUD flash that dies on reload)
+    if (finished.length > 0) {
+      this.cancelPendingTownReloads();
+      playWorldBeatBurst(this, this.player.x, this.player.y - 24);
+      this.beatBoard.show({
+        title: "OPEN",
+        lines: finished,
+        holdMs: 2800,
+        celebrate: true,
+      });
+      this.scheduleTownReload(2000);
       return;
     }
-    // Mid-build stage change — redraw scaffold without a full soft reset if possible
-    if (toasts.length > 0) {
-      this.time.delayedCall(600, () => this.reloadTownPreservePos());
+
+    if (stages.length > 0) {
+      this.scheduleTownReload(600);
     }
+  }
+
+  /** Queue a soft Town restart; bumping townReloadGen cancels older queues. */
+  private scheduleTownReload(delayMs: number): void {
+    const gen = ++this.townReloadGen;
+    this.time.delayedCall(delayMs, () => {
+      if (gen !== this.townReloadGen) return;
+      this.reloadTownPreservePos();
+    });
+  }
+
+  /** Drop any pending soft reloads (sleep / finish Board must stay readable). */
+  private cancelPendingTownReloads(): void {
+    this.townReloadGen += 1;
   }
 
   private reloadTownPreservePos(): void {
@@ -531,6 +678,7 @@ export class TownScene extends Phaser.Scene {
     this.rustDialogue.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
+    this.beatBoard.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
@@ -604,6 +752,7 @@ export class TownScene extends Phaser.Scene {
    * Full heal + advance town clock to the next matching period boundary.
    * Also advances construction + forage by the skipped in-game span so Rest
    * matches waiting awake (period look still via cycleAnchorMs).
+   * Morning report Board summarizes what advanced overnight (Lure C beat).
    */
   private sleepAtCampfire(target: TownPeriod): void {
     const before = GameState.data.hp;
@@ -613,7 +762,7 @@ export class TownScene extends Phaser.Scene {
       return;
     }
     const { skippedMs } = sleepUntilPeriod(target);
-    const buildToasts = GameState.applySleepTimeSkip(skippedMs);
+    const report = GameState.applySleepTimeSkip(skippedMs);
     this.refreshPeriodChrome();
     this.hud.refresh();
     const gained = heal.healedTo - before;
@@ -626,10 +775,29 @@ export class TownScene extends Phaser.Scene {
         heal.clearedStatus,
       ),
     );
-    for (const t of buildToasts) this.hud.flash(t);
+    this.showSleepMorningReport(target, report);
+  }
+
+  /** Short overnight Board — builds + forage. Auto-clears; no permanent labels. */
+  private showSleepMorningReport(
+    target: TownPeriod,
+    report: ReturnType<typeof GameState.applySleepTimeSkip>,
+  ): void {
+    // Cancel begin-construction / stage reloads so they don't wipe this Board.
+    this.cancelPendingTownReloads();
+    const lines =
+      report.reportLines.length > 0
+        ? report.reportLines
+        : ["Town rested. Nothing rose overnight."];
+    this.beatBoard.show({
+      title: sleepReportTitle(target),
+      lines,
+      holdMs: report.anyFinished ? 3800 : 3200,
+      celebrate: report.anyFinished,
+    });
     // Rebuild scaffolds / settled NPCs after sleep-advanced stages or finishes.
-    if (buildToasts.length > 0) {
-      this.time.delayedCall(800, () => this.reloadTownPreservePos());
+    if (report.anyFinished || report.anyStageAdvance) {
+      this.scheduleTownReload(2200);
     }
   }
 
@@ -1117,7 +1285,8 @@ export class TownScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.wantedBoard.isOpen() ||
-      this.paintPicker.isOpen();
+      this.paintPicker.isOpen() ||
+      this.beatBoard.isOpen();
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
@@ -1359,6 +1528,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.show(advice, (result) => {
       if (result === "build") {
         GameState.markCoachReturnMae();
+        this.cancelPendingTownReloads();
         this.prompt.destroy();
         this.controls.destroy();
         this.dialogue.destroy();
@@ -1366,6 +1536,7 @@ export class TownScene extends Phaser.Scene {
         this.rustDialogue.destroy();
         this.wantedBoard.destroy();
         this.paintPicker.destroy();
+        this.beatBoard.destroy();
         this.scene.start("Build");
         return;
       }
@@ -1376,12 +1547,13 @@ export class TownScene extends Phaser.Scene {
         );
         const recipe = job ? upgradeById(job.recipeId) : null;
         this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
-        this.time.delayedCall(450, () => this.reloadTownPreservePos());
+        this.scheduleTownReload(450);
       }
     });
   }
 
   private leaveTo(kind: string): void {
+    this.cancelPendingTownReloads();
     this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
@@ -1389,6 +1561,7 @@ export class TownScene extends Phaser.Scene {
     this.rustDialogue.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
+    this.beatBoard.destroy();
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
   }
