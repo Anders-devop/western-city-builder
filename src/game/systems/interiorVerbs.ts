@@ -30,7 +30,7 @@ export function currentSipStamp(nowMs = Date.now()): string {
  */
 export function saloonHasSipContext(passersPresent = false): boolean {
   if (!GameState.hasFinishedSaloon()) return false;
-  if (GameState.isRustSettled()) return true;
+  if (GameState.isRustSettled() || GameState.isCalSettled()) return true;
   return passersPresent;
 }
 

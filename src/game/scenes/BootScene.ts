@@ -175,6 +175,13 @@ export class BootScene extends Phaser.Scene {
       caravanPathSpawn = GameState.seedCaravanPathPlaytest();
       setTownPeriodOverride("day");
     }
+    // ?cal=1 — WES-100: Saloon + Rust + Cal settled; Eve pin for Saloon Regulars
+    const startCal = params.get("cal") === "1";
+    let calSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startCal) {
+      calSpawn = GameState.seedCalPlaytest();
+      setTownPeriodOverride("evening");
+    }
     // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
     const startBarkeeper = params.get("barkeeper") === "done";
     // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
@@ -226,6 +233,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: caravanPathSpawn.spawnX,
           spawnY: caravanPathSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startCal && calSpawn) {
+        this.scene.start("Town", {
+          spawnX: calSpawn.spawnX,
+          spawnY: calSpawn.spawnY,
           skipHeal: true,
         });
         return;
@@ -711,6 +726,35 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(11, 29, 4, 3);
       g.fillRect(17, 29, 4, 3);
       g.generateTexture("npc-rust", 32, 32);
+      g.destroy();
+    }
+
+    // WES-100 Cal — shorter brim + scarf (distinct from Rust / Mae / ops)
+    if (!this.textures.exists("npc-cal")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Short brim
+      g.fillStyle(0x2a1c14, 1);
+      g.fillEllipse(16, 9, 18, 5);
+      // Crown
+      g.fillStyle(0x4a3220, 1);
+      g.fillRoundedRect(11, 3, 10, 7, 2);
+      // Soft scarf tint band
+      g.fillStyle(0xc45a48, 1);
+      g.fillRect(10, 15, 12, 3);
+      // Head
+      g.fillStyle(0xb89070, 1);
+      g.fillCircle(16, 13, 5);
+      // Coat
+      g.fillStyle(0x5a4030, 1);
+      g.fillRoundedRect(9, 18, 14, 12, 2);
+      // Shirt peek
+      g.fillStyle(0x8a7050, 1);
+      g.fillRect(14, 19, 4, 7);
+      // Legs
+      g.fillStyle(0x2a1c12, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-cal", 32, 32);
       g.destroy();
     }
 

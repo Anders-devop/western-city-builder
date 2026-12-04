@@ -37,6 +37,7 @@ export const SITE_RECIPES: Partial<Record<BuildingId, Partial<Inventory>>> = {
   watchtower: { wood: 3, scrap: 1 },
   trading_post: { wood: 3, hide: 1 },
   rusts_cabin: { wood: 3, scrap: 1 },
+  cals_cabin: { wood: 3, scrap: 1 },
 };
 
 /** Workplace ops that use catalog → site → resident finish (never player-finished). */
@@ -51,7 +52,10 @@ export const OPS_BUILDINGS: readonly BuildingId[] = [
  * Homes that use the same Lure C site → construct → complete pipeline.
  * Saloon is hangout — never treat a dwelling as the Regular's workplace.
  */
-export const DWELLING_BUILDINGS: readonly BuildingId[] = ["rusts_cabin"];
+export const DWELLING_BUILDINGS: readonly BuildingId[] = [
+  "rusts_cabin",
+  "cals_cabin",
+];
 
 export const BARKEEPER_LURE: LureRecipe = {
   id: "lure_barkeeper",
@@ -105,6 +109,24 @@ export const RUST_LURE: LureRecipe = {
 };
 
 /**
+ * WES-100 — second dwelling Regular. Needs Rust's roof first so Georama
+ * teaches "another roof means another neighbor" (not a Saloon-only unlock).
+ */
+export const CAL_LURE: LureRecipe = {
+  id: "lure_cal",
+  specialistName: "Cal",
+  builds: "cals_cabin",
+  requiresLotSize: "1x1",
+  requiresBuildings: ["campfire", "stash", "saloon", "rusts_cabin"],
+  requiresPopulation: 3,
+  requiresStashMats: { wood: 5, scrap: 2, hide: 1 },
+  requiresSite: true,
+  maeHintLabel: "a cabin for Cal (another Regular)",
+  raisingToast: "Cal raising a cabin…",
+  settledToast: "Another roof — Cal's got a porch now!",
+};
+
+/**
  * Watchtower finish — unlocks via Floor 3 blueprint scrap (D4g Geostones-lite).
  * Catalog row stays sealed until the same scrap is claimed.
  */
@@ -150,12 +172,14 @@ export const ACTIVE_LURES: readonly LureRecipe[] = [
   SMITH_LURE,
   TRADER_LURE,
   RUST_LURE,
+  CAL_LURE,
 ];
 
 export const ALL_LURES: readonly LureRecipe[] = [
   BARKEEPER_LURE,
   SMITH_LURE,
   RUST_LURE,
+  CAL_LURE,
   SCOUT_LURE,
   TRADER_LURE,
 ];

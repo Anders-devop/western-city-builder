@@ -1,7 +1,7 @@
 /**
  * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
  * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
- * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust's cabin,
+ * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust/Cal cabins,
  * Homestead) open Interior. Homestead bed shares the campfire Rest picker.
  *
  * Buildings block walking (so roads matter) — except the campfire, which is a
@@ -20,6 +20,7 @@ import { resolveBuildingColors } from "../data/buildingPaint";
 import { ROADS, type BuildingId } from "../data/buildings";
 import {
   BARKEEPER_LURE,
+  CAL_LURE,
   RUST_LURE,
   SCOUT_LURE,
   SMITH_LURE,
@@ -84,6 +85,7 @@ import { PaintPicker } from "../ui/PaintPicker";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { CraftBoard } from "../ui/CraftBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
+import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
 import { WantedBoard } from "../ui/WantedBoard";
@@ -129,6 +131,7 @@ export class TownScene extends Phaser.Scene {
   private dialogue!: NpcDialogue;
   private restMenu!: RestMenu;
   private rustDialogue!: RustDialogue;
+  private calDialogue!: CalDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
   private craftBoard!: CraftBoard;
@@ -428,6 +431,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
     this.restMenu = new RestMenu(this);
     this.rustDialogue = new RustDialogue(this);
+    this.calDialogue = new CalDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
     this.craftBoard = new CraftBoard(this);
@@ -616,6 +620,12 @@ export class TownScene extends Phaser.Scene {
         this.pushResidentWithLabel(recipe.id, recipe.specialistName);
         continue;
       }
+      // WES-100: second Regular — same home-before-citizen gate
+      if (recipe.id === CAL_LURE.id) {
+        if (!GameState.isCalSettled()) continue;
+        this.pushResidentWithLabel(recipe.id, recipe.specialistName);
+        continue;
+      }
       // Workplace ops + scout: schedule from npcRoutines job table
       this.pushResidentWithLabel(recipe.id, recipe.specialistName);
     }
@@ -672,18 +682,26 @@ export class TownScene extends Phaser.Scene {
       const traderWork =
         specialist === "Trader" || recipe?.id === TRADER_LURE.id;
       const scoutWork = specialist === "Scout";
+      const rustWork = specialist === "Rust" || recipe?.id === RUST_LURE.id;
+      const calWork = specialist === "Cal" || recipe?.id === CAL_LURE.id;
       const tex = smithWork
         ? "npc-smith"
         : traderWork
           ? "npc-trader"
-          : "npc-builder";
+          : rustWork
+            ? "npc-rust"
+            : calWork
+              ? "npc-cal"
+              : "npc-builder";
       const tint = smithWork
         ? 0x8a6a48
         : traderWork
           ? 0x8a7048
           : scoutWork
             ? 0x6a7a48
-            : 0x8a5a38;
+            : calWork
+              ? 0xa87858
+              : 0x8a5a38;
       // Site worker is the sole specialist presence while the job runs
       // (settled outdoor/indoor sprites skip when isSpecialistBusyOnJob).
       const worker = this.add
@@ -748,7 +766,9 @@ export class TownScene extends Phaser.Scene {
           ? "npc-trader"
           : specialist === "Rust"
             ? "npc-rust"
-            : "npc-builder";
+            : specialist === "Cal"
+              ? "npc-cal"
+              : "npc-builder";
       const tint = smithWork
         ? 0x8a6a48
         : traderWork
@@ -761,6 +781,7 @@ export class TownScene extends Phaser.Scene {
     for (const recipe of GameState.settledResidentRecipes()) {
       if (GameState.isSpecialistBusyOnJob(recipe.id)) continue;
       if (recipe.id === RUST_LURE.id && !GameState.isRustSettled()) continue;
+      if (recipe.id === CAL_LURE.id && !GameState.isCalSettled()) continue;
       const routineTex =
         recipe.id === SMITH_LURE.id
           ? "npc-smith"
@@ -768,7 +789,9 @@ export class TownScene extends Phaser.Scene {
             ? "npc-trader"
             : recipe.id === RUST_LURE.id
               ? "npc-rust"
-              : "npc-builder";
+              : recipe.id === CAL_LURE.id
+                ? "npc-cal"
+                : "npc-builder";
       push(recipe.specialistName, routineTex, undefined, recipe.id);
     }
     if (
@@ -919,6 +942,7 @@ export class TownScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
+      this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.craftBoard.isOpen() ||
@@ -938,6 +962,7 @@ export class TownScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
+      this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.craftBoard.isOpen() ||
@@ -1045,6 +1070,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
     this.craftBoard.destroy();
@@ -1340,6 +1366,7 @@ export class TownScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
+      this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.craftBoard.isOpen()
@@ -1971,16 +1998,18 @@ export class TownScene extends Phaser.Scene {
     const besideFire = this.nearCampfire();
     const atFire = onFire || besideFire;
 
-    // Workplace residents (barkeeper / smith / trader porch) before Mae; Mae beats Rust
+    // Workplace residents (barkeeper / smith / trader porch) before Mae; Mae beats Regulars
+    const isRegular = (id: string) =>
+      id === RUST_LURE.id || id === CAL_LURE.id;
     const nearWorker = this.residents.find(
       (r) =>
-        r.recipeId !== RUST_LURE.id &&
+        !isRegular(r.recipeId) &&
         r.isNear(this.player.x, this.player.y),
     );
     const nearMae = this.mae.isNear(this.player.x, this.player.y);
-    const nearRust = this.residents.find(
+    const nearRegular = this.residents.find(
       (r) =>
-        r.recipeId === RUST_LURE.id &&
+        isRegular(r.recipeId) &&
         r.isNear(this.player.x, this.player.y),
     );
     const nearBoard = this.nearWantedBoard();
@@ -1988,7 +2017,7 @@ export class TownScene extends Phaser.Scene {
     // Talk / Board beat Rest when both are in range (Mae beside the fire must
     // not lose floating A to Sleep). Doors still win Talk when the fire is not
     // overlapping — see enterable branch below.
-    if (atFire && (nearWorker || nearMae || nearRust)) {
+    if (atFire && (nearWorker || nearMae || nearRegular)) {
       if (nearWorker) {
         this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42);
         if (this.controls.consumeAction()) {
@@ -2003,10 +2032,10 @@ export class TownScene extends Phaser.Scene {
         }
         return;
       }
-      if (nearRust) {
-        this.prompt.showAt(nearRust.sprite.x, nearRust.sprite.y, -42);
+      if (nearRegular) {
+        this.prompt.showAt(nearRegular.sprite.x, nearRegular.sprite.y, -42);
         if (this.controls.consumeAction()) {
-          this.talkToResident(nearRust);
+          this.talkToResident(nearRegular);
         }
         return;
       }
@@ -2062,10 +2091,10 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    if (nearRust) {
-      this.prompt.showAt(nearRust.sprite.x, nearRust.sprite.y, -42);
+    if (nearRegular) {
+      this.prompt.showAt(nearRegular.sprite.x, nearRegular.sprite.y, -42);
       if (this.controls.consumeAction()) {
-        this.talkToResident(nearRust);
+        this.talkToResident(nearRegular);
       }
       return;
     }
@@ -2130,6 +2159,13 @@ export class TownScene extends Phaser.Scene {
           this.hud.flash("Rust wants a fire near the cabin.");
           this.time.delayedCall(400, () => this.reloadTownPreservePos());
         }
+      });
+      return;
+    }
+    if (resident.recipeId === CAL_LURE.id) {
+      this.prompt.hide();
+      this.calDialogue.show(() => {
+        /* close only — never Build */
       });
       return;
     }
@@ -2207,6 +2243,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
     this.craftBoard.destroy();
@@ -2236,6 +2273,7 @@ export class TownScene extends Phaser.Scene {
         this.dialogue.destroy();
         this.restMenu.destroy();
         this.rustDialogue.destroy();
+        this.calDialogue.destroy();
         this.barkeeperBoard.destroy();
         this.traderBoard.destroy();
         this.craftBoard.destroy();
@@ -2264,6 +2302,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
     this.craftBoard.destroy();
