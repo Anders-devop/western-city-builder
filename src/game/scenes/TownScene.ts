@@ -9,6 +9,7 @@
  */
 
 import Phaser from "phaser";
+import { GameAudio } from "../audio/GameAudio";
 import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
 import { BARKEEPER_LURE, lureById } from "../data/lureRecipes";
 import { isEnterable } from "../data/interiors";
@@ -20,6 +21,7 @@ import { TownResident } from "../entities/TownResident";
 import { buildAdvice } from "../systems/buildAdvisor";
 import { firstReadyLure } from "../systems/lureAdvisor";
 import {
+  getTownPeriod,
   getTownPeriodLook,
   LIGHT_RADIUS_CAMPFIRE,
   LIGHT_RADIUS_WINDOW,
@@ -243,6 +245,12 @@ export class TownScene extends Phaser.Scene {
 
     // Lure C: tick day-aware construction + start ready jobs
     this.time.delayedCall(400, () => this.syncLureConstruction(true));
+
+    // B4: Dustwell wind bed (day/evening/night retune in refreshPeriodChrome)
+    GameAudio.playTownAmbience(getTownPeriod());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      GameAudio.stopAmbience();
+    });
   }
 
   /** Phone-readable scaffold extras (no text labels). */
@@ -607,6 +615,9 @@ export class TownScene extends Phaser.Scene {
   private refreshPeriodChrome(instant = false): void {
     const look = getTownPeriodLook();
     if (this.appliedPeriod === look.period) return;
+
+    // Retune wind with the visual period (incl. DEBUG pin)
+    GameAudio.setTownPeriod(look.period);
 
     const prev = this.appliedPeriod;
     this.appliedPeriod = look.period;

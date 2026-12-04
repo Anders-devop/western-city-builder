@@ -10,6 +10,7 @@
  */
 
 import Phaser from "phaser";
+import { GameAudio } from "../audio/GameAudio";
 import { GameState } from "../GameState";
 import {
   getTownPeriod,
@@ -163,6 +164,11 @@ class DebugPanel {
 
     addBtn("Fill pack ×100", 0x3a5a28, () => this.fillPack());
     addBtn("Full heal", 0x2a5a5a, () => this.fullHeal());
+    addBtn(
+      GameAudio.isMuted() ? "Unmute audio" : "Mute audio",
+      0x3a3a50,
+      () => this.toggleAudioMute(),
+    );
 
     // Floor row — four compact taps
     const floorLabel = this.scene.add
@@ -310,6 +316,13 @@ class DebugPanel {
 
   private flash(msg: string): void {
     this.hooks.onFlash?.(msg);
+  }
+
+  /** B4: mute/unmute procedural audio (persists; no HUD speaker icon). */
+  private toggleAudioMute(): void {
+    const muted = GameAudio.toggleMute();
+    this.flash(muted ? "Audio muted" : "Audio on");
+    this.closePanel();
   }
 
   private fillPack(): void {

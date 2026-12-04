@@ -10,6 +10,7 @@
  */
 
 import Phaser from "phaser";
+import { GameAudio } from "../audio/GameAudio";
 import { GameState } from "../GameState";
 import { MATERIALS, type MaterialId } from "../data/materials";
 import {
@@ -250,6 +251,16 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     this.revealAroundPlayer(true);
+
+    // B4: canyon bed + enter sting; boss sting if this floor has one
+    GameAudio.playDungeonAmbience();
+    GameAudio.caveEnterSting();
+    if (this.bossAlive) {
+      this.time.delayedCall(420, () => GameAudio.bossAppearSting());
+    }
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      GameAudio.stopAmbience();
+    });
   }
 
   /**
@@ -763,6 +774,7 @@ export class DungeonScene extends Phaser.Scene {
 
   private swingAttack(): void {
     this.attackCooldown = 280;
+    GameAudio.swingSfx();
     const dmg = GameState.playerDamage();
     const swipe = this.add
       .circle(this.player.x, this.player.y, 18, 0xf0d9b5, 0.35)
@@ -788,6 +800,7 @@ export class DungeonScene extends Phaser.Scene {
         const hp = (e.getData("hp") as number) - dmg;
         e.setData("hp", hp);
         e.setTintFill(0xffffff);
+        GameAudio.hitSfx();
         this.time.delayedCall(80, () => {
           if (e.active) e.clearTint();
         });
@@ -801,6 +814,7 @@ export class DungeonScene extends Phaser.Scene {
     const kind = e.getData("kind") as string;
     if (kind === "boss") {
       this.bossAlive = false;
+      GameAudio.lootSfx();
       const name = (e.getData("bossName") as string) || "Boss";
       const loot: Partial<Record<MaterialId, number>> = {
         relics: 1,
@@ -834,6 +848,7 @@ export class DungeonScene extends Phaser.Scene {
             Record<MaterialId, number>
           >);
     const gained = GameState.gainDungeonLoot(loot);
+    if (Object.keys(gained).length > 0) GameAudio.lootSfx();
     const parts = (Object.keys(gained) as MaterialId[])
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
@@ -844,6 +859,7 @@ export class DungeonScene extends Phaser.Scene {
   private openChest(chest: Phaser.Physics.Arcade.Sprite): void {
     chest.setData("opened", true);
     chest.setTint(0x555555);
+    GameAudio.lootSfx();
     const loot: Partial<Record<MaterialId, number>> = {
       wood: 1 + Math.floor(Math.random() * 2),
       ore: 1 + Math.floor(Math.random() * 2),
