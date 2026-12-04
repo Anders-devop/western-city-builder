@@ -17,6 +17,7 @@ export type BuildingId =
   | "trading_post"
   | "maes_hut"
   | "rusts_cabin"
+  | "cals_cabin"
   | "homestead";
 
 export type RoadId = "road_straight" | "road_corner";
@@ -234,6 +235,19 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "dwellingHome",
     benefitText: "+3 pack capacity (spare cot crates)",
     description: "A porch and a cot — the Regular's home, not the Saloon.",
+    unique: true,
+  },
+  /** WES-100 — second dwelling; Cal only belongs after this roof finishes. */
+  cals_cabin: {
+    id: "cals_cabin",
+    kind: "building",
+    name: "Cal's Cabin",
+    color: 0x5a4a32,
+    footprint: { w: 1, h: 1 },
+    recipe: { wood: 5, scrap: 2, hide: 1 },
+    benefit: "dwellingHome",
+    benefitText: "+3 pack capacity (neighbor crates)",
+    description: "Another porch in Dustwell — Cal's roof, not the Saloon.",
     unique: true,
   },
   /**

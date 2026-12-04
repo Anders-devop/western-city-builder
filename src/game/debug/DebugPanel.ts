@@ -444,6 +444,9 @@ class DebugPanel {
     // D3 Regular — settle cabin / clear for passers-by checks
     addBtn("Rust: settle", 0x5a4828, () => this.forceRust());
     addBtn("Rust: clear", 0x4a3020, () => this.clearRust());
+    // WES-100 second Regular
+    addBtn("Cal: settle", 0x5a4030, () => this.forceCal());
+    addBtn("Cal: clear", 0x4a3428, () => this.clearCal());
     // D6 Wanted board — pin ore haul + seed canyon mats
     addBtn("Wanted: ready", 0x5a3a28, () => this.seedWanted());
     // Immigrant wants v1 — barkeeper Well layout + porch lantern
@@ -561,6 +564,20 @@ class DebugPanel {
 
   private clearRust(): void {
     const msg = GameState.debugClearRust();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceCal(): void {
+    const msg = GameState.debugForceCalSettle();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private clearCal(): void {
+    const msg = GameState.debugClearCal();
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);

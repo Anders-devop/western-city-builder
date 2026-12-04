@@ -26,6 +26,7 @@ import {
 import {
   ACTIVE_LURES,
   BARKEEPER_LURE,
+  CAL_LURE,
   RUST_LURE,
   SCOUT_LURE,
   SMITH_LURE,
@@ -237,6 +238,8 @@ export interface LureSave {
 export interface NpcFlags {
   metRust: boolean;
   sawRustToast: boolean;
+  metCal: boolean;
+  sawCalToast: boolean;
 }
 
 export interface PlacedRoad {
@@ -503,6 +506,8 @@ function defaultNpcs(): NpcFlags {
   return {
     metRust: false,
     sawRustToast: false,
+    metCal: false,
+    sawCalToast: false,
   };
 }
 
@@ -805,6 +810,8 @@ function normalizeNpcs(raw: unknown): NpcFlags {
   return {
     metRust: !!n.metRust,
     sawRustToast: !!n.sawRustToast,
+    metCal: !!n.metCal,
+    sawCalToast: !!n.sawCalToast,
   };
 }
 
@@ -1471,6 +1478,24 @@ class GameStateStore {
     );
   }
 
+  /**
+   * WES-100: Cal is a named Regular only after his own cabin + Saloon finish.
+   * Saloon alone never unlocks a named Regular.
+   */
+  isCalSettled(): boolean {
+    if (!this.isSpecialistSettled(CAL_LURE.id)) return false;
+    const cabin = this.data.placements.find(
+      (p) => p.buildingId === "cals_cabin",
+    );
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    return (
+      !!cabin &&
+      (cabin.phase ?? "complete") === "complete" &&
+      !!saloon &&
+      (saloon.phase ?? "complete") === "complete"
+    );
+  }
+
   /** Finished Saloon landmark (passers-by gate). */
   hasFinishedSaloon(): boolean {
     return this.completedBuildings().includes("saloon");
@@ -1482,11 +1507,25 @@ class GameStateStore {
     this.save();
   }
 
+  markMetCal(): void {
+    if (this.data.npcs.metCal) return;
+    this.data.npcs.metCal = true;
+    this.save();
+  }
+
   /** One-shot settle toast so we don't spam after reload. */
   consumeRustSettleToast(): boolean {
     if (this.data.npcs.sawRustToast) return false;
     if (!this.isRustSettled()) return false;
     this.data.npcs.sawRustToast = true;
+    this.save();
+    return true;
+  }
+
+  consumeCalSettleToast(): boolean {
+    if (this.data.npcs.sawCalToast) return false;
+    if (!this.isCalSettled()) return false;
+    this.data.npcs.sawCalToast = true;
     this.save();
     return true;
   }
@@ -2862,6 +2901,9 @@ class GameStateStore {
       // Allow the one-shot settle toast on next Town flash path
       this.data.npcs.sawRustToast = false;
     }
+    if (recipe.id === CAL_LURE.id) {
+      this.data.npcs.sawCalToast = false;
+    }
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     // WES-108: roll caravan from on-site park to behind the building
@@ -3481,6 +3523,102 @@ class GameStateStore {
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
     return "Rust cleared — Saloon passers-by only.";
+  }
+
+  /**
+   * DEBUG / ?cal=1: finish Saloon + Rust cabin, then plant/finish Cal cabin
+   * so the second Regular spawns (WES-100).
+   */
+  debugForceCalSettle(): string {
+    const rustMsg = this.debugForceRustSettle();
+    void rustMsg;
+
+    let cabin = this.data.placements.find((p) => p.buildingId === "cals_cabin");
+    if (!cabin) {
+      const candidates = [
+        { gx: 2, gy: 4 },
+        { gx: 8, gy: 5 },
+        { gx: 1, gy: 5 },
+        { gx: 9, gy: 4 },
+        { gx: 3, gy: 7 },
+        { gx: 7, gy: 3 },
+      ];
+      const open = candidates.find(
+        (c) => this.canPlace("cals_cabin", c.gx, c.gy) === null,
+      );
+      if (!open) return "No free tile for Cal's cabin.";
+      cabin = {
+        id: this.data.nextPlacementId++,
+        buildingId: "cals_cabin",
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "site",
+      };
+      this.data.placements.push(cabin);
+    }
+
+    if ((cabin.phase ?? "complete") !== "complete") {
+      cabin.phase = "complete";
+      delete cabin.constructStage;
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== cabin!.id,
+      );
+      this.markSpecialistSettled(CAL_LURE.id);
+      this.data.npcs.sawCalToast = false;
+    }
+
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return CAL_LURE.settledToast;
+  }
+
+  /** DEBUG: remove Cal cabin + unsettle (keep Rust / Saloon). */
+  debugClearCal(): string {
+    this.data.placements = this.data.placements.filter(
+      (p) => p.buildingId !== "cals_cabin",
+    );
+    this.data.lure.settledSpecialists =
+      this.data.lure.settledSpecialists.filter((id) => id !== CAL_LURE.id);
+    this.data.lure.jobs = this.data.lure.jobs.filter(
+      (j) => j.recipeId !== CAL_LURE.id,
+    );
+    this.data.npcs.metCal = false;
+    this.data.npcs.sawCalToast = false;
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Cal cleared — second Regular gone.";
+  }
+
+  /**
+   * Try Live (?cal=1): Saloon + Rust + Cal settled; spawn near Cal cabin.
+   * Pair with Evening pin so Saloon bar has both Regulars.
+   */
+  seedCalPlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceCalSettle();
+    const cabin = this.data.placements.find((p) => p.buildingId === "cals_cabin");
+    if (cabin) {
+      const { w, h } = this.footprintFor(cabin.buildingId, cabin.rotation);
+      const spawn = preferredDoorSpawnTile(
+        cabin.gx,
+        cabin.gy,
+        w,
+        h,
+        cabin.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
   }
 
   /** Active construction job for a placement, if any. */

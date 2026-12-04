@@ -12,6 +12,7 @@
 import type { BuildingId } from "../data/buildings";
 import {
   BARKEEPER_LURE,
+  CAL_LURE,
   RUST_LURE,
   SCOUT_LURE,
   SMITH_LURE,
@@ -28,6 +29,7 @@ export type NpcJobId =
   | "smith"
   | "trader"
   | "rust"
+  | "cal"
   | "scout";
 
 export interface NpcJobRoutine {
@@ -110,6 +112,17 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     textureKey: "npc-rust",
     tint: 0xb89060,
   },
+  cal: {
+    jobId: "cal",
+    label: "Cal",
+    // WES-100: Day porch at own cabin; Evening Saloon; Night campfire sleep
+    dayAnchorId: "cals_cabin",
+    hangoutId: "saloon",
+    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
+    outdoorWanderRadius: 1,
+    textureKey: "npc-cal",
+    tint: 0xa87858,
+  },
   scout: {
     jobId: "scout",
     label: "Scout",
@@ -128,6 +141,7 @@ const RECIPE_TO_JOB: Record<string, NpcJobId> = {
   [SMITH_LURE.id]: "smith",
   [TRADER_LURE.id]: "trader",
   [RUST_LURE.id]: "rust",
+  [CAL_LURE.id]: "cal",
   [SCOUT_LURE.id]: "scout",
 };
 
@@ -194,6 +208,12 @@ export function rustRoutineIndoors(hasHome: boolean, hasSaloon: boolean): boolea
   return jobIsIndoors("rust");
 }
 
+/** Cal Regular (WES-100): same home/Saloon clock as Rust. */
+export function calRoutineIndoors(hasHome: boolean, hasSaloon: boolean): boolean {
+  if (!hasHome || !hasSaloon) return false;
+  return jobIsIndoors("cal");
+}
+
 /** Day outdoor toast lines — short, auto-clear; never permanent labels. */
 export function dayJobToast(jobId: NpcJobId): string {
   switch (jobId) {
@@ -205,6 +225,8 @@ export function dayJobToast(jobId: NpcJobId): string {
       return "Trader: Scale's open — soft mats at the counter.";
     case "rust":
       return "Rust: Porch day's fine — Saloon stories come evening.";
+    case "cal":
+      return "Cal: Porch day's quiet — Saloon's louder come evening.";
     case "scout":
       return "Scout: Tower watch — EXIT pings stay hot.";
     case "mae":

@@ -3,7 +3,7 @@
  * D4 soft verbs: Stash shelves browse, Mae desk tip, Saloon bar sip.
  * Homestead bed: same Rest picker as campfire (sleep until period + full heal).
  * Mae's hut: evenings/nights she is here (talk / Build); daytime desk still works.
- * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
+ * Saloon: passers-by until Regulars have homes; Rust + Cal at bar Eve when settled.
  * Barkeeper (settled, Eve/Night): Board trade — buy food/drinks for soft mats.
  * Sip at the bar prop stays a separate free soft heal.
  * Workshop: smith at the anvil Eve/Night when settled — WES-99 Craft Board (Cave mats → buffs).
@@ -28,6 +28,7 @@ import {
 } from "../systems/interiorVerbs";
 import {
   BARKEEPER_LURE,
+  CAL_LURE,
   RUST_LURE,
   SMITH_LURE,
   TRADER_LURE,
@@ -55,6 +56,7 @@ import { Theme } from "../ui/theme";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { CraftBoard } from "../ui/CraftBoard";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
 import {
@@ -95,6 +97,7 @@ export class InteriorScene extends Phaser.Scene {
   private prompt!: InteractPrompt;
   private dialogue!: NpcDialogue;
   private rustDialogue!: RustDialogue;
+  private calDialogue!: CalDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
   private craftBoard!: CraftBoard;
@@ -116,6 +119,8 @@ export class InteriorScene extends Phaser.Scene {
   private traderPresent = false;
   private rustSprite: Phaser.GameObjects.Image | null = null;
   private rustPresent = false;
+  private calSprite: Phaser.GameObjects.Image | null = null;
+  private calPresent = false;
   private passerSprites: Phaser.GameObjects.Image[] = [];
   /** Temp clarity name floats (Anders) — sync in update. */
   private tempNameFollowers: TempNameFollow[] = [];
@@ -150,6 +155,8 @@ export class InteriorScene extends Phaser.Scene {
     this.traderPresent = false;
     this.rustSprite = null;
     this.rustPresent = false;
+    this.calSprite = null;
+    this.calPresent = false;
     this.passerSprites = [];
     this.tempNameFollowers = [];
     this.verbProps = [];
@@ -301,7 +308,7 @@ export class InteriorScene extends Phaser.Scene {
       this.attachTempFollowLabel(this.traderSprite, "Trader");
     }
 
-    // D3 Regular: Eve+Night at Saloon bar only after cabin home exists
+    // D3 Regular: Eve at Saloon bar only after cabin home exists
     const rustHome = GameState.isRustSettled();
     this.rustPresent =
       this.buildingId === "saloon" &&
@@ -327,13 +334,38 @@ export class InteriorScene extends Phaser.Scene {
       });
     }
 
+    // WES-100 Cal: Eve at Saloon — distinct seat so sprites don't stack
+    const calHome = GameState.isCalSettled();
+    this.calPresent =
+      this.buildingId === "saloon" &&
+      calHome &&
+      !GameState.isSpecialistBusyOnJob(CAL_LURE.id) &&
+      regularIsIndoors(true, true);
+    if (this.calPresent) {
+      const cx = ox + 5.0 * TILE + TILE / 2;
+      const cy = 5.0 * TILE + TILE / 2;
+      this.calSprite = this.add
+        .image(cx, cy, "npc-cal")
+        .setDisplaySize(40, 44)
+        .setTint(0xa87858)
+        .setDepth(8)
+        .setAlpha(0);
+      this.attachTempFollowLabel(this.calSprite, "Cal");
+      this.tweens.add({
+        targets: this.calSprite,
+        alpha: 1,
+        duration: 450,
+        delay: 80,
+        ease: "Sine.easeOut",
+      });
+    }
+
     // Passers-by: Saloon Eve/Night while no Regular home (and rare after)
     if (this.buildingId === "saloon") {
       this.spawnPassersBy(ox);
     }
 
-    // Rust cabin: Eve/Night he's at Saloon — room stays empty (no sprite)
-    // Day: optional empty / out for air — also no indoor sprite (he's outdoors)
+    // Cabin interiors: Eve/Night Regulars are at Saloon — rooms stay empty
 
     this.player = new Player(
       this,
@@ -351,6 +383,7 @@ export class InteriorScene extends Phaser.Scene {
     this.prompt = new InteractPrompt(this);
     this.dialogue = new NpcDialogue(this);
     this.rustDialogue = new RustDialogue(this);
+    this.calDialogue = new CalDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
     this.craftBoard = new CraftBoard(this);
@@ -380,8 +413,12 @@ export class InteriorScene extends Phaser.Scene {
         this.hud.flash(`Mae is home · ${townPeriodLabel()}`);
       } else if (this.buildingId === "maes_hut" && !maeIsIndoors(true)) {
         this.hud.flash("Mae is out — evening or night.");
+      } else if (this.rustPresent && this.calPresent) {
+        this.hud.flash(`Regulars at the bar · ${townPeriodLabel()}`);
       } else if (this.rustPresent) {
         this.hud.flash(`Rust at the bar · ${townPeriodLabel()}`);
+      } else if (this.calPresent) {
+        this.hud.flash(`Cal at the bar · ${townPeriodLabel()}`);
       } else if (this.barkeeperPresent) {
         this.hud.flash(`Barkeeper's behind the bar · ${townPeriodLabel()}`);
       } else if (this.smithPresent) {
@@ -430,6 +467,12 @@ export class InteriorScene extends Phaser.Scene {
             ? "Rust is at the Saloon — evening stories."
             : "Rust is out for air.",
         );
+      } else if (this.buildingId === "cals_cabin" && GameState.isCalSettled()) {
+        this.hud.flash(
+          regularIsIndoors(true, true)
+            ? "Cal is at the Saloon — evening gossip."
+            : "Cal is out for air.",
+        );
       } else if (this.buildingId === "homestead") {
         this.hud.flash("Your roof — A at the bed to Rest");
       } else if (this.passerSprites.length > 0) {
@@ -440,7 +483,8 @@ export class InteriorScene extends Phaser.Scene {
 
   /**
    * Anonymous silhouettes — no nameplates. Pre-home: 1–2 Eve/Night.
-   * After Rust settles: occasional single passer so the room stays busy.
+   * After a Regular settles: occasional single passer so the room stays busy.
+   * Soft: still appear when Cal is unsettled even if Rust already has a roof.
    */
   private spawnPassersBy(ox: number): void {
     const period = getTownPeriod();
@@ -448,18 +492,23 @@ export class InteriorScene extends Phaser.Scene {
     if (!GameState.hasFinishedSaloon()) return;
 
     const rustHome = GameState.isRustSettled();
+    const calHome = GameState.isCalSettled();
     let count = 0;
-    if (!rustHome) {
+    if (!rustHome && !calHome) {
       count = 1 + (Math.random() < 0.55 ? 1 : 0);
+    } else if (rustHome && !calHome) {
+      // Soft WES-100: passers still OK while Cal lacks a roof
+      count = Math.random() < 0.45 ? 1 : 0;
     } else {
-      // Rare after settle — keep Saloon feeling busy without reading as Rust
-      count = Math.random() < 0.35 ? 1 : 0;
+      // Both Regulars home — rare ambient stranger
+      count = Math.random() < 0.28 ? 1 : 0;
     }
     if (count <= 0) return;
 
+    // Prefer seats that don't overlap Rust (3.6) / Cal (5.0) bar spots
     const seats: Array<{ gx: number; gy: number }> = [
-      { gx: 5.2, gy: 4.4 },
       { gx: 6.4, gy: 5.2 },
+      { gx: 6.8, gy: 4.2 },
     ];
     for (let i = 0; i < count; i++) {
       const seat = seats[i]!;
@@ -609,6 +658,17 @@ export class InteriorScene extends Phaser.Scene {
     return d < 56;
   }
 
+  private isNearCal(): boolean {
+    if (!this.calPresent || !this.calSprite) return false;
+    const d = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.calSprite.x,
+      this.calSprite.y,
+    );
+    return d < 56;
+  }
+
   update(): void {
     this.refreshPeriodWash();
     syncTempNameFollowers(this.tempNameFollowers);
@@ -616,6 +676,7 @@ export class InteriorScene extends Phaser.Scene {
     const menuOpen =
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
+      this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.craftBoard.isOpen() ||
@@ -652,13 +713,23 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Rust Board beats Bar sip when both are in range (D4 UI vs D3)
+    // Regular Boards beat Bar sip when both are in range (D4 UI vs D3 / WES-100)
     if (this.isNearRust() && this.rustSprite) {
       this.prompt.showAt(this.rustSprite.x, this.rustSprite.y, -42);
       if (this.controls.consumeAction()) {
         this.prompt.hide();
         this.rustDialogue.show(() => {
           /* close only */
+        });
+      }
+      return;
+    }
+    if (this.isNearCal() && this.calSprite) {
+      this.prompt.showAt(this.calSprite.x, this.calSprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.prompt.hide();
+        this.calDialogue.show(() => {
+          /* close only — never Build */
         });
       }
       return;
@@ -783,7 +854,9 @@ export class InteriorScene extends Phaser.Scene {
         const passers = this.passerSprites.length > 0;
         const gated =
           GameState.hasFinishedSaloon() &&
-          (GameState.isRustSettled() || passers);
+          (GameState.isRustSettled() ||
+            GameState.isCalSettled() ||
+            passers);
         if (!gated) continue;
       }
       const d = Phaser.Math.Distance.Between(
@@ -833,6 +906,7 @@ export class InteriorScene extends Phaser.Scene {
       this.restMenu.isOpen() ||
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
+      this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.craftBoard.isOpen()
@@ -907,6 +981,7 @@ export class InteriorScene extends Phaser.Scene {
         this.controls.destroy();
         this.dialogue.destroy();
         this.rustDialogue.destroy();
+        this.calDialogue.destroy();
         this.barkeeperBoard.destroy();
         this.traderBoard.destroy();
         this.craftBoard.destroy();
@@ -922,6 +997,7 @@ export class InteriorScene extends Phaser.Scene {
     this.controls.destroy();
     this.dialogue.destroy();
     this.rustDialogue.destroy();
+    this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
     this.craftBoard.destroy();

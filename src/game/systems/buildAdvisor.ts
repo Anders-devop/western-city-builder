@@ -58,8 +58,12 @@ export function buildAdvice(): BuildAdvice {
   const sleepTip = hasHome
     ? "Sleep at your campfire or your Homestead bed to heal and wake in Day, Evening, or Night."
     : "Sleep at your campfire to heal and wake in Day, Evening, or Night.";
+  const roofTip =
+    completed.has("rusts_cabin") && !completed.has("cals_cabin")
+      ? " Another roof means another neighbor."
+      : "";
   const howToPlay = hasFire
-    ? `Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in. ${sleepTip}`
+    ? `Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in.${roofTip} ${sleepTip}`
     : "Drag to walk. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Sleep only at a built campfire.";
 
   const missing = STARTER_ORDER.filter((id) => {

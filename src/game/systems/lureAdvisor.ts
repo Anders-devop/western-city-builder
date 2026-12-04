@@ -147,7 +147,9 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
   const stillShort = settled
     ? recipe.id === "lure_rust"
       ? "Rust has a roof — you'll find him on the porch by day, Saloon come evening."
-      : `They're settled in — the ${bName}'s open for business.`
+      : recipe.id === "lure_cal"
+        ? "Another roof means another neighbor — Cal's on the porch by day, Saloon come evening."
+        : `They're settled in — the ${bName}'s open for business.`
     : phase === "constructing"
       ? `They're raising the ${bName} now — hang around and watch.`
       : arriving
