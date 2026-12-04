@@ -1,0 +1,127 @@
+/**
+ * D4 soft interior verbs — Stash browse, Mae desk tip, Saloon sip.
+ * Spec: docs/design/D4-interior-verbs-ui.md (Project store).
+ * Floating A only; short toasts; no prop labels.
+ */
+
+import { GameState } from "../GameState";
+import { buildAdvice } from "./buildAdvisor";
+import {
+  getTownCycleIndex,
+  getTownPeriod,
+  type TownPeriod,
+} from "./townTime";
+
+/** Soft heal at the Saloon bar — campfire remains the full rest. */
+export const SALOON_SIP_HEAL = 10;
+
+export type InteriorVerb = "browse" | "desk" | "sip";
+
+/** Stamp so sip resets each Day / Evening / Night beat (incl. sleep / DEBUG). */
+export function currentSipStamp(nowMs = Date.now()): string {
+  return `${getTownCycleIndex(nowMs)}:${getTownPeriod(nowMs)}`;
+}
+
+/**
+ * Sip gate (D4 UI): finished Saloon + social context.
+ * Regular home (Rust settled) **or** passers-by present in the room.
+ */
+export function saloonHasSipContext(passersPresent = false): boolean {
+  if (!GameState.hasFinishedSaloon()) return false;
+  if (GameState.isRustSettled()) return true;
+  return passersPresent;
+}
+
+export function canSipThisPeriod(): boolean {
+  return GameState.data.interiorVerbs.lastSipStamp !== currentSipStamp();
+}
+
+export function markSipUsed(): void {
+  GameState.data.interiorVerbs.lastSipStamp = currentSipStamp();
+  GameState.save();
+}
+
+/** Capacity toast after browsing stash shelves (panel is the main beat). */
+export function stashBrowseToast(): string {
+  const used = GameState.totalItems();
+  const cap = GameState.inventoryCap();
+  return `Pack ${used}/${cap}`;
+}
+
+/**
+ * Mae desk tip — next-build advice without outdoor chase.
+ * Toast only; never opens Build (Mae talk keeps that).
+ */
+export function maeDeskTipToast(): string {
+  const advice = buildAdvice();
+  const tip = advice.suggestText.trim();
+  return tip.length > 0
+    ? tip
+    : "Blueprints are dusty — talk to Mae when she's around.";
+}
+
+export interface SipResult {
+  ok: boolean;
+  healed: number;
+  hp: number;
+  maxHp: number;
+  toast: string;
+  period: TownPeriod;
+}
+
+/**
+ * Apply saloon sip heal once per town period when context allows.
+ * Does not clear status or sleep — campfire owns full rest.
+ */
+export function trySaloonSip(passersPresent = false): SipResult {
+  const period = getTownPeriod();
+  const { hp, maxHp } = GameState.data;
+
+  if (!saloonHasSipContext(passersPresent)) {
+    return {
+      ok: false,
+      healed: 0,
+      hp,
+      maxHp,
+      toast: "Bar's quiet — wait for company.",
+      period,
+    };
+  }
+
+  if (!canSipThisPeriod()) {
+    return {
+      ok: false,
+      healed: 0,
+      hp,
+      maxHp,
+      toast: "Already had a round",
+      period,
+    };
+  }
+
+  if (hp >= maxHp) {
+    markSipUsed();
+    return {
+      ok: true,
+      healed: 0,
+      hp,
+      maxHp,
+      toast: "Already steady",
+      period,
+    };
+  }
+
+  const healed = Math.min(SALOON_SIP_HEAL, maxHp - hp);
+  GameState.data.hp = hp + healed;
+  markSipUsed();
+  GameState.save();
+
+  return {
+    ok: true,
+    healed,
+    hp: GameState.data.hp,
+    maxHp,
+    toast: `Warm whiskey · +${healed} HP`,
+    period,
+  };
+}

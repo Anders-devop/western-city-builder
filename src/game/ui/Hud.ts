@@ -211,6 +211,15 @@ export class Hud {
     this.setPanelOpen(!this.panelOpen);
   }
 
+  /** D4 Stash browse — open the pack panel from a world verb. */
+  openPack(): void {
+    this.setPanelOpen(true);
+  }
+
+  isPackOpen(): boolean {
+    return this.panelOpen;
+  }
+
   private setPanelOpen(open: boolean): void {
     this.panelOpen = open;
     this.panelChrome.setVisible(open);
@@ -219,8 +228,9 @@ export class Hud {
     this.panelCap.setVisible(open);
     this.panelClose.setVisible(open);
     for (const row of this.panelRows) row.setVisible(open);
-    // Keep the floating hint from sitting under the open panel
-    this.hintText.setVisible(!open);
+    // Toast sits above the pack sheet (y≈pad+30 vs panel y≈pad+72) — keep it
+    // visible so Stash browse can confirm with a capacity flash.
+    if (!open) this.hintText.setVisible(true);
     if (open) {
       // Force a rebuild on open so rows match current inventory
       this.panelInvSig = "";
@@ -313,9 +323,16 @@ export class Hud {
     this.hintText.setVisible(!this.panelOpen);
   }
 
-  /** Short toast — auto-clears so it never sits as a permanent label. */
-  flash(message: string, holdMs = 2200): void {
-    if (this.panelOpen) this.setPanelOpen(false);
+  /**
+   * Short toast — auto-clears so it never sits as a permanent label.
+   * Pass `keepPanel: true` for Stash browse (pack stays open; toast confirms).
+   */
+  flash(
+    message: string,
+    holdMs = 2200,
+    opts?: { keepPanel?: boolean },
+  ): void {
+    if (this.panelOpen && !opts?.keepPanel) this.setPanelOpen(false);
     this.hintText.setVisible(true);
     this.hintText.setAlpha(1);
     this.hintText.setText(message);

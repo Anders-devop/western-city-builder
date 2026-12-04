@@ -5,12 +5,18 @@
 
 import type { BuildingId } from "./buildings";
 
+/** Soft D4 verb on a prop — never rendered as a world label. */
+export type InteriorPropVerb = "browse" | "desk" | "sip";
+
 export interface InteriorProp {
   /** Tile coords inside the interior map (not the town grid) */
   gx: number;
   gy: number;
+  /** Code identity only — never drawn as a name tag (prefs: no freaking labels). */
   label: string;
   color: number;
+  /** Optional soft interior verb (D4). */
+  verb?: InteriorPropVerb;
 }
 
 export interface InteriorDef {
@@ -51,7 +57,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     // Keep clear of HUD blurb (top) and south door / spawn row
     // No bed prop yet — campfire is the v1 sleep/rest spot (WES-53 follow-up).
     props: [
-      { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22 },
+      { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22, verb: "desk" },
       { gx: 6, gy: 4, label: "Crates", color: 0x7a5a38 },
       { gx: 4, gy: 6, label: "Pot", color: 0x4a5560 },
     ],
@@ -63,7 +69,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     floorColor: 0x5a3828,
     // No bed prop yet — campfire covers sleep until interior beds exist.
     props: [
-      { gx: 2, gy: 4, label: "Bar", color: 0x3d2418 },
+      { gx: 2, gy: 4, label: "Bar", color: 0x3d2418, verb: "sip" },
       { gx: 6, gy: 4, label: "Stools", color: 0x6b4030 },
       { gx: 4, gy: 6, label: "Piano", color: 0x2a1a12 },
     ],
@@ -74,7 +80,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "Dry shelves for wood, scrap, and whatever else you haul.",
     floorColor: 0x5a4a32,
     props: [
-      { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820 },
+      { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820, verb: "browse" },
       { gx: 6, gy: 5, label: "Barrel", color: 0x6b542e },
     ],
   },

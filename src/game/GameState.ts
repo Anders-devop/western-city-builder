@@ -183,6 +183,14 @@ export interface SaveData {
   lure: LureSave;
   /** Optional meet / toast flags (absent on older saves → false). */
   npcs: NpcFlags;
+  /** D4 soft interior verbs (sip once per town period). */
+  interiorVerbs: InteriorVerbSave;
+}
+
+/** Persisted soft-verb cooldowns — absent on older saves → defaults. */
+export interface InteriorVerbSave {
+  /** `${townCycleIndex}:${period}` of last Saloon sip, or null. */
+  lastSipStamp: string | null;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -222,6 +230,22 @@ function defaultNpcs(): NpcFlags {
   return {
     metRust: false,
     sawRustToast: false,
+  };
+}
+
+function defaultInteriorVerbs(): InteriorVerbSave {
+  return { lastSipStamp: null };
+}
+
+function normalizeInteriorVerbs(raw: unknown): InteriorVerbSave {
+  const base = defaultInteriorVerbs();
+  if (!raw || typeof raw !== "object") return base;
+  const v = raw as Partial<InteriorVerbSave>;
+  return {
+    lastSipStamp:
+      typeof v.lastSipStamp === "string" && v.lastSipStamp.length > 0
+        ? v.lastSipStamp
+        : null,
   };
 }
 
@@ -336,6 +360,7 @@ function defaultSave(): SaveData {
     destroyedDens: [],
     lure: defaultLure(),
     npcs: defaultNpcs(),
+    interiorVerbs: defaultInteriorVerbs(),
   };
 }
 
@@ -492,6 +517,9 @@ class GameStateStore {
         ),
         lure: normalizeLure((v2 as SaveData & { lure?: Partial<LureSave> }).lure),
         npcs: normalizeNpcs((v2 as SaveData & { npcs?: unknown }).npcs),
+        interiorVerbs: normalizeInteriorVerbs(
+          (v2 as SaveData & { interiorVerbs?: unknown }).interiorVerbs,
+        ),
       };
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
