@@ -1,0 +1,538 @@
+/**
+ * RPG-style talk with Foreman Mae.
+ * D2: greeting variants for empty town (State A/B) vs campfire built (State C).
+ *
+ * D1 Saloon Board chrome: wood panel + Display nameplate; keeps lure board,
+ * emphasize/muted states, and up to 5 choice rows.
+ *
+ * Lure checklist paginates one specialist per page so Barkeeper + Smith +
+ * Trader + Rust fit the 390×780 body without overflowing Board chrome.
+ */
+
+import Phaser from "phaser";
+import { BUILDINGS, effectiveRecipe } from "../data/buildings";
+import { canAfford } from "../data/materials";
+import type { BuildAdvice } from "../systems/buildAdvisor";
+import {
+  formatLureBoardPage,
+  lureTalkUnlocked,
+} from "../systems/lureAdvisor";
+import {
+  formatUpgradeBoardPage,
+  upgradeTalkUnlocked,
+} from "../systems/upgradeAdvisor";
+import { ACTIVE_UPGRADES } from "../data/upgradeRecipes";
+import { GameState } from "../GameState";
+import {
+  BOARD_HEADER_H,
+  Fonts,
+  SCREEN_MARGIN,
+  Theme,
+  drawBoardChrome,
+} from "./theme";
+
+export type NpcDialogueResult = "build" | "close" | "upgrade";
+
+interface MenuOption {
+  label: string;
+  run: () => void;
+  /** Soft / muted visual (State A Build before mats). */
+  muted?: boolean;
+  /** Accent "selected" treatment (State B Build). */
+  emphasize?: boolean;
+}
+
+/** Greeting needs lure + yard + goodbye — keep at least 5 slots. */
+const MAX_CHOICES = 5;
+
+function isExitChoice(label: string): boolean {
+  return label.includes("Goodbye") || label.includes("Never mind");
+}
+
+function isAskElseChoice(label: string): boolean {
+  return label.includes("Ask something else");
+}
+
+/**
+ * Cap Board choices at MAX_CHOICES without dropping the exit row.
+ * Prefer shedding "Ask something else" before content (lure / improve / yard)
+ * so Goodbye / Never mind stays one tap away — never buried behind re-open.
+ */
+function capChoices(options: MenuOption[]): MenuOption[] {
+  if (options.length <= MAX_CHOICES) return options;
+
+  const exit = options.find((o) => isExitChoice(o.label));
+  const rest = options.filter((o) => !isExitChoice(o.label));
+
+  if (rest.length >= MAX_CHOICES) {
+    const askIdx = rest.findIndex((o) => isAskElseChoice(o.label));
+    if (askIdx >= 0) rest.splice(askIdx, 1);
+  }
+
+  const kept = rest.slice(0, exit ? MAX_CHOICES - 1 : MAX_CHOICES);
+  return exit ? [...kept, exit] : kept;
+}
+/** Vertical spacing between choice rows. */
+const OPTION_ROW_H = 40;
+/** Half-height pad so clipped body never sits under a choice background. */
+const BODY_OPTION_GAP = 28;
+
+export class NpcDialogue {
+  private root: Phaser.GameObjects.Container;
+  private body!: Phaser.GameObjects.Text;
+  private bodyMaskGfx: Phaser.GameObjects.Graphics | null = null;
+  private optionTexts: Phaser.GameObjects.Text[] = [];
+  private open = false;
+  private advice: BuildAdvice | null = null;
+  private onDone: ((result: NpcDialogueResult) => void) | null = null;
+  /** Active lure checklist page (one specialist). */
+  private lurePageIndex = 0;
+  /** Active Tier-2 upgrade checklist page (one ops building). */
+  private upgradePageIndex = 0;
+
+  private readonly panelW: number;
+  private readonly panelH: number;
+  private readonly cx: number;
+  private readonly cy: number;
+  private readonly optionsTop: number;
+  private readonly panelX: number;
+  private readonly panelY: number;
+  private readonly bodyTop: number;
+
+  constructor(scene: Phaser.Scene) {
+    const { width, height } = scene.scale;
+    const depth = 1100;
+    this.panelW = Math.min(width - SCREEN_MARGIN * 2, 340);
+    // Tall enough for one lure checklist (wrapped mat lines) on 390×780
+    this.panelH = Math.min(460, height - 160);
+    this.cx = width / 2;
+    this.cy = Math.min(height * 0.38, height - this.panelH / 2 - 100);
+    this.optionsTop = this.cy + this.panelH / 2 - 48;
+    this.panelX = this.cx - this.panelW / 2;
+    this.panelY = this.cy - this.panelH / 2;
+    this.bodyTop = this.panelY + BOARD_HEADER_H + 10;
+
+    this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
+    this.root.setVisible(false);
+
+    const dim = scene.add
+      .rectangle(width / 2, height / 2, width, height, Theme.bg, 0.55)
+      .setInteractive()
+      .setScrollFactor(0);
+    dim.on("pointerdown", () => {
+      /* swallow */
+    });
+
+    const chrome = drawBoardChrome(scene, {
+      x: this.panelX,
+      y: this.panelY,
+      width: this.panelW,
+      height: this.panelH,
+      depth: 0,
+      scrollFactor: 0,
+      headerHeight: BOARD_HEADER_H,
+      alpha: 0.96,
+    });
+    chrome.setScrollFactor(0);
+
+    // Hit plate so the board eats taps (Graphics alone is not interactive)
+    const panelHit = scene.add
+      .rectangle(this.cx, this.cy, this.panelW, this.panelH, Theme.bg, 0.001)
+      .setInteractive()
+      .setScrollFactor(0);
+
+    const title = scene.add
+      .text(this.panelX + 14, this.panelY + 7, "MAE", {
+        fontFamily: Fonts.display,
+        fontSize: "16px",
+        color: Theme.ink,
+      })
+      .setOrigin(0, 0)
+      .setScrollFactor(0);
+
+    this.body = scene.add
+      .text(this.panelX + 14, this.bodyTop, "", {
+        fontFamily: Fonts.body,
+        fontSize: "13px",
+        color: Theme.ink,
+        lineSpacing: 5,
+        wordWrap: { width: this.panelW - 28 },
+      })
+      .setOrigin(0, 0)
+      .setScrollFactor(0);
+
+    // Clip body so long text never paints over choices / chrome nails
+    this.bodyMaskGfx = scene.make.graphics({ x: 0, y: 0 });
+    this.bodyMaskGfx.setScrollFactor(0);
+    this.applyBodyClip(MAX_CHOICES);
+    this.body.setMask(this.bodyMaskGfx.createGeometryMask());
+
+    this.root.add([dim, chrome, panelHit, title, this.body]);
+
+    // Max 5 — greeting needs lure choice + yard + goodbye
+    for (let i = 0; i < MAX_CHOICES; i++) {
+      const t = scene.add
+        .text(this.cx, this.optionsTop, "", {
+          fontFamily: Fonts.body,
+          fontSize: "13px",
+          color: Theme.ink,
+          backgroundColor: Theme.panelRaisedCss,
+          padding: { x: 12, y: 8 },
+          align: "center",
+          wordWrap: { width: this.panelW - 40 },
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0)
+        .setVisible(false)
+        .setInteractive({ useHandCursor: true });
+      this.optionTexts.push(t);
+      this.root.add(t);
+    }
+  }
+
+  /** Geometry mask height tracks how many choice rows are about to show. */
+  private applyBodyClip(optionCount: number): void {
+    if (!this.bodyMaskGfx) return;
+    const rows = Math.max(1, Math.min(optionCount, MAX_CHOICES));
+    const firstOptY = this.optionsTop - (rows - 1) * OPTION_ROW_H;
+    const clipBottom = firstOptY - BODY_OPTION_GAP;
+    const clipH = Math.max(40, clipBottom - this.bodyTop);
+    this.bodyMaskGfx.clear();
+    this.bodyMaskGfx.fillStyle(0xffffff, 1);
+    this.bodyMaskGfx.fillRect(
+      this.panelX + 8,
+      this.bodyTop,
+      this.panelW - 16,
+      clipH,
+    );
+  }
+
+  isOpen(): boolean {
+    return this.open;
+  }
+
+  show(advice: BuildAdvice, onDone: (result: NpcDialogueResult) => void): void {
+    this.advice = advice;
+    this.onDone = onDone;
+    this.open = true;
+    this.lurePageIndex = 0;
+    this.root.setVisible(true);
+    this.upgradePageIndex = 0;
+    this.showGreeting();
+  }
+
+  hide(): void {
+    this.open = false;
+    this.onDone = null;
+    this.advice = null;
+    this.clearOptions();
+    this.root.setVisible(false);
+  }
+
+  destroy(): void {
+    this.body.clearMask(true);
+    this.bodyMaskGfx?.destroy();
+    this.bodyMaskGfx = null;
+    this.root.destroy(true);
+  }
+
+  private greetingState(): "A" | "B" | "C" {
+    if (GameState.hasCampfire()) return "C";
+    const inv = GameState.data.inventory;
+    const steps = GameState.tradeDiscountSteps();
+    const recipe = effectiveRecipe(
+      BUILDINGS.campfire,
+      steps > 0,
+      steps || 1,
+    );
+    const hasMats =
+      (inv.wood ?? 0) > 0 || (inv.scrap ?? 0) > 0 || canAfford(inv, recipe);
+    return hasMats ? "B" : "A";
+  }
+
+  private showGreeting(): void {
+    const state = this.greetingState();
+    let body: string;
+    if (state === "A") {
+      body =
+        "Mae: Dustwell's just dirt and hope. Grab wood and scrap at the Forest gate, then talk to me — we'll plant a campfire so you've got a place to rest.";
+    } else if (state === "B") {
+      body =
+        "Mae: You've got the makings of a fire. Open the Build yard and plant the Campfire somewhere central — sleep there to heal and skip to Day, Evening, or Night.";
+    } else {
+      body =
+        "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?";
+    }
+
+    this.body.setText(body);
+    // Cap at 5 rows: when Improve is unlocked, How-to lives on suggestion page.
+    const opts: MenuOption[] = [];
+    const canImprove = upgradeTalkUnlocked();
+    if (!canImprove) {
+      opts.push({
+        label: "› How do I play?",
+        run: () => this.showHowToPlay(),
+      });
+    }
+    opts.push({
+      label: "› What should I build next?",
+      run: () => this.showSuggestion(),
+    });
+    if (lureTalkUnlocked()) {
+      opts.push({
+        label: "› Who might move in?",
+        run: () => this.showLureBoard(),
+      });
+    }
+    if (canImprove) {
+      opts.push({
+        label: "› Improve what's standing?",
+        run: () => this.showUpgradeBoard(),
+      });
+    }
+    opts.push(
+      {
+        label: "› Open the Build yard",
+        run: () => this.finish("build"),
+        muted: state === "A",
+        emphasize: state === "B",
+      },
+      {
+        label: "› Never mind",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(capChoices(opts));
+  }
+
+  private showHowToPlay(): void {
+    const tip = this.advice?.howToPlay ?? "";
+    const forage = this.advice?.forageNudge;
+    const lines = [`Mae: ${tip}`, forage ? `\n\nMae: ${forage}` : ""];
+    this.body.setText(lines.join(""));
+    this.setOptions([
+      {
+        label: "› What should I build next?",
+        run: () => this.showSuggestion(),
+      },
+      {
+        label: "› Open the Build yard",
+        run: () => this.finish("build"),
+        emphasize: this.greetingState() === "B",
+      },
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    ]);
+  }
+
+  private showSuggestion(): void {
+    const suggest =
+      this.advice?.suggestText ?? "Keep scrapin' mats and we'll figure it.";
+    const forage = this.advice?.forageNudge;
+    const lines = [`Mae: ${suggest}`, forage ? `\n\nMae: ${forage}` : ""];
+    this.body.setText(lines.join(""));
+    const opts: MenuOption[] = [
+      {
+        label: "› How do I play?",
+        run: () => this.showHowToPlay(),
+      },
+    ];
+    if (lureTalkUnlocked()) {
+      opts.push({
+        label: "› Who might move in?",
+        run: () => this.showLureBoard(),
+      });
+    }
+    if (upgradeTalkUnlocked()) {
+      opts.push({
+        label: "› Improve what's standing?",
+        run: () => this.showUpgradeBoard(),
+      });
+    }
+    opts.push(
+      {
+        label: "› Open the Build yard",
+        run: () => this.finish("build"),
+        emphasize: this.greetingState() === "B",
+      },
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(capChoices(opts));
+  }
+
+  /**
+   * Lure C checklist — one specialist page.
+   * Circular "Next — Name" only (no Prev) so 4 choice rows leave room for
+   * Barkeeper's longer checklist on 390×780.
+   */
+  private showLureBoard(pageIndex = this.lurePageIndex): void {
+    const page = formatLureBoardPage(pageIndex);
+    this.lurePageIndex = page.pageIndex;
+    this.body.setText(page.text);
+
+    const opts: MenuOption[] = [];
+    if (page.pageCount > 1 && page.nextName) {
+      opts.push({
+        label: `› Next — ${page.nextName}`,
+        run: () => this.showLureBoard(page.pageIndex + 1),
+      });
+    }
+    opts.push(
+      {
+        label: "› Open the Build yard",
+        run: () => this.finish("build"),
+      },
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(opts);
+  }
+
+  /**
+   * A2 Tier-2 improve — one ops building per page (same Board chrome as lure).
+   * Ready pages offer "Hand over the mats" so spend is never automatic.
+   */
+  private showUpgradeBoard(pageIndex = this.upgradePageIndex): void {
+    const page = formatUpgradeBoardPage(pageIndex);
+    this.upgradePageIndex = page.pageIndex;
+    this.body.setText(page.text);
+
+    const opts: MenuOption[] = [];
+    if (page.ready) {
+      const recipe = ACTIVE_UPGRADES[page.pageIndex];
+      if (recipe) {
+        opts.push({
+          label: "› Hand over the mats",
+          emphasize: true,
+          run: () => {
+            const err = GameState.beginUpgradeConstruction(recipe);
+            if (err) {
+              this.body.setText(`Mae: ${err}`);
+              this.setOptions([
+                {
+                  label: "› Back to improve list",
+                  run: () => this.showUpgradeBoard(page.pageIndex),
+                },
+                {
+                  label: "› Ask something else",
+                  run: () => this.showGreeting(),
+                },
+                {
+                  label: "› Goodbye",
+                  run: () => this.finish("close"),
+                },
+              ]);
+              return;
+            }
+            // Town reloads so scaffold + worker appear; toast via raisingToast.
+            this.finish("upgrade");
+          },
+        });
+      }
+    }
+    if (page.pageCount > 1 && page.nextName) {
+      opts.push({
+        label: `› Next — ${page.nextName}`,
+        run: () => this.showUpgradeBoard(page.pageIndex + 1),
+      });
+    }
+    opts.push(
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(capChoices(opts));
+  }
+
+  private setOptions(options: MenuOption[]): void {
+    this.clearOptions();
+    this.applyBodyClip(options.length);
+    const firstY = this.optionsTop - (options.length - 1) * OPTION_ROW_H;
+    options.forEach((opt, i) => {
+      const t = this.optionTexts[i];
+      if (!t) return;
+      t.setY(firstY + i * OPTION_ROW_H);
+      t.setText(opt.label);
+      t.setVisible(true);
+      t.removeAllListeners("pointerdown");
+      t.on("pointerdown", () => opt.run());
+
+      if (opt.emphasize) {
+        // State B: accent stroke "selected" idle on Build
+        t.setStyle({
+          backgroundColor: Theme.successCss,
+          color: Theme.ink,
+          stroke: Theme.accentCss,
+          strokeThickness: 2,
+        });
+      } else if (opt.muted) {
+        t.setStyle({
+          backgroundColor: Theme.panelCss,
+          color: Theme.inkMutedCss,
+          strokeThickness: 0,
+        });
+      } else if (opt.label.includes("Build yard")) {
+        t.setStyle({
+          backgroundColor: Theme.successCss,
+          color: Theme.ink,
+          strokeThickness: 0,
+        });
+      } else if (opt.label.includes("Who might move in")) {
+        t.setStyle({
+          backgroundColor: Theme.panelRaisedCss,
+          color: Theme.accentCss,
+          strokeThickness: 0,
+        });
+      } else if (isExitChoice(opt.label)) {
+        t.setStyle({
+          backgroundColor: Theme.bgCss,
+          color: Theme.inkMutedCss,
+          strokeThickness: 0,
+        });
+      } else {
+        t.setStyle({
+          backgroundColor: Theme.panelRaisedCss,
+          color: Theme.ink,
+          strokeThickness: 0,
+        });
+      }
+    });
+  }
+
+  private clearOptions(): void {
+    for (const t of this.optionTexts) {
+      t.setVisible(false);
+      t.removeAllListeners("pointerdown");
+    }
+  }
+
+  private finish(result: NpcDialogueResult): void {
+    const cb = this.onDone;
+    this.hide();
+    cb?.(result);
+  }
+}

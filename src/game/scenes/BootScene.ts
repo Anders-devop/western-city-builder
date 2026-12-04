@@ -1,0 +1,814 @@
+/**
+ * Boot: load save, generate placeholder textures, jump into Town.
+ */
+
+import Phaser from "phaser";
+import { GameAudio } from "../audio/GameAudio";
+import { TILE, WANTED_BOARD_TILE } from "../data/townGrid";
+import { GameState } from "../GameState";
+import { setTownPeriodOverride } from "../systems/townTime";
+import { APP_VERSION } from "../../version";
+import { Fonts, Theme } from "../ui/theme";
+
+export class BootScene extends Phaser.Scene {
+  constructor() {
+    super("Boot");
+  }
+
+  create(): void {
+    GameState.load();
+    const params = new URLSearchParams(window.location.search);
+    // Test seed for phone / Try Live: ?mats=100 keeps town, fills every resource
+    const matsParam = params.get("mats");
+    if (matsParam) {
+      const n = Number.parseInt(matsParam, 10);
+      if (Number.isFinite(n) && n > 0) {
+        GameState.seedAllMaterials(n);
+      }
+    }
+    // ?interiors=1 places Mae's hut + Saloon + Stash + Homestead (if missing) for door playtests
+    if (params.get("interiors") === "1") {
+      GameState.seedEnterableBuildings();
+    }
+    // ?watchtower=1 finishes a Watchtower (dungeonHint) for WES-39 scout-ping Try Live
+    if (params.get("watchtower") === "1") {
+      GameState.debugForceWatchtowerComplete();
+    }
+    // ?tradingpost=1 plants Campfire+Stash+Trading Post site + mats (Lure C Try Live)
+    // ?tradingpost=done also force-finishes so trader routines are ready immediately
+    const tradingPost = params.get("tradingpost");
+    if (tradingPost === "1" || tradingPost === "done") {
+      GameState.debugForceTradingPostReady();
+      if (tradingPost === "done") {
+        GameState.debugForceFinishConstruction();
+      }
+    }
+    // ?barkeeper=done settles Saloon barkeeper + mats for goods trade Try Live
+    if (params.get("barkeeper") === "done") {
+      GameState.debugForceBarkeeperSettled();
+    }
+    // ?routines=1 settles Mae hut + ops specialists for job×period Try Live (WES-89)
+    if (params.get("routines") === "1") {
+      GameState.seedNpcJobRoutines();
+    }
+    // ?period=evening|night|day — jump the town clock (barkeeper is indoors Eve/Night)
+    const periodParam = params.get("period");
+    if (
+      periodParam === "day" ||
+      periodParam === "evening" ||
+      periodParam === "night"
+    ) {
+      setTownPeriodOverride(periodParam);
+    } else if (params.get("routines") === "1") {
+      // Default Day so outdoor yard work is the first read
+      setTownPeriodOverride("day");
+    }
+    this.makeTextures();
+
+    const { width, height } = this.scale;
+    this.cameras.main.setBackgroundColor(Theme.bgCss);
+
+    this.add
+      .text(width / 2, height / 2 - 40, "Dustwell", {
+        fontFamily: Fonts.display,
+        fontSize: "28px",
+        color: Theme.ink,
+        align: "center",
+      })
+      .setOrigin(0.5);
+
+    this.add
+      .text(
+        width / 2,
+        height / 2 + 8,
+        `Dusty frontier · rebuild your town · v${APP_VERSION}`,
+        {
+          fontFamily: Fonts.body,
+          fontSize: "15px",
+          color: Theme.inkMutedCss,
+        },
+      )
+      .setOrigin(0.5);
+
+    const seeded = matsParam && Number.parseInt(matsParam, 10) > 0;
+    this.add
+      .text(
+        width / 2,
+        height / 2 + 50,
+        seeded ? `Tap to ride out · pack seeded ×${matsParam}` : "Tap to ride out",
+        {
+          fontFamily: Fonts.body,
+          fontSize: "18px",
+          color: Theme.accentCss,
+        },
+      )
+      .setOrigin(0.5);
+
+    // ?dungeon=1 jumps straight into the Cave after the boot tap (scout-ping / floor tests)
+    const startDungeon = params.get("dungeon") === "1";
+    // ?wanted=1 seeds a ready Ore haul + spawns beside the Wanted board (D6 Try Live)
+    const startWanted = params.get("wanted") === "1";
+    // ?barkeeper=done — spawn by the Saloon door for goods-trade Try Live
+    const startBarkeeper = params.get("barkeeper") === "done";
+    // ?fireTalk=1 — Mae hut + campfire on her yard; Day pinned for Talk-vs-Rest A check
+    const startFireTalk = params.get("fireTalk") === "1";
+    // ?homestead=1 — Campfire + Homestead; spawn at the door for bed Rest Try Live
+    const startHomestead = params.get("homestead") === "1";
+    // ?routines=1 — spawn mid-town for Day outdoor worker read
+    const startRoutines = params.get("routines") === "1";
+    // ?want=1 — immigrant wants v1: settled barkeeper + Well near Saloon, Day porch
+    const startWant = params.get("want") === "1";
+    if (startWanted) {
+      GameState.debugSeedWantedReady();
+    }
+    let fireTalkSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startFireTalk) {
+      fireTalkSpawn = GameState.seedFireTalkPriority();
+      setTownPeriodOverride("day");
+    }
+    let homesteadSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startHomestead) {
+      homesteadSpawn = GameState.seedHomesteadRest();
+    }
+    let routinesSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startRoutines) {
+      // Seed already ran above; only need spawn coords
+      routinesSpawn = { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+    }
+    let wantSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startWant) {
+      wantSpawn = GameState.seedBarkeeperWantPlaytest();
+      setTownPeriodOverride("day");
+    }
+    this.input.once("pointerdown", () => {
+      // First gesture unlocks Web Audio on mobile browsers
+      GameAudio.unlock();
+      if (startDungeon) {
+        this.scene.start("Dungeon");
+        return;
+      }
+      if (startWanted) {
+        // One tile west of the Wanted board — floating A ready
+        const gx = WANTED_BOARD_TILE.gx - 1;
+        const gy = WANTED_BOARD_TILE.gy;
+        this.scene.start("Town", {
+          spawnX: (gx + 0.5) * TILE,
+          spawnY: (gy + 0.5) * TILE,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startWant && wantSpawn) {
+        this.scene.start("Town", {
+          spawnX: wantSpawn.spawnX,
+          spawnY: wantSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startBarkeeper) {
+        const saloon = GameState.data.placements.find(
+          (p) => p.buildingId === "saloon",
+        );
+        if (saloon) {
+          const { w, h } = GameState.footprintFor(
+            saloon.buildingId,
+            saloon.rotation,
+          );
+          this.scene.start("Town", {
+            spawnX: (saloon.gx + w / 2) * TILE,
+            spawnY: (saloon.gy + h) * TILE + 8,
+            skipHeal: true,
+          });
+          return;
+        }
+      }
+      if (startFireTalk && fireTalkSpawn) {
+        this.scene.start("Town", {
+          spawnX: fireTalkSpawn.spawnX,
+          spawnY: fireTalkSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startHomestead && homesteadSpawn) {
+        this.scene.start("Town", {
+          spawnX: homesteadSpawn.spawnX,
+          spawnY: homesteadSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startRoutines && routinesSpawn) {
+        this.scene.start("Town", {
+          spawnX: routinesSpawn.spawnX,
+          spawnY: routinesSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      this.scene.start("Town");
+    });
+  }
+
+  private makeTextures(): void {
+    // Shared world tiles used by every outdoor / dungeon scene
+    const mk = (key: string, color: number, size = 32) => {
+      if (this.textures.exists(key)) return;
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(color, 1);
+      g.fillRect(0, 0, size, size);
+      g.lineStyle(1, 0x000000, 0.15);
+      g.strokeRect(0, 0, size, size);
+      g.generateTexture(key, size, size);
+      g.destroy();
+    };
+
+    mk("tile-dust", 0xb89a6a);
+    mk("tile-dirt", 0x8a6e45);
+    mk("tile-adobe", 0xc4a574);
+    mk("tile-canyon", 0x6b4e3a);
+    mk("tile-wall", 0x3d2a1a);
+    mk("tile-plot", 0x5a4632);
+    this.makeRoadTextures();
+    mk("tile-forage", 0x9aaf6a);
+    mk("pickup", 0xd4c4a0, 16);
+    mk("chest", 0xd4a017, 24);
+    mk("exit", 0x5ad4a0, 28);
+    this.makeCoyoteTexture();
+    mk("enemy-bandit", 0x6b3030, 28);
+    this.makeDenTextures();
+    this.makeBossTexture();
+    this.makeFloorMapTexture();
+
+    this.makeIconTextures();
+    this.makeMaterialIconTextures();
+  }
+
+  /**
+   * Coyote silhouette — ears + snout + tail so Forest risk reads as an animal,
+   * not a brown square (Anders dens/coyotes feedback).
+   */
+  private makeCoyoteTexture(): void {
+    if (this.textures.exists("enemy-coyote")) return;
+    const g = this.make.graphics({ x: 0, y: 0 });
+    // Body
+    g.fillStyle(0x8b5a2b, 1);
+    g.fillEllipse(16, 18, 22, 14);
+    // Head
+    g.fillStyle(0x9a6840, 1);
+    g.fillCircle(26, 14, 6);
+    // Snout
+    g.fillStyle(0xb88858, 1);
+    g.fillEllipse(31, 15, 7, 4);
+    // Ears
+    g.fillStyle(0x6b4226, 1);
+    g.fillTriangle(22, 10, 24, 2, 27, 9);
+    g.fillTriangle(27, 9, 30, 2, 31, 11);
+    // Tail
+    g.fillStyle(0x7a4e28, 1);
+    g.fillTriangle(4, 16, 0, 10, 8, 18);
+    // Eye
+    g.fillStyle(0x1a1410, 1);
+    g.fillCircle(27, 13, 1.2);
+    g.generateTexture("enemy-coyote", 34, 28);
+    g.destroy();
+  }
+
+  /** Den hole + collapsed fill — readable as a burrow, never a letter tag. */
+  private makeDenTextures(): void {
+    if (!this.textures.exists("den-hole")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Dirt rim
+      g.fillStyle(0x5a4230, 1);
+      g.fillEllipse(20, 18, 36, 26);
+      g.fillStyle(0x6b5344, 1);
+      g.fillEllipse(20, 17, 32, 22);
+      // Deep hole
+      g.fillStyle(0x1a1008, 1);
+      g.fillEllipse(20, 18, 22, 14);
+      g.fillStyle(0x0a0604, 1);
+      g.fillEllipse(20, 19, 14, 9);
+      // Small rock accents on the rim
+      g.fillStyle(0x4a3a32, 1);
+      g.fillCircle(8, 14, 3);
+      g.fillCircle(31, 22, 2.5);
+      g.fillCircle(12, 24, 2);
+      g.generateTexture("den-hole", 40, 36);
+      g.destroy();
+    }
+    if (!this.textures.exists("den-ruined")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Collapsed dirt mound — hole filled in
+      g.fillStyle(0x6b5344, 1);
+      g.fillEllipse(20, 18, 34, 22);
+      g.fillStyle(0x8a7a60, 1);
+      g.fillEllipse(20, 16, 26, 14);
+      g.fillStyle(0x5a4632, 0.85);
+      g.fillCircle(14, 17, 4);
+      g.fillCircle(24, 19, 3);
+      g.generateTexture("den-ruined", 40, 36);
+      g.destroy();
+    }
+  }
+
+  /** Paper scrap with a tiny grid — floor map pickup (A3c). */
+  private makeFloorMapTexture(): void {
+    if (this.textures.exists("floor-map")) return;
+    const g = this.make.graphics({ x: 0, y: 0 });
+    g.fillStyle(0xe8d5b0, 1);
+    g.fillRoundedRect(2, 2, 28, 28, 3);
+    g.lineStyle(1, 0x6b5344, 1);
+    g.strokeRoundedRect(2, 2, 28, 28, 3);
+    g.lineStyle(1, 0x8b6a4a, 0.9);
+    g.strokeRect(8, 8, 16, 16);
+    g.fillStyle(0x5ad4a0, 1);
+    g.fillRect(10, 10, 3, 3);
+    g.fillStyle(0xd4a017, 1);
+    g.fillRect(20, 18, 3, 3);
+    g.generateTexture("floor-map", 32, 32);
+    g.destroy();
+  }
+
+  /** Bigger silhouette + gold rim so milestone bosses read at a glance. */
+  private makeBossTexture(): void {
+    if (this.textures.exists("enemy-boss")) return;
+    const g = this.make.graphics({ x: 0, y: 0 });
+    g.fillStyle(0x4a1010, 1);
+    g.fillRoundedRect(2, 2, 44, 44, 6);
+    g.fillStyle(0x8b2020, 1);
+    g.fillRoundedRect(8, 8, 32, 32, 4);
+    g.lineStyle(3, 0xd4a017, 1);
+    g.strokeRoundedRect(4, 4, 40, 40, 6);
+    // Simple "horns" so it doesn't look like a chest
+    g.fillStyle(0xd4a017, 1);
+    g.fillTriangle(10, 10, 16, 2, 18, 12);
+    g.fillTriangle(38, 10, 32, 2, 30, 12);
+    g.generateTexture("enemy-boss", 48, 48);
+    g.destroy();
+  }
+
+  /** Packed-dirt roads with a clear mark so Straight vs Corner read at a glance. */
+  private makeRoadTextures(): void {
+    if (!this.textures.exists("tile-road")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x6a5a48, 1);
+      g.fillRect(0, 0, 32, 32);
+      g.fillStyle(0x8a7a60, 1);
+      g.fillRect(4, 12, 24, 8);
+      g.lineStyle(1, 0x3d2a1a, 0.35);
+      g.strokeRect(0, 0, 32, 32);
+      g.generateTexture("tile-road", 32, 32);
+      g.destroy();
+    }
+    if (!this.textures.exists("tile-road-corner")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x5e4e3c, 1);
+      g.fillRect(0, 0, 32, 32);
+      g.fillStyle(0x8a7a60, 1);
+      g.fillRect(4, 12, 16, 8);
+      g.fillRect(12, 4, 8, 16);
+      g.lineStyle(1, 0x3d2a1a, 0.35);
+      g.strokeRect(0, 0, 32, 32);
+      g.generateTexture("tile-road-corner", 32, 32);
+      g.destroy();
+    }
+  }
+
+  /**
+   * D1 silhouettes (~32px art): one-fill shapes, readable as black-on-white.
+   * Forest = ground + 3 pines; Cave = mound + arch; Backpack = body/flap/straps.
+   */
+  private makeIconTextures(): void {
+    if (!this.textures.exists("icon-backpack")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Body
+      g.fillStyle(Theme.inkMuted, 1);
+      g.fillRoundedRect(7, 10, 18, 18, 3);
+      // Flap
+      g.fillStyle(Theme.inkMuted, 1);
+      g.fillRoundedRect(6, 7, 20, 7, 2);
+      // Straps (vertical)
+      g.lineStyle(2, Theme.inkMuted, 1);
+      g.lineBetween(11, 8, 11, 14);
+      g.lineBetween(21, 8, 21, 14);
+      // Buckle scrap
+      g.fillStyle(Theme.accent, 1);
+      g.fillRect(14, 11, 4, 3);
+      g.generateTexture("icon-backpack", 32, 32);
+      g.destroy();
+    }
+
+    if (!this.textures.exists("icon-forest")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Ground bar + 3 pine triangles (center tallest) + tiny stump
+      g.fillStyle(Theme.inkMuted, 1);
+      g.fillRect(4, 26, 24, 4);
+      g.fillTriangle(8, 26, 2, 12, 14, 12);
+      g.fillTriangle(16, 26, 6, 4, 26, 4);
+      g.fillTriangle(24, 26, 18, 12, 30, 12);
+      g.fillRect(14, 24, 4, 3);
+      g.generateTexture("icon-forest", 32, 32);
+      g.destroy();
+    }
+
+    if (!this.textures.exists("icon-cave")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Soft mountain mound
+      g.fillStyle(Theme.inkMuted, 1);
+      g.fillEllipse(16, 18, 28, 22);
+      // Dark arch mouth
+      g.fillStyle(Theme.bg, 1);
+      g.fillEllipse(16, 22, 12, 14);
+      g.generateTexture("icon-cave", 32, 32);
+      g.destroy();
+    }
+
+    // D6 Wanted board — post + two scrap papers (no letter tags)
+    if (!this.textures.exists("prop-wanted")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Post
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(18, 8, 5, 36);
+      // Crossbar
+      g.fillStyle(0x6b4528, 1);
+      g.fillRect(6, 10, 28, 4);
+      // Paper scraps (cream + brass pin dots)
+      g.fillStyle(0xf3e6d0, 1);
+      g.fillRoundedRect(4, 16, 14, 18, 2);
+      g.fillRoundedRect(20, 18, 14, 16, 2);
+      g.fillStyle(Theme.accent, 1);
+      g.fillRect(9, 18, 3, 3);
+      g.fillRect(25, 20, 3, 3);
+      // Tiny ink lines (not letters)
+      g.lineStyle(1, 0x2e2118, 0.55);
+      g.lineBetween(7, 24, 15, 24);
+      g.lineBetween(7, 28, 14, 28);
+      g.lineBetween(23, 26, 31, 26);
+      g.lineBetween(23, 30, 30, 30);
+      g.generateTexture("prop-wanted", 36, 44);
+      g.destroy();
+    }
+
+    // Immigrant wants v1 — porch lantern prop (no world label)
+    if (!this.textures.exists("prop-porch-lantern")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Post
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(10, 18, 4, 14);
+      // Cage
+      g.fillStyle(0x8a6a3a, 1);
+      g.fillRoundedRect(6, 4, 12, 16, 2);
+      g.fillStyle(0xffc070, 1);
+      g.fillCircle(12, 11, 4);
+      g.fillStyle(0xffe08a, 0.9);
+      g.fillCircle(12, 10, 2);
+      g.generateTexture("prop-porch-lantern", 24, 32);
+      g.destroy();
+    }
+
+    if (!this.textures.exists("icon-hammer")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Handle
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRect(14, 12, 4, 18);
+      // Head
+      g.fillStyle(0x8a9098, 1);
+      g.fillRoundedRect(6, 6, 20, 10, 2);
+      g.fillStyle(0xc4c8cc, 1);
+      g.fillRect(8, 8, 6, 6);
+      g.generateTexture("icon-hammer", 32, 32);
+      g.destroy();
+    }
+
+    // Simple western builder silhouette for Foreman Mae
+    if (!this.textures.exists("npc-builder")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Hat brim
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillEllipse(16, 8, 22, 6);
+      // Hat crown
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRoundedRect(10, 2, 12, 8, 2);
+      // Head
+      g.fillStyle(0xc4a574, 1);
+      g.fillCircle(16, 14, 5);
+      // Bandana
+      g.fillStyle(0xb85c38, 1);
+      g.fillRect(11, 16, 10, 3);
+      // Coat
+      g.fillStyle(0x6b4f2a, 1);
+      g.fillRoundedRect(9, 18, 14, 12, 2);
+      // Legs
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      // Tiny hammer mark on coat
+      g.fillStyle(0xd4a017, 1);
+      g.fillRect(19, 20, 3, 2);
+      g.generateTexture("npc-builder", 32, 32);
+      g.destroy();
+    }
+
+    // D3 Regular — wider hat brim + vest (panelRaised body, accent hat band)
+    if (!this.textures.exists("npc-rust")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Wider brim
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillEllipse(16, 8, 26, 7);
+      // Crown
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRoundedRect(10, 2, 12, 8, 2);
+      // Accent hat band
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRect(10, 8, 12, 2);
+      // Head
+      g.fillStyle(0xc4a574, 1);
+      g.fillCircle(16, 14, 5);
+      // Vest (panelRaised)
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillRoundedRect(8, 18, 16, 12, 2);
+      // Shirt peek
+      g.fillStyle(0x8a6a48, 1);
+      g.fillRect(14, 19, 4, 8);
+      // Legs
+      g.fillStyle(0x2a1c12, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-rust", 32, 32);
+      g.destroy();
+    }
+
+    // Smith — apron + hammer silhouette (distinct from Mae / barkeeper tint)
+    if (!this.textures.exists("npc-smith")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Cap / short brim
+      g.fillStyle(0x2a2a32, 1);
+      g.fillEllipse(16, 9, 18, 5);
+      g.fillStyle(0x3a3a44, 1);
+      g.fillRoundedRect(11, 3, 10, 7, 2);
+      // Head
+      g.fillStyle(0xb89070, 1);
+      g.fillCircle(16, 14, 5);
+      // Leather apron
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRoundedRect(8, 18, 16, 12, 2);
+      // Apron bib
+      g.fillStyle(0x6b4a2e, 1);
+      g.fillRect(12, 17, 8, 4);
+      // Hammer peek
+      g.fillStyle(0x8a9098, 1);
+      g.fillRect(20, 20, 5, 3);
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillRect(21, 23, 2, 5);
+      // Legs
+      g.fillStyle(0x2a1c12, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-smith", 32, 32);
+      g.destroy();
+    }
+
+    // Trader — wide hat + satchel (distinct from smith apron / Mae vest)
+    if (!this.textures.exists("npc-trader")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Broad brim
+      g.fillStyle(0x6b542e, 1);
+      g.fillEllipse(16, 10, 22, 6);
+      g.fillStyle(0x8a6a38, 1);
+      g.fillRoundedRect(10, 2, 12, 8, 2);
+      // Head
+      g.fillStyle(0xc4a078, 1);
+      g.fillCircle(16, 14, 5);
+      // Coat
+      g.fillStyle(0x7a5c3a, 1);
+      g.fillRoundedRect(8, 18, 16, 12, 2);
+      // Satchel strap
+      g.fillStyle(0x4a3420, 1);
+      g.fillRect(9, 19, 3, 10);
+      // Coin pouch peek
+      g.fillStyle(0xd4a05a, 1);
+      g.fillCircle(22, 24, 3);
+      // Legs
+      g.fillStyle(0x2a1c12, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-trader", 32, 32);
+      g.destroy();
+    }
+
+    // Anonymous passer-by — muted silhouette, no nameplate art
+    if (!this.textures.exists("npc-passer")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x4a3a2a, 1);
+      g.fillEllipse(16, 8, 18, 5);
+      g.fillStyle(0x5a4a38, 1);
+      g.fillRoundedRect(11, 3, 10, 7, 2);
+      g.fillStyle(0xa89070, 1);
+      g.fillCircle(16, 14, 4);
+      g.fillStyle(0x4a3a2c, 1);
+      g.fillRoundedRect(10, 18, 12, 11, 2);
+      g.fillStyle(0x2e2118, 1);
+      g.fillRect(12, 29, 3, 3);
+      g.fillRect(17, 29, 3, 3);
+      g.generateTexture("npc-passer", 32, 32);
+      g.destroy();
+    }
+
+    if (!this.textures.exists("sign-wood")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Post
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(14, 18, 4, 14);
+      // Board
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRoundedRect(2, 4, 28, 16, 2);
+      g.lineStyle(1, 0x3d2a1a, 0.8);
+      g.strokeRoundedRect(2, 4, 28, 16, 2);
+      // Nail dots
+      g.fillStyle(0xd4a017, 1);
+      g.fillCircle(6, 8, 1.5);
+      g.fillCircle(26, 8, 1.5);
+      g.generateTexture("sign-wood", 32, 32);
+      g.destroy();
+    }
+
+    // Soft radial used as a RenderTexture eraser for night light pockets
+    if (!this.textures.exists("light-mask")) {
+      const size = 128;
+      const tex = this.textures.createCanvas("light-mask", size, size);
+      if (tex) {
+        const ctx = tex.getContext();
+        const mid = size / 2;
+        const grd = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid);
+        grd.addColorStop(0, "rgba(255,255,255,1)");
+        grd.addColorStop(0.35, "rgba(255,255,255,0.92)");
+        grd.addColorStop(0.7, "rgba(255,255,255,0.35)");
+        grd.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, size, size);
+        tex.refresh();
+      }
+    }
+  }
+
+  /**
+   * Forage / loot mat silhouettes (WES-42) — flat Saloon Board shapes, no letters.
+   * Spec: docs/design/forage-pickup-icons-ui.md in Project store.
+   */
+  private makeMaterialIconTextures(): void {
+    // Wood — 3 stacked logs + end-circle on middle
+    if (!this.textures.exists("icon-mat-wood")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRoundedRect(4, 6, 22, 6, 2);
+      g.fillRoundedRect(5, 13, 22, 6, 2);
+      g.fillRoundedRect(3, 20, 22, 6, 2);
+      g.fillStyle(0x5a3a22, 1);
+      g.fillCircle(25, 16, 3);
+      g.fillStyle(0xa67c52, 1);
+      g.fillCircle(25, 16, 1.5);
+      g.generateTexture("icon-mat-wood", 32, 32);
+      g.destroy();
+    }
+
+    // Herbs — short stem + 3 teardrop leaves
+    if (!this.textures.exists("icon-mat-herbs")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x3d5a2a, 1);
+      g.fillRect(15, 14, 2, 14);
+      g.fillStyle(0x5a8f4a, 1);
+      // Center leaf
+      g.fillEllipse(16, 10, 8, 14);
+      // Left / right fan leaves
+      g.fillEllipse(9, 14, 7, 12);
+      g.fillEllipse(23, 14, 7, 12);
+      g.fillStyle(0x7aaf5a, 1);
+      g.fillEllipse(16, 9, 4, 8);
+      g.generateTexture("icon-mat-herbs", 32, 32);
+      g.destroy();
+    }
+
+    // Hide — hanging stretched pelt (4 corner stubs, no ear-head silhouette)
+    if (!this.textures.exists("icon-mat-hide")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Full dark outline (incl. stubs) so tan pelt doesn't melt into grass
+      g.fillStyle(0x5a3a22, 1);
+      g.beginPath();
+      g.moveTo(16, 3);
+      g.lineTo(27, 9);
+      g.lineTo(29, 22);
+      g.lineTo(23, 31);
+      g.lineTo(9, 31);
+      g.lineTo(3, 22);
+      g.lineTo(5, 9);
+      g.closePath();
+      g.fillPath();
+      g.fillRect(4, 7, 6, 7);
+      g.fillRect(22, 7, 6, 7);
+      g.fillRect(6, 25, 6, 7);
+      g.fillRect(20, 25, 6, 7);
+      // Inner pelt (slightly warmer than dust tiles)
+      g.fillStyle(0xb07a48, 1);
+      g.beginPath();
+      g.moveTo(16, 5);
+      g.lineTo(25, 10);
+      g.lineTo(27, 21);
+      g.lineTo(22, 29);
+      g.lineTo(10, 29);
+      g.lineTo(5, 21);
+      g.lineTo(7, 10);
+      g.closePath();
+      g.fillPath();
+      g.fillRect(5, 8, 4, 5);
+      g.fillRect(23, 8, 4, 5);
+      g.fillRect(7, 26, 4, 5);
+      g.fillRect(21, 26, 4, 5);
+      // Soft center fold
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillEllipse(16, 17, 8, 10);
+      g.generateTexture("icon-mat-hide", 32, 32);
+      g.destroy();
+    }
+
+    // Scrap — L-bracket plate + brass rivet
+    if (!this.textures.exists("icon-mat-scrap")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x6b6b6b, 1);
+      // Bent plate as L
+      g.fillRoundedRect(6, 6, 18, 8, 1);
+      g.fillRoundedRect(6, 6, 8, 20, 1);
+      g.fillStyle(0x4a4a4a, 1);
+      g.fillRect(8, 14, 14, 3);
+      // Rivet
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRect(18, 8, 3, 3);
+      g.generateTexture("icon-mat-scrap", 32, 32);
+      g.destroy();
+    }
+
+    // Ore — faceted 5-sided crystal chunk
+    if (!this.textures.exists("icon-mat-ore")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x7a8a9a, 1);
+      g.beginPath();
+      g.moveTo(16, 4);
+      g.lineTo(28, 12);
+      g.lineTo(24, 28);
+      g.lineTo(8, 28);
+      g.lineTo(4, 12);
+      g.closePath();
+      g.fillPath();
+      // Lighter facet
+      g.fillStyle(0xa8b4c0, 1);
+      g.fillTriangle(16, 4, 28, 12, 16, 16);
+      g.generateTexture("icon-mat-ore", 32, 32);
+      g.destroy();
+    }
+
+    // Relics — tall kite shard + cross-bar
+    if (!this.textures.exists("icon-mat-relics")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0xd4a017, 1);
+      g.fillTriangle(16, 2, 26, 16, 16, 30);
+      g.fillTriangle(16, 2, 6, 16, 16, 30);
+      // Cross-bar
+      g.fillStyle(0xe8b86d, 1);
+      g.fillRect(8, 14, 16, 4);
+      g.fillStyle(0xb8860b, 1);
+      g.fillRect(14, 10, 4, 12);
+      g.generateTexture("icon-mat-relics", 32, 32);
+      g.destroy();
+    }
+
+    // Food — plate + stew mound (pack consumable from barkeeper)
+    if (!this.textures.exists("icon-consumable-food")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x6b5340, 1);
+      g.fillEllipse(16, 22, 24, 10);
+      g.fillStyle(0xc4a070, 1);
+      g.fillEllipse(16, 20, 20, 8);
+      g.fillStyle(0x8a4a28, 1);
+      g.fillEllipse(16, 17, 12, 8);
+      g.fillStyle(0xb86a3a, 1);
+      g.fillEllipse(16, 15, 8, 5);
+      g.generateTexture("icon-consumable-food", 32, 32);
+      g.destroy();
+    }
+
+    // Drink — short mug + foam (pack consumable from barkeeper)
+    if (!this.textures.exists("icon-consumable-drink")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x8a6038, 1);
+      g.fillRoundedRect(8, 10, 14, 18, 2);
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRoundedRect(9, 11, 12, 6, 1);
+      g.fillStyle(0xc4a070, 1);
+      g.fillRect(22, 14, 4, 8);
+      g.fillStyle(0xf3e6d0, 1);
+      g.fillEllipse(15, 11, 10, 4);
+      g.generateTexture("icon-consumable-drink", 32, 32);
+      g.destroy();
+    }
+  }
+}
