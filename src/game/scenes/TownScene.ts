@@ -30,6 +30,7 @@ import {
   upgradeById,
 } from "../data/upgradeRecipes";
 import { isEnterable } from "../data/interiors";
+import { doorWorldMark, nearDoorEntrance } from "../data/doorFacing";
 import {
   MAP_H,
   MAP_W,
@@ -240,11 +241,16 @@ export class TownScene extends Phaser.Scene {
       if (site || upgrading) {
         this.drawScaffoldExtras(cx, cy, w, h, stage);
       } else if (isEnterable(placed.buildingId)) {
-        // South-edge door mark (no "IN" text — floating A when in range)
-        const doorX = cx;
-        const doorY = (placed.gy + h) * TILE - 10;
+        // Door mark follows rotation (catalog south at 0°) — floating A when in range
+        const door = doorWorldMark(
+          placed.gx,
+          placed.gy,
+          w,
+          h,
+          placed.rotation,
+        );
         this.add
-          .rectangle(doorX, doorY, Math.min(28, w * TILE - 16), 8, 0x1a1410, 0.85)
+          .rectangle(door.x, door.y, door.slabW, door.slabH, 0x1a1410, 0.85)
           .setStrokeStyle(1, 0xc4a574, 0.9)
           .setDepth(5);
       }
@@ -699,9 +705,16 @@ export class TownScene extends Phaser.Scene {
         isEnterable(placed.buildingId) &&
         !GameState.isConstructionSite(placed)
       ) {
+        const door = doorWorldMark(
+          placed.gx,
+          placed.gy,
+          w,
+          h,
+          placed.rotation,
+        );
         lights.push({
-          x: cx,
-          y: (placed.gy + h) * TILE - 10,
+          x: door.x,
+          y: door.y,
           radius: LIGHT_RADIUS_WINDOW,
           warm: true,
         });
@@ -970,15 +983,34 @@ export class TownScene extends Phaser.Scene {
         placed.buildingId,
         placed.rotation,
       );
-      const tiles = footprintTiles(placed.gx, placed.gy, w, h);
-      const adjacent = tiles.some(
-        (t) => Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)) <= 1,
-      );
-      if (!adjacent) continue;
+      // Enter / floating A only on the rotated door face — not the back wall
+      if (
+        !nearDoorEntrance(
+          pgx,
+          pgy,
+          placed.gx,
+          placed.gy,
+          w,
+          h,
+          placed.rotation,
+        )
+      ) {
+        continue;
+      }
 
-      const cx = (placed.gx + w / 2) * TILE;
-      const cy = (placed.gy + h / 2) * TILE;
-      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, cx, cy);
+      const door = doorWorldMark(
+        placed.gx,
+        placed.gy,
+        w,
+        h,
+        placed.rotation,
+      );
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        door.x,
+        door.y,
+      );
       if (d < bestDist) {
         bestDist = d;
         best = placed;
@@ -1297,10 +1329,8 @@ export class TownScene extends Phaser.Scene {
 
   private doorWorldPos(placed: PlacedBuilding): { x: number; y: number } {
     const { w, h } = GameState.footprintFor(placed.buildingId, placed.rotation);
-    return {
-      x: (placed.gx + w / 2) * TILE,
-      y: (placed.gy + h) * TILE - 10,
-    };
+    const door = doorWorldMark(placed.gx, placed.gy, w, h, placed.rotation);
+    return { x: door.x, y: door.y };
   }
 
   private enterBuilding(buildingId: BuildingId): void {

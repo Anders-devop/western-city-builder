@@ -22,7 +22,10 @@ export type RoadId = "road_straight" | "road_corner";
 
 export type PlaceableId = BuildingId | RoadId;
 
-/** Clockwise degrees from the catalog's default footprint orientation. */
+/**
+ * Clockwise degrees from the catalog's default footprint orientation.
+ * Entrance / door front is south at 0° — see `doorFacing.ts` (south→west→north→east).
+ */
 export type Rotation = 0 | 90 | 180 | 270;
 
 export const ROTATIONS: Rotation[] = [0, 90, 180, 270];
