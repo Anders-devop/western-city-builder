@@ -53,8 +53,12 @@ export function stashBrowseToast(): string {
 /**
  * Mae desk tip — next-build advice without outdoor chase.
  * Toast only; never opens Build (Mae talk keeps that).
+ * When roads link landmarks, prefer the soft roads-matter rhyme.
  */
 export function maeDeskTipToast(): string {
+  // Soft roads-matter rhyme when landmarks share a road — never claim it otherwise
+  const roadsLine = GameState.maeRoadsLine();
+  if (roadsLine) return roadsLine;
   const advice = buildAdvice();
   const tip = advice.suggestText.trim();
   return tip.length > 0

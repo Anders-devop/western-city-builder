@@ -456,6 +456,8 @@ class DebugPanel {
     addBtn("Prosper: status", 0x3a4a38, () => this.prosperityStatus());
     addBtn("Prosper: Settled", 0x2a4a3a, () => this.forceProsperity(45));
     addBtn("Prosper: recompute", 0x3a3a28, () => this.recomputeProsperity());
+    // Roads matter — linked landmarks yes/no
+    addBtn("Roads: linked?", 0x3a4838, () => this.roadsLinkedStatus());
     // Demolish / soft sell-back — tear nearest finished landmark
     addBtn("Demolish: force", 0x5a3028, () => this.forceDemolish());
     // D4g blueprint scraps — Floor 3 / all milestone unlocks
@@ -623,6 +625,13 @@ class DebugPanel {
     this.flash(
       result.toasts[0] ? `${msg} · ${result.toasts[0]}` : msg,
     );
+    this.closePanel();
+    this.hooks.onRefresh?.();
+  }
+
+  private roadsLinkedStatus(): void {
+    const msg = GameState.debugRoadsLinkedStatus();
+    this.flash(msg);
     this.closePanel();
     this.hooks.onRefresh?.();
   }

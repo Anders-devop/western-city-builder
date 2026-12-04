@@ -172,6 +172,12 @@ import {
   salvageToastLine,
   softSellbackRefund,
 } from "./systems/demolishAdvisor";
+import {
+  roadsLinkLandmarks,
+  tryRoadsMatterPayoff,
+  type RoadsLinkResult,
+  type RoadsPayoffResult,
+} from "./systems/roadsMatter";
 
 const SAVE_KEY = "western-city-builder-v1";
 
@@ -430,6 +436,10 @@ export interface InteriorVerbSave {
   lastSmithTipStamp: string | null;
   /** `${townCycleIndex}:${period}` of last smith Edge, or null (WES-116). */
   lastSmithEdgeStamp: string | null;
+  /** `${townCycleIndex}:${period}` of last roads comfort heal, or null. */
+  lastRoadsComfortStamp: string | null;
+  /** `${townCycleIndex}:${period}` of last roads Mae tip toast, or null. */
+  lastRoadsTipStamp: string | null;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -552,6 +562,8 @@ function defaultInteriorVerbs(): InteriorVerbSave {
     lastSipStamp: null,
     lastSmithTipStamp: null,
     lastSmithEdgeStamp: null,
+    lastRoadsComfortStamp: null,
+    lastRoadsTipStamp: null,
   };
 }
 
@@ -572,6 +584,15 @@ function normalizeInteriorVerbs(raw: unknown): InteriorVerbSave {
       typeof v.lastSmithEdgeStamp === "string" &&
       v.lastSmithEdgeStamp.length > 0
         ? v.lastSmithEdgeStamp
+        : null,
+    lastRoadsComfortStamp:
+      typeof v.lastRoadsComfortStamp === "string" &&
+      v.lastRoadsComfortStamp.length > 0
+        ? v.lastRoadsComfortStamp
+        : null,
+    lastRoadsTipStamp:
+      typeof v.lastRoadsTipStamp === "string" && v.lastRoadsTipStamp.length > 0
+        ? v.lastRoadsTipStamp
         : null,
   };
 }
@@ -1452,9 +1473,14 @@ class GameStateStore {
     }
     // Optional one-line craft→want nudge reuse (scoring untouched).
     const craftWantLine = this.craftWantNailNudge();
+    // Soft roads-matter line when landmarks share a road network
+    const roadsLine = this.maeRoadsLine();
     const body = formatMaeTownReport(snap, { stainTeaseLine });
-    if (!craftWantLine) return body;
-    return `${body}\n\nMae: ${craftWantLine}`;
+    const extras: string[] = [];
+    if (roadsLine) extras.push(`Mae: ${roadsLine}`);
+    if (craftWantLine) extras.push(`Mae: ${craftWantLine}`);
+    if (extras.length === 0) return body;
+    return `${body}\n\n${extras.join("\n\n")}`;
   }
 
   /** DEBUG: show raw score + tier + breakdown. */
@@ -1549,6 +1575,203 @@ class GameStateStore {
         placed++;
       }
     }
+  }
+
+  /**
+   * Lay a short L-path of roads that orthogonally touches both finished
+   * footprints (roads-matter seed). Skips occupied / border / reserved tiles.
+   */
+  private debugSeedRoadsConnecting(
+    a: PlacedBuilding,
+    b: PlacedBuilding,
+  ): void {
+    const adjOf = (p: PlacedBuilding): Array<{ gx: number; gy: number }> => {
+      const { w, h } = this.footprintFor(p.buildingId, p.rotation);
+      const body = new Set(
+        footprintTiles(p.gx, p.gy, w, h).map((t) => `${t.gx},${t.gy}`),
+      );
+      const out: Array<{ gx: number; gy: number }> = [];
+      const seen = new Set<string>();
+      for (const t of footprintTiles(p.gx, p.gy, w, h)) {
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          const gx = t.gx + dx;
+          const gy = t.gy + dy;
+          const key = `${gx},${gy}`;
+          if (body.has(key) || seen.has(key)) continue;
+          seen.add(key);
+          if (!inBounds(gx, gy) || isBorder(gx, gy)) continue;
+          if (isReservedTownProp(gx, gy)) continue;
+          if (this.buildingAt(gx, gy)) continue;
+          out.push({ gx, gy });
+        }
+      }
+      return out;
+    };
+
+    const starts = adjOf(a);
+    const goals = new Set(adjOf(b).map((t) => `${t.gx},${t.gy}`));
+    if (starts.length === 0 || goals.size === 0) return;
+
+    // BFS on free ground (buildings block; existing roads OK)
+    const walkOk = (gx: number, gy: number): boolean => {
+      if (!inBounds(gx, gy) || isBorder(gx, gy)) return false;
+      if (isReservedTownProp(gx, gy)) return false;
+      if (this.buildingAt(gx, gy)) return false;
+      return true;
+    };
+
+    const came = new Map<string, string | null>();
+    const q: Array<{ gx: number; gy: number }> = [];
+    for (const s of starts) {
+      const k = `${s.gx},${s.gy}`;
+      if (came.has(k)) continue;
+      came.set(k, null);
+      q.push(s);
+    }
+    let goalKey: string | null = null;
+    while (q.length > 0) {
+      const cur = q.shift()!;
+      const ck = `${cur.gx},${cur.gy}`;
+      if (goals.has(ck)) {
+        goalKey = ck;
+        break;
+      }
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const nx = cur.gx + dx;
+        const ny = cur.gy + dy;
+        const nk = `${nx},${ny}`;
+        if (came.has(nk) || !walkOk(nx, ny)) continue;
+        came.set(nk, ck);
+        q.push({ gx: nx, gy: ny });
+      }
+    }
+    if (!goalKey) return;
+
+    // Reconstruct path → place road tiles
+    const path: Array<{ gx: number; gy: number }> = [];
+    let walk: string | null = goalKey;
+    while (walk) {
+      const [gx, gy] = walk.split(",").map(Number) as [number, number];
+      path.push({ gx, gy });
+      walk = came.get(walk) ?? null;
+    }
+    for (const spot of path) {
+      if (this.data.roads.some((r) => r.gx === spot.gx && r.gy === spot.gy)) {
+        continue;
+      }
+      this.data.roads.push({
+        id: this.data.nextPlacementId++,
+        roadId: "road_straight",
+        gx: spot.gx,
+        gy: spot.gy,
+        rotation: 0,
+      });
+    }
+  }
+
+  // --- Roads matter (soft plaza payoff) ------------------------------------
+
+  /** Finished landmarks sharing a road-only network component? */
+  roadsLinkSnapshot(): RoadsLinkResult {
+    return roadsLinkLandmarks(this.data.placements, this.data.roads);
+  }
+
+  roadsLinked(): boolean {
+    return this.roadsLinkSnapshot().linked;
+  }
+
+  /** Mae Board / desk line when linked — null when roads don't tie landmarks. */
+  maeRoadsLine(): string | null {
+    return this.roadsLinkSnapshot().maeLine;
+  }
+
+  /**
+   * Town enter / period change: once-per-period tip + +5 HP when linked.
+   * No link → no tip claim, no heal.
+   */
+  tryRoadsMatterPayoff(opts?: {
+    tip?: boolean;
+    heal?: boolean;
+  }): RoadsPayoffResult {
+    return tryRoadsMatterPayoff(opts);
+  }
+
+  /** DEBUG: linked yes/no (+ pair when yes). */
+  debugRoadsLinkedStatus(): string {
+    const link = this.roadsLinkSnapshot();
+    if (!link.linked || !link.pair) return "Roads linked: no";
+    return `Roads linked: yes (${link.pair[0]} ↔ ${link.pair[1]})`;
+  }
+
+  /**
+   * Try Live (?roads=1): Campfire + Saloon + connecting road run + Day Mae.
+   * HP nicked so once-per-period comfort heal reads; stamps cleared.
+   */
+  seedRoadsMatterPlaytest(): { spawnX: number; spawnY: number } {
+    // Finished Campfire + Saloon (+ Mae hut for Day talk)
+    this.seedEnterableBuildings();
+    const fire = this.data.placements.find((p) => p.buildingId === "campfire");
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (fire) fire.phase = "complete";
+    if (saloon) {
+      saloon.phase = "complete";
+      delete saloon.constructStage;
+      if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
+        this.markSpecialistSettled(BARKEEPER_LURE.id);
+      }
+    }
+    // Clear stray roads so the link is the intentional fire↔Saloon run
+    this.data.roads = [];
+    if (fire && saloon) {
+      this.debugSeedRoadsConnecting(fire, saloon);
+    }
+    this.data.interiorVerbs = {
+      ...this.data.interiorVerbs,
+      lastRoadsComfortStamp: null,
+      lastRoadsTipStamp: null,
+    };
+    this.recomputeMaxHp();
+    // Leave room for +5 comfort so the heal toast is obvious on phone
+    this.data.hp = Math.max(1, this.data.maxHp - 20);
+    this.seedAllMaterials(30);
+    this.save();
+
+    const hut = this.data.placements.find((p) => p.buildingId === "maes_hut");
+    if (hut) {
+      const { w, h } = this.footprintFor(hut.buildingId, hut.rotation);
+      const spawn = preferredDoorSpawnTile(
+        hut.gx,
+        hut.gy,
+        w,
+        h,
+        hut.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    if (fire) {
+      return {
+        spawnX: (fire.gx + 0.5) * TILE,
+        spawnY: (fire.gy + 1.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
   }
 
   /** DEBUG: clear D2 coach flags so first-run can be replayed. */
