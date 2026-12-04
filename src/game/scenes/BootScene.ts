@@ -3,6 +3,7 @@
  */
 
 import Phaser from "phaser";
+import { GameAudio } from "../audio/GameAudio";
 import { GameState } from "../GameState";
 import { APP_VERSION } from "../../version";
 import { Fonts, Theme } from "../ui/theme";
@@ -69,6 +70,8 @@ export class BootScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.input.once("pointerdown", () => {
+      // First gesture unlocks Web Audio on mobile browsers
+      GameAudio.unlock();
       this.scene.start("Town");
     });
   }
