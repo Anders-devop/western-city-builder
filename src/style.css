@@ -1,4 +1,4 @@
-/* Full-bleed phone layout for the Phaser canvas */
+/* Full-bleed phone layout — canvas fills the viewport (no letterbox dock) */
 :root {
   color-scheme: dark;
   --dust: #2e2118;
@@ -19,21 +19,28 @@ body {
   margin: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
-  background: radial-gradient(ellipse at center, #3d2a1a 0%, #1a1410 100%);
+  /* Match Phaser clear so any residual edge reads as world, not a brown dock */
+  background: #1a1410;
   font-family: "Karla", "Trebuchet MS", sans-serif;
 }
 
 #game-root {
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  height: 100dvh;
+  /* Safe-area is honored by in-game chrome (A button / HUD), not by shrinking
+     the canvas — play area stays edge-to-edge. */
+  display: block;
 }
 
 #game-root canvas {
   display: block;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  max-height: none;
 }

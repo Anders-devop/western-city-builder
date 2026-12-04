@@ -34,7 +34,7 @@ import {
   drawBoardChrome,
 } from "./theme";
 
-/** Screen band reserved for HUD taps so the virtual stick does not steal them. */
+/** Screen band reserved for HUD taps so drag-to-move does not steal them. */
 export const HUD_SAFE_TOP = 88;
 
 export class Hud {

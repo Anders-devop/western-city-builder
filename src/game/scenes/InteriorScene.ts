@@ -45,6 +45,10 @@ import {
   townPeriodLabel,
   type TownPeriod,
 } from "../systems/townTime";
+import {
+  classifyUiLayer,
+  coverWorldCamera,
+} from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import { BeatBoard, sleepReportTitle } from "../ui/BeatBoard";
 import { Hud } from "../ui/Hud";
@@ -349,7 +353,7 @@ export class InteriorScene extends Phaser.Scene {
     this.restMenu = new RestMenu(this);
     this.beatBoard = new BeatBoard(this);
 
-    // D5: soft indoor wash under HUD/stick (no sky strip indoors)
+    // D5: soft indoor wash under HUD/A (no sky strip indoors)
     const makeWash = () =>
       this.add
         .rectangle(0, 0, this.scale.width, this.scale.height, 0x1a1410, 1)
@@ -363,8 +367,9 @@ export class InteriorScene extends Phaser.Scene {
     this.refreshPeriodWash(true);
 
     this.cameras.main.setBounds(0, 0, this.scale.width, MAP_H * TILE);
-    this.cameras.main.centerOn(this.player.x, this.player.y);
-    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+    // Same cover + UI camera as Town (sharp A/HUD over edge-to-edge room).
+    coverWorldCamera(this, this.scale.width, MAP_H * TILE, () => this.player);
+    classifyUiLayer(this);
 
     this.time.delayedCall(ACTION_LOCK_MS, () => {
       if (this.maePresent) {
