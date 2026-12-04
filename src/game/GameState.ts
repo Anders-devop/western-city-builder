@@ -394,6 +394,10 @@ export interface WantedSave {
 export interface InteriorVerbSave {
   /** `${townCycleIndex}:${period}` of last Saloon sip, or null. */
   lastSipStamp: string | null;
+  /** `${townCycleIndex}:${period}` of last smith Tip, or null (WES-116). */
+  lastSmithTipStamp: string | null;
+  /** `${townCycleIndex}:${period}` of last smith Edge, or null (WES-116). */
+  lastSmithEdgeStamp: string | null;
 }
 
 /** Legacy v1 plot slots — only used when migrating old saves */
@@ -512,7 +516,11 @@ function defaultNpcs(): NpcFlags {
 }
 
 function defaultInteriorVerbs(): InteriorVerbSave {
-  return { lastSipStamp: null };
+  return {
+    lastSipStamp: null,
+    lastSmithTipStamp: null,
+    lastSmithEdgeStamp: null,
+  };
 }
 
 function normalizeInteriorVerbs(raw: unknown): InteriorVerbSave {
@@ -523,6 +531,15 @@ function normalizeInteriorVerbs(raw: unknown): InteriorVerbSave {
     lastSipStamp:
       typeof v.lastSipStamp === "string" && v.lastSipStamp.length > 0
         ? v.lastSipStamp
+        : null,
+    lastSmithTipStamp:
+      typeof v.lastSmithTipStamp === "string" && v.lastSmithTipStamp.length > 0
+        ? v.lastSmithTipStamp
+        : null,
+    lastSmithEdgeStamp:
+      typeof v.lastSmithEdgeStamp === "string" &&
+      v.lastSmithEdgeStamp.length > 0
+        ? v.lastSmithEdgeStamp
         : null,
   };
 }
@@ -4610,6 +4627,34 @@ class GameStateStore {
       };
     }
     return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /**
+   * Try Live (?smith=1): Workshop + settled smith + Eve pin mats for Tip/Edge.
+   * HP nicked so soft Edge heal is readable; Tip/Edge stamps cleared.
+   */
+  seedSmithConsultPlaytest(): { spawnX: number; spawnY: number } {
+    const spawn = this.seedCraftBenchPlaytest();
+    // Enough for several Edge pays without drowning the pack
+    this.data.inventory = {
+      ...emptyInventory(),
+      wood: 6,
+      scrap: 8,
+      ore: 6,
+      relics: 2,
+      hide: 2,
+      herbs: 2,
+    };
+    this.data.interiorVerbs = {
+      ...this.data.interiorVerbs,
+      lastSmithTipStamp: null,
+      lastSmithEdgeStamp: null,
+    };
+    this.recomputeMaxHp();
+    // Leave room for +5 Edge so the heal toast is obvious on phone
+    this.data.hp = Math.max(1, this.data.maxHp - 20);
+    this.save();
+    return spawn;
   }
 
   /**

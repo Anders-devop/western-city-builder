@@ -54,7 +54,7 @@ import { InteractPrompt } from "../ui/InteractPrompt";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { Theme } from "../ui/theme";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
-import { CraftBoard } from "../ui/CraftBoard";
+import { SmithBoard } from "../ui/SmithBoard";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
@@ -100,7 +100,7 @@ export class InteriorScene extends Phaser.Scene {
   private calDialogue!: CalDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
-  private craftBoard!: CraftBoard;
+  private smithBoard!: SmithBoard;
   private restMenu!: RestMenu;
   /** Overnight report Board after bed Rest (same Lure C beat as campfire). */
   private beatBoard!: BeatBoard;
@@ -386,7 +386,7 @@ export class InteriorScene extends Phaser.Scene {
     this.calDialogue = new CalDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
-    this.craftBoard = new CraftBoard(this);
+    this.smithBoard = new SmithBoard(this);
     this.restMenu = new RestMenu(this);
     this.beatBoard = new BeatBoard(this);
 
@@ -679,7 +679,7 @@ export class InteriorScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
-      this.craftBoard.isOpen() ||
+      this.smithBoard.isOpen() ||
       this.restMenu.isOpen();
     if (menuOpen) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
@@ -781,7 +781,7 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Smith Craft Board at the anvil (Workshop Eve/Night) — WES-99
+    // Smith Board at the anvil (Workshop Eve/Night) — Craft + Tip + Edge
     if (this.isNearSmith() && this.smithSprite) {
       this.prompt.showAt(this.smithSprite.x, this.smithSprite.y, -42);
       if (this.controls.consumeAction()) {
@@ -790,7 +790,7 @@ export class InteriorScene extends Phaser.Scene {
           this.hud.flash("Smith's away — come back when the forge is open.");
           return;
         }
-        this.craftBoard.show((result) => {
+        this.smithBoard.show((result) => {
           if (result === "crafted") {
             this.hud.flash("Tools ready");
             // Soft forge flash — no permanent prop label
@@ -801,6 +801,10 @@ export class InteriorScene extends Phaser.Scene {
                 if (spr.active) spr.clearTint();
               });
             }
+          } else if (result === "tipped") {
+            this.hud.flash("Smith tip");
+          } else if (result === "edged") {
+            this.hud.flash("Edge true");
           }
           this.hud.refresh();
         });
@@ -909,7 +913,7 @@ export class InteriorScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
-      this.craftBoard.isOpen()
+      this.smithBoard.isOpen()
     ) {
       return;
     }
@@ -984,7 +988,7 @@ export class InteriorScene extends Phaser.Scene {
         this.calDialogue.destroy();
         this.barkeeperBoard.destroy();
         this.traderBoard.destroy();
-        this.craftBoard.destroy();
+        this.smithBoard.destroy();
         this.restMenu.destroy();
         this.beatBoard.destroy();
         this.scene.start("Build");
@@ -1000,7 +1004,7 @@ export class InteriorScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
-    this.craftBoard.destroy();
+    this.smithBoard.destroy();
     this.restMenu.destroy();
     this.beatBoard.destroy();
     this.scene.start("Town", {

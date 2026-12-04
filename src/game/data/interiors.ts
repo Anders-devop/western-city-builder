@@ -87,7 +87,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Tinker Workshop",
     blurb: "Heat, hammers, and canyon ore waiting on the anvil.",
     floorColor: 0x4a3a28,
-    // Props only — soft forge verb can wait; smith talk is the Eve/Night beat.
+    // Props only — Tip/Edge live on smith A Board (WES-116), not prop verbs.
     props: [
       { gx: 2, gy: 4, label: "Anvil", color: 0x5a5a62 },
       { gx: 6, gy: 4, label: "Forge", color: 0x8a3a22 },
