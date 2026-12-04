@@ -16,7 +16,8 @@
 
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
-import { BUILDINGS, ROADS, type BuildingId } from "../data/buildings";
+import { resolveBuildingColors } from "../data/buildingPaint";
+import { ROADS, type BuildingId } from "../data/buildings";
 import {
   BARKEEPER_LURE,
   RUST_LURE,
@@ -59,10 +60,17 @@ import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
+import { PaintPicker } from "../ui/PaintPicker";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { RustDialogue } from "../ui/RustDialogue";
 import { WantedBoard } from "../ui/WantedBoard";
 import { Theme } from "../ui/theme";
+
+/** Live wall/roof fills so town paint can update without a full scene restart. */
+interface BuildingArt {
+  wall: Phaser.GameObjects.Rectangle;
+  roof: Phaser.GameObjects.Rectangle;
+}
 
 /** Natural light pool used to punch holes in the night/evening wash. */
 interface TownLight {
@@ -92,6 +100,9 @@ export class TownScene extends Phaser.Scene {
   private restMenu!: RestMenu;
   private rustDialogue!: RustDialogue;
   private wantedBoard!: WantedBoard;
+  private paintPicker!: PaintPicker;
+  /** placementId → wall/roof rects for live Georama paint. */
+  private buildingArt = new Map<number, BuildingArt>();
   /** World anchor for the Wanted scrap board (no permanent label). */
   private wantedBoardPos = { x: 0, y: 0 };
   private mae!: TownNpc;
@@ -183,9 +194,9 @@ export class TownScene extends Phaser.Scene {
       this.placeWall(MAP_W - 1, y);
     }
 
-    // Free-placed buildings (color blocks + door markers — no name tags)
+    // Free-placed buildings (painted wall/roof blocks + door markers — no name tags)
+    this.buildingArt.clear();
     for (const placed of GameState.data.placements) {
-      const def = BUILDINGS[placed.buildingId];
       const { w, h } = GameState.footprintFor(
         placed.buildingId,
         placed.rotation,
@@ -210,10 +221,20 @@ export class TownScene extends Phaser.Scene {
       // Upgrades keep the solid landmark + scaffold overlay (benefits stay on).
       const alpha = site ? (stage === 0 ? 0.28 : stage === 1 ? 0.55 : 0.78) : 1;
       const stroke = site || upgrading ? 0xe8a050 : tier2 ? 0xd4a84a : 0xf0d9b5;
-      this.add
-        .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, def.color, alpha)
+      const colors = resolveBuildingColors(placed.buildingId, placed.paintId);
+      const bw = w * TILE - 8;
+      const bh = h * TILE - 8;
+      const wall = this.add
+        .rectangle(cx, cy, bw, bh, colors.wall, alpha)
         .setStrokeStyle(tier2 ? 4 : 3, stroke)
         .setDepth(3);
+      // Roof band — Georama paint reads as walls + roof, not a flat chip
+      const roofH = Math.max(12, Math.round(bh * 0.34));
+      const roof = this.add
+        .rectangle(cx, cy - bh / 2 + roofH / 2, bw - 2, roofH, colors.roof, alpha)
+        .setStrokeStyle(1, 0x1a1410, 0.35)
+        .setDepth(4);
+      this.buildingArt.set(placed.id, { wall, roof });
 
       if (site || upgrading) {
         this.drawScaffoldExtras(cx, cy, w, h, stage);
@@ -271,6 +292,7 @@ export class TownScene extends Phaser.Scene {
     this.restMenu = new RestMenu(this);
     this.rustDialogue = new RustDialogue(this);
     this.wantedBoard = new WantedBoard(this);
+    this.paintPicker = new PaintPicker(this);
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Snap first when coming back from an interior so the view doesn't ease
@@ -972,6 +994,77 @@ export class TownScene extends Phaser.Scene {
     return best;
   }
 
+  /**
+   * Finished outdoor landmarks that are not doors (well / watchtower).
+   * Enterables keep A for enter; Mae → Build yard paints those.
+   */
+  private nearestPaintableOutdoor(): PlacedBuilding | null {
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    let best: PlacedBuilding | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+
+    for (const placed of GameState.data.placements) {
+      if (!GameState.canPaintBuilding(placed)) continue;
+      if (isEnterable(placed.buildingId)) continue;
+      const { w, h } = GameState.footprintFor(
+        placed.buildingId,
+        placed.rotation,
+      );
+      const tiles = footprintTiles(placed.gx, placed.gy, w, h);
+      const adjacent = tiles.some(
+        (t) => Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)) <= 1,
+      );
+      if (!adjacent) continue;
+
+      const cx = (placed.gx + w / 2) * TILE;
+      const cy = (placed.gy + h / 2) * TILE;
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, cx, cy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = placed;
+      }
+    }
+    return best;
+  }
+
+  private buildingWorldPos(placed: PlacedBuilding): { x: number; y: number } {
+    const { w, h } = GameState.footprintFor(placed.buildingId, placed.rotation);
+    return {
+      x: (placed.gx + w / 2) * TILE,
+      y: (placed.gy + h / 2) * TILE,
+    };
+  }
+
+  private openPaintPicker(placementId: number): void {
+    this.prompt.hide();
+    this.paintPicker.show({
+      placementId,
+      onDone: (result) => {
+        if (result === "cancel") return;
+        const err =
+          result === "reset"
+            ? GameState.setBuildingPaint(placementId, null)
+            : GameState.setBuildingPaint(placementId, result);
+        if (err) {
+          this.hud.flash(err);
+          return;
+        }
+        this.refreshBuildingArt(placementId);
+        this.hud.flash(result === "reset" ? "Paint washed off." : "Paint set.");
+      },
+    });
+  }
+
+  private refreshBuildingArt(placementId: number): void {
+    const placed = GameState.data.placements.find((p) => p.id === placementId);
+    const art = this.buildingArt.get(placementId);
+    if (!placed || !art) return;
+    const colors = resolveBuildingColors(placed.buildingId, placed.paintId);
+    art.wall.setFillStyle(colors.wall, art.wall.alpha);
+    art.roof.setFillStyle(colors.roof, art.roof.alpha);
+  }
+
   /** Wooden post + paper scraps — readable without a letter tag. */
   private placeWantedBoard(): void {
     const gx = WANTED_BOARD_TILE.gx;
@@ -998,7 +1091,8 @@ export class TownScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
-      this.wantedBoard.isOpen();
+      this.wantedBoard.isOpen() ||
+      this.paintPicker.isOpen();
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
@@ -1138,6 +1232,18 @@ export class TownScene extends Phaser.Scene {
       this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40);
       if (this.controls.consumeAction()) {
         this.openWantedBoard();
+      }
+      return;
+    }
+
+    // Outdoor Georama paint — finished non-enterable landmarks (well / tower).
+    // Enterables keep door A; paint those from Mae → Build yard.
+    const paintTarget = this.nearestPaintableOutdoor();
+    if (paintTarget) {
+      const anchor = this.buildingWorldPos(paintTarget);
+      this.prompt.showAt(anchor.x, anchor.y, -36);
+      if (this.controls.consumeAction()) {
+        this.openPaintPicker(paintTarget.id);
       }
       return;
     }
