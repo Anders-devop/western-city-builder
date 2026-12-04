@@ -45,6 +45,7 @@ import {
   townPeriodLabel,
   type TownPeriod,
 } from "../systems/townTime";
+import { followPlayerCentered } from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import { BeatBoard, sleepReportTitle } from "../ui/BeatBoard";
 import { Hud } from "../ui/Hud";
@@ -337,7 +338,8 @@ export class InteriorScene extends Phaser.Scene {
     );
     this.attachTempFollowLabel(this.player, "You");
     this.physics.add.collider(this.player, walls);
-    this.physics.world.setBounds(0, 0, this.scale.width, MAP_H * TILE);
+    // Physics stay inside the room; camera may letterbox outside (see follow).
+    this.physics.world.setBounds(ox, 0, MAP_W * TILE, MAP_H * TILE);
     this.player.setCollideWorldBounds(true);
 
     this.controls = new TouchControls(this);
@@ -362,13 +364,10 @@ export class InteriorScene extends Phaser.Scene {
     this.appliedPeriod = null;
     this.refreshPeriodWash(true);
 
-    this.cameras.main.setBounds(0, 0, this.scale.width, MAP_H * TILE);
-    // No cover-zoom indoors — room is 9×11 centered in screen width; cover
-    // would magnify/crop sides badly. Full-screen SF0 wash already fills the
-    // frame (no brown dock). Keep zoom 1 + follow like Forest/Dungeon.
-    this.cameras.main.setZoom(1);
-    this.cameras.main.centerOn(this.player.x, this.player.y);
-    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+    // Zoom 1, no camera bounds: player stays screen-center (Anders). Room is
+    // smaller than tall phones — tight bounds used to pin mid and leave "You"
+    // stuck left of center. Letterbox / empty margins OK; no cover side-crop.
+    followPlayerCentered(this, this.player);
 
     this.time.delayedCall(ACTION_LOCK_MS, () => {
       if (this.maePresent) {

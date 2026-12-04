@@ -8,9 +8,9 @@
  * UI camera ("ui"): zoom 1 so HUD / A / drag arrow stay screen-fixed and sharp.
  *
  * Mark chrome with asUi(); world sprites with asWorld() (or classifyUiLayer).
- * Town only. Interiors / Forest / Cave keep startFollow at zoom 1 — indoor
- * rooms are width-centered (not a square cover-crop world); calling this with
- * screen-as-worldW magnifies/crops sides badly.
+ * Town uses coverWorldCamera. Interiors use followPlayerCentered (zoom 1, no
+ * bounds — letterbox OK, no cover side-crop). Forest / Cave: startFollow at
+ * zoom 1 with map bounds.
  */
 
 import Phaser from "phaser";
@@ -113,6 +113,51 @@ export function softNudgeThenFollow(
     if (progress < 1) return;
     cam.startFollow(player, true, FOLLOW_LERP, FOLLOW_LERP);
   });
+}
+
+/**
+ * Keep the player at screen center (Anders: "main character should be centered").
+ *
+ * For small interiors the room is often smaller than the phone view. Tight
+ * camera bounds then clamp follow to map-mid, so walking leaves "You" stuck
+ * left/right of center. Drop bounds and follow at zoom 1 — letterbox / empty
+ * margins are OK; do not cover-crop sides (#89).
+ */
+export function followPlayerCentered(
+  scene: Phaser.Scene,
+  player: Phaser.GameObjects.GameObject & { x: number; y: number },
+  lerp: number = FOLLOW_LERP,
+): void {
+  const cam = scene.cameras.main;
+  cam.setZoom(1);
+  cam.removeBounds();
+  cam.stopFollow();
+  cam.centerOn(player.x, player.y);
+  cam.startFollow(player, true, lerp, lerp);
+}
+
+/**
+ * Forest / Cave: startFollow at zoom 1. If the phone view is taller/wider than
+ * the map, drop bounds so the player stays centered (letterbox OK). Otherwise
+ * keep world bounds so we don't show void past the map edge.
+ */
+export function followPlayerInWorld(
+  scene: Phaser.Scene,
+  player: Phaser.GameObjects.GameObject & { x: number; y: number },
+  worldW: number,
+  worldH: number,
+  lerp: number = FOLLOW_LERP,
+): void {
+  const cam = scene.cameras.main;
+  cam.setZoom(1);
+  cam.stopFollow();
+  if (cam.width > worldW || cam.height > worldH) {
+    followPlayerCentered(scene, player, lerp);
+    return;
+  }
+  cam.setBounds(0, 0, worldW, worldH);
+  cam.centerOn(player.x, player.y);
+  cam.startFollow(player, true, lerp, lerp);
 }
 
 export function coverWorldCamera(

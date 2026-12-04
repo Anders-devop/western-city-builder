@@ -22,6 +22,7 @@ import {
   type MaterialId,
 } from "../data/materials";
 import { Player } from "../entities/Player";
+import { followPlayerInWorld } from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import {
   FORAGE_REGROW_CYCLES,
@@ -196,8 +197,7 @@ export class ForageScene extends Phaser.Scene {
     this.prompt = new InteractPrompt(this);
     this.toast = new ForageToast(this);
 
-    this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
-    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+    followPlayerInWorld(this, this.player, MAP_W * TILE, MAP_H * TILE);
 
     const makeWash = () =>
       this.add
