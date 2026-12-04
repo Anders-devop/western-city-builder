@@ -51,6 +51,7 @@ import {
   caravanParkWorld,
   pointAlongPolyline,
   siteParkWorld,
+  siteWorkerWorld,
 } from "../systems/caravanArrival";
 import { firstReadyLure } from "../systems/lureAdvisor";
 import { dayJobToast, jobIdForRecipe } from "../systems/npcRoutines";
@@ -712,9 +713,10 @@ export class TownScene extends Phaser.Scene {
               : 0x8a5a38;
       // Site worker is the sole specialist presence while the job runs
       // (settled outdoor/indoor sprites skip when isSpecialistBusyOnJob).
+      // Full outdoor size on porch/south edge — never a mini inside the footprint.
       const worker = this.add
         .image(cx, cy, tex)
-        .setDisplaySize(36, 40)
+        .setDisplaySize(40, 44)
         .setDepth(12)
         .setTint(tint);
       this.tweens.add({
@@ -1204,6 +1206,8 @@ export class TownScene extends Phaser.Scene {
     const poly = arrivalWorldPolyline(arrival);
     const entry = poly[0] ?? { x: 0, y: 0 };
     const park = siteParkWorld(site.gx, site.gy, sw, sh);
+    // Porch / south-edge stand — never footprint center (Anders outdoor mini critique)
+    const porch = siteWorkerWorld(site.gx, site.gy, sw, sh);
 
     const wagon = this.makeWagonContainer(entry.x, entry.y);
     this.arrivalWagon = wagon;
@@ -1230,8 +1234,8 @@ export class TownScene extends Phaser.Scene {
           ? 0x6a7a48
           : 0x8a5a38;
     const citizen = this.add
-      .image(park.x, park.y, tex)
-      .setDisplaySize(36, 40)
+      .image(porch.x, porch.y, tex)
+      .setDisplaySize(40, 44)
       .setDepth(15)
       .setTint(tint)
       .setVisible(false);
@@ -1240,18 +1244,69 @@ export class TownScene extends Phaser.Scene {
 
     wagon.setData("entry", entry);
     wagon.setData("park", park);
+    wagon.setData("porch", porch);
     wagon.setData("poly", poly);
     this.updateArrivalVisuals();
   }
 
+  /**
+   * Oregon Trail–ish covered wagon — wood bed, canvas hoop roof, four wheels.
+   * Top-down / phone readable (WES-122). No coach banners.
+   */
   private makeWagonContainer(x: number, y: number): Phaser.GameObjects.Container {
     const wagon = this.add.container(x, y).setDepth(14);
-    const body = this.add
-      .rectangle(0, 0, 44, 22, 0x6a4a28, 1)
-      .setStrokeStyle(2, 0xc4a574, 0.9);
-    const wheelL = this.add.circle(-14, 12, 6, 0x2a2018, 1);
-    const wheelR = this.add.circle(14, 12, 6, 0x2a2018, 1);
-    wagon.add([body, wheelL, wheelR]);
+
+    // Wood cart bed
+    const bed = this.add
+      .rectangle(0, 4, 40, 16, 0x6a4a28, 1)
+      .setStrokeStyle(2, 0x3d2a1a, 0.95);
+    // Side rails
+    const railN = this.add.rectangle(0, -2, 38, 3, 0x8a6a40, 1);
+    const railS = this.add.rectangle(0, 10, 38, 2, 0x5a3a20, 0.9);
+
+    // Canvas bonnet (hoop roof) — cream fill + ribs
+    const canvas = this.add
+      .ellipse(0, -6, 36, 18, 0xd8c8a8, 0.95)
+      .setStrokeStyle(1, 0xc4b090, 0.85);
+    const ribL = this.add
+      .ellipse(-8, -6, 10, 16, 0xc4b090, 0)
+      .setStrokeStyle(1.5, 0x5a4a38, 0.75);
+    const ribC = this.add
+      .ellipse(0, -6, 10, 17, 0xc4b090, 0)
+      .setStrokeStyle(1.5, 0x5a4a38, 0.85);
+    const ribR = this.add
+      .ellipse(8, -6, 10, 16, 0xc4b090, 0)
+      .setStrokeStyle(1.5, 0x5a4a38, 0.75);
+
+    // Four wheels (L/R pairs) + light hubs
+    const wheelFL = this.add.circle(-15, 12, 5.5, 0x2a2018, 1);
+    const wheelBL = this.add.circle(-15, 10, 5, 0x2a2018, 1);
+    const wheelFR = this.add.circle(15, 12, 5.5, 0x2a2018, 1);
+    const wheelBR = this.add.circle(15, 10, 5, 0x2a2018, 1);
+    const hubFL = this.add.circle(-15, 12, 1.5, 0x8a7a60, 0.9);
+    const hubFR = this.add.circle(15, 12, 1.5, 0x8a7a60, 0.9);
+
+    // Short tongue / hitch forward (readable stub, no text)
+    const tongue = this.add
+      .rectangle(0, -16, 4, 10, 0x5a4030, 1)
+      .setStrokeStyle(1, 0x3d2a1a, 0.7);
+
+    wagon.add([
+      wheelBL,
+      wheelBR,
+      bed,
+      railS,
+      railN,
+      canvas,
+      ribL,
+      ribC,
+      ribR,
+      tongue,
+      wheelFL,
+      wheelFR,
+      hubFL,
+      hubFR,
+    ]);
     return wagon;
   }
 
@@ -1270,6 +1325,10 @@ export class TownScene extends Phaser.Scene {
     if (!arrival || !this.arrivalWagon) return;
 
     const park = this.arrivalWagon.getData("park") as { x: number; y: number };
+    const porch = (this.arrivalWagon.getData("porch") as {
+      x: number;
+      y: number;
+    } | null) ?? { x: park.x, y: park.y + 18 };
     const poly = (this.arrivalWagon.getData("poly") as Array<{
       x: number;
       y: number;
@@ -1280,12 +1339,12 @@ export class TownScene extends Phaser.Scene {
       const pos = pointAlongPolyline(poly, t);
       this.arrivalWagon.setPosition(pos.x, pos.y).setVisible(true);
       this.arrivalHorse?.setVisible(false);
-      // Citizen rides with the team
+      // Citizen rides with the team (on the path — not inside a footprint)
       this.arrivalCitizen?.setPosition(pos.x - 6, pos.y - 4).setVisible(true);
       return;
     }
 
-    // Parked on the building site
+    // Wagon parked on the building lot; citizen stands on porch — never footprint center
     this.arrivalWagon.setPosition(park.x, park.y).setVisible(true);
     this.arrivalHorse
       ?.setPosition(park.x + 22, park.y + 10)
@@ -1296,13 +1355,15 @@ export class TownScene extends Phaser.Scene {
       const hideCitizen =
         beat === "hold_night" && GameState.hasCampfire();
       this.arrivalCitizen
-        ?.setPosition(park.x - 8, park.y + 6)
+        ?.setPosition(porch.x, porch.y)
         .setVisible(!hideCitizen);
       return;
     }
 
-    // done — construct handoff; park save takes over wagon
-    this.arrivalCitizen?.setPosition(park.x - 8, park.y + 6).setVisible(true);
+    // done — construct handoff; park save takes over wagon.
+    // Hide arrival citizen outdoors: site worker (south edge) is the sole body
+    // so we don't double with a mini-in-footprint / porch duplicate (WES-122).
+    this.arrivalCitizen?.setVisible(false);
   }
 
   /** Wagons parked on site during construct, or rolling/idle behind after OPEN. */
