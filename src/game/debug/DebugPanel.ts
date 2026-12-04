@@ -452,6 +452,10 @@ class DebugPanel {
     // Immigrant wants v1 — barkeeper Well layout + porch lantern
     addBtn("Want: complete", 0x3a4a2a, () => this.forceBarkeeperWant());
     addBtn("Want: clear", 0x4a3028, () => this.clearBarkeeperWant());
+    // WES-87 soft prosperity — show score / force Settled / recompute
+    addBtn("Prosper: status", 0x3a4a38, () => this.prosperityStatus());
+    addBtn("Prosper: Settled", 0x2a4a3a, () => this.forceProsperity(45));
+    addBtn("Prosper: recompute", 0x3a3a28, () => this.recomputeProsperity());
     // D4g blueprint scraps — Floor 3 / all milestone unlocks
     addBtn("Blueprint: F3", 0x4a3a28, () => this.unlockBlueprint(false));
     addBtn("Blueprint: all", 0x3a4a28, () => this.unlockBlueprint(true));
@@ -595,6 +599,30 @@ class DebugPanel {
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);
+  }
+
+  private prosperityStatus(): void {
+    const msg = GameState.debugProsperityStatus();
+    this.flash(msg);
+    this.closePanel();
+    this.hooks.onRefresh?.();
+  }
+
+  private forceProsperity(score: number): void {
+    const msg = GameState.debugForceProsperityScore(score);
+    this.flash(msg);
+    this.closePanel();
+    this.hooks.onRefresh?.();
+  }
+
+  private recomputeProsperity(): void {
+    const result = GameState.recomputeProsperity({ persist: true });
+    const msg = GameState.debugProsperityStatus();
+    this.flash(
+      result.toasts[0] ? `${msg} · ${result.toasts[0]}` : msg,
+    );
+    this.closePanel();
+    this.hooks.onRefresh?.();
   }
 
   private restartAfterLure(msg: string): void {

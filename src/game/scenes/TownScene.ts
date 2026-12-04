@@ -457,6 +457,14 @@ export class TownScene extends Phaser.Scene {
       }
     }
 
+    // WES-87: soft prosperity sync on town enter — Board-only, optional tier toast
+    const prosper = GameState.recomputeProsperity({ persist: true });
+    if (prosper.toasts.length > 0) {
+      this.time.delayedCall(550, () => {
+        this.hud.flash(prosper.toasts[0]!);
+      });
+    }
+
     // Lure C: tick day-aware construction + start ready jobs
     this.time.delayedCall(400, () => this.syncLureConstruction(true));
 

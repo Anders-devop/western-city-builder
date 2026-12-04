@@ -150,6 +150,19 @@ import {
   type ResidentWantsSave,
   type RustWantState,
 } from "./systems/residentWants";
+import {
+  computeProsperity,
+  defaultProsperity,
+  formatMaeTownReport,
+  newProsperityToastThresholds,
+  normalizeProsperity,
+  prosperityTier,
+  prosperityTierToast,
+  type ProsperityBreakdown,
+  type ProsperitySave,
+  type ProsperitySnapshot,
+  type ProsperityTier,
+} from "./systems/prosperity";
 
 const SAVE_KEY = "western-city-builder-v1";
 
@@ -353,6 +366,11 @@ export interface SaveData {
    * Absent on older saves → all clear.
    */
   craft: CraftBuffSave;
+  /**
+   * WES-87 soft prosperity score + toast / stain-tease flags.
+   * Absent on older saves → score 0; recomputed on town enter.
+   */
+  prosperity: ProsperitySave;
 }
 
 /** Workshop crafts — watch / torch / short buffs / wall lanterns (WES-99). */
@@ -696,6 +714,7 @@ function defaultSave(): SaveData {
     residentWants: defaultResidentWants(),
     caravanPolicy: DEFAULT_CARAVAN_POLICY,
     craft: defaultCraftBuffs(),
+    prosperity: defaultProsperity(),
   };
 }
 
@@ -1022,10 +1041,14 @@ class GameStateStore {
         craft: normalizeCraftBuffs(
           (v2 as SaveData & { craft?: unknown }).craft,
         ),
+        prosperity: normalizeProsperity(
+          (v2 as SaveData & { prosperity?: unknown }).prosperity,
+        ),
       };
       this.grandfatherBlueprintUnlocks();
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+      this.recomputeProsperity({ persist: true });
     } catch {
       this.data = defaultSave();
       this.save();
@@ -1322,6 +1345,190 @@ class GameStateStore {
   reset(): void {
     this.data = defaultSave();
     this.save();
+  }
+
+  // --- WES-87 Soft prosperity ------------------------------------------------
+
+  /** Snapshot inputs for the soft score (no per-frame churn). */
+  prosperitySnapshot(): ProsperitySnapshot {
+    return {
+      placements: this.data.placements,
+      roads: this.data.roads,
+      settledSpecialists: this.data.lure.settledSpecialists,
+      residentWants: this.data.residentWants,
+    };
+  }
+
+  prosperityBreakdown(): ProsperityBreakdown {
+    return computeProsperity(this.prosperitySnapshot());
+  }
+
+  prosperityScore(): number {
+    return this.data.prosperity?.score ?? this.prosperityBreakdown().score;
+  }
+
+  currentProsperityTier(): ProsperityTier {
+    return prosperityTier(this.prosperityScore());
+  }
+
+  /**
+   * Cheap sync recompute — call on town enter / place / finish / paint / want.
+   * Returns one-shot outdoor toast lines for newly crossed tiers (upward only).
+   */
+  recomputeProsperity(opts?: {
+    persist?: boolean;
+  }): { score: number; toasts: string[] } {
+    if (!this.data.prosperity) {
+      this.data.prosperity = defaultProsperity();
+    }
+    const prev = this.data.prosperity.score;
+    const breakdown = computeProsperity(this.prosperitySnapshot());
+    const next = breakdown.score;
+    const fresh = newProsperityToastThresholds(
+      prev,
+      next,
+      this.data.prosperity.toastedTiers,
+    );
+    this.data.prosperity.score = next;
+    if (fresh.length > 0) {
+      this.data.prosperity.toastedTiers = [
+        ...this.data.prosperity.toastedTiers,
+        ...fresh,
+      ];
+    }
+    // Soft Settled gate: unlock Canyon slate ledger once (no new shop)
+    this.maybeSoftUnlockProsperityStain(next);
+    if (opts?.persist !== false) this.save();
+    return {
+      score: next,
+      toasts: fresh.map((t) => prosperityTierToast(t)),
+    };
+  }
+
+  /**
+   * At Settled (40+), soft-unlock Floor-5 slate scrap if still sealed.
+   * Skip when ledger already open — praise-only path.
+   */
+  private maybeSoftUnlockProsperityStain(score: number): void {
+    if (score < 40) return;
+    if (this.data.prosperity.stainTeaseDone) return;
+    if (this.isBlueprintUnlocked("stain_ledger")) {
+      this.data.prosperity.stainTeaseDone = true;
+      return;
+    }
+    this.unlockBlueprintScrap("stain_ledger");
+    this.data.prosperity.stainTeaseDone = true;
+    this.data.prosperity.stainTeasePending = true;
+  }
+
+  /**
+   * Mae Board body for › How's the town?
+   * Mentions Canyon slate soft-unlock once when Settled just opened it.
+   */
+  maeTownReportText(): string {
+    const snap = this.prosperitySnapshot();
+    let stainTeaseLine: string | null = null;
+    if (this.data.prosperity.stainTeasePending) {
+      stainTeaseLine =
+        "Canyon ledger has a warmer stain now — slate's in the paint tray.";
+      this.data.prosperity.stainTeasePending = undefined;
+      this.save();
+    }
+    return formatMaeTownReport(snap, { stainTeaseLine });
+  }
+
+  /** DEBUG: show raw score + tier + breakdown. */
+  debugProsperityStatus(): string {
+    const b = this.prosperityBreakdown();
+    const tier = prosperityTier(b.score);
+    return `Prosperity ${b.score} · ${tier.name} (ops${b.ops} dwell${b.dwellings} road${b.roads} want${b.wants} paint${b.paint} spec${b.specialists})`;
+  }
+
+  /** DEBUG: force score/tier by writing a synthetic toast baseline. */
+  debugForceProsperityScore(score: number): string {
+    if (!this.data.prosperity) this.data.prosperity = defaultProsperity();
+    const next = Math.max(0, Math.min(100, Math.floor(score)));
+    this.data.prosperity.score = next;
+    // Mark all thresholds ≤ score as toasted so force doesn't spam outdoor toasts
+    this.data.prosperity.toastedTiers = [20, 40, 60, 80].filter(
+      (t) => t <= next,
+    );
+    this.maybeSoftUnlockProsperityStain(next);
+    this.save();
+    const tier = prosperityTier(next);
+    return `Prosperity forced → ${next} · ${tier.name}`;
+  }
+
+  /**
+   * Try Live (?prosper=1): roads + both cabins + satisfied barkeeper want
+   * → score ≥ Settled. Spawn near Mae for Board check.
+   */
+  seedProsperityPlaytest(): { spawnX: number; spawnY: number } {
+    // Saloon + Well + Stash + Rust + Cal (+ campfire/pad from lure ready)
+    this.debugForceCalSettle();
+    // Mae hut helps ops score + outdoor talk target
+    this.seedEnterableBuildings();
+    // Satisfied immigrant want (+8)
+    this.debugForceBarkeeperWantComplete();
+    // Road ribbon — up to +15
+    this.debugSeedProsperityRoads(15);
+    // Leave stain_ledger locked so Settled soft-unlock can fire on recompute
+    this.data.blueprints.unlocked = this.data.blueprints.unlocked.filter(
+      (id) => id !== "stain_ledger",
+    );
+    if (this.data.prosperity) {
+      this.data.prosperity.stainTeaseDone = undefined;
+      this.data.prosperity.stainTeasePending = undefined;
+      this.data.prosperity.toastedTiers = [];
+    }
+    this.recomputeProsperity({ persist: true });
+    // Seed already lands Settled+ — suppress enter toasts so Mae Board is the beat
+    this.data.prosperity.toastedTiers = [20, 40, 60, 80].filter(
+      (t) => t <= this.data.prosperity.score,
+    );
+    this.seedAllMaterials(40);
+    this.save();
+
+    const hut = this.data.placements.find((p) => p.buildingId === "maes_hut");
+    if (hut) {
+      const { w, h } = this.footprintFor(hut.buildingId, hut.rotation);
+      const spawn = preferredDoorSpawnTile(
+        hut.gx,
+        hut.gy,
+        w,
+        h,
+        hut.rotation,
+        (tx, ty) =>
+          !inBounds(tx, ty) ||
+          isBorder(tx, ty) ||
+          isReservedTownProp(tx, ty),
+      );
+      return {
+        spawnX: (spawn.gx + 0.5) * TILE,
+        spawnY: (spawn.gy + 0.5) * TILE,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /** Place up to `count` road tiles on free ground for prosperity seeds. */
+  private debugSeedProsperityRoads(count: number): void {
+    const need = Math.max(0, count - this.data.roads.length);
+    if (need <= 0) return;
+    let placed = 0;
+    for (let gy = 3; gy <= 8 && placed < need; gy++) {
+      for (let gx = 1; gx <= 10 && placed < need; gx++) {
+        if (this.canPlace("road_straight", gx, gy) !== null) continue;
+        this.data.roads.push({
+          id: this.data.nextPlacementId++,
+          roadId: "road_straight",
+          gx,
+          gy,
+          rotation: 0,
+        });
+        placed++;
+      }
+    }
   }
 
   /** DEBUG: clear D2 coach flags so first-run can be replayed. */
@@ -1641,6 +1848,7 @@ class GameStateStore {
       status: "satisfied",
       rewarded: true,
     };
+    this.recomputeProsperity({ persist: false });
     this.save();
     return "Rust set a porch stool.";
   }
@@ -1722,6 +1930,7 @@ class GameStateStore {
       status: "satisfied",
       rewarded: true,
     };
+    this.recomputeProsperity({ persist: false });
     this.save();
   }
 
@@ -2443,6 +2652,7 @@ class GameStateStore {
       });
     }
 
+    this.recomputeProsperity({ persist: false });
     this.save();
     return null;
   }
@@ -2906,7 +3116,10 @@ class GameStateStore {
     }
 
     this.data.lure.jobs = remaining;
-    if (toasts.length > 0) this.save();
+    if (toasts.length > 0) {
+      this.recomputeProsperity({ persist: false });
+      this.save();
+    }
     return toasts;
   }
 
@@ -2925,6 +3138,7 @@ class GameStateStore {
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     // WES-108: roll caravan from on-site park to behind the building
     this.beginCaravanBehindPark(site.id);
+    this.recomputeProsperity({ persist: false });
   }
 
   private finishUpgradeJob(site: PlacedBuilding, recipe: UpgradeRecipe): void {
@@ -3868,6 +4082,7 @@ class GameStateStore {
       }
       placed.paintId = id;
     }
+    this.recomputeProsperity({ persist: false });
     this.save();
     return null;
   }
