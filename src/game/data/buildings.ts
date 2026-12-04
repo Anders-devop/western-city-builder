@@ -14,7 +14,8 @@ export type BuildingId =
   | "workshop"
   | "watchtower"
   | "trading_post"
-  | "maes_hut";
+  | "maes_hut"
+  | "rusts_cabin";
 
 export type RoadId = "road_straight" | "road_corner";
 
@@ -54,7 +55,8 @@ export type BenefitId =
   | "damageBonus"
   | "dungeonHint"
   | "tradeDiscount"
-  | "foremanHome";
+  | "foremanHome"
+  | "dwellingHome";
 
 export interface Footprint {
   w: number;
@@ -197,8 +199,20 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     description: "A small adobe hut so the foreman has a roof in Dustwell.",
     unique: true,
   },
+  rusts_cabin: {
+    id: "rusts_cabin",
+    kind: "building",
+    name: "Rust's Cabin",
+    color: 0x6a4a2e,
+    footprint: { w: 1, h: 1 },
+    // Full recipe is finish-tax via Lure C; catalog plants a cheap site frame
+    recipe: { wood: 6, scrap: 2, hide: 1 },
+    benefit: "dwellingHome",
+    benefitText: "+3 pack capacity (spare cot crates)",
+    description: "A porch and a cot — the Regular's home, not the Saloon.",
+    unique: true,
+  },
 };
-
 export const ROADS: Record<RoadId, RoadDef> = {
   road_straight: {
     id: "road_straight",

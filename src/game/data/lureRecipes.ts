@@ -1,10 +1,11 @@
 /**
- * Lure C (ship) — catalog plants an ops *site*; a named resident finishes it.
+ * Lure C (ship) — catalog plants an ops/dwelling *site*; a named resident finishes it.
  *
  * Ops (site → gather → resident): Saloon, Workshop, Watchtower, Trading Post.
+ * Dwellings (same pipeline): Rust's Cabin — home before a named Regular belongs.
  * Infra (player finishes): Campfire, Stash, Well, Mae's hut, roads.
  *
- * Ship gate: full Barkeeper → Saloon + Workshop stub so the loop isn't Saloon-only.
+ * Ship gate: Barkeeper → Saloon, then Rust cabin so Georama citizens need roofs.
  */
 
 import type { BuildingId } from "./buildings";
@@ -29,21 +30,28 @@ export interface LureRecipe {
   settledToast: string;
 }
 
-/** Cheap frame costs when planting an ops site (not the full benefit recipe). */
+/** Cheap frame costs when planting an ops/dwelling site (not the full benefit recipe). */
 export const SITE_RECIPES: Partial<Record<BuildingId, Partial<Inventory>>> = {
   saloon: { wood: 4, scrap: 1 },
   workshop: { wood: 3, scrap: 1 },
   watchtower: { wood: 3, scrap: 1 },
   trading_post: { wood: 3, hide: 1 },
+  rusts_cabin: { wood: 3, scrap: 1 },
 };
 
-/** Buildings that use catalog → site → resident finish (never player-finished). */
+/** Workplace ops that use catalog → site → resident finish (never player-finished). */
 export const OPS_BUILDINGS: readonly BuildingId[] = [
   "saloon",
   "workshop",
   "watchtower",
   "trading_post",
 ];
+
+/**
+ * Homes that use the same Lure C site → construct → complete pipeline.
+ * Saloon is hangout — never treat a dwelling as the Regular's workplace.
+ */
+export const DWELLING_BUILDINGS: readonly BuildingId[] = ["rusts_cabin"];
 
 export const BARKEEPER_LURE: LureRecipe = {
   id: "lure_barkeeper",
@@ -72,6 +80,24 @@ export const SMITH_LURE: LureRecipe = {
   maeHintLabel: "a smith for the Workshop",
   raisingToast: "Smith raising the Workshop…",
   settledToast: "Workshop's up — smith moved in!",
+};
+
+/**
+ * D3 Regular — named citizen only after this cabin finishes.
+ * Until then Saloon gets passers-by only (Saloon ≠ home).
+ */
+export const RUST_LURE: LureRecipe = {
+  id: "lure_rust",
+  specialistName: "Rust",
+  builds: "rusts_cabin",
+  requiresLotSize: "1x1",
+  requiresBuildings: ["campfire", "stash", "saloon"],
+  requiresPopulation: 2,
+  requiresStashMats: { wood: 5, scrap: 2, hide: 1 },
+  requiresSite: true,
+  maeHintLabel: "a cabin for Rust (the Regular)",
+  raisingToast: "Rust raising his cabin…",
+  settledToast: "Neighbor settled — Rust has a porch now!",
 };
 
 /** Future stubs — catalog already plants sites; recipes unlock in later waves. */
@@ -107,17 +133,29 @@ export const TRADER_LURE: LureRecipe = {
  * Active lure recipes Mae can coach this ship.
  * Watchtower / Trading Post stay site-plantable; finish recipes land next wave.
  */
-export const ACTIVE_LURES: readonly LureRecipe[] = [BARKEEPER_LURE, SMITH_LURE];
+export const ACTIVE_LURES: readonly LureRecipe[] = [
+  BARKEEPER_LURE,
+  SMITH_LURE,
+  RUST_LURE,
+];
 
 export const ALL_LURES: readonly LureRecipe[] = [
   BARKEEPER_LURE,
   SMITH_LURE,
+  RUST_LURE,
   SCOUT_LURE,
   TRADER_LURE,
 ];
 
 export function isLureSiteBuilding(id: BuildingId): boolean {
-  return (OPS_BUILDINGS as readonly string[]).includes(id);
+  return (
+    (OPS_BUILDINGS as readonly string[]).includes(id) ||
+    (DWELLING_BUILDINGS as readonly string[]).includes(id)
+  );
+}
+
+export function isDwellingLureBuilding(id: BuildingId): boolean {
+  return (DWELLING_BUILDINGS as readonly string[]).includes(id);
 }
 
 export function sitePlacementRecipe(id: BuildingId): Partial<Inventory> | null {
