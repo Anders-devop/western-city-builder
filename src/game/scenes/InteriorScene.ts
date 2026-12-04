@@ -26,7 +26,12 @@ import {
   stashBrowseToast,
   trySaloonSip,
 } from "../systems/interiorVerbs";
-import { BARKEEPER_LURE, SMITH_LURE, TRADER_LURE } from "../data/lureRecipes";
+import {
+  BARKEEPER_LURE,
+  RUST_LURE,
+  SMITH_LURE,
+  TRADER_LURE,
+} from "../data/lureRecipes";
 import {
   getTownPeriod,
   getTownPeriodLook,
@@ -49,6 +54,13 @@ import { Theme } from "../ui/theme";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
+import {
+  TEMP_BUILDING_LABEL,
+  makeTempNameLabel,
+  placeTempNameLabel,
+  syncTempNameFollowers,
+  type TempNameFollow,
+} from "../ui/TempNameLabel";
 
 interface VerbProp {
   verb: InteriorPropVerb;
@@ -100,6 +112,8 @@ export class InteriorScene extends Phaser.Scene {
   private rustSprite: Phaser.GameObjects.Image | null = null;
   private rustPresent = false;
   private passerSprites: Phaser.GameObjects.Image[] = [];
+  /** Temp clarity name floats (Anders) — sync in update. */
+  private tempNameFollowers: TempNameFollow[] = [];
   /** D4 soft verb props (Desk / Shelves / Bar) — no world labels. */
   private verbProps: VerbProp[] = [];
   /**
@@ -132,6 +146,7 @@ export class InteriorScene extends Phaser.Scene {
     this.rustSprite = null;
     this.rustPresent = false;
     this.passerSprites = [];
+    this.tempNameFollowers = [];
     this.verbProps = [];
   }
 
@@ -198,7 +213,14 @@ export class InteriorScene extends Phaser.Scene {
       }
     }
 
-    // No permanent room title / blurb chips — entry toast + floating A only
+    // Temp short room name (Anders clarity) — not Board chrome
+    placeTempNameLabel(
+      this,
+      ox + (MAP_W / 2) * TILE,
+      1.2 * TILE,
+      TEMP_BUILDING_LABEL[this.buildingId] ?? this.buildingId,
+      0,
+    );
 
     this.exitZone = this.physics.add.staticImage(
       ox + doorGx * TILE + TILE / 2,
@@ -218,13 +240,16 @@ export class InteriorScene extends Phaser.Scene {
         .image(mx, my, "npc-builder")
         .setDisplaySize(40, 44)
         .setDepth(8);
+      this.attachTempFollowLabel(this.maeSprite, "Mae");
     }
 
-    // Barkeeper: Eve+Night inside Saloon (job table) when settled
+    // Barkeeper: Eve+Night inside Saloon when settled and not on a site job
+    // (upgrade worker outdoors is the sole presence while reinforcing).
     // Stand slightly behind the bar so Sip (bar prop) and trade stay separate A targets.
     this.barkeeperPresent =
       this.buildingId === "saloon" &&
       GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
+      !GameState.isSpecialistBusyOnJob(BARKEEPER_LURE.id) &&
       residentIsIndoors(true);
     if (this.barkeeperPresent) {
       const bx = ox + 2.5 * TILE + TILE / 2;
@@ -234,12 +259,14 @@ export class InteriorScene extends Phaser.Scene {
         .setDisplaySize(40, 44)
         .setTint(0xc4a070)
         .setDepth(8);
+      this.attachTempFollowLabel(this.barkeeperSprite, "Barkeeper");
     }
 
-    // Smith: Eve+Night inside Workshop at the anvil when settled
+    // Smith: Eve+Night inside Workshop at the anvil when settled (not on a job)
     this.smithPresent =
       this.buildingId === "workshop" &&
       GameState.isSpecialistSettled(SMITH_LURE.id) &&
+      !GameState.isSpecialistBusyOnJob(SMITH_LURE.id) &&
       residentIsIndoors(true);
     if (this.smithPresent) {
       const sx = ox + 2.5 * TILE + TILE / 2;
@@ -249,12 +276,14 @@ export class InteriorScene extends Phaser.Scene {
         .setDisplaySize(40, 44)
         .setTint(0xa88868)
         .setDepth(8);
+      this.attachTempFollowLabel(this.smithSprite, "Smith");
     }
 
-    // Trader: Eve+Night inside Trading Post at the counter when settled
+    // Trader: Eve+Night at counter when settled — hide if busy on site job
     this.traderPresent =
       this.buildingId === "trading_post" &&
       GameState.isSpecialistSettled(TRADER_LURE.id) &&
+      !GameState.isSpecialistBusyOnJob(TRADER_LURE.id) &&
       residentIsIndoors(true);
     if (this.traderPresent) {
       const tx = ox + 2.5 * TILE + TILE / 2;
@@ -264,6 +293,7 @@ export class InteriorScene extends Phaser.Scene {
         .setDisplaySize(40, 44)
         .setTint(0xb89868)
         .setDepth(8);
+      this.attachTempFollowLabel(this.traderSprite, "Trader");
     }
 
     // D3 Regular: Eve+Night at Saloon bar only after cabin home exists
@@ -271,6 +301,7 @@ export class InteriorScene extends Phaser.Scene {
     this.rustPresent =
       this.buildingId === "saloon" &&
       rustHome &&
+      !GameState.isSpecialistBusyOnJob(RUST_LURE.id) &&
       regularIsIndoors(true, true);
     if (this.rustPresent) {
       // Bar stool — slightly right of barkeeper so both read
@@ -282,6 +313,7 @@ export class InteriorScene extends Phaser.Scene {
         .setTint(0xb89060)
         .setDepth(8)
         .setAlpha(0);
+      this.attachTempFollowLabel(this.rustSprite, "Rust");
       this.tweens.add({
         targets: this.rustSprite,
         alpha: 1,
@@ -303,6 +335,7 @@ export class InteriorScene extends Phaser.Scene {
       ox + doorGx * TILE + TILE / 2,
       (doorGy - 2) * TILE + TILE / 2,
     );
+    this.attachTempFollowLabel(this.player, "You");
     this.physics.add.collider(this.player, walls);
     this.physics.world.setBounds(0, 0, this.scale.width, MAP_H * TILE);
     this.player.setCollideWorldBounds(true);
@@ -349,15 +382,33 @@ export class InteriorScene extends Phaser.Scene {
       } else if (
         this.buildingId === "saloon" &&
         GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
+        GameState.isSpecialistBusyOnJob(BARKEEPER_LURE.id)
+      ) {
+        this.hud.flash("Barkeeper's reinforcing outside.");
+      } else if (
+        this.buildingId === "saloon" &&
+        GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
         !residentIsIndoors(true)
       ) {
         this.hud.flash("Barkeeper's out on the porch — come evening.");
       } else if (
         this.buildingId === "workshop" &&
         GameState.isSpecialistSettled(SMITH_LURE.id) &&
+        GameState.isSpecialistBusyOnJob(SMITH_LURE.id)
+      ) {
+        this.hud.flash("Smith's working the yard forge.");
+      } else if (
+        this.buildingId === "workshop" &&
+        GameState.isSpecialistSettled(SMITH_LURE.id) &&
         !residentIsIndoors(true)
       ) {
         this.hud.flash("Smith's out by the door — come evening.");
+      } else if (
+        this.buildingId === "trading_post" &&
+        GameState.isSpecialistSettled(TRADER_LURE.id) &&
+        GameState.isSpecialistBusyOnJob(TRADER_LURE.id)
+      ) {
+        this.hud.flash("Trader's at the scaffold outside.");
       } else if (
         this.buildingId === "trading_post" &&
         GameState.isSpecialistSettled(TRADER_LURE.id) &&
@@ -419,7 +470,18 @@ export class InteriorScene extends Phaser.Scene {
         ease: "Sine.easeOut",
       });
       this.passerSprites.push(sprite);
+      this.attachTempFollowLabel(sprite, "Passer");
     }
+  }
+
+  /** Temp clarity tag that tracks a sprite (NPC / you). */
+  private attachTempFollowLabel(
+    target: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite,
+    name: string,
+    offsetY = -40,
+  ): void {
+    const label = makeTempNameLabel(this, target.x, target.y + offsetY, name);
+    this.tempNameFollowers.push({ label, target, offsetY });
   }
 
   /** Half-strength outdoor wash so evening/night reads without muddying the room. */
@@ -540,6 +602,7 @@ export class InteriorScene extends Phaser.Scene {
 
   update(): void {
     this.refreshPeriodWash();
+    syncTempNameFollowers(this.tempNameFollowers);
 
     const menuOpen =
       this.dialogue.isOpen() ||
