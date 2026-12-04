@@ -403,7 +403,7 @@ export class TownScene extends Phaser.Scene {
     // Immigrant wants v1 — porch lantern prop (no catalog / no label)
     this.placePorchLantern();
     this.placeRustPorchStool();
-    // Want-zone glow lives in BuildScene only (Anders 2026-12-04) — not Town walk
+    // Want-zone glow: BuildScene only (kickoff / Anders 2026-12-04) — not Town walk
 
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);

@@ -628,15 +628,16 @@ export class BuildScene extends Phaser.Scene {
 
   /**
    * Soft glow on yard tiles for active layout wants — no text labels.
-   * Shown only while Build / construction mode is open (not Town walk).
-   * Outline ring only so dual wants don't flood the dollhouse grid.
+   * Kickoff: Build / construction mode only (hide on Town walk).
+   * Same mint/amber outline ring + pulse as the former Town draw.
    */
   private placeWantZoneHighlight(): void {
     // Above grid + placed pieces (default 0); below ghost (20) / handle (30)
     const zoneDepth = 10;
-    const fillA = 0.28;
-    const strokeA = 0.55;
-    const pulseA = 0.42;
+    // Match former Town day alphas (no Night wash on Build dollhouse)
+    const fillA = 0.2;
+    const strokeA = 0.4;
+    const pulseA = 0.32;
 
     const drawTiles = (
       tiles: Array<{ gx: number; gy: number }>,
