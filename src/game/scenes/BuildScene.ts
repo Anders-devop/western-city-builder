@@ -1162,25 +1162,6 @@ export class BuildScene extends Phaser.Scene {
       this.ghostGfx.strokeRect(gx0 + pad - 1, gy0 + pad - 1, fw - pad * 2 + 2, fh - pad * 2 + 2);
     }
 
-    // Ghost door notch — rotates with footprint so entrance side is obvious
-    if (def.kind === "building" && isEnterable(def.id)) {
-      const door = doorWorldMark(
-        this.ghostGx,
-        this.ghostGy,
-        w,
-        h,
-        this.ghostRotation,
-        GRID,
-      );
-      this.ghostGfx.fillStyle(0x1a1410, 0.85);
-      this.ghostGfx.fillRect(
-        GRID_OX + door.x - door.slabW / 2,
-        GRID_OY + door.y - door.slabH / 2,
-        Math.max(4, door.slabW * 0.85),
-        Math.max(4, door.slabH * 0.85),
-      );
-    }
-
     this.status.setColor(statusColor);
     this.status.setText(statusText);
 
