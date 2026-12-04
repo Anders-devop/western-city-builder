@@ -197,16 +197,23 @@ export class BootScene extends Phaser.Scene {
       caravanPathSpawn = GameState.seedCaravanPathPlaytest();
       setTownPeriodOverride("day");
     }
+    // ?regtrade=1 — Regular soft trade: Rust + Cal settled, Day, thin mats
+    const startRegTrade = params.get("regtrade") === "1";
+    let regTradeSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startRegTrade) {
+      regTradeSpawn = GameState.seedRegularSoftTradePlaytest();
+      setTownPeriodOverride("day");
+    }
     // ?cal=1 — WES-100: Saloon + Rust + Cal settled; Eve pin for Saloon Regulars
     const startCal = params.get("cal") === "1";
     // ?calwant=1 — Cal soft multi-want: settled + idle want, Day porch
     const startCalWant = params.get("calwant") === "1";
     let calSpawn: { spawnX: number; spawnY: number } | null = null;
     let calWantSpawn: { spawnX: number; spawnY: number } | null = null;
-    if (startCalWant) {
+    if (!startRegTrade && startCalWant) {
       calWantSpawn = GameState.seedCalWantPlaytest();
       setTownPeriodOverride("day");
-    } else if (startCal) {
+    } else if (!startRegTrade && startCal) {
       calSpawn = GameState.seedCalPlaytest();
       setTownPeriodOverride("evening");
     }
@@ -290,6 +297,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: caravanPathSpawn.spawnX,
           spawnY: caravanPathSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startRegTrade && regTradeSpawn) {
+        this.scene.start("Town", {
+          spawnX: regTradeSpawn.spawnX,
+          spawnY: regTradeSpawn.spawnY,
           skipHeal: true,
         });
         return;

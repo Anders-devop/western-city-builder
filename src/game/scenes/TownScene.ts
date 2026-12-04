@@ -2220,6 +2220,8 @@ export class TownScene extends Phaser.Scene {
         } else if (result === "wantAccepted") {
           this.hud.flash("Rust wants a fire near the cabin.");
           this.time.delayedCall(400, () => this.reloadTownPreservePos());
+        } else if (result === "traded") {
+          this.hud.refresh();
         }
       });
       return;
@@ -2233,6 +2235,8 @@ export class TownScene extends Phaser.Scene {
         } else if (result === "wantAccepted") {
           this.hud.flash("Cal wants a well near the cabin.");
           // Glow is Build-only — no Town yard redraw
+        } else if (result === "traded") {
+          this.hud.refresh();
         }
       });
       return;
