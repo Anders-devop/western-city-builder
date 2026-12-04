@@ -5,6 +5,7 @@
  *
  * Barkeeper: dayAnchor = hangout = Saloon.
  * Smith: dayAnchor = hangout = Workshop.
+ * Trader: dayAnchor = hangout = Trading Post.
  * Rust (D3): dayAnchor = Cabin, hangout = Saloon — home ≠ Saloon.
  * No permanent name tag — floating A marks talk when nearby.
  */

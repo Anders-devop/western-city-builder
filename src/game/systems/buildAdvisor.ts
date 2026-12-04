@@ -26,9 +26,9 @@ const STARTER_ORDER: BuildingId[] = [
   "well",
   "saloon",
   "workshop",
+  "trading_post",
   "watchtower",
   "maes_hut",
-  "trading_post",
 ];
 
 /** Pack counts at or below this get a Forest/Cave nudge. */

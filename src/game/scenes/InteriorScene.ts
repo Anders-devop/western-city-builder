@@ -4,6 +4,7 @@
  * Mae's hut: evenings/nights she is here (talk / Build); daytime desk still works.
  * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
  * Workshop: smith at the anvil Eve/Night when settled (Mae-parity routine).
+ * Trading Post: trader at the counter Eve/Night when settled (Mae-parity routine).
  * NPC talk beats Bar A (prefs / D4 UI).
  */
 
@@ -21,7 +22,7 @@ import {
   stashBrowseToast,
   trySaloonSip,
 } from "../systems/interiorVerbs";
-import { BARKEEPER_LURE, SMITH_LURE } from "../data/lureRecipes";
+import { BARKEEPER_LURE, SMITH_LURE, TRADER_LURE } from "../data/lureRecipes";
 import {
   getTownPeriod,
   getTownPeriodLook,
@@ -82,6 +83,8 @@ export class InteriorScene extends Phaser.Scene {
   private barkeeperPresent = false;
   private smithSprite: Phaser.GameObjects.Image | null = null;
   private smithPresent = false;
+  private traderSprite: Phaser.GameObjects.Image | null = null;
+  private traderPresent = false;
   private rustSprite: Phaser.GameObjects.Image | null = null;
   private rustPresent = false;
   private passerSprites: Phaser.GameObjects.Image[] = [];
@@ -112,6 +115,8 @@ export class InteriorScene extends Phaser.Scene {
     this.barkeeperPresent = false;
     this.smithSprite = null;
     this.smithPresent = false;
+    this.traderSprite = null;
+    this.traderPresent = false;
     this.rustSprite = null;
     this.rustPresent = false;
     this.passerSprites = [];
@@ -233,6 +238,21 @@ export class InteriorScene extends Phaser.Scene {
         .setDepth(8);
     }
 
+    // Trader: Eve+Night inside Trading Post at the counter when settled
+    this.traderPresent =
+      this.buildingId === "trading_post" &&
+      GameState.isSpecialistSettled(TRADER_LURE.id) &&
+      residentIsIndoors(true);
+    if (this.traderPresent) {
+      const tx = ox + 2.5 * TILE + TILE / 2;
+      const ty = 4.5 * TILE + TILE / 2;
+      this.traderSprite = this.add
+        .image(tx, ty, "npc-trader")
+        .setDisplaySize(40, 44)
+        .setTint(0xb89868)
+        .setDepth(8);
+    }
+
     // D3 Regular: Eve+Night at Saloon bar only after cabin home exists
     const rustHome = GameState.isRustSettled();
     this.rustPresent =
@@ -308,6 +328,8 @@ export class InteriorScene extends Phaser.Scene {
         this.hud.flash(`Barkeeper's behind the bar · ${townPeriodLabel()}`);
       } else if (this.smithPresent) {
         this.hud.flash(`Smith's at the anvil · ${townPeriodLabel()}`);
+      } else if (this.traderPresent) {
+        this.hud.flash(`Trader's at the counter · ${townPeriodLabel()}`);
       } else if (
         this.buildingId === "saloon" &&
         GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
@@ -320,6 +342,12 @@ export class InteriorScene extends Phaser.Scene {
         !residentIsIndoors(true)
       ) {
         this.hud.flash("Smith's out by the door — come evening.");
+      } else if (
+        this.buildingId === "trading_post" &&
+        GameState.isSpecialistSettled(TRADER_LURE.id) &&
+        !residentIsIndoors(true)
+      ) {
+        this.hud.flash("Trader's out by the Post — come evening.");
       } else if (this.buildingId === "rusts_cabin" && GameState.isRustSettled()) {
         this.hud.flash(
           regularIsIndoors(true, true)
@@ -470,6 +498,17 @@ export class InteriorScene extends Phaser.Scene {
     return d < 56;
   }
 
+  private isNearTrader(): boolean {
+    if (!this.traderPresent || !this.traderSprite) return false;
+    const d = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.traderSprite.x,
+      this.traderSprite.y,
+    );
+    return d < 56;
+  }
+
   private isNearRust(): boolean {
     if (!this.rustPresent || !this.rustSprite) return false;
     const d = Phaser.Math.Distance.Between(
@@ -548,6 +587,15 @@ export class InteriorScene extends Phaser.Scene {
       this.prompt.showAt(this.smithSprite.x, this.smithSprite.y, -42);
       if (this.controls.consumeAction()) {
         this.hud.flash("Smith: Ore sings when it's ready — canyon stuff.");
+      }
+      return;
+    }
+
+    // Trader one-liner at the counter (Trading Post Eve/Night)
+    if (this.isNearTrader() && this.traderSprite) {
+      this.prompt.showAt(this.traderSprite.x, this.traderSprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.hud.flash("Trader: Relics buy goodwill — caravans notice.");
       }
       return;
     }
