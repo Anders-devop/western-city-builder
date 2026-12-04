@@ -84,8 +84,14 @@ export class DungeonScene extends Phaser.Scene {
   private minimapGfx?: Phaser.GameObjects.Graphics;
   private minimapTitle?: Phaser.GameObjects.Text;
   private mapPickup?: Phaser.Physics.Arcade.Image;
-  /** WES-39: keep EXIT lit on minimap while scout ring pulses. */
+  /**
+   * WES-39: EXIT reveal deadline in `game.loop.time` (not scene Clock —
+   * Clock.now is still 0 in create() for a freshly started Dungeon).
+   */
   private scoutPingUntil = 0;
+  /** Next pulse fire time (`game.loop.time`); 0 = idle. */
+  private scoutNextPulseAt = 0;
+  private scoutPulsesLeft = 0;
   private scoutPingRing?: Phaser.GameObjects.Arc;
 
   constructor() {
@@ -100,6 +106,8 @@ export class DungeonScene extends Phaser.Scene {
     this.choosing = false;
     this.minimapFull = false;
     this.scoutPingUntil = 0;
+    this.scoutNextPulseAt = 0;
+    this.scoutPulsesLeft = 0;
     this.scoutPingRing?.destroy();
     this.scoutPingRing = undefined;
 
@@ -383,6 +391,7 @@ export class DungeonScene extends Phaser.Scene {
   /**
    * WES-39 — Watchtower scout ping (dungeon only).
    * Brief accent 2px ring × 2 pulses on the EXIT minimap cell; no Board chrome.
+   * Arm times with `game.loop.time` so create()'s stale scene Clock can't expire them.
    */
   private playWatchtowerScoutPing(): void {
     const g = this.minimapGfx;
@@ -401,38 +410,54 @@ export class DungeonScene extends Phaser.Scene {
     // Keep a readable phone-size ring even when minimap cells are tiny
     const baseR = Math.max(7, Math.max(cellW, cellH) * 1.15);
 
-    this.scoutPingUntil = this.time.now + SCOUT_PING_MS;
+    const now = this.game.loop.time;
+    this.scoutPingUntil = now + SCOUT_PING_MS;
+    this.scoutPulsesLeft = 2;
+    this.scoutNextPulseAt = now; // first pulse on next tickScoutPing
     this.redrawMinimap();
 
-    const ring = this.add
+    this.scoutPingRing?.destroy();
+    this.scoutPingRing = this.add
       .circle(cx, cy, baseR, Theme.accent, 0)
       .setStrokeStyle(2, Theme.accent, 1)
       .setScrollFactor(0)
       .setDepth(UI_DEPTH + 2)
       .setScale(1)
-      .setAlpha(1);
-    this.scoutPingRing = ring;
+      .setAlpha(0);
 
-    const pulseAt = (delay: number) => {
-      this.time.delayedCall(delay, () => {
-        if (!ring.active) return;
-        ring.setScale(1).setAlpha(1);
-        this.tweens.add({
-          targets: ring,
-          scale: 2.2,
-          alpha: 0,
-          duration: SCOUT_PULSE_MS,
-          ease: "Sine.easeOut",
-        });
+    // Fire pulse #1 now (loop.time already valid); #2 + cleanup via update().
+    this.tickScoutPing();
+  }
+
+  /** Drive scout pulses + cleanup from the same clock as the EXIT reveal window. */
+  private tickScoutPing(): void {
+    const now = this.game.loop.time;
+    const ring = this.scoutPingRing;
+
+    if (this.scoutPulsesLeft > 0 && ring?.active && now >= this.scoutNextPulseAt) {
+      this.scoutPulsesLeft -= 1;
+      this.scoutNextPulseAt = now + SCOUT_PULSE_GAP_MS;
+      this.tweens.killTweensOf(ring);
+      ring.setScale(1).setAlpha(1);
+      this.tweens.add({
+        targets: ring,
+        scale: 2.2,
+        alpha: 0,
+        duration: SCOUT_PULSE_MS,
+        ease: "Sine.easeOut",
       });
-    };
-    pulseAt(0);
-    pulseAt(SCOUT_PULSE_GAP_MS);
+    }
 
-    this.time.delayedCall(SCOUT_PING_MS, () => {
-      if (ring.active) ring.destroy();
-      if (this.scoutPingRing === ring) this.scoutPingRing = undefined;
-    });
+    if (this.scoutPingUntil > 0 && now >= this.scoutPingUntil) {
+      this.scoutPingUntil = 0;
+      this.scoutNextPulseAt = 0;
+      this.scoutPulsesLeft = 0;
+      if (ring?.active) {
+        this.tweens.killTweensOf(ring);
+        ring.destroy();
+      }
+      this.scoutPingRing = undefined;
+    }
   }
 
   private spawnBoss(tx: number, ty: number, milestone: MilestoneDef): void {
@@ -473,6 +498,7 @@ export class DungeonScene extends Phaser.Scene {
     this.chasePlayer(dt);
     this.updateHintArrow();
     this.revealAroundPlayer(false);
+    this.tickScoutPing();
     this.redrawMinimap();
     this.updateEntityFogVisibility();
 
@@ -689,7 +715,7 @@ export class DungeonScene extends Phaser.Scene {
     const ex = Math.floor(this.exit.x / TILE);
     const ey = Math.floor(this.exit.y / TILE);
     const scoutPing =
-      this.scoutPingUntil > 0 && this.time.now < this.scoutPingUntil;
+      this.scoutPingUntil > 0 && this.game.loop.time < this.scoutPingUntil;
     if (this.minimapFull || this.explored[ey]?.[ex] || scoutPing) {
       g.fillStyle(scoutPing ? Theme.accent : 0x5ad4a0, 1);
       g.fillRect(ox + ex * cellW, oy + ey * cellH, cellW + 0.5, cellH + 0.5);
