@@ -257,10 +257,14 @@ export function isRoadId(id: PlaceableId): id is RoadId {
   return id in ROADS;
 }
 
-/** Apply trading-post discount: subtract 1 from the cheapest required material. */
+/**
+ * Apply trading-post discount: subtract N from the cheapest required material.
+ * T1 = −1 · T2 = −2 (floor 1). Roads never discount.
+ */
 export function effectiveRecipe(
   placeable: PlaceableDef,
   hasTradeDiscount: boolean,
+  discountSteps = 1,
 ): Partial<Inventory> {
   const recipe = { ...placeable.recipe };
   if (!hasTradeDiscount || placeable.kind === "road") return recipe;
@@ -272,6 +276,7 @@ export function effectiveRecipe(
 
   keys.sort((a, b) => (recipe[a] ?? 0) - (recipe[b] ?? 0));
   const cheapest = keys[0]!;
-  recipe[cheapest] = Math.max(1, (recipe[cheapest] ?? 1) - 1);
+  const cut = Math.max(1, Math.floor(discountSteps));
+  recipe[cheapest] = Math.max(1, (recipe[cheapest] ?? 1) - cut);
   return recipe;
 }

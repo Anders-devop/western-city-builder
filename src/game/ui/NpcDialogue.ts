@@ -17,6 +17,11 @@ import {
   formatLureBoardPage,
   lureTalkUnlocked,
 } from "../systems/lureAdvisor";
+import {
+  formatUpgradeBoardPage,
+  upgradeTalkUnlocked,
+} from "../systems/upgradeAdvisor";
+import { ACTIVE_UPGRADES } from "../data/upgradeRecipes";
 import { GameState } from "../GameState";
 import {
   BOARD_HEADER_H,
@@ -26,7 +31,7 @@ import {
   drawBoardChrome,
 } from "./theme";
 
-export type NpcDialogueResult = "build" | "close";
+export type NpcDialogueResult = "build" | "close" | "upgrade";
 
 interface MenuOption {
   label: string;
@@ -54,6 +59,8 @@ export class NpcDialogue {
   private onDone: ((result: NpcDialogueResult) => void) | null = null;
   /** Active lure checklist page (one specialist). */
   private lurePageIndex = 0;
+  /** Active Tier-2 upgrade checklist page (one ops building). */
+  private upgradePageIndex = 0;
 
   private readonly panelW: number;
   private readonly panelH: number;
@@ -182,6 +189,7 @@ export class NpcDialogue {
     this.open = true;
     this.lurePageIndex = 0;
     this.root.setVisible(true);
+    this.upgradePageIndex = 0;
     this.showGreeting();
   }
 
@@ -203,7 +211,12 @@ export class NpcDialogue {
   private greetingState(): "A" | "B" | "C" {
     if (GameState.hasCampfire()) return "C";
     const inv = GameState.data.inventory;
-    const recipe = effectiveRecipe(BUILDINGS.campfire, GameState.hasBenefit("tradeDiscount"));
+    const steps = GameState.tradeDiscountSteps();
+    const recipe = effectiveRecipe(
+      BUILDINGS.campfire,
+      steps > 0,
+      steps || 1,
+    );
     const hasMats =
       (inv.wood ?? 0) > 0 || (inv.scrap ?? 0) > 0 || canAfford(inv, recipe);
     return hasMats ? "B" : "A";
@@ -224,20 +237,29 @@ export class NpcDialogue {
     }
 
     this.body.setText(body);
-    const opts: MenuOption[] = [
-      {
+    // Cap at 5 rows: when Improve is unlocked, How-to lives on suggestion page.
+    const opts: MenuOption[] = [];
+    const canImprove = upgradeTalkUnlocked();
+    if (!canImprove) {
+      opts.push({
         label: "› How do I play?",
         run: () => this.showHowToPlay(),
-      },
-      {
-        label: "› What should I build next?",
-        run: () => this.showSuggestion(),
-      },
-    ];
+      });
+    }
+    opts.push({
+      label: "› What should I build next?",
+      run: () => this.showSuggestion(),
+    });
     if (lureTalkUnlocked()) {
       opts.push({
         label: "› Who might move in?",
         run: () => this.showLureBoard(),
+      });
+    }
+    if (canImprove) {
+      opts.push({
+        label: "› Improve what's standing?",
+        run: () => this.showUpgradeBoard(),
       });
     }
     opts.push(
@@ -252,7 +274,7 @@ export class NpcDialogue {
         run: () => this.finish("close"),
       },
     );
-    this.setOptions(opts);
+    this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
   private showHowToPlay(): void {
@@ -299,6 +321,12 @@ export class NpcDialogue {
         run: () => this.showLureBoard(),
       });
     }
+    if (upgradeTalkUnlocked()) {
+      opts.push({
+        label: "› Improve what's standing?",
+        run: () => this.showUpgradeBoard(),
+      });
+    }
     opts.push(
       {
         label: "› Open the Build yard",
@@ -314,7 +342,7 @@ export class NpcDialogue {
         run: () => this.finish("close"),
       },
     );
-    this.setOptions(opts);
+    this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
   /**
@@ -349,6 +377,67 @@ export class NpcDialogue {
       },
     );
     this.setOptions(opts);
+  }
+
+  /**
+   * A2 Tier-2 improve — one ops building per page (same Board chrome as lure).
+   * Ready pages offer "Hand over the mats" so spend is never automatic.
+   */
+  private showUpgradeBoard(pageIndex = this.upgradePageIndex): void {
+    const page = formatUpgradeBoardPage(pageIndex);
+    this.upgradePageIndex = page.pageIndex;
+    this.body.setText(page.text);
+
+    const opts: MenuOption[] = [];
+    if (page.ready) {
+      const recipe = ACTIVE_UPGRADES[page.pageIndex];
+      if (recipe) {
+        opts.push({
+          label: "› Hand over the mats",
+          emphasize: true,
+          run: () => {
+            const err = GameState.beginUpgradeConstruction(recipe);
+            if (err) {
+              this.body.setText(`Mae: ${err}`);
+              this.setOptions([
+                {
+                  label: "› Back to improve list",
+                  run: () => this.showUpgradeBoard(page.pageIndex),
+                },
+                {
+                  label: "› Ask something else",
+                  run: () => this.showGreeting(),
+                },
+                {
+                  label: "› Goodbye",
+                  run: () => this.finish("close"),
+                },
+              ]);
+              return;
+            }
+            // Town reloads so scaffold + worker appear; toast via raisingToast.
+            this.finish("upgrade");
+          },
+        });
+      }
+    }
+    if (page.pageCount > 1 && page.nextName) {
+      opts.push({
+        label: `› Next — ${page.nextName}`,
+        run: () => this.showUpgradeBoard(page.pageIndex + 1),
+      });
+    }
+    opts.push(
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
   private setOptions(options: MenuOption[]): void {

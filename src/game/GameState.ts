@@ -30,6 +30,13 @@ import {
   type LureRecipe,
 } from "./data/lureRecipes";
 import {
+  ACTIVE_UPGRADES,
+  type BuildingTier,
+  isUpgradeRecipeId,
+  upgradeById,
+  type UpgradeRecipe,
+} from "./data/upgradeRecipes";
+import {
   TILE,
   footprintTiles,
   inBounds,
@@ -83,14 +90,21 @@ export interface PlacedBuilding {
    * Sites reserve the footprint but do not grant benefits.
    */
   phase?: BuildPhase;
-  /** 0=frame, 1=walls, 2=roof — only while constructing. */
+  /** 0=frame, 1=walls, 2=roof — only while constructing or upgrading. */
   constructStage?: ConstructStage;
+  /**
+   * A2 Georama tier. Missing / undefined = 1 (legacy saves).
+   * Tier stays on during an upgrade job — benefits never drop mid-work.
+   */
+  tier?: BuildingTier;
 }
 
-/** One in-progress citizen build (persists across Town visits). */
+/** One in-progress citizen build or Tier-2 improve (persists across Town visits). */
 export interface LureConstructionJob {
   placementId: number;
   recipeId: string;
+  /** Missing / undefined = lure finish. */
+  kind?: "lure" | "upgrade";
   startedAtMs: number;
   finishAtMs: number;
   /** Last stage the player was toasted about (avoid spam). */
@@ -281,6 +295,19 @@ function normalizeConstructStage(raw: unknown): ConstructStage | undefined {
   return undefined;
 }
 
+function normalizeTier(raw: unknown): BuildingTier | undefined {
+  if (raw === 2) return 2;
+  if (raw === 1) return 1;
+  return undefined;
+}
+
+function normalizeJobKind(raw: unknown): "lure" | "upgrade" | undefined {
+  if (raw === "upgrade") return "upgrade";
+  if (raw === "lure") return "lure";
+  if (typeof raw === "string" && isUpgradeRecipeId(raw)) return "upgrade";
+  return undefined;
+}
+
 function normalizeLure(raw: Partial<LureSave> | undefined): LureSave {
   const base = defaultLure();
   if (!raw || typeof raw !== "object") return base;
@@ -302,13 +329,19 @@ function normalizeLure(raw: Partial<LureSave> | undefined): LureSave {
             typeof j.startedAtMs === "number" &&
             typeof j.finishAtMs === "number",
         )
-        .map((j) => ({
-          placementId: j.placementId,
-          recipeId: j.recipeId,
-          startedAtMs: j.startedAtMs,
-          finishAtMs: j.finishAtMs,
-          lastToastedStage: normalizeConstructStage(j.lastToastedStage) ?? 0,
-        }))
+        .map((j) => {
+          const kind =
+            normalizeJobKind(j.kind) ??
+            (isUpgradeRecipeId(j.recipeId) ? "upgrade" : "lure");
+          return {
+            placementId: j.placementId,
+            recipeId: j.recipeId,
+            kind,
+            startedAtMs: j.startedAtMs,
+            finishAtMs: j.finishAtMs,
+            lastToastedStage: normalizeConstructStage(j.lastToastedStage) ?? 0,
+          };
+        })
     : [];
   // Migrate pendingConstructionId → empty jobs (Town will re-begin if site ready)
   return { settledSpecialists: settled, jobs };
@@ -478,7 +511,7 @@ function migrateV1(legacy: LegacySaveV1): SaveData {
   return next;
 }
 
-/** Fill missing rotation / phase on older v2 saves. */
+/** Fill missing rotation / phase / tier on older v2 saves. */
 function normalizePlacements(
   raw: PlacedBuilding[] | undefined,
 ): PlacedBuilding[] {
@@ -488,6 +521,7 @@ function normalizePlacements(
     .map((p) => {
       const phase = normalizePhase(p.phase);
       const constructStage = normalizeConstructStage(p.constructStage);
+      const tier = normalizeTier(p.tier);
       const next: PlacedBuilding = {
         id: p.id,
         buildingId: p.buildingId,
@@ -497,6 +531,7 @@ function normalizePlacements(
       };
       if (phase) next.phase = phase;
       if (constructStage !== undefined) next.constructStage = constructStage;
+      if (tier) next.tier = tier;
       return next;
     });
 }
@@ -852,6 +887,41 @@ class GameStateStore {
     return ph === "site" || ph === "constructing";
   }
 
+  /** Georama tier — legacy / missing = 1. */
+  buildingTierOf(p: PlacedBuilding): BuildingTier {
+    return p.tier === 2 ? 2 : 1;
+  }
+
+  /** Tier of a completed building id, or 1 if missing / unfinished. */
+  buildingTier(id: BuildingId): BuildingTier {
+    const p = this.data.placements.find((x) => x.buildingId === id);
+    if (!p || (p.phase ?? "complete") !== "complete") return 1;
+    return this.buildingTierOf(p);
+  }
+
+  /** True while an A2 improve job is running on this building. */
+  isUpgrading(buildingId: BuildingId): boolean {
+    const p = this.data.placements.find((x) => x.buildingId === buildingId);
+    if (!p) return false;
+    return this.data.lure.jobs.some(
+      (j) =>
+        j.placementId === p.id &&
+        (j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId)),
+    );
+  }
+
+  hasActiveUpgradeJob(): boolean {
+    return this.data.lure.jobs.some(
+      (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
+    );
+  }
+
+  /** Trading Post discount steps: T1 = 1, T2 = 2. */
+  tradeDiscountSteps(): number {
+    if (!this.hasBenefit("tradeDiscount")) return 0;
+    return this.buildingTier("trading_post") >= 2 ? 2 : 1;
+  }
+
   isSpecialistSettled(recipeId: string): boolean {
     return this.data.lure.settledSpecialists.includes(recipeId);
   }
@@ -909,7 +979,8 @@ class GameStateStore {
       const site = sitePlacementRecipe(def.id);
       if (site) return site;
     }
-    return effectiveRecipe(def, this.hasBenefit("tradeDiscount"));
+    const steps = this.tradeDiscountSteps();
+    return effectiveRecipe(def, steps > 0, steps || 1);
   }
 
   /** Inventory soft cap — stash + Mae's hut + settled dwellings add room */
@@ -956,12 +1027,21 @@ class GameStateStore {
 
   recomputeMaxHp(): void {
     const base = 100;
-    const bonus = this.hasBenefit("maxHpBonus") ? 20 : 0;
+    let bonus = 0;
+    if (this.hasBenefit("maxHpBonus")) {
+      // T1 +20 · T2 +35 (not instant max — room for a later T3)
+      bonus = this.buildingTier("saloon") >= 2 ? 35 : 20;
+    }
     this.data.maxHp = base + bonus;
   }
 
   playerDamage(): number {
-    return 10 + (this.hasBenefit("damageBonus") ? 4 : 0);
+    let bonus = 0;
+    if (this.hasBenefit("damageBonus")) {
+      // T1 +4 · T2 +7
+      bonus = this.buildingTier("workshop") >= 2 ? 7 : 4;
+    }
+    return 10 + bonus;
   }
 
   /**
@@ -1194,6 +1274,59 @@ class GameStateStore {
     this.data.lure.jobs.push({
       placementId: site.id,
       recipeId: recipe.id,
+      kind: "lure",
+      startedAtMs: nowMs,
+      finishAtMs,
+      lastToastedStage: 0,
+    });
+    this.save();
+    return null;
+  }
+
+  /**
+   * A2: start Tier-2 improve on a finished ops building (Mae hands over mats).
+   * Landmark stays complete — Tier 1 benefits stay on during the watch beat.
+   */
+  beginUpgradeConstruction(
+    recipe: UpgradeRecipe,
+    nowMs: number = Date.now(),
+  ): string | null {
+    const site = this.data.placements.find(
+      (p) => p.buildingId === recipe.buildingId,
+    );
+    const bName = BUILDINGS[recipe.buildingId].name;
+    if (!site || (site.phase ?? "complete") !== "complete") {
+      return `Finish the ${bName} before improving it.`;
+    }
+    if (this.buildingTierOf(site) >= recipe.toTier) {
+      return `${bName} is already reinforced.`;
+    }
+    if (this.hasActiveUpgradeJob()) {
+      return "Someone's already reinforcing a landmark.";
+    }
+    if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
+      return "Already under construction.";
+    }
+    if (
+      recipe.requiresSpecialistId &&
+      !this.isSpecialistSettled(recipe.requiresSpecialistId)
+    ) {
+      return `Need ${recipe.specialistName} settled first.`;
+    }
+    const tax = recipe.requiresStashMats;
+    if (!canAfford(this.data.inventory, tax)) {
+      const missing = formatMissingMaterials(this.data.inventory, tax);
+      return missing
+        ? `Need ${missing} in the pack for the improve.`
+        : "Not enough mats for the improve.";
+    }
+    this.data.inventory = payCost(this.data.inventory, tax);
+    site.constructStage = 0;
+    const finishAtMs = computeConstructionFinishAt(nowMs);
+    this.data.lure.jobs.push({
+      placementId: site.id,
+      recipeId: recipe.id,
+      kind: "upgrade",
       startedAtMs: nowMs,
       finishAtMs,
       lastToastedStage: 0,
@@ -1212,8 +1345,36 @@ class GameStateStore {
 
     for (const job of this.data.lure.jobs) {
       const site = this.data.placements.find((p) => p.id === job.placementId);
+      if (!site) continue;
+
+      const isUpgrade =
+        job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
+
+      if (isUpgrade) {
+        const upgrade = upgradeById(job.recipeId);
+        if (!upgrade || (site.phase ?? "complete") !== "complete") {
+          continue;
+        }
+        if (constructionComplete(job.finishAtMs, nowMs)) {
+          this.finishUpgradeJob(site, upgrade);
+          toasts.push(upgrade.settledToast);
+          continue;
+        }
+        const stage = stageFromProgress(job.startedAtMs, job.finishAtMs, nowMs);
+        if (stage !== site.constructStage) {
+          site.constructStage = stage;
+        }
+        if (stage > job.lastToastedStage) {
+          job.lastToastedStage = stage;
+          if (stage === 1) toasts.push(upgrade.stageWallsToast);
+          else if (stage === 2) toasts.push(upgrade.stageRoofToast);
+        }
+        remaining.push(job);
+        continue;
+      }
+
       const recipe = lureById(job.recipeId);
-      if (!site || !recipe || (site.phase ?? "complete") !== "constructing") {
+      if (!recipe || (site.phase ?? "complete") !== "constructing") {
         continue;
       }
 
@@ -1255,22 +1416,52 @@ class GameStateStore {
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
   }
 
+  private finishUpgradeJob(site: PlacedBuilding, recipe: UpgradeRecipe): void {
+    delete site.constructStage;
+    site.tier = recipe.toTier;
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+  }
+
+  /** Finish whichever job is active (lure or upgrade). */
+  private finishActiveJob(
+    site: PlacedBuilding,
+    job: LureConstructionJob,
+  ): string {
+    if (job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId)) {
+      const upgrade = upgradeById(job.recipeId);
+      if (!upgrade) return "Upgrade job is stale.";
+      this.finishUpgradeJob(site, upgrade);
+      return upgrade.settledToast;
+    }
+    const recipe = lureById(job.recipeId);
+    if (!recipe) return "Construction job is stale.";
+    this.finishLureJob(site, recipe);
+    return recipe.settledToast;
+  }
+
   /** DEBUG: skip one visual stage (or finish if already at roof). */
   debugSkipConstructStage(): string {
     const job = this.data.lure.jobs[0];
     if (!job) return "No construction in progress.";
     const site = this.data.placements.find((p) => p.id === job.placementId);
-    const recipe = lureById(job.recipeId);
-    if (!site || !recipe) return "Construction job is stale.";
+    if (!site) return "Construction job is stale.";
+
+    const isUpgrade =
+      job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
+    const upgrade = isUpgrade ? upgradeById(job.recipeId) : null;
+    const lure = !isUpgrade ? lureById(job.recipeId) : null;
+    if (isUpgrade && !upgrade) return "Upgrade job is stale.";
+    if (!isUpgrade && !lure) return "Construction job is stale.";
 
     const stage = site.constructStage ?? 0;
     if (stage >= 2) {
-      this.finishLureJob(site, recipe);
+      const toast = this.finishActiveJob(site, job);
       this.data.lure.jobs = this.data.lure.jobs.filter(
         (j) => j.placementId !== site.id,
       );
       this.save();
-      return recipe.settledToast;
+      return toast;
     }
 
     const next = (stage + 1) as ConstructStage;
@@ -1282,9 +1473,12 @@ class GameStateStore {
     job.startedAtMs = now - (next / 3) * span;
     job.finishAtMs = job.startedAtMs + span;
     this.save();
+    if (upgrade) {
+      return next === 1 ? upgrade.stageWallsToast : upgrade.stageRoofToast;
+    }
     return next === 1
-      ? `${recipe.specialistName} boarding the walls…`
-      : `${recipe.specialistName} setting the roof…`;
+      ? `${lure!.specialistName} boarding the walls…`
+      : `${lure!.specialistName} setting the roof…`;
   }
 
   /** DEBUG: instantly finish the first active job (or force-ready site). */
@@ -1292,14 +1486,13 @@ class GameStateStore {
     const job = this.data.lure.jobs[0];
     if (job) {
       const site = this.data.placements.find((p) => p.id === job.placementId);
-      const recipe = lureById(job.recipeId);
-      if (site && recipe) {
-        this.finishLureJob(site, recipe);
+      if (site) {
+        const toast = this.finishActiveJob(site, job);
         this.data.lure.jobs = this.data.lure.jobs.filter(
           (j) => j.placementId !== site.id,
         );
         this.save();
-        return recipe.settledToast;
+        return toast;
       }
     }
     // No job — try Saloon / Workshop / Trading Post site
@@ -1407,6 +1600,134 @@ class GameStateStore {
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
     return "Lure reset — ops buildings cleared.";
+  }
+
+  /**
+   * DEBUG (A2): finish all four ops landmarks at Tier 1 + settle specialists + mats.
+   * Does not start upgrades — Mae "Hand over the mats" / force-finish still needed.
+   */
+  debugForceOpsTier1Ready(): string {
+    // Civic foundations
+    const civic: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "campfire", gx: 5, gy: 5 },
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "well", gx: 4, gy: 2 },
+    ];
+    for (const spot of civic) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+      ];
+      const open = candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      this.data.placements.push({
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+        phase: "complete",
+      });
+    }
+
+    const ops: Array<{
+      buildingId: BuildingId;
+      gx: number;
+      gy: number;
+      specialistId: string | null;
+    }> = [
+      { buildingId: "saloon", gx: 6, gy: 2, specialistId: BARKEEPER_LURE.id },
+      { buildingId: "workshop", gx: 2, gy: 6, specialistId: SMITH_LURE.id },
+      {
+        buildingId: "trading_post",
+        gx: 6,
+        gy: 6,
+        specialistId: TRADER_LURE.id,
+      },
+      { buildingId: "watchtower", gx: 8, gy: 2, specialistId: null },
+    ];
+    for (const spot of ops) {
+      let placed = this.data.placements.find(
+        (p) => p.buildingId === spot.buildingId,
+      );
+      if (!placed) {
+        const candidates = [
+          { gx: spot.gx, gy: spot.gy },
+          { gx: spot.gx + 1, gy: spot.gy },
+          { gx: spot.gx, gy: spot.gy + 1 },
+          { gx: 3, gy: 6 },
+          { gx: 7, gy: 4 },
+          { gx: 8, gy: 4 },
+          { gx: 4, gy: 7 },
+        ];
+        const open = candidates.find(
+          (c) => this.canPlace(spot.buildingId, c.gx, c.gy) === null,
+        );
+        if (!open) continue;
+        placed = {
+          id: this.data.nextPlacementId++,
+          buildingId: spot.buildingId,
+          gx: open.gx,
+          gy: open.gy,
+          rotation: 0,
+          phase: "complete",
+          tier: 1,
+        };
+        this.data.placements.push(placed);
+      }
+      placed.phase = "complete";
+      placed.tier = 1;
+      delete placed.constructStage;
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== placed!.id,
+      );
+      if (spot.specialistId) this.markSpecialistSettled(spot.specialistId);
+    }
+
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Ops Tier 1 ready — talk Mae › Improve what's standing?";
+  }
+
+  /** DEBUG: begin the first ready Tier-2 upgrade (or finish if already upgrading). */
+  debugForceUpgradeStart(): string {
+    if (this.hasActiveUpgradeJob()) {
+      return this.debugForceFinishConstruction();
+    }
+    for (const recipe of ACTIVE_UPGRADES) {
+      const site = this.data.placements.find(
+        (p) => p.buildingId === recipe.buildingId,
+      );
+      if (!site || (site.phase ?? "complete") !== "complete") continue;
+      if (this.buildingTierOf(site) >= 2) continue;
+      if (
+        recipe.requiresSpecialistId &&
+        !this.isSpecialistSettled(recipe.requiresSpecialistId)
+      ) {
+        continue;
+      }
+      this.seedAllMaterials(100);
+      const err = this.beginUpgradeConstruction(recipe);
+      if (!err) return recipe.raisingToast;
+      return err;
+    }
+    return "No Tier-2 upgrade ready — run Ops T1 ready first.";
   }
 
   /**

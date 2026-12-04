@@ -74,10 +74,10 @@ npm run preview
 | Campfire | 1×1 | wood + scrap | Full heal at the fire (first build) |
 | Stash Shed | 1×1 | wood + scrap | +20 pack capacity |
 | Town Well | 1×1 | wood + ore + herbs | Watering-hole landmark |
-| Frontier Saloon | 2×2 | wood + hide + herbs | +20 max HP |
-| Tinker Workshop | 2×1 | wood + ore + scrap | +4 melee damage |
-| Watchtower | 1×2 | wood + ore + hide | Scout EXIT ping + direction arrow in dungeon |
-| Trading Post | 2×1 | wood + hide + relics | Slightly cheaper recipes |
+| Frontier Saloon | 2×2 | wood + hide + herbs | +20 max HP (Tier 2: +35 · stronger sip) |
+| Tinker Workshop | 2×1 | wood + ore + scrap | +4 melee damage (Tier 2: +7) |
+| Watchtower | 1×2 | wood + ore + hide | Scout EXIT ping (Tier 2: longer ×3 pulses) |
+| Trading Post | 2×1 | wood + hide + relics | Cheaper recipes −1 (Tier 2: −2) |
 | Mae's Foreman Hut | 2×2 | wood + scrap + hide | +5 pack capacity |
 | Straight Road | 1×1 | wood | Walkable dirt track |
 | Corner Road | 1×1 | wood + scrap | Walkable corner |

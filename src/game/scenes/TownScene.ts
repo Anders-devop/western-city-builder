@@ -23,6 +23,10 @@ import {
   TRADER_LURE,
   lureById,
 } from "../data/lureRecipes";
+import {
+  isUpgradeRecipeId,
+  upgradeById,
+} from "../data/upgradeRecipes";
 import { isEnterable } from "../data/interiors";
 import {
   MAP_H,
@@ -195,15 +199,22 @@ export class TownScene extends Phaser.Scene {
       }
 
       const site = GameState.isConstructionSite(placed);
+      const upgrading = GameState.isUpgrading(placed.buildingId);
       const stage = placed.constructStage ?? 0;
+      const tier2 =
+        !site &&
+        !upgrading &&
+        GameState.buildingTierOf(placed) >= 2;
       // Sites: scaffold stages (frame → walls → roof). No permanent name tags.
+      // Upgrades keep the solid landmark + scaffold overlay (benefits stay on).
       const alpha = site ? (stage === 0 ? 0.28 : stage === 1 ? 0.55 : 0.78) : 1;
+      const stroke = site || upgrading ? 0xe8a050 : tier2 ? 0xd4a84a : 0xf0d9b5;
       this.add
         .rectangle(cx, cy, w * TILE - 8, h * TILE - 8, def.color, alpha)
-        .setStrokeStyle(3, site ? 0xe8a050 : 0xf0d9b5)
+        .setStrokeStyle(tier2 ? 4 : 3, stroke)
         .setDepth(3);
 
-      if (site) {
+      if (site || upgrading) {
         this.drawScaffoldExtras(cx, cy, w, h, stage);
       } else if (isEnterable(placed.buildingId)) {
         // South-edge door mark (no "IN" text — floating A when in range)
@@ -213,6 +224,11 @@ export class TownScene extends Phaser.Scene {
           .rectangle(doorX, doorY, Math.min(28, w * TILE - 16), 8, 0x1a1410, 0.85)
           .setStrokeStyle(1, 0xc4a574, 0.9)
           .setDepth(5);
+      }
+
+      // A2 Tier-2: brass peak accent only — no letter / "T2" labels
+      if (tier2) {
+        this.drawTier2Accent(cx, cy, w, h);
       }
 
       // One collider body covering the whole footprint
@@ -281,6 +297,21 @@ export class TownScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       GameAudio.stopAmbience();
     });
+  }
+
+  /** Phone-readable Tier-2 brass peak (no text labels). */
+  private drawTier2Accent(
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+  ): void {
+    this.add
+      .rectangle(cx, cy - h * TILE * 0.32, w * TILE - 16, 6, 0xd4a84a, 0.95)
+      .setDepth(4);
+    this.add
+      .rectangle(cx, cy - h * TILE * 0.22, Math.min(14, w * TILE * 0.3), 8, 0xb88840, 0.9)
+      .setDepth(4);
   }
 
   /** Phone-readable scaffold extras (no text labels). */
@@ -383,19 +414,36 @@ export class TownScene extends Phaser.Scene {
       const site = GameState.data.placements.find(
         (p) => p.id === job.placementId,
       );
-      const recipe = lureById(job.recipeId);
-      if (!site || !recipe) continue;
+      if (!site) continue;
+
+      const isUpgrade =
+        job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
+      const upgrade = isUpgrade ? upgradeById(job.recipeId) : null;
+      const recipe = !isUpgrade ? lureById(job.recipeId) : null;
+      if (!upgrade && !recipe) continue;
+
       const { w, h } = GameState.footprintFor(site.buildingId, site.rotation);
       const cx = (site.gx + w / 2) * TILE;
       const cy = (site.gy + h) * TILE + 6;
-      const smithWork = recipe.id === SMITH_LURE.id;
-      const traderWork = recipe.id === TRADER_LURE.id;
+      const specialist =
+        upgrade?.specialistName ?? recipe?.specialistName ?? "";
+      const smithWork =
+        specialist === "Smith" || recipe?.id === SMITH_LURE.id;
+      const traderWork =
+        specialist === "Trader" || recipe?.id === TRADER_LURE.id;
+      const scoutWork = specialist === "Scout";
       const tex = smithWork
         ? "npc-smith"
         : traderWork
           ? "npc-trader"
           : "npc-builder";
-      const tint = smithWork ? 0x8a6a48 : traderWork ? 0x8a7048 : 0x8a5a38;
+      const tint = smithWork
+        ? 0x8a6a48
+        : traderWork
+          ? 0x8a7048
+          : scoutWork
+            ? 0x6a7a48
+            : 0x8a5a38;
       const worker = this.add
         .image(cx, cy, tex)
         .setDisplaySize(36, 40)
@@ -449,7 +497,11 @@ export class TownScene extends Phaser.Scene {
           t.includes("moved in") ||
           t.includes("up —") ||
           t.includes("Neighbor settled") ||
-          t.includes("porch"),
+          t.includes("porch") ||
+          t.includes("sturdier") ||
+          t.includes("hotter") ||
+          t.includes("humming") ||
+          t.includes("taller"),
       )
     ) {
       this.time.delayedCall(800, () => this.reloadTownPreservePos());
@@ -1186,6 +1238,16 @@ export class TownScene extends Phaser.Scene {
         this.rustDialogue.destroy();
         this.wantedBoard.destroy();
         this.scene.start("Build");
+        return;
+      }
+      if (result === "upgrade") {
+        // A2: mats handed over — flash raise toast + redraw scaffold/worker
+        const job = GameState.data.lure.jobs.find(
+          (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
+        );
+        const recipe = job ? upgradeById(job.recipeId) : null;
+        this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
+        this.time.delayedCall(450, () => this.reloadTownPreservePos());
       }
     });
   }

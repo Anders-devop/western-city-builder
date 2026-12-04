@@ -38,6 +38,8 @@ const FOG_DEPTH = 80;
 const UI_DEPTH = 1000;
 /** WES-39: two accent pulses (~480ms apart) + EXIT reveal window. */
 const SCOUT_PING_MS = 1100;
+/** A2 Watchtower Tier-2: longer EXIT reveal. */
+const SCOUT_PING_MS_T2 = 1800;
 const SCOUT_PULSE_MS = 420;
 const SCOUT_PULSE_GAP_MS = 480;
 /** Interact radius for OUT gate / deeper EXIT (px). */
@@ -411,8 +413,10 @@ export class DungeonScene extends Phaser.Scene {
     const baseR = Math.max(7, Math.max(cellW, cellH) * 1.15);
 
     const now = this.game.loop.time;
-    this.scoutPingUntil = now + SCOUT_PING_MS;
-    this.scoutPulsesLeft = 2;
+    const tier2 = GameState.buildingTier("watchtower") >= 2;
+    this.scoutPingUntil = now + (tier2 ? SCOUT_PING_MS_T2 : SCOUT_PING_MS);
+    // T1: 2 pulses · T2: 3 pulses (stronger glass, not instant map unlock)
+    this.scoutPulsesLeft = tier2 ? 3 : 2;
     this.scoutNextPulseAt = now; // first pulse on next tickScoutPing
     this.redrawMinimap();
 
