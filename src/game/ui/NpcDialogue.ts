@@ -44,6 +44,34 @@ interface MenuOption {
 
 /** Greeting needs lure + yard + goodbye — keep at least 5 slots. */
 const MAX_CHOICES = 5;
+
+function isExitChoice(label: string): boolean {
+  return label.includes("Goodbye") || label.includes("Never mind");
+}
+
+function isAskElseChoice(label: string): boolean {
+  return label.includes("Ask something else");
+}
+
+/**
+ * Cap Board choices at MAX_CHOICES without dropping the exit row.
+ * Prefer shedding "Ask something else" before content (lure / improve / yard)
+ * so Goodbye / Never mind stays one tap away — never buried behind re-open.
+ */
+function capChoices(options: MenuOption[]): MenuOption[] {
+  if (options.length <= MAX_CHOICES) return options;
+
+  const exit = options.find((o) => isExitChoice(o.label));
+  const rest = options.filter((o) => !isExitChoice(o.label));
+
+  if (rest.length >= MAX_CHOICES) {
+    const askIdx = rest.findIndex((o) => isAskElseChoice(o.label));
+    if (askIdx >= 0) rest.splice(askIdx, 1);
+  }
+
+  const kept = rest.slice(0, exit ? MAX_CHOICES - 1 : MAX_CHOICES);
+  return exit ? [...kept, exit] : kept;
+}
 /** Vertical spacing between choice rows. */
 const OPTION_ROW_H = 40;
 /** Half-height pad so clipped body never sits under a choice background. */
@@ -274,7 +302,7 @@ export class NpcDialogue {
         run: () => this.finish("close"),
       },
     );
-    this.setOptions(opts.slice(0, MAX_CHOICES));
+    this.setOptions(capChoices(opts));
   }
 
   private showHowToPlay(): void {
@@ -342,7 +370,7 @@ export class NpcDialogue {
         run: () => this.finish("close"),
       },
     );
-    this.setOptions(opts.slice(0, MAX_CHOICES));
+    this.setOptions(capChoices(opts));
   }
 
   /**
@@ -437,7 +465,7 @@ export class NpcDialogue {
         run: () => this.finish("close"),
       },
     );
-    this.setOptions(opts.slice(0, MAX_CHOICES));
+    this.setOptions(capChoices(opts));
   }
 
   private setOptions(options: MenuOption[]): void {
@@ -479,10 +507,7 @@ export class NpcDialogue {
           color: Theme.accentCss,
           strokeThickness: 0,
         });
-      } else if (
-        opt.label.includes("Never mind") ||
-        opt.label.includes("Goodbye")
-      ) {
+      } else if (isExitChoice(opt.label)) {
         t.setStyle({
           backgroundColor: Theme.bgCss,
           color: Theme.inkMutedCss,
