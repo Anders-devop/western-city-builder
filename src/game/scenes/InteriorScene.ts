@@ -2,13 +2,12 @@
  * Indoor rooms for enterable town buildings.
  * D4 soft verbs: Stash shelves browse, Mae desk tip, Saloon bar sip.
  * Homestead bed: same Rest picker as campfire (sleep until period + full heal).
- * Mae's hut: evenings/nights she is here (talk / Build); daytime desk still works.
- * Saloon: passers-by until Regulars have homes; Rust + Cal at bar Eve when settled.
- * Barkeeper (settled, Eve/Night): Board trade — buy food/drinks for soft mats.
- * Sip at the bar prop stays a separate free soft heal.
- * Workshop: smith at the anvil Eve/Night when settled — WES-99 Craft Board (Cave mats → buffs).
- * Trading Post: trader at the counter Eve when settled — WES-98 shop Board (buy soft mats).
- * Schedules: systems/npcRoutines.ts — Day outdoor work / Eve indoor / Night camp.
+ * Mae's hut: Eve+Night she sleeps in cot (soft silhouette); daytime desk still works.
+ * Saloon: barkeeper Day+Eve indoors (Day open / Eve closing); Night at fire if unhoused.
+ * Passers Eve/Night OK; housed Regulars sleep at home (not at bar).
+ * Cabins / hut: Eve+Night bed sleepers — toast on talk, no Board while asleep.
+ * Workshop / Trading Post: smith/trader Day+Eve indoors (WES-98 / WES-99 Boards).
+ * Schedules: systems/npcRoutines.ts — one Citizen routines table (WES-144).
  * NPC talk / barkeeper + trader + craft Boards beat prop A (prefs / D4 UI).
  */
 
@@ -41,12 +40,19 @@ import {
   TILE as TOWN_TILE,
 } from "../data/townGrid";
 import {
+  BED_SLEEP_TALK_TOAST,
+  housedNpcSleepsInBed,
+  rustRoutineIndoors,
+  calRoutineIndoors,
+  workplaceIsOperating,
+  WORKPLACE_CLOSING_TOAST,
+} from "../systems/npcRoutines";
+import {
   getTownPeriod,
   getTownPeriodLook,
   interiorWashAlpha,
   maeIsIndoors,
   PERIOD_OVERLAY_DEPTH,
-  regularIsIndoors,
   residentIsIndoors,
   sleepUntilPeriod,
   TOWN_PERIOD_TRANSITION_MS,
@@ -128,11 +134,17 @@ export class InteriorScene extends Phaser.Scene {
   private rustPresent = false;
   private calSprite: Phaser.GameObjects.Image | null = null;
   private calPresent = false;
+  /** True when a present housed NPC is in bed (toast talk, soft pose). */
+  private maeAsleep = false;
+  private rustAsleep = false;
+  private calAsleep = false;
   private passerSprites: Phaser.GameObjects.Image[] = [];
   /** Temp clarity name floats (Anders) — sync in update. */
   private tempNameFollowers: TempNameFollow[] = [];
   /** D4 soft verb props (Desk / Shelves / Bar) — no world labels. */
   private verbProps: VerbProp[] = [];
+  /** Soft bed + blanket props drawn under sleepers (no permanent labels). */
+  private bedSleepDecor: Phaser.GameObjects.GameObject[] = [];
   /**
    * D5: dual wash layers for true cross-fade (no color-snap flash).
    * Half outdoor strength so rooms stay readable.
@@ -164,9 +176,13 @@ export class InteriorScene extends Phaser.Scene {
     this.rustPresent = false;
     this.calSprite = null;
     this.calPresent = false;
+    this.maeAsleep = false;
+    this.rustAsleep = false;
+    this.calAsleep = false;
     this.passerSprites = [];
     this.tempNameFollowers = [];
     this.verbProps = [];
+    this.bedSleepDecor = [];
   }
 
   create(): void {
@@ -249,21 +265,28 @@ export class InteriorScene extends Phaser.Scene {
     this.exitZone.setDisplaySize(28, 28).refreshBody();
     // Door icon only — floating A marks talk / leave when in range
 
-    // Mae is only in the hut evenings/nights (never outdoor sprite then)
+    // Mae: Eve+Night in hut — soft bed sleep (never outdoor sprite then)
     this.maePresent =
       this.buildingId === "maes_hut" && maeIsIndoors(true);
+    this.maeAsleep =
+      this.maePresent && housedNpcSleepsInBed("mae", true);
     if (this.maePresent) {
-      const mx = ox + 4 * TILE + TILE / 2;
-      const my = 7 * TILE + TILE / 2;
-      this.maeSprite = this.add
-        .image(mx, my, "npc-builder")
-        .setDisplaySize(40, 44)
-        .setDepth(8);
-      this.attachTempFollowLabel(this.maeSprite, "Mae");
+      if (this.maeAsleep) {
+        const bed = this.spawnBedSleeper(ox, 6, 7, "npc-builder", "Mae");
+        this.maeSprite = bed;
+      } else {
+        const mx = ox + 4 * TILE + TILE / 2;
+        const my = 7 * TILE + TILE / 2;
+        this.maeSprite = this.add
+          .image(mx, my, "npc-builder")
+          .setDisplaySize(40, 44)
+          .setDepth(8);
+        this.attachTempFollowLabel(this.maeSprite, "Mae");
+      }
     }
 
-    // Barkeeper: Eve+Night inside Saloon when settled and not on a site job
-    // (upgrade worker outdoors is the sole presence while reinforcing).
+    // Barkeeper: Day+Eve inside Saloon when settled (Day open / Eve closing).
+    // Night → campfire mats if unhoused. Busy on site job → outdoors only.
     // Stand slightly behind the bar so Sip (bar prop) and trade stay separate A targets.
     this.barkeeperPresent =
       this.buildingId === "saloon" &&
@@ -281,7 +304,7 @@ export class InteriorScene extends Phaser.Scene {
       this.attachTempFollowLabel(this.barkeeperSprite, "Barkeeper");
     }
 
-    // Smith: Eve+Night inside Workshop at the anvil when settled (not on a job)
+    // Smith: Day+Eve inside Workshop at the anvil when settled (not on a job)
     this.smithPresent =
       this.buildingId === "workshop" &&
       GameState.isSpecialistSettled(SMITH_LURE.id) &&
@@ -298,7 +321,7 @@ export class InteriorScene extends Phaser.Scene {
       this.attachTempFollowLabel(this.smithSprite, "Smith");
     }
 
-    // Trader: Eve+Night at counter when settled — hide if busy on site job
+    // Trader: Day+Eve at counter when settled — hide if busy on site job
     this.traderPresent =
       this.buildingId === "trading_post" &&
       GameState.isSpecialistSettled(TRADER_LURE.id) &&
@@ -315,64 +338,47 @@ export class InteriorScene extends Phaser.Scene {
       this.attachTempFollowLabel(this.traderSprite, "Trader");
     }
 
-    // D3 Regular: Eve at Saloon bar only after cabin home exists
+    // WES-144: housed Regulars sleep in cabin beds Eve+Night (not Saloon bar)
     const rustHome = GameState.isRustSettled();
     this.rustPresent =
-      this.buildingId === "saloon" &&
+      this.buildingId === "rusts_cabin" &&
       rustHome &&
       !GameState.isSpecialistBusyOnJob(RUST_LURE.id) &&
-      regularIsIndoors(true, true);
+      rustRoutineIndoors(true);
+    this.rustAsleep = this.rustPresent;
     if (this.rustPresent) {
-      // Bar stool — slightly right of barkeeper so both read
-      const rx = ox + 3.6 * TILE + TILE / 2;
-      const ry = 4.6 * TILE + TILE / 2;
-      this.rustSprite = this.add
-        .image(rx, ry, "npc-rust")
-        .setDisplaySize(40, 44)
-        .setTint(0xb89060)
-        .setDepth(8)
-        .setAlpha(0);
-      this.attachTempFollowLabel(this.rustSprite, "Rust");
-      this.tweens.add({
-        targets: this.rustSprite,
-        alpha: 1,
-        duration: 450,
-        ease: "Sine.easeOut",
-      });
+      this.rustSprite = this.spawnBedSleeper(
+        ox,
+        2,
+        4,
+        "npc-rust",
+        "Rust",
+        0xb89060,
+      );
     }
 
-    // WES-100 Cal: Eve at Saloon — distinct seat so sprites don't stack
     const calHome = GameState.isCalSettled();
     this.calPresent =
-      this.buildingId === "saloon" &&
+      this.buildingId === "cals_cabin" &&
       calHome &&
       !GameState.isSpecialistBusyOnJob(CAL_LURE.id) &&
-      regularIsIndoors(true, true);
+      calRoutineIndoors(true);
+    this.calAsleep = this.calPresent;
     if (this.calPresent) {
-      const cx = ox + 5.0 * TILE + TILE / 2;
-      const cy = 5.0 * TILE + TILE / 2;
-      this.calSprite = this.add
-        .image(cx, cy, "npc-cal")
-        .setDisplaySize(40, 44)
-        .setTint(0xa87858)
-        .setDepth(8)
-        .setAlpha(0);
-      this.attachTempFollowLabel(this.calSprite, "Cal");
-      this.tweens.add({
-        targets: this.calSprite,
-        alpha: 1,
-        duration: 450,
-        delay: 80,
-        ease: "Sine.easeOut",
-      });
+      this.calSprite = this.spawnBedSleeper(
+        ox,
+        2,
+        4,
+        "npc-cal",
+        "Cal",
+        0xa87858,
+      );
     }
 
-    // Passers-by: Saloon Eve/Night while no Regular home (and rare after)
+    // Passers-by: Saloon Eve/Night — housed Regulars are home asleep
     if (this.buildingId === "saloon") {
       this.spawnPassersBy(ox);
     }
-
-    // Cabin interiors: Eve/Night Regulars are at Saloon — rooms stay empty
 
     this.player = new Player(
       this,
@@ -416,22 +422,34 @@ export class InteriorScene extends Phaser.Scene {
     followPlayerCentered(this, this.player);
 
     this.time.delayedCall(ACTION_LOCK_MS, () => {
-      if (this.maePresent) {
+      if (this.maeAsleep) {
+        this.hud.flash("Mae's turned in");
+      } else if (this.maePresent) {
         this.hud.flash(`Mae is home · ${townPeriodLabel()}`);
       } else if (this.buildingId === "maes_hut" && !maeIsIndoors(true)) {
         this.hud.flash("Mae is out — evening or night.");
-      } else if (this.rustPresent && this.calPresent) {
-        this.hud.flash(`Regulars at the bar · ${townPeriodLabel()}`);
-      } else if (this.rustPresent) {
-        this.hud.flash(`Rust at the bar · ${townPeriodLabel()}`);
-      } else if (this.calPresent) {
-        this.hud.flash(`Cal at the bar · ${townPeriodLabel()}`);
+      } else if (this.rustAsleep) {
+        this.hud.flash("Rust is asleep");
+      } else if (this.calAsleep) {
+        this.hud.flash("Cal is asleep");
       } else if (this.barkeeperPresent) {
-        this.hud.flash(`Barkeeper's behind the bar · ${townPeriodLabel()}`);
+        this.hud.flash(
+          workplaceIsOperating()
+            ? `Barkeeper's behind the bar · ${townPeriodLabel()}`
+            : WORKPLACE_CLOSING_TOAST,
+        );
       } else if (this.smithPresent) {
-        this.hud.flash(`Smith's at the anvil · ${townPeriodLabel()}`);
+        this.hud.flash(
+          workplaceIsOperating()
+            ? `Smith's at the anvil · ${townPeriodLabel()}`
+            : WORKPLACE_CLOSING_TOAST,
+        );
       } else if (this.traderPresent) {
-        this.hud.flash(`Trader's at the counter · ${townPeriodLabel()}`);
+        this.hud.flash(
+          workplaceIsOperating()
+            ? `Trader's at the counter · ${townPeriodLabel()}`
+            : WORKPLACE_CLOSING_TOAST,
+        );
       } else if (
         this.buildingId === "saloon" &&
         GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
@@ -443,19 +461,19 @@ export class InteriorScene extends Phaser.Scene {
         GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
         !residentIsIndoors(true)
       ) {
-        this.hud.flash("Barkeeper's out on the porch — come evening.");
+        this.hud.flash("Barkeeper's turned in at the fire.");
       } else if (
         this.buildingId === "workshop" &&
         GameState.isSpecialistSettled(SMITH_LURE.id) &&
         GameState.isSpecialistBusyOnJob(SMITH_LURE.id)
       ) {
-        this.hud.flash("Smith's working the yard forge.");
+        this.hud.flash("Smith's working a site outside.");
       } else if (
         this.buildingId === "workshop" &&
         GameState.isSpecialistSettled(SMITH_LURE.id) &&
         !residentIsIndoors(true)
       ) {
-        this.hud.flash("Smith's out by the door — come evening.");
+        this.hud.flash("Smith's turned in at the fire.");
       } else if (
         this.buildingId === "trading_post" &&
         GameState.isSpecialistSettled(TRADER_LURE.id) &&
@@ -467,25 +485,57 @@ export class InteriorScene extends Phaser.Scene {
         GameState.isSpecialistSettled(TRADER_LURE.id) &&
         !residentIsIndoors(true)
       ) {
-        this.hud.flash("Trader's out by the Post — come evening.");
+        this.hud.flash("Trader's turned in at the fire.");
       } else if (this.buildingId === "rusts_cabin" && GameState.isRustSettled()) {
-        this.hud.flash(
-          regularIsIndoors(true, true)
-            ? "Rust is at the Saloon — evening stories."
-            : "Rust is out for air.",
-        );
+        this.hud.flash("Rust is out for air.");
       } else if (this.buildingId === "cals_cabin" && GameState.isCalSettled()) {
-        this.hud.flash(
-          regularIsIndoors(true, true)
-            ? "Cal is at the Saloon — evening gossip."
-            : "Cal is out for air.",
-        );
+        this.hud.flash("Cal is out for air.");
       } else if (this.buildingId === "homestead") {
         this.hud.flash("Your roof — A at the bed to Rest");
       } else if (this.passerSprites.length > 0) {
         this.hud.flash("Passing trade at the bar…");
       }
     });
+  }
+
+  /**
+   * Soft interior sleeper — cot + blanket + tucked silhouette (WES-144).
+   * Readable at 390; no permanent labels beyond temp name float.
+   */
+  private spawnBedSleeper(
+    ox: number,
+    gx: number,
+    gy: number,
+    textureKey: string,
+    name: string,
+    tint?: number,
+  ): Phaser.GameObjects.Image {
+    const sx = ox + gx * TILE + TILE / 2;
+    const sy = gy * TILE + TILE / 2;
+
+    const mat = this.add
+      .ellipse(sx, sy + 4, 34, 16, 0x2a2218, 0.95)
+      .setStrokeStyle(1, 0x1a1410, 0.8)
+      .setDepth(6);
+    this.bedSleepDecor.push(mat);
+    const blanket = this.add
+      .ellipse(sx, sy + 1, 28, 12, 0x4a5a6a, 0.92)
+      .setDepth(6);
+    this.bedSleepDecor.push(blanket);
+    const fold = this.add
+      .ellipse(sx + 3, sy - 1, 18, 7, 0x7a8a9a, 0.88)
+      .setDepth(6);
+    this.bedSleepDecor.push(fold);
+
+    const body = this.add
+      .image(sx, sy - 3, textureKey)
+      .setDisplaySize(34, 24)
+      .setAngle(76)
+      .setDepth(7)
+      .setAlpha(0.9);
+    if (tint != null) body.setTint(tint);
+    this.attachTempFollowLabel(body, name, -18);
+    return body;
   }
 
   /**
@@ -715,16 +765,24 @@ export class InteriorScene extends Phaser.Scene {
     if (this.isNearMae() && this.maeSprite) {
       this.prompt.showAt(this.maeSprite.x, this.maeSprite.y, -42);
       if (this.controls.consumeAction()) {
+        if (this.maeAsleep) {
+          this.hud.flash(BED_SLEEP_TALK_TOAST);
+          return;
+        }
         this.openBuilderTalk();
       }
       return;
     }
 
-    // Regular Boards beat Bar sip when both are in range (D4 UI vs D3 / WES-100)
+    // Bed sleepers: soft toast only — no Regular Board while asleep (WES-144)
     if (this.isNearRust() && this.rustSprite) {
-      this.prompt.showAt(this.rustSprite.x, this.rustSprite.y, -42);
+      this.prompt.showAt(this.rustSprite.x, this.rustSprite.y, -28);
       if (this.controls.consumeAction()) {
         this.prompt.hide();
+        if (this.rustAsleep) {
+          this.hud.flash(BED_SLEEP_TALK_TOAST);
+          return;
+        }
         this.rustDialogue.show(() => {
           /* close only */
         });
@@ -732,9 +790,13 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
     if (this.isNearCal() && this.calSprite) {
-      this.prompt.showAt(this.calSprite.x, this.calSprite.y, -42);
+      this.prompt.showAt(this.calSprite.x, this.calSprite.y, -28);
       if (this.controls.consumeAction()) {
         this.prompt.hide();
+        if (this.calAsleep) {
+          this.hud.flash(BED_SLEEP_TALK_TOAST);
+          return;
+        }
         this.calDialogue.show(() => {
           /* close only — never Build */
         });

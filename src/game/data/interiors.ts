@@ -64,10 +64,12 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     floorColor: 0x6a4e32,
     // Keep clear of HUD blurb (top) and south door / spawn row
     // Desk tip only — player sleeps at Homestead bed or campfire.
+    // Cot: Mae Eve+Night bed silhouette (WES-144) — not a Rest verb.
     props: [
       { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22, verb: "desk" },
       { gx: 6, gy: 4, label: "Crates", color: 0x7a5a38 },
       { gx: 4, gy: 6, label: "Pot", color: 0x4a5560 },
+      { gx: 6, gy: 7, label: "Cot", color: 0x3a3228 },
     ],
   },
   saloon: {
@@ -121,8 +123,9 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Rust's Cabin",
     blurb: "A cot, a table, and canyon dust on the sill.",
     floorColor: 0x5a4228,
+    // Cot hosts Eve+Night sleeper silhouette (WES-144)
     props: [
-      { gx: 2, gy: 4, label: "Cot", color: 0x4a3420 },
+      { gx: 2, gy: 4, label: "Cot", color: 0x3a2a1c },
       { gx: 6, gy: 5, label: "Table", color: 0x6b4a2e },
     ],
   },
@@ -131,8 +134,9 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Cal's Cabin",
     blurb: "Sparse cot, a stool, and a scarf on the peg.",
     floorColor: 0x524028,
+    // Cot hosts Eve+Night sleeper silhouette (WES-144)
     props: [
-      { gx: 2, gy: 4, label: "Cot", color: 0x3a3020 },
+      { gx: 2, gy: 4, label: "Cot", color: 0x322818 },
       { gx: 6, gy: 5, label: "Stool", color: 0x5a4830 },
     ],
   },

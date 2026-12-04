@@ -1,12 +1,21 @@
 /**
- * Job × time-of-day presence for settled specialists (WES-89).
+ * Job × time-of-day presence — Citizen routines (WES-144).
  *
- * Prefs: Day outdoor work / Eve+Night indoor where the job fits.
- * Mae hut rules stay: Day outdoors near hut; Eve+Night inside hut only.
+ * One table owns the fantasy:
+ * - Indoor-native ops (barkeeper / smith / trader): Day + Evening indoors
+ *   (Day = open/operating; Evening = closing up). Night = campfire mats if unhoused.
+ * - Housed citizens (Mae hut, Rust/Cal cabins): Day outdoors; Eve+Night bed at home.
+ * - Scout: outdoor watch Day/Eve; Night campfire if unhoused.
+ *
+ * Closing = start of Evening (town period). Soft-trade / Vera consume helpers —
+ * do not rewrite this period table.
+ *
  * Floating A only — no permanent name / period / job labels on the world.
  *
- * Town outdoor sprites and Interior presence both read this table so
- * routines aren't one-off Mae/Saloon special cases.
+ * TODO (third-Regular / Vera PR): when `veras_cabin` + Vera job land, add
+ * `vera` here with hangoutId = veras_cabin and byPeriod Eve+Night indoors —
+ * reuse `housedNpcSleepsInBed` / `recipeSleepsAtHomeBed` so Vera never
+ * codes Saloon Eve or campfire Night.
  */
 
 import type { BuildingId } from "../data/buildings";
@@ -31,23 +40,25 @@ export type NpcJobId =
   | "rust"
   | "cal"
   | "scout";
+// TODO Vera: | "vera" when third Regular lands
 
 export interface NpcJobRoutine {
   jobId: NpcJobId;
   /** Short code identity — never drawn as a world label. */
   label: string;
-  /** Day outdoor wander / work anchor building. */
+  /** Day outdoor wander / work anchor building (porch when outdoors). */
   dayAnchorId: BuildingId;
   /**
-   * Eve/Night indoor hangout (or same workplace).
+   * Indoor hangout when byPeriod says indoors.
+   * Ops: workplace. Housed Regulars: own cabin/hut (bed sleep).
    * Scout has no enterable tower — hangout stays the watchtower yard.
    */
   hangoutId: BuildingId;
   /** Presence by period. */
   byPeriod: Record<TownPeriod, NpcPresence>;
   /**
-   * Outdoor Chebyshev wander from the day anchor.
-   * Smith/trader: short consult leash. Barkeeper: wider porch. Scout: tower watch.
+   * Outdoor Chebyshev wander from the day anchor (Day porch / scout watch).
+   * Indoor-native ops rarely use this after Day flip — kept for fallbacks.
    */
   outdoorWanderRadius: number;
   /** Phaser texture for outdoor / indoor silhouette. */
@@ -57,7 +68,7 @@ export interface NpcJobRoutine {
 
 /**
  * Canonical schedules — edit here when a new specialist settles in.
- * Mae rules are intentional and must stay Day out / Eve+Night in hut.
+ * Soft-trade / Vera must not fork a second period table.
  */
 export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
   mae: {
@@ -74,8 +85,8 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Barkeeper",
     dayAnchorId: "saloon",
     hangoutId: "saloon",
-    // Night: campfire sleep (TownScene draws mats; hide yard wander)
-    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
+    // Day open indoors; Eve closing up indoors; Night campfire if unhoused
+    byPeriod: { day: "indoors", evening: "indoors", night: "outdoors" },
     outdoorWanderRadius: 3,
     textureKey: "npc-builder",
     tint: 0xc4a070,
@@ -85,8 +96,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Smith",
     dayAnchorId: "workshop",
     hangoutId: "workshop",
-    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
-    // Short leash — day work at the door / yard forge, not plaza wandering
+    byPeriod: { day: "indoors", evening: "indoors", night: "outdoors" },
     outdoorWanderRadius: 2,
     textureKey: "npc-smith",
     tint: 0xa88868,
@@ -96,7 +106,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Trader",
     dayAnchorId: "trading_post",
     hangoutId: "trading_post",
-    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
+    byPeriod: { day: "indoors", evening: "indoors", night: "outdoors" },
     outdoorWanderRadius: 2,
     textureKey: "npc-trader",
     tint: 0xb89868,
@@ -104,10 +114,10 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
   rust: {
     jobId: "rust",
     label: "Rust",
-    // Day porch at home; Evening Saloon; Night campfire sleep
+    // Day porch at home; Eve+Night sleep in cabin bed (not Saloon / not fire)
     dayAnchorId: "rusts_cabin",
-    hangoutId: "saloon",
-    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
+    hangoutId: "rusts_cabin",
+    byPeriod: { day: "outdoors", evening: "indoors", night: "indoors" },
     outdoorWanderRadius: 1,
     textureKey: "npc-rust",
     tint: 0xb89060,
@@ -115,10 +125,10 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
   cal: {
     jobId: "cal",
     label: "Cal",
-    // WES-100: Day porch at own cabin; Evening Saloon; Night campfire sleep
+    // Day porch at own cabin; Eve+Night sleep in cabin bed
     dayAnchorId: "cals_cabin",
-    hangoutId: "saloon",
-    byPeriod: { day: "outdoors", evening: "indoors", night: "outdoors" },
+    hangoutId: "cals_cabin",
+    byPeriod: { day: "outdoors", evening: "indoors", night: "indoors" },
     outdoorWanderRadius: 1,
     textureKey: "npc-cal",
     tint: 0xa87858,
@@ -128,12 +138,30 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Scout",
     dayAnchorId: "watchtower",
     hangoutId: "watchtower",
-    // Day/Eve tower watch; Night joins the campfire ring
+    // Outdoor watch job — not indoor-native; Night campfire if unhoused
     byPeriod: { day: "outdoors", evening: "outdoors", night: "outdoors" },
     outdoorWanderRadius: 2,
     textureKey: "npc-builder",
     tint: 0x6a7a48,
   },
+};
+
+/** Jobs that sleep in a personal dwelling Eve+Night once that home exists. */
+const HOUSED_BED_JOBS: ReadonlySet<NpcJobId> = new Set(["mae", "rust", "cal"]);
+// TODO Vera: add "vera" when third Regular lands
+
+/** Indoor-native shops — Day open, Eve closing up, Night rest elsewhere. */
+const INDOOR_NATIVE_JOBS: ReadonlySet<NpcJobId> = new Set([
+  "barkeeper",
+  "smith",
+  "trader",
+]);
+
+/** Lure recipe → home building for bed-sleep Regulars. */
+const RECIPE_HOME_BUILDING: Partial<Record<string, BuildingId>> = {
+  [RUST_LURE.id]: "rusts_cabin",
+  [CAL_LURE.id]: "cals_cabin",
+  // TODO Vera: [VERA_LURE.id]: "veras_cabin"
 };
 
 const RECIPE_TO_JOB: Record<string, NpcJobId> = {
@@ -181,7 +209,63 @@ export function jobIsOutdoors(
 }
 
 /**
- * Mae indoors — same rule as before (needs hut; Eve+Night only).
+ * True for Evening / Night — the bed-sleep window for housed citizens.
+ * Closing = start of Evening.
+ */
+export function isBedSleepPeriod(
+  period: TownPeriod = getTownPeriod(),
+): boolean {
+  return period === "evening" || period === "night";
+}
+
+/**
+ * Shop "open" window — Day only. Evening is closing up (still indoors).
+ */
+export function workplaceIsOperating(
+  period: TownPeriod = getTownPeriod(),
+): boolean {
+  return period === "day";
+}
+
+/** Indoor-native job (barkeeper / smith / trader). */
+export function isIndoorNativeJob(jobId: NpcJobId): boolean {
+  return INDOOR_NATIVE_JOBS.has(jobId);
+}
+
+/**
+ * Housed NPC sleeps in bed at home this period (Mae hut / Rust·Cal cabin).
+ * Vera: same helper once her job + cabin exist.
+ */
+export function housedNpcSleepsInBed(
+  jobId: NpcJobId,
+  hasHome: boolean,
+  period: TownPeriod = getTownPeriod(),
+): boolean {
+  if (!hasHome) return false;
+  if (!HOUSED_BED_JOBS.has(jobId)) return false;
+  return isBedSleepPeriod(period);
+}
+
+/**
+ * Campfire Night mats — only unhoused specialists (ops / scout / mid-build crew
+ * without a finished personal dwelling). Housed Regulars stay in bed at home.
+ */
+export function recipeSleepsAtHomeBed(
+  recipeId: string,
+  hasHome: boolean,
+): boolean {
+  const job = jobIdForRecipe(recipeId);
+  if (!job) return false;
+  return housedNpcSleepsInBed(job, hasHome);
+}
+
+/** Home building id for a Regular recipe, if any. */
+export function homeBuildingForRecipe(recipeId: string): BuildingId | null {
+  return RECIPE_HOME_BUILDING[recipeId] ?? null;
+}
+
+/**
+ * Mae indoors — needs hut; Eve+Night only (bed sleep).
  * Kept as a named helper so TownNpc / Interior stay readable.
  */
 export function maeRoutineIndoors(hasMaeHut: boolean): boolean {
@@ -191,42 +275,52 @@ export function maeRoutineIndoors(hasMaeHut: boolean): boolean {
 
 /**
  * Workplace resident indoors when their hangout building exists.
- * Used by Interior sprites (barkeeper / smith / trader).
- * Night = campfire sleep outdoors — not indoors.
+ * Indoor-native: Day (open) + Evening (closing up). Night = campfire if unhoused.
  */
 export function workplaceRoutineIndoors(hasWorkplace: boolean): boolean {
   if (!hasWorkplace) return false;
-  return getTownPeriod() === "evening";
+  const p = getTownPeriod();
+  return p === "day" || p === "evening";
 }
 
 /**
- * Rust Regular: needs home + Saloon; Evening at Saloon hangout.
- * Night camps by the fire.
+ * Rust Regular: needs finished cabin; Eve+Night in cabin bed (not Saloon).
+ * `hasSaloon` kept for call-site compat — no longer required for indoors.
  */
-export function rustRoutineIndoors(hasHome: boolean, hasSaloon: boolean): boolean {
-  if (!hasHome || !hasSaloon) return false;
-  return jobIsIndoors("rust");
+export function rustRoutineIndoors(
+  hasHome: boolean,
+  _hasSaloon = true,
+): boolean {
+  return housedNpcSleepsInBed("rust", hasHome);
 }
 
-/** Cal Regular (WES-100): same home/Saloon clock as Rust. */
-export function calRoutineIndoors(hasHome: boolean, hasSaloon: boolean): boolean {
-  if (!hasHome || !hasSaloon) return false;
-  return jobIsIndoors("cal");
+/** Cal Regular: same home-bed clock as Rust. */
+export function calRoutineIndoors(
+  hasHome: boolean,
+  _hasSaloon = true,
+): boolean {
+  return housedNpcSleepsInBed("cal", hasHome);
 }
 
-/** Day outdoor toast lines — short, auto-clear; never permanent labels. */
+/** Soft toast when the player tries to talk to a bed sleeper. */
+export const BED_SLEEP_TALK_TOAST = "They're turned in";
+
+/** Soft toast when an indoor shop is winding down after closing. */
+export const WORKPLACE_CLOSING_TOAST = "Closing up for the evening";
+
+/** Short toast lines — auto-clear; never permanent labels. */
 export function dayJobToast(jobId: NpcJobId): string {
   switch (jobId) {
     case "barkeeper":
-      return "Barkeeper: Porch is open — food and drinks inside come evening.";
+      return "Barkeeper: Bar's open inside — step in for food and drinks.";
     case "smith":
-      return "Smith: Yard forge first — anvil inside come evening.";
+      return "Smith: Forge is hot inside — Craft at the anvil.";
     case "trader":
-      return "Trader: Scale's open — soft mats at the counter.";
+      return "Trader: Counter's open inside — soft mats ready.";
     case "rust":
-      return "Rust: Porch day's fine — Saloon stories come evening.";
+      return "Rust: Porch day's fine — cabin bed when the light goes.";
     case "cal":
-      return "Cal: Porch day's quiet — Saloon's louder come evening.";
+      return "Cal: Porch day's quiet — home when evening drops.";
     case "scout":
       return "Scout: Tower watch — EXIT pings stay hot.";
     case "mae":

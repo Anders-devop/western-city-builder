@@ -619,10 +619,10 @@ export class TownScene extends Phaser.Scene {
   private spawnSettledResidents(): void {
     this.residents = [];
     for (const recipe of GameState.settledResidentRecipes()) {
-      // D3 Regular: only after cabin home — day porch, Eve/Night Saloon hangout
+      // Regulars: only after cabin home — Day porch; Eve+Night bed at home
       if (recipe.id === RUST_LURE.id) {
         if (!GameState.isRustSettled()) continue;
-        // Anchors / radii / textures come from npcRoutines (WES-89)
+        // Anchors / radii / textures come from npcRoutines (WES-89 / WES-144)
         this.pushResidentWithLabel(recipe.id, recipe.specialistName);
         continue;
       }
@@ -744,8 +744,9 @@ export class TownScene extends Phaser.Scene {
 
   /**
    * Night campfire sleep — mats + blankets + sleeper silhouettes.
-   * Settled specialists + any construction crew; no permanent labels.
-   * Mae stays in her hut (prefs); floating A Rest unchanged.
+   * Unhoused specialists + construction crew only (WES-144).
+   * Housed Regulars (Rust/Cal) + Mae sleep in beds at home — never here.
+   * Floating A Rest unchanged.
    */
   private spawnNightCampSleepers(): void {
     for (const g of this.campSleepers) g.destroy();
@@ -768,8 +769,17 @@ export class TownScene extends Phaser.Scene {
       sleepers.push({ name, tex, tint });
     };
 
+    /** Housed Regulars stay in cabin beds — never campfire mats. */
+    const skipsHomeBed = (recipeId: string): boolean => {
+      if (recipeId === RUST_LURE.id && GameState.isRustSettled()) return true;
+      if (recipeId === CAL_LURE.id && GameState.isCalSettled()) return true;
+      // TODO Vera: skip when Vera cabin settled
+      return false;
+    };
+
     // Construction crew first (would otherwise be on scaffolds)
     for (const job of GameState.data.lure.jobs) {
+      if (skipsHomeBed(job.recipeId)) continue;
       const isUpgrade =
         job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
       const upgrade = isUpgrade ? upgradeById(job.recipeId) : null;
@@ -797,9 +807,10 @@ export class TownScene extends Phaser.Scene {
       push(specialist, tex, tint, job.recipeId);
     }
 
-    // Settled specialists not already listed
+    // Settled specialists not already listed — unhoused only (ops / scout)
     for (const recipe of GameState.settledResidentRecipes()) {
       if (GameState.isSpecialistBusyOnJob(recipe.id)) continue;
+      if (skipsHomeBed(recipe.id)) continue;
       if (recipe.id === RUST_LURE.id && !GameState.isRustSettled()) continue;
       if (recipe.id === CAL_LURE.id && !GameState.isCalSettled()) continue;
       const routineTex =
@@ -1328,7 +1339,7 @@ export class TownScene extends Phaser.Scene {
       .setVisible(true);
 
     if (beat === "park_site" || beat === "hold_night") {
-      // Night: citizen heads to campfire sleep (Town reload shows camp ring)
+      // Night: unhoused crew → campfire mats (housed Regulars sleep at home)
       const hideCitizen =
         beat === "hold_night" && GameState.hasCampfire();
       this.arrivalCitizen

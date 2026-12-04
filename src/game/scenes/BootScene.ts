@@ -78,7 +78,19 @@ export class BootScene extends Phaser.Scene {
     if (params.get("routines") === "1") {
       GameState.seedNpcJobRoutines();
     }
-    // ?period=evening|night|day — jump the town clock (barkeeper is indoors Eve/Night)
+    // ?bedsleep=1 — Mae hut + Rust/Cal cabins; Eve/Night bed sleepers (WES-144)
+    const startBedSleep = params.get("bedsleep") === "1";
+    let bedSleepSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startBedSleep) {
+      bedSleepSpawn = GameState.seedBedSleepPlaytest();
+    }
+    // ?dayops=1 — Saloon/Workshop/Post settled; Day indoor ops (WES-144)
+    const startDayOps = params.get("dayops") === "1";
+    let dayOpsSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startDayOps) {
+      dayOpsSpawn = GameState.seedDayOpsPlaytest();
+    }
+    // ?period=evening|night|day — jump the town clock
     const periodParam = params.get("period");
     if (
       periodParam === "day" ||
@@ -86,14 +98,20 @@ export class BootScene extends Phaser.Scene {
       periodParam === "night"
     ) {
       setTownPeriodOverride(periodParam);
+    } else if (startBedSleep) {
+      // Default Evening so cabin/hut bed sleep is the first read
+      setTownPeriodOverride("evening");
+    } else if (startDayOps) {
+      // Default Day so indoor-native shops read as open/operating
+      setTownPeriodOverride("day");
     } else if (startCraftBench || startSmithConsult) {
-      // Default Eve so the Workshop anvil Board is the first indoor read
-      setTownPeriodOverride("evening");
+      // Day indoor ops — anvil Board is the first indoor read
+      setTownPeriodOverride("day");
     } else if (startTraderShop) {
-      // Default Eve so the Post counter shop is the first indoor read
-      setTownPeriodOverride("evening");
+      // Day indoor ops — Post counter shop is the first indoor read
+      setTownPeriodOverride("day");
     } else if (params.get("routines") === "1") {
-      // Default Day so outdoor yard work is the first read
+      // Default Day so outdoor yard / indoor ops coexist by job
       setTownPeriodOverride("day");
     }
     // ?moon=new|waxing|full|waning — pin outdoor Night moon (WES-99 Try Live)
@@ -407,6 +425,22 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: routinesSpawn.spawnX,
           spawnY: routinesSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startBedSleep && bedSleepSpawn) {
+        this.scene.start("Town", {
+          spawnX: bedSleepSpawn.spawnX,
+          spawnY: bedSleepSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startDayOps && dayOpsSpawn) {
+        this.scene.start("Town", {
+          spawnX: dayOpsSpawn.spawnX,
+          spawnY: dayOpsSpawn.spawnY,
           skipHeal: true,
         });
         return;
