@@ -44,6 +44,7 @@ import {
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
 import {
+  calWantZoneTiles,
   rustWantZoneTiles,
   wantZoneTiles,
 } from "../systems/residentWants";
@@ -668,6 +669,11 @@ export class BuildScene extends Phaser.Scene {
     const r = GameState.rustWant();
     if (r.status === "active" || r.status === "building") {
       drawTiles(rustWantZoneTiles(GameState.data.placements), 0xd4a05a);
+    }
+    // Cal: cool blue-grey ring around cabin (Build-only glow lock)
+    const c = GameState.calWant();
+    if (c.status === "active" || c.status === "building") {
+      drawTiles(calWantZoneTiles(GameState.data.placements), 0x7a9ab0);
     }
   }
 

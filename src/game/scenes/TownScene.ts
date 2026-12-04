@@ -2215,8 +2215,14 @@ export class TownScene extends Phaser.Scene {
     }
     if (resident.recipeId === CAL_LURE.id) {
       this.prompt.hide();
-      this.calDialogue.show(() => {
-        /* close only — never Build */
+      this.calDialogue.show((result) => {
+        if (result === "rewarded") {
+          this.hud.flash("Cal's porch has water close.");
+          this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        } else if (result === "wantAccepted") {
+          this.hud.flash("Cal wants a well near the cabin.");
+          // Glow is Build-only — no Town yard redraw
+        }
       });
       return;
     }

@@ -183,6 +183,9 @@ export function computeProsperity(
   if (snap.residentWants.rust?.status === "satisfied") {
     wants += PROSPERITY.satisfiedWant;
   }
+  if (snap.residentWants.cal?.status === "satisfied") {
+    wants += PROSPERITY.satisfiedWant;
+  }
 
   let paintRaw = 0;
   for (const p of snap.placements) {
@@ -276,6 +279,9 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
   const rustActive =
     snap.residentWants.rust?.status === "active" ||
     snap.residentWants.rust?.status === "building";
+  const calActive =
+    snap.residentWants.cal?.status === "active" ||
+    snap.residentWants.cal?.status === "building";
 
   if (barkeeperActive) {
     return {
@@ -287,6 +293,12 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
     return {
       kind: "want",
       line: "Rust still wants a fire close to his cabin.",
+    };
+  }
+  if (calActive) {
+    return {
+      kind: "want",
+      line: "Cal still wants a well close to his cabin.",
     };
   }
   if (

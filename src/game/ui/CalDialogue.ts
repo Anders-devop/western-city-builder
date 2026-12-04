@@ -1,6 +1,7 @@
 /**
- * WES-100 — second Regular (Cal) talk Board. Same D1 chrome as Rust/Mae;
- * never opens Build. Canyon tip + soft Wanted tease only.
+ * WES-100 / multi-want — second Regular (Cal) talk Board.
+ * Same D1 chrome as Rust/Mae; never opens Build.
+ * Soft layout Ask: Well near Cal cabin (Neighbors deepen).
  */
 
 import Phaser from "phaser";
@@ -14,14 +15,14 @@ import {
 } from "./theme";
 import { getTownPeriod } from "../systems/townTime";
 
-export type CalDialogueResult = "close";
+export type CalDialogueResult = "close" | "wantAccepted" | "rewarded";
 
 interface MenuOption {
   label: string;
   run: () => void;
 }
 
-const MAX_CHOICES = 4;
+const MAX_CHOICES = 5;
 
 export class CalDialogue {
   private root: Phaser.GameObjects.Container;
@@ -148,7 +149,14 @@ export class CalDialogue {
         : "Cal: Pull up. Canyon gossip's cheaper than a drink.";
 
     this.body.setText(body);
-    this.setOptions([
+    const opts: MenuOption[] = [];
+    if (GameState.canAskCalWant()) {
+      opts.push({
+        label: "› Ask",
+        run: () => this.showWantAsk(),
+      });
+    }
+    opts.push(
       {
         label: "› Heard about the canyon?",
         run: () => this.showCanyon(),
@@ -160,6 +168,119 @@ export class CalDialogue {
       {
         label: "› Who are you?",
         run: () => this.showWho(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish("close"),
+      },
+    );
+    this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  /** Soft layout want — Well near Cal cabin (cap 2 active). */
+  private showWantAsk(): void {
+    const want = GameState.calWant();
+    if (want.status === "satisfied" && want.rewarded) {
+      this.body.setText(
+        "Cal: Well's close enough. Porch drinks easy — thank you.",
+      );
+      this.setOptions([
+        {
+          label: "› Ask something else",
+          run: () => this.showGreeting(),
+        },
+        {
+          label: "› Goodbye",
+          run: () => this.finish("close"),
+        },
+      ]);
+      return;
+    }
+    if (want.status === "idle") {
+      this.body.setText(
+        "Cal: A well close to the cabin — porch life's thirsty work. Plant one nearby and the yard'll feel like home.",
+      );
+      this.setOptions([
+        {
+          label: "› Accept",
+          run: () => {
+            const result = GameState.acceptCalWant();
+            if (result === "busy") {
+              this.body.setText(
+                "Cal: Town's busy listening — try after one wish settles.",
+              );
+              this.setOptions([
+                {
+                  label: "› Ask something else",
+                  run: () => this.showGreeting(),
+                },
+                {
+                  label: "› Goodbye",
+                  run: () => this.finish("close"),
+                },
+              ]);
+              return;
+            }
+            if (result !== "accepted") {
+              this.showGreeting();
+              return;
+            }
+            this.body.setText(
+              "Cal: Good. Keep the well near my porch — yard'll glow in Build when it's close enough.",
+            );
+            this.setOptions([
+              {
+                label: "› Goodbye",
+                run: () => this.finish("wantAccepted"),
+              },
+            ]);
+          },
+        },
+        {
+          label: "› Not now",
+          run: () => this.showGreeting(),
+        },
+      ]);
+      return;
+    }
+    // active
+    if (GameState.isCalWantLayoutMet()) {
+      this.body.setText(
+        "Cal: Well's right where I wanted. Porch feels settled.",
+      );
+      this.setOptions([
+        {
+          label: "› That's done",
+          run: () => {
+            const toast = GameState.completeCalWant();
+            this.body.setText(`Cal: ${toast}`);
+            this.setOptions([
+              {
+                label: "› Goodbye",
+                run: () => this.finish("rewarded"),
+              },
+            ]);
+          },
+        },
+        {
+          label: "› Goodbye",
+          run: () => this.finish("close"),
+        },
+      ]);
+      return;
+    }
+    const shortage =
+      GameState.calWantShortageText() || "Well still too far from the cabin.";
+    const nudge = GameState.craftWantNailNudge();
+    this.body.setText(
+      nudge
+        ? `Cal: Still need that well near the cabin.\n\n${shortage}\n\n${nudge}`
+        : `Cal: Still need that well near the cabin.\n\n${shortage}`,
+    );
+    this.setOptions([
+      {
+        label: "› Ask something else",
+        run: () => this.showGreeting(),
       },
       {
         label: "› Goodbye",
