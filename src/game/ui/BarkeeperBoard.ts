@@ -1,7 +1,7 @@
 /**
- * Barkeeper goods Board — buy food / drinks with soft mats.
+ * Barkeeper Board — buy food/drinks (#71) + immigrant wants › Ask (WES-81).
  * Same D1 Saloon Board chrome as Mae / Rust / Wanted.
- * Opens only on floating A when the settled barkeeper is present (Eve/Night).
+ * Opens on floating A when the settled barkeeper is present (Day porch or Eve/Night bar).
  */
 
 import Phaser from "phaser";
@@ -11,8 +11,9 @@ import {
   formatTradeCost,
   type BarkeeperOffer,
 } from "../data/barkeeperTrade";
-import { canAfford } from "../data/materials";
+import { canAfford, formatMissingMaterials } from "../data/materials";
 import { GameState } from "../GameState";
+import { PORCH_LANTERN_TAX } from "../systems/residentWants";
 import {
   BOARD_HEADER_H,
   Fonts,
@@ -21,7 +22,7 @@ import {
   drawBoardChrome,
 } from "./theme";
 
-export type BarkeeperBoardResult = "close" | "bought";
+export type BarkeeperBoardResult = "close" | "bought" | "rewarded";
 
 interface MenuOption {
   label: string;
@@ -30,7 +31,7 @@ interface MenuOption {
   emphasize?: boolean;
 }
 
-const MAX_CHOICES = 4;
+const MAX_CHOICES = 5;
 
 export class BarkeeperBoard {
   private root: Phaser.GameObjects.Container;
@@ -50,7 +51,7 @@ export class BarkeeperBoard {
     const { width, height } = scene.scale;
     const depth = 1100;
     this.panelW = Math.min(width - SCREEN_MARGIN * 2, 340);
-    this.panelH = Math.min(380, height - 200);
+    this.panelH = Math.min(400, height - 180);
     this.cx = width / 2;
     this.cy = Math.min(height * 0.38, height - this.panelH / 2 - 100);
     this.optionsTop = this.cy + this.panelH / 2 - 48;
@@ -136,6 +137,8 @@ export class BarkeeperBoard {
     this.open = true;
     this.lastResult = "close";
     this.root.setVisible(true);
+    const finished = GameState.tickBarkeeperWantBuild();
+    if (finished) this.lastResult = "rewarded";
     this.showHome();
   }
 
@@ -164,16 +167,191 @@ export class BarkeeperBoard {
       `Barkeeper: What'll it be?\nFood and drinks for soft mats — Sip at the rail stays free.\n\n${lines}`,
     );
 
-    const opts: MenuOption[] = BARKEEPER_OFFERS.map((offer) => ({
-      label: `› ${offer.title}`,
-      run: () => this.showOffer(offer),
-    }));
+    const opts: MenuOption[] = [];
+    if (GameState.canAskBarkeeperWant()) {
+      opts.push({
+        label: "› Ask",
+        run: () => this.showAsk(),
+      });
+    }
+    for (const offer of BARKEEPER_OFFERS) {
+      opts.push({
+        label: `› ${offer.title}`,
+        run: () => this.showOffer(offer),
+      });
+    }
     opts.push({
       label: "› Walk away",
       run: () => this.finish(this.lastResult),
       muted: true,
     });
-    this.setOptions(opts);
+    this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  private showAsk(): void {
+    const status = GameState.barkeeperWantStatus();
+
+    if (status === "satisfied") {
+      this.body.setText(
+        "Barkeeper: Porch is set. Lantern keeps the evening soft — appreciate it.",
+      );
+      this.setOptions([
+        {
+          label: "› Back to the bar",
+          run: () => this.showHome(),
+        },
+        {
+          label: "› Walk away",
+          run: () => this.finish(this.lastResult),
+          muted: true,
+        },
+      ]);
+      return;
+    }
+
+    if (status === "building") {
+      this.body.setText(
+        "Barkeeper: Hang on — nailing the porch lantern up now.",
+      );
+      this.setOptions([
+        {
+          label: "› Walk away",
+          run: () => this.finish(this.lastResult),
+          muted: true,
+        },
+      ]);
+      return;
+    }
+
+    if (status === "idle") {
+      this.body.setText(
+        "Barkeeper: A well close by — folks drink honest. Plant one near the Saloon and I'll set a porch lantern.",
+      );
+      this.setOptions([
+        {
+          label: "› Accept",
+          emphasize: true,
+          run: () => {
+            GameState.acceptBarkeeperWant();
+            this.body.setText(
+              "Barkeeper: They'll remember. Well within two tiles of the Saloon.",
+            );
+            this.setOptions([
+              {
+                label: "› Back to the bar",
+                run: () => this.showHome(),
+              },
+              {
+                label: "› Walk away",
+                run: () => this.finish("close"),
+                muted: true,
+              },
+            ]);
+          },
+        },
+        {
+          label: "› Not now",
+          run: () => this.showHome(),
+          muted: true,
+        },
+      ]);
+      return;
+    }
+
+    // active
+    if (!GameState.isBarkeeperWantLayoutMet()) {
+      const shortage =
+        GameState.barkeeperWantShortageText() || "Well still too far.";
+      this.body.setText(`Barkeeper: Still short.\n\n${shortage}`);
+      this.setOptions([
+        {
+          label: "› Back to the bar",
+          run: () => this.showHome(),
+        },
+        {
+          label: "› Walk away",
+          run: () => this.finish("close"),
+          muted: true,
+        },
+      ]);
+      return;
+    }
+
+    this.body.setText(
+      "Barkeeper: Well's right where it should be. I can hang a porch lantern now — or you leave me the mats and I'll raise it myself.",
+    );
+    const opts: MenuOption[] = [
+      {
+        label: "› That's done",
+        emphasize: true,
+        run: () => {
+          const msg = GameState.completeBarkeeperWantPathA();
+          this.lastResult = "rewarded";
+          this.body.setText(`Barkeeper: ${msg}.`);
+          this.setOptions([
+            {
+              label: "› Walk away",
+              run: () => this.finish("rewarded"),
+              muted: true,
+            },
+          ]);
+        },
+      },
+    ];
+    if (GameState.canAffordBarkeeperLanternTax()) {
+      opts.push({
+        label: "› Leave the mats",
+        run: () => {
+          const msg = GameState.startBarkeeperWantPathB();
+          this.body.setText(`Barkeeper: ${msg}`);
+          this.setOptions([
+            {
+              label: "› Walk away",
+              run: () => this.finish("close"),
+              muted: true,
+            },
+          ]);
+        },
+      });
+    } else {
+      opts.push({
+        label: "› Leave the mats",
+        run: () => {
+          this.body.setText(
+            `Barkeeper: Well's right — still need scrap for the lantern.\n\n${formatMissingMaterials(GameState.data.inventory, PORCH_LANTERN_TAX)}`,
+          );
+          this.setOptions([
+            {
+              label: "› That's done",
+              emphasize: true,
+              run: () => {
+                const msg = GameState.completeBarkeeperWantPathA();
+                this.lastResult = "rewarded";
+                this.body.setText(`Barkeeper: ${msg}.`);
+                this.setOptions([
+                  {
+                    label: "› Walk away",
+                    run: () => this.finish("rewarded"),
+                    muted: true,
+                  },
+                ]);
+              },
+            },
+            {
+              label: "› Walk away",
+              run: () => this.finish("close"),
+              muted: true,
+            },
+          ]);
+        },
+      });
+    }
+    opts.push({
+      label: "› Back to the bar",
+      run: () => this.showHome(),
+      muted: true,
+    });
+    this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
   private showOffer(offer: BarkeeperOffer): void {
@@ -235,7 +413,7 @@ export class BarkeeperBoard {
 
   private setOptions(options: MenuOption[]): void {
     this.clearOptions();
-    const rowH = 44;
+    const rowH = 42;
     const firstY = this.optionsTop - (options.length - 1) * rowH;
     options.forEach((opt, i) => {
       const t = this.optionTexts[i];
@@ -246,7 +424,7 @@ export class BarkeeperBoard {
       t.removeAllListeners("pointerdown");
       t.on("pointerdown", () => opt.run());
 
-      if (opt.muted || opt.label.includes("Walk away")) {
+      if (opt.muted || opt.label.includes("Walk away") || opt.label.includes("Not now")) {
         t.setStyle({
           backgroundColor: Theme.bgCss,
           color: Theme.inkMutedCss,
