@@ -7,6 +7,7 @@
 
 import "./style.css";
 import Phaser from "phaser";
+import { GameState } from "./game/GameState";
 import { BootScene } from "./game/scenes/BootScene";
 import { TownScene } from "./game/scenes/TownScene";
 import { ForageScene } from "./game/scenes/ForageScene";
@@ -49,3 +50,6 @@ const config: Phaser.Types.Core.GameConfig = {
 const game = new Phaser.Game(config);
 // Playtest / Try Live probes (A-priority, scene state) read this from the page.
 (window as unknown as { __DUSTWELL__?: Phaser.Game }).__DUSTWELL__ = game;
+(
+  window as unknown as { __DUSTWELL_STATE__?: typeof GameState }
+).__DUSTWELL_STATE__ = GameState;

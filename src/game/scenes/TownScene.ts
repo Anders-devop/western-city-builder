@@ -19,6 +19,7 @@ import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
 import { ROADS, type BuildingId } from "../data/buildings";
 import {
+  BARKEEPER_LURE,
   RUST_LURE,
   SCOUT_LURE,
   SMITH_LURE,
@@ -62,6 +63,7 @@ import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { PaintPicker } from "../ui/PaintPicker";
+import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { RustDialogue } from "../ui/RustDialogue";
 import { WantedBoard } from "../ui/WantedBoard";
@@ -100,6 +102,7 @@ export class TownScene extends Phaser.Scene {
   private dialogue!: NpcDialogue;
   private restMenu!: RestMenu;
   private rustDialogue!: RustDialogue;
+  private barkeeperBoard!: BarkeeperBoard;
   private wantedBoard!: WantedBoard;
   private paintPicker!: PaintPicker;
   /** placementId → wall/roof rects for live Georama paint. */
@@ -276,6 +279,9 @@ export class TownScene extends Phaser.Scene {
     // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
     this.placeWantedBoard();
 
+    // Immigrant wants v1 — porch lantern prop (no catalog / no label)
+    this.placePorchLantern();
+
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
     this.spawnSettledResidents();
@@ -292,6 +298,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
     this.restMenu = new RestMenu(this);
     this.rustDialogue = new RustDialogue(this);
+    this.barkeeperBoard = new BarkeeperBoard(this);
     this.wantedBoard = new WantedBoard(this);
     this.paintPicker = new PaintPicker(this);
 
@@ -474,7 +481,8 @@ export class TownScene extends Phaser.Scene {
     if (
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
-      this.rustDialogue.isOpen()
+      this.rustDialogue.isOpen() ||
+      this.barkeeperBoard.isOpen()
     ) {
       this.time.delayedCall(400, () => this.syncLureConstruction(fromEnter));
       return;
@@ -523,6 +531,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.barkeeperBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.prompt.destroy();
@@ -531,6 +540,25 @@ export class TownScene extends Phaser.Scene {
       spawnX: this.player.x,
       spawnY: this.player.y,
     });
+  }
+
+  /** Immigrant wants v1 — porch lantern after barkeeper want (no world label). */
+  private placePorchLantern(): void {
+    const pos = GameState.porchLanternPos();
+    if (!pos) return;
+    this.add.circle(pos.x, pos.y - 4, 16, 0xffa050, 0.28).setDepth(4);
+    if (this.textures.exists("prop-porch-lantern")) {
+      this.add
+        .image(pos.x, pos.y, "prop-porch-lantern")
+        .setDisplaySize(28, 36)
+        .setDepth(6);
+    } else {
+      this.add
+        .rectangle(pos.x, pos.y, 12, 20, 0xc4a574, 0.95)
+        .setStrokeStyle(1, 0xe8a050)
+        .setDepth(6);
+      this.add.circle(pos.x, pos.y - 10, 6, 0xffc070, 0.9).setDepth(6);
+    }
   }
 
   /** Glow-only campfire (no permanent Rest text tag). */
@@ -583,7 +611,8 @@ export class TownScene extends Phaser.Scene {
     if (
       this.restMenu.isOpen() ||
       this.dialogue.isOpen() ||
-      this.rustDialogue.isOpen()
+      this.rustDialogue.isOpen() ||
+      this.barkeeperBoard.isOpen()
     ) {
       return;
     }
@@ -706,6 +735,15 @@ export class TownScene extends Phaser.Scene {
           warm: true,
         });
       }
+    }
+    const lantern = GameState.porchLanternPos();
+    if (lantern) {
+      lights.push({
+        x: lantern.x,
+        y: lantern.y,
+        radius: Math.max(28, LIGHT_RADIUS_WINDOW * 0.85),
+        warm: true,
+      });
     }
     return lights;
   }
@@ -1084,6 +1122,7 @@ export class TownScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
+      this.barkeeperBoard.isOpen() ||
       this.wantedBoard.isOpen() ||
       this.paintPicker.isOpen();
     this.mae.setPaused(menuOpen);
@@ -1099,6 +1138,11 @@ export class TownScene extends Phaser.Scene {
       this.lastConstructTickAt = this.time.now;
       if (GameState.data.lure.jobs.length > 0 || firstReadyLure()) {
         this.syncLureConstruction(false);
+      }
+      const wantToast = GameState.tickBarkeeperWantBuild();
+      if (wantToast) {
+        this.hud.flash(wantToast);
+        this.time.delayedCall(600, () => this.reloadTownPreservePos());
       }
     }
 
@@ -1277,6 +1321,18 @@ export class TownScene extends Phaser.Scene {
       });
       return;
     }
+    if (resident.recipeId === BARKEEPER_LURE.id) {
+      this.prompt.hide();
+      this.barkeeperBoard.show((result) => {
+        if (result === "rewarded") {
+          this.hud.flash("Porch lantern's up");
+          this.time.delayedCall(500, () => this.reloadTownPreservePos());
+        } else if (result === "bought") {
+          this.hud.refresh();
+        }
+      });
+      return;
+    }
     const job = jobIdForRecipe(resident.recipeId);
     if (job) {
       this.hud.flash(dayJobToast(job));
@@ -1309,6 +1365,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.barkeeperBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.scene.start("Interior", {
@@ -1334,6 +1391,7 @@ export class TownScene extends Phaser.Scene {
         this.dialogue.destroy();
         this.restMenu.destroy();
         this.rustDialogue.destroy();
+        this.barkeeperBoard.destroy();
         this.wantedBoard.destroy();
         this.paintPicker.destroy();
         this.scene.start("Build");
@@ -1357,6 +1415,7 @@ export class TownScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.restMenu.destroy();
     this.rustDialogue.destroy();
+    this.barkeeperBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     if (kind === "forest") this.scene.start("Forage");
