@@ -361,6 +361,36 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
+    // Smith — apron + hammer silhouette (distinct from Mae / barkeeper tint)
+    if (!this.textures.exists("npc-smith")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Cap / short brim
+      g.fillStyle(0x2a2a32, 1);
+      g.fillEllipse(16, 9, 18, 5);
+      g.fillStyle(0x3a3a44, 1);
+      g.fillRoundedRect(11, 3, 10, 7, 2);
+      // Head
+      g.fillStyle(0xb89070, 1);
+      g.fillCircle(16, 14, 5);
+      // Leather apron
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRoundedRect(8, 18, 16, 12, 2);
+      // Apron bib
+      g.fillStyle(0x6b4a2e, 1);
+      g.fillRect(12, 17, 8, 4);
+      // Hammer peek
+      g.fillStyle(0x8a9098, 1);
+      g.fillRect(20, 20, 5, 3);
+      g.fillStyle(0x3d2a1a, 1);
+      g.fillRect(21, 23, 2, 5);
+      // Legs
+      g.fillStyle(0x2a1c12, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-smith", 32, 32);
+      g.destroy();
+    }
+
     // Anonymous passer-by — muted silhouette, no nameplate art
     if (!this.textures.exists("npc-passer")) {
       const g = this.make.graphics({ x: 0, y: 0 });

@@ -4,6 +4,7 @@
  * Evening + Night: indoors at hangout (hidden outdoors).
  *
  * Barkeeper: dayAnchor = hangout = Saloon.
+ * Smith: dayAnchor = hangout = Workshop.
  * Rust (D3): dayAnchor = Cabin, hangout = Saloon — home ≠ Saloon.
  * No permanent name tag — floating A marks talk when nearby.
  */

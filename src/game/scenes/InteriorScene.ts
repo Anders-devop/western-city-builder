@@ -3,6 +3,7 @@
  * D4 soft verbs: Stash shelves browse, Mae desk tip, Saloon bar sip.
  * Mae's hut: evenings/nights she is here (talk / Build); daytime desk still works.
  * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
+ * Workshop: smith at the anvil Eve/Night when settled (Mae-parity routine).
  * NPC talk beats Bar A (prefs / D4 UI).
  */
 
@@ -20,7 +21,7 @@ import {
   stashBrowseToast,
   trySaloonSip,
 } from "../systems/interiorVerbs";
-import { BARKEEPER_LURE } from "../data/lureRecipes";
+import { BARKEEPER_LURE, SMITH_LURE } from "../data/lureRecipes";
 import {
   getTownPeriod,
   getTownPeriodLook,
@@ -79,6 +80,8 @@ export class InteriorScene extends Phaser.Scene {
   private maePresent = false;
   private barkeeperSprite: Phaser.GameObjects.Image | null = null;
   private barkeeperPresent = false;
+  private smithSprite: Phaser.GameObjects.Image | null = null;
+  private smithPresent = false;
   private rustSprite: Phaser.GameObjects.Image | null = null;
   private rustPresent = false;
   private passerSprites: Phaser.GameObjects.Image[] = [];
@@ -107,6 +110,8 @@ export class InteriorScene extends Phaser.Scene {
     this.maePresent = false;
     this.barkeeperSprite = null;
     this.barkeeperPresent = false;
+    this.smithSprite = null;
+    this.smithPresent = false;
     this.rustSprite = null;
     this.rustPresent = false;
     this.passerSprites = [];
@@ -213,6 +218,21 @@ export class InteriorScene extends Phaser.Scene {
         .setDepth(8);
     }
 
+    // Smith: Eve+Night inside Workshop at the anvil when settled
+    this.smithPresent =
+      this.buildingId === "workshop" &&
+      GameState.isSpecialistSettled(SMITH_LURE.id) &&
+      residentIsIndoors(true);
+    if (this.smithPresent) {
+      const sx = ox + 2.5 * TILE + TILE / 2;
+      const sy = 4.5 * TILE + TILE / 2;
+      this.smithSprite = this.add
+        .image(sx, sy, "npc-smith")
+        .setDisplaySize(40, 44)
+        .setTint(0xa88868)
+        .setDepth(8);
+    }
+
     // D3 Regular: Eve+Night at Saloon bar only after cabin home exists
     const rustHome = GameState.isRustSettled();
     this.rustPresent =
@@ -286,12 +306,20 @@ export class InteriorScene extends Phaser.Scene {
         this.hud.flash(`Rust at the bar · ${townPeriodLabel()}`);
       } else if (this.barkeeperPresent) {
         this.hud.flash(`Barkeeper's behind the bar · ${townPeriodLabel()}`);
+      } else if (this.smithPresent) {
+        this.hud.flash(`Smith's at the anvil · ${townPeriodLabel()}`);
       } else if (
         this.buildingId === "saloon" &&
         GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
         !residentIsIndoors(true)
       ) {
         this.hud.flash("Barkeeper's out on the porch — come evening.");
+      } else if (
+        this.buildingId === "workshop" &&
+        GameState.isSpecialistSettled(SMITH_LURE.id) &&
+        !residentIsIndoors(true)
+      ) {
+        this.hud.flash("Smith's out by the door — come evening.");
       } else if (this.buildingId === "rusts_cabin" && GameState.isRustSettled()) {
         this.hud.flash(
           regularIsIndoors(true, true)
@@ -431,6 +459,17 @@ export class InteriorScene extends Phaser.Scene {
     return d < 56;
   }
 
+  private isNearSmith(): boolean {
+    if (!this.smithPresent || !this.smithSprite) return false;
+    const d = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.smithSprite.x,
+      this.smithSprite.y,
+    );
+    return d < 56;
+  }
+
   private isNearRust(): boolean {
     if (!this.rustPresent || !this.rustSprite) return false;
     const d = Phaser.Math.Distance.Between(
@@ -500,6 +539,15 @@ export class InteriorScene extends Phaser.Scene {
       this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42);
       if (this.controls.consumeAction()) {
         this.hud.flash("Barkeeper: What'll it be — stories or silence?");
+      }
+      return;
+    }
+
+    // Smith one-liner at the anvil (Workshop Eve/Night)
+    if (this.isNearSmith() && this.smithSprite) {
+      this.prompt.showAt(this.smithSprite.x, this.smithSprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.hud.flash("Smith: Ore sings when it's ready — canyon stuff.");
       }
       return;
     }
