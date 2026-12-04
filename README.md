@@ -24,7 +24,7 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
 4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement). In the Build yard you can **ROTATE** pieces (before or after place) and **MOVE** placed buildings/roads for free.
 5. Progress **autosaves** to `localStorage` (inventory, placements, roads, dungeon floor/seed). Old Vacant-plot saves migrate automatically.
 
-Quick playtest seeds (title screen URL query): `?mats=100` fills the pack; `?interiors=1` free-places the three enterable buildings if missing (`?mats=100&interiors=1` does both); `?wanted=1` seeds a ready Ore haul and spawns beside the Wanted board (D6).
+Quick playtest seeds (title screen URL query): `?mats=100` fills the pack; `?interiors=1` free-places enterable buildings if missing (`?mats=100&interiors=1` does both); `?wanted=1` seeds a ready Ore haul and spawns beside the Wanted board (D6); `?tradingpost=1` plants a Trading Post **site** + mats; `?tradingpost=done` also force-finishes so the trader routine is ready.
 
 ### Success path (v1 checklist)
 

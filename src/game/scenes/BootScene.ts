@@ -33,6 +33,15 @@ export class BootScene extends Phaser.Scene {
     if (params.get("watchtower") === "1") {
       GameState.debugForceWatchtowerComplete();
     }
+    // ?tradingpost=1 plants Campfire+Stash+Trading Post site + mats (Lure C Try Live)
+    // ?tradingpost=done also force-finishes so trader routines are ready immediately
+    const tradingPost = params.get("tradingpost");
+    if (tradingPost === "1" || tradingPost === "done") {
+      GameState.debugForceTradingPostReady();
+      if (tradingPost === "done") {
+        GameState.debugForceFinishConstruction();
+      }
+    }
     this.makeTextures();
 
     const { width, height } = this.scale;
