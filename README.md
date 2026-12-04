@@ -20,11 +20,11 @@ Built with **Phaser 3 + TypeScript + Vite**. Placeholder art on purpose — the 
      - **Wanted board** (wooden post with scrap papers, near the Cave gate) — pin a soft canyon job (ore/scrap/relic haul or Dustjaw depth), run the Cave, turn in at the board for a town payout. Gives a clear reason to dive vs only foraging the Forest.
      - **Forest** gate (tree) — peaceful Sagebrush Flats; pick up glowing resource nodes.
      - **Cave** gate (cave mouth) — generative canyon floors; fight coyotes/bandits, open chests, reach EXIT. Floors **3 / 5 / 7** are depth milestones with a boss-lite fight and a relic cache. After a clear: **Leave** (town) or **Continue** (next floor, same HP, stacking loot bonus). Local fog of war + explored minimap; a **floor map** scrap unlocks the full minimap only.
-     - **Doors** on enterable buildings (**Mae's Foreman Hut**, **Frontier Saloon**, **Stash Shed**) — press **A** beside the building (look for the **IN** mark) to step into a simple interior; **OUT** / **A** returns you to the same spot in town.
+     - **Doors** on enterable buildings (**Mae's Foreman Hut**, **Frontier Saloon**, **Tinker Workshop**, **Trading Post**, **Stash Shed**, **Rust's Cabin**) — press **A** beside the building (look for the **IN** mark) to step into a simple interior; **OUT** / **A** returns you to the same spot in town. Ops workplaces (Saloon / Workshop / Trading Post) plant as **sites** — a named resident finishes them slowly (Lure C).
 4. Buildings have footprints (1×1 up to 2×2) and grant benefits. Place **roads** to shape walkable paths (buildings block movement). In the Build yard you can **ROTATE** pieces (before or after place) and **MOVE** placed buildings/roads for free.
 5. Progress **autosaves** to `localStorage` (inventory, placements, roads, dungeon floor/seed). Old Vacant-plot saves migrate automatically.
 
-Quick playtest seeds (title screen URL query): `?mats=100` fills the pack; `?interiors=1` free-places the three enterable buildings if missing (`?mats=100&interiors=1` does both); `?wanted=1` seeds a ready Ore haul and spawns beside the Wanted board (D6).
+Quick playtest seeds (title screen URL query): `?mats=100` fills the pack; `?interiors=1` free-places enterable buildings if missing (`?mats=100&interiors=1` does both); `?wanted=1` seeds a ready Ore haul and spawns beside the Wanted board (D6); `?tradingpost=1` plants a Trading Post **site** + mats; `?tradingpost=done` also force-finishes so the trader routine is ready.
 
 ### Success path (v1 checklist)
 

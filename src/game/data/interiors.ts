@@ -30,11 +30,12 @@ export interface InteriorDef {
   props: InteriorProp[];
 }
 
-/** Enterable set: Mae's hut, Saloon, Workshop, Stash, Rust's cabin. */
+/** Enterable set: Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust's cabin. */
 export type EnterableBuildingId =
   | "maes_hut"
   | "saloon"
   | "workshop"
+  | "trading_post"
   | "stash"
   | "rusts_cabin";
 
@@ -42,6 +43,7 @@ export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "maes_hut",
   "saloon",
   "workshop",
+  "trading_post",
   "stash",
   "rusts_cabin",
 ];
@@ -86,6 +88,18 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
       { gx: 2, gy: 4, label: "Anvil", color: 0x5a5a62 },
       { gx: 6, gy: 4, label: "Forge", color: 0x8a3a22 },
       { gx: 4, gy: 6, label: "Bellows", color: 0x6b542e },
+    ],
+  },
+  trading_post: {
+    buildingId: "trading_post",
+    title: "Trading Post",
+    blurb: "Hides on the rail, a scale on the counter, caravan dust in the air.",
+    floorColor: 0x5a4830,
+    // Props only — soft trade verb can wait; trader talk is the Eve/Night beat.
+    props: [
+      { gx: 2, gy: 4, label: "Counter", color: 0x6b4a28 },
+      { gx: 6, gy: 4, label: "Scale", color: 0x8a9098 },
+      { gx: 4, gy: 6, label: "Crates", color: 0x7a5a38 },
     ],
   },
   stash: {

@@ -23,6 +23,7 @@ import {
   BARKEEPER_LURE,
   RUST_LURE,
   SMITH_LURE,
+  TRADER_LURE,
   isLureSiteBuilding,
   lureById,
   sitePlacementRecipe,
@@ -592,8 +593,9 @@ class GameStateStore {
 
   /**
    * Phone / Try Live helper (?interiors=1): free-place Campfire + Mae's hut +
-   * Saloon + Workshop + Stash if missing, so enter/exit can be tested without a
-   * full Build-yard loop. Does not touch materials, roads, or dungeon progress.
+   * Saloon + Workshop + Trading Post + Stash if missing, so enter/exit can be
+   * tested without a full Build-yard loop. Does not touch materials, roads, or
+   * dungeon progress.
    */
   seedEnterableBuildings(): void {
     const spots: Array<{
@@ -631,6 +633,15 @@ class GameStateStore {
           { gx: 2, gy: 6 },
           { gx: 4, gy: 6 },
           { gx: 7, gy: 6 },
+        ],
+      },
+      {
+        buildingId: "trading_post",
+        candidates: [
+          { gx: 6, gy: 7 },
+          { gx: 5, gy: 7 },
+          { gx: 7, gy: 7 },
+          { gx: 4, gy: 7 },
         ],
       },
       {
@@ -674,6 +685,9 @@ class GameStateStore {
       }
       if (spot.buildingId === "workshop") {
         this.markSpecialistSettled(SMITH_LURE.id);
+      }
+      if (spot.buildingId === "trading_post") {
+        this.markSpecialistSettled(TRADER_LURE.id);
       }
       changed = true;
     }
@@ -1234,7 +1248,7 @@ class GameStateStore {
         return recipe.settledToast;
       }
     }
-    // No job — try Saloon site, then Workshop site
+    // No job — try Saloon / Workshop / Trading Post site
     const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
     if (saloon && (saloon.phase ?? "complete") === "site") {
       const err = this.beginLureConstruction(BARKEEPER_LURE);
@@ -1247,6 +1261,15 @@ class GameStateStore {
     );
     if (workshop && (workshop.phase ?? "complete") === "site") {
       const err = this.beginLureConstruction(SMITH_LURE);
+      if (!err) {
+        return this.debugForceFinishConstruction();
+      }
+    }
+    const tradingPost = this.data.placements.find(
+      (p) => p.buildingId === "trading_post",
+    );
+    if (tradingPost && (tradingPost.phase ?? "complete") === "site") {
+      const err = this.beginLureConstruction(TRADER_LURE);
       if (!err) {
         return this.debugForceFinishConstruction();
       }
@@ -1396,6 +1419,73 @@ class GameStateStore {
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
     return "Workshop ready: Campfire + Stash + Workshop site + mats.";
+  }
+
+  /**
+   * DEBUG: campfire + stash + trading post site + mats (does not auto-finish).
+   * Third ops lure Try Live path — relic in the seeded pack for stash tax.
+   */
+  debugForceTradingPostReady(): string {
+    const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
+      { buildingId: "campfire", gx: 5, gy: 5 },
+      { buildingId: "stash", gx: 2, gy: 2 },
+      { buildingId: "trading_post", gx: 6, gy: 3 },
+    ];
+    for (const spot of spots) {
+      if (this.ownedBuildings().includes(spot.buildingId)) continue;
+      const candidates = [
+        { gx: spot.gx, gy: spot.gy },
+        { gx: spot.gx + 1, gy: spot.gy },
+        { gx: spot.gx, gy: spot.gy + 1 },
+        { gx: 2, gy: 4 },
+        { gx: 5, gy: 4 },
+        { gx: 7, gy: 5 },
+        { gx: 3, gy: 6 },
+        { gx: 6, gy: 7 },
+      ];
+      const open = candidates.find((c) => {
+        if (spot.buildingId === "campfire") {
+          return (
+            inBounds(c.gx, c.gy) &&
+            !isBorder(c.gx, c.gy) &&
+            !isReservedTownProp(c.gx, c.gy) &&
+            !this.buildingAt(c.gx, c.gy)
+          );
+        }
+        return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
+      });
+      if (!open) continue;
+      const placed: PlacedBuilding = {
+        id: this.data.nextPlacementId++,
+        buildingId: spot.buildingId,
+        gx: open.gx,
+        gy: open.gy,
+        rotation: 0,
+      };
+      if (isLureSiteBuilding(spot.buildingId)) {
+        placed.phase = "site";
+      } else {
+        placed.phase = "complete";
+      }
+      this.data.placements.push(placed);
+    }
+    const tradingPost = this.data.placements.find(
+      (p) => p.buildingId === "trading_post",
+    );
+    if (tradingPost && (tradingPost.phase ?? "complete") === "complete") {
+      tradingPost.phase = "site";
+      delete tradingPost.constructStage;
+      this.data.lure.settledSpecialists =
+        this.data.lure.settledSpecialists.filter((id) => id !== TRADER_LURE.id);
+      this.data.lure.jobs = this.data.lure.jobs.filter(
+        (j) => j.placementId !== tradingPost.id,
+      );
+    }
+    this.seedAllMaterials(100);
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+    return "Trading Post ready: Campfire + Stash + Trading Post site + mats.";
   }
 
   /**

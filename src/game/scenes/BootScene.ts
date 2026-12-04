@@ -33,6 +33,15 @@ export class BootScene extends Phaser.Scene {
     if (params.get("watchtower") === "1") {
       GameState.debugForceWatchtowerComplete();
     }
+    // ?tradingpost=1 plants Campfire+Stash+Trading Post site + mats (Lure C Try Live)
+    // ?tradingpost=done also force-finishes so trader routines are ready immediately
+    const tradingPost = params.get("tradingpost");
+    if (tradingPost === "1" || tradingPost === "done") {
+      GameState.debugForceTradingPostReady();
+      if (tradingPost === "done") {
+        GameState.debugForceFinishConstruction();
+      }
+    }
     this.makeTextures();
 
     const { width, height } = this.scale;
@@ -441,6 +450,34 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(11, 29, 4, 3);
       g.fillRect(17, 29, 4, 3);
       g.generateTexture("npc-smith", 32, 32);
+      g.destroy();
+    }
+
+    // Trader — wide hat + satchel (distinct from smith apron / Mae vest)
+    if (!this.textures.exists("npc-trader")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Broad brim
+      g.fillStyle(0x6b542e, 1);
+      g.fillEllipse(16, 10, 22, 6);
+      g.fillStyle(0x8a6a38, 1);
+      g.fillRoundedRect(10, 2, 12, 8, 2);
+      // Head
+      g.fillStyle(0xc4a078, 1);
+      g.fillCircle(16, 14, 5);
+      // Coat
+      g.fillStyle(0x7a5c3a, 1);
+      g.fillRoundedRect(8, 18, 16, 12, 2);
+      // Satchel strap
+      g.fillStyle(0x4a3420, 1);
+      g.fillRect(9, 19, 3, 10);
+      // Coin pouch peek
+      g.fillStyle(0xd4a05a, 1);
+      g.fillCircle(22, 24, 3);
+      // Legs
+      g.fillStyle(0x2a1c12, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-trader", 32, 32);
       g.destroy();
     }
 

@@ -1,7 +1,7 @@
 /**
  * Town hub: free-placed buildings + roads, icon gates to Forest / Cave.
  * Build yard opens by talking to Foreman Mae (wandering NPC + RPG dialogue).
- * Enterable buildings (Mae's hut, Saloon, Workshop, Stash, Rust's cabin) open Interior.
+ * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust's cabin) open Interior.
  *
  * Buildings block walking (so roads matter) — except the campfire, which is a
  * walkable rest pad once the player builds it. A at the fire opens Sleep until
@@ -17,6 +17,7 @@ import {
   BARKEEPER_LURE,
   RUST_LURE,
   SMITH_LURE,
+  TRADER_LURE,
   lureById,
 } from "../data/lureRecipes";
 import { isEnterable } from "../data/interiors";
@@ -350,17 +351,24 @@ export class TownScene extends Phaser.Scene {
         );
         continue;
       }
-      // Workplace ops (barkeeper, smith, …): Day yard / Eve+Night indoors
-      // Smith: short leash by the door/anvil (consult); barkeeper keeps wider porch
+      // Workplace ops (barkeeper, smith, trader…): Day yard / Eve+Night indoors
+      // Smith/Trader: short leash by the door (consult); barkeeper keeps wider porch
       const isSmith = recipe.id === SMITH_LURE.id;
+      const isTrader = recipe.id === TRADER_LURE.id;
+      const textureKey = isSmith
+        ? "npc-smith"
+        : isTrader
+          ? "npc-trader"
+          : "npc-builder";
+      const tint = isSmith ? 0xa88868 : isTrader ? 0xb89868 : 0xc4a070;
       this.residents.push(
         new TownResident(this, {
           recipeId: recipe.id,
           dayAnchorId: recipe.builds,
           hangoutId: recipe.builds,
-          wanderRadius: isSmith ? 2 : 3,
-          textureKey: isSmith ? "npc-smith" : "npc-builder",
-          tint: isSmith ? 0xa88868 : 0xc4a070,
+          wanderRadius: isSmith || isTrader ? 2 : 3,
+          textureKey,
+          tint,
         }),
       );
     }
@@ -378,11 +386,18 @@ export class TownScene extends Phaser.Scene {
       const cx = (site.gx + w / 2) * TILE;
       const cy = (site.gy + h) * TILE + 6;
       const smithWork = recipe.id === SMITH_LURE.id;
+      const traderWork = recipe.id === TRADER_LURE.id;
+      const tex = smithWork
+        ? "npc-smith"
+        : traderWork
+          ? "npc-trader"
+          : "npc-builder";
+      const tint = smithWork ? 0x8a6a48 : traderWork ? 0x8a7048 : 0x8a5a38;
       const worker = this.add
-        .image(cx, cy, smithWork ? "npc-smith" : "npc-builder")
+        .image(cx, cy, tex)
         .setDisplaySize(36, 40)
         .setDepth(12)
-        .setTint(smithWork ? 0x8a6a48 : 0x8a5a38);
+        .setTint(tint);
       this.tweens.add({
         targets: worker,
         x: cx + 10,
@@ -987,7 +1002,7 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    // Workplace residents (barkeeper / smith porch) before Mae; Mae beats Rust
+    // Workplace residents (barkeeper / smith / trader porch) before Mae; Mae beats Rust
     const nearWorker = this.residents.find(
       (r) =>
         r.recipeId !== RUST_LURE.id &&
@@ -1072,6 +1087,8 @@ export class TownScene extends Phaser.Scene {
       this.hud.flash(`${name}: Porch is open — belly up inside come evening.`);
     } else if (resident.recipeId === SMITH_LURE.id) {
       this.hud.flash(`${name}: Anvil's hot — step inside come evening.`);
+    } else if (resident.recipeId === TRADER_LURE.id) {
+      this.hud.flash(`${name}: Counter's set — come inside after sundown.`);
     } else {
       this.hud.flash(`${name}: Workin's done for now.`);
     }

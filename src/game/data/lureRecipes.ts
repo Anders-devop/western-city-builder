@@ -118,6 +118,11 @@ export const SCOUT_LURE: LureRecipe = {
   settledToast: "Watchtower's up — scout moved in!",
 };
 
+/**
+ * Third ops lure (full Lure C path) — caravan desk after Saloon + Workshop.
+ * Day: trader outdoors by the Post. Eve/Night: inside at the counter.
+ * Needs a canyon relic in the stash tax so Cave stays on the critical path.
+ */
 export const TRADER_LURE: LureRecipe = {
   id: "lure_trader",
   specialistName: "Trader",
@@ -134,11 +139,12 @@ export const TRADER_LURE: LureRecipe = {
 
 /**
  * Active lure recipes Mae can coach this ship.
- * Watchtower / Trading Post stay site-plantable; finish recipes land next wave.
+ * Watchtower stays site-plantable; scout finish recipe lands next wave.
  */
 export const ACTIVE_LURES: readonly LureRecipe[] = [
   BARKEEPER_LURE,
   SMITH_LURE,
+  TRADER_LURE,
   RUST_LURE,
 ];
 
