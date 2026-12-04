@@ -1,16 +1,25 @@
 /**
- * Stub indoor room for enterable town buildings.
- * Walk around a few props, press A at the OUT door to return to Dustwell.
- * Mae's hut: evenings/nights she is here (talk / Build); daytime the room is empty.
+ * Indoor rooms for enterable town buildings.
+ * D4 soft verbs: Stash shelves browse, Mae desk tip, Saloon bar sip.
+ * Mae's hut: evenings/nights she is here (talk / Build); daytime desk still works.
  * Saloon: passers-by until Rust has a cabin; Rust at bar Eve/Night when settled.
+ * NPC talk beats Bar A (prefs / D4 UI).
  */
 
 import Phaser from "phaser";
 import type { BuildingId } from "../data/buildings";
-import { getInterior } from "../data/interiors";
+import {
+  getInterior,
+  type InteriorPropVerb,
+} from "../data/interiors";
 import { GameState } from "../GameState";
 import { Player } from "../entities/Player";
 import { buildAdvice } from "../systems/buildAdvisor";
+import {
+  maeDeskTipToast,
+  stashBrowseToast,
+  trySaloonSip,
+} from "../systems/interiorVerbs";
 import { BARKEEPER_LURE } from "../data/lureRecipes";
 import {
   getTownPeriod,
@@ -27,8 +36,17 @@ import {
 import { TouchControls } from "../systems/TouchControls";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
+import { Theme } from "../ui/theme";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
+
+interface VerbProp {
+  verb: InteriorPropVerb;
+  x: number;
+  y: number;
+  /** Soft accent pulse target (color rect). */
+  visual: Phaser.GameObjects.Rectangle;
+}
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
 const MAP_W = 9;
@@ -64,6 +82,8 @@ export class InteriorScene extends Phaser.Scene {
   private rustSprite: Phaser.GameObjects.Image | null = null;
   private rustPresent = false;
   private passerSprites: Phaser.GameObjects.Image[] = [];
+  /** D4 soft verb props (Desk / Shelves / Bar) — no world labels. */
+  private verbProps: VerbProp[] = [];
   /**
    * D5: dual wash layers for true cross-fade (no color-snap flash).
    * Half outdoor strength so rooms stay readable.
@@ -90,6 +110,7 @@ export class InteriorScene extends Phaser.Scene {
     this.rustSprite = null;
     this.rustPresent = false;
     this.passerSprites = [];
+    this.verbProps = [];
   }
 
   create(): void {
@@ -145,11 +166,14 @@ export class InteriorScene extends Phaser.Scene {
         .setDisplaySize(TILE - 16, TILE - 16)
         .setVisible(false)
         .refreshBody();
-      this.add
+      const visual = this.add
         .rectangle(px, py, TILE - 14, TILE - 14, prop.color)
         .setStrokeStyle(2, 0xf0d9b5, 0.85)
         .setDepth(3);
       // No permanent prop name tags — color blocks only
+      if (prop.verb) {
+        this.verbProps.push({ verb: prop.verb, x: px, y: py, visual });
+      }
     }
 
     // No permanent room title / blurb chips — entry toast + floating A only
@@ -439,7 +463,7 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Talk to Mae indoors before the OUT prompt when both are close
+    // Talk to Mae indoors before desk / OUT when both are close
     if (this.isNearMae() && this.maeSprite) {
       this.prompt.showAt(this.maeSprite.x, this.maeSprite.y, -42);
       if (this.controls.consumeAction()) {
@@ -448,7 +472,7 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Rust at the bar (indoors Saloon) — named Regular Board, never Build
+    // Rust Board beats Bar sip when both are in range (D4 UI vs D3)
     if (this.isNearRust() && this.rustSprite) {
       this.prompt.showAt(this.rustSprite.x, this.rustSprite.y, -42);
       if (this.controls.consumeAction()) {
@@ -460,7 +484,18 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Barkeeper behind the bar evenings/nights
+    // D4 soft verbs (Desk / Shelves / Bar) — floating A only
+    // Barkeeper toast is behind the bar; sip is the Bar verb (Rust still wins above).
+    const nearVerb = this.nearestVerbProp();
+    if (nearVerb) {
+      this.prompt.showAt(nearVerb.x, nearVerb.y, -36);
+      if (this.controls.consumeAction()) {
+        this.runSoftVerb(nearVerb);
+      }
+      return;
+    }
+
+    // Barkeeper one-liner when not on the Bar verb tile
     if (this.isNearBarkeeper() && this.barkeeperSprite) {
       this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42);
       if (this.controls.consumeAction()) {
@@ -485,6 +520,70 @@ export class InteriorScene extends Phaser.Scene {
       this.prompt.hide();
       this.controls.consumeAction();
     }
+  }
+
+  private nearestVerbProp(): VerbProp | null {
+    let best: VerbProp | null = null;
+    let bestD = 52;
+    for (const prop of this.verbProps) {
+      // Sip only offers A when the social gate can succeed (or to show quiet toast)
+      if (prop.verb === "sip") {
+        const passers = this.passerSprites.length > 0;
+        const gated =
+          GameState.hasFinishedSaloon() &&
+          (GameState.isRustSettled() || passers);
+        if (!gated) continue;
+      }
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        prop.x,
+        prop.y,
+      );
+      if (d < bestD) {
+        bestD = d;
+        best = prop;
+      }
+    }
+    return best;
+  }
+
+  private runSoftVerb(prop: VerbProp): void {
+    this.pulseProp(prop.visual);
+    if (prop.verb === "browse") {
+      this.hud.openPack();
+      this.hud.flash(stashBrowseToast(), 2200, { keepPanel: true });
+      return;
+    }
+    if (prop.verb === "desk") {
+      // Toast tip only — never opens Build (Mae talk keeps that)
+      this.hud.flash(maeDeskTipToast(), 3200);
+      return;
+    }
+    if (prop.verb === "sip") {
+      const result = trySaloonSip(this.passerSprites.length > 0);
+      this.hud.flash(result.toast);
+      this.hud.refresh();
+    }
+  }
+
+  /** Brief accent pulse on use (D4 motion note). */
+  private pulseProp(visual: Phaser.GameObjects.Rectangle): void {
+    this.tweens.killTweensOf(visual);
+    const base = visual.fillColor;
+    visual.setFillStyle(Theme.accent, 1);
+    this.tweens.add({
+      targets: visual,
+      scaleX: 1.08,
+      scaleY: 1.08,
+      duration: 140,
+      yoyo: true,
+      ease: "Sine.easeOut",
+      onComplete: () => {
+        visual.setScale(1);
+        visual.setFillStyle(base, 1);
+      },
+    });
   }
 
   private openBuilderTalk(): void {
