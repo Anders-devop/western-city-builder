@@ -14,6 +14,8 @@ import {
 
 /** Soft heal at the Saloon bar — campfire remains the full rest. */
 export const SALOON_SIP_HEAL = 10;
+/** A2 Tier-2 Saloon — stronger sip, still not a full rest. */
+export const SALOON_SIP_HEAL_T2 = 15;
 
 export type InteriorVerb = "browse" | "desk" | "sip";
 
@@ -111,7 +113,9 @@ export function trySaloonSip(passersPresent = false): SipResult {
     };
   }
 
-  const healed = Math.min(SALOON_SIP_HEAL, maxHp - hp);
+  const sipAmt =
+    GameState.buildingTier("saloon") >= 2 ? SALOON_SIP_HEAL_T2 : SALOON_SIP_HEAL;
+  const healed = Math.min(sipAmt, maxHp - hp);
   GameState.data.hp = hp + healed;
   markSipUsed();
   GameState.save();
