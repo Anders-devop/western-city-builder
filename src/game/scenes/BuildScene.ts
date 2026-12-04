@@ -2,11 +2,11 @@
  * Georama free placement: pick a catalog piece → ghost on the town grid → confirm.
  * Also: tap an already-placed piece to rotate it or relocate it (free, phone-first).
  *
- * Touch-first flow:
- * 1) Pick catalog OR tap a placed piece
- * 2) ROTATE (big button) before place / while editing
- * 3) PLACE new · or MOVE then CONFIRM for relocate
- * 4) PAINT finished landmarks (Georama stain tray)
+ * Phone place UX (WES-95 / Claude critique):
+ * - Offset drag: ghost sits 48–64px *above* the finger so the thumb never covers it
+ * - ROTATE keeps the door notch turning with the footprint
+ * - UNDO rewinds last place / move / rotate (session stack)
+ * - SNAP toggle: sticky tile centers vs free-float until release
  *
  * Why a mini-grid here? Phone portrait can't show the full walkable town and a
  * long recipe list at once — this screen is the "dollhouse editor."
@@ -19,6 +19,7 @@ import {
   ROADS,
   getPlaceable,
   nextRotation,
+  type BuildingId,
   type PlaceableId,
   type Rotation,
 } from "../data/buildings";
@@ -55,6 +56,15 @@ const GRID = 24;
 const GRID_OX = 48;
 /** Leave room for title + hint + single-line mats strip above the map */
 const GRID_OY = 78;
+/** Ghost sits this many px above the finger while dragging (UI brief 48–64). */
+const DRAG_OFFSET_Y = 56;
+/** Movement past this starts a drag (else it's a tap-to-cell). */
+const DRAG_SLOP_PX = 8;
+
+/** Once per tab session — status tip while first drag. */
+let dragTipShown = false;
+/** Soft snap preference survives scene.restart within Build. */
+let snapPref = true;
 
 type EditKind = "building" | "road";
 
@@ -87,11 +97,29 @@ export class BuildScene extends Phaser.Scene {
   private ghostGy = 3;
   private ghostRotation: Rotation = 0;
 
+  /** Soft snap to tile centers while dragging (default on). */
+  private snapOn = true;
+  /** Active finger drag of the place/relocate ghost. */
+  private dragging = false;
+  private dragPointerId = -1;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private dragMoved = false;
+  /**
+   * When SNAP is off during drag: screen-space center of the footprint
+   * (ghost floats freely until release → nearest tile).
+   */
+  private freeGhostCx: number | null = null;
+  private freeGhostCy: number | null = null;
+
   private status!: Phaser.GameObjects.Text;
   private ghostGfx!: Phaser.GameObjects.Graphics;
+  private handleGfx!: Phaser.GameObjects.Graphics;
   private placeBtn!: Phaser.GameObjects.Text;
   private rotateBtn!: Phaser.GameObjects.Text;
   private moveBtn!: Phaser.GameObjects.Text;
+  private undoBtn!: Phaser.GameObjects.Text;
+  private snapBtn!: Phaser.GameObjects.Text;
   private cancelBtn!: Phaser.GameObjects.Text;
   private hint!: Phaser.GameObjects.Text;
   private paintPicker!: PaintPicker;
@@ -183,8 +211,14 @@ export class BuildScene extends Phaser.Scene {
       }
     }
 
+    this.snapOn = snapPref;
+    this.dragging = false;
+    this.freeGhostCx = null;
+    this.freeGhostCy = null;
+
     this.drawTownGrid();
     this.ghostGfx = this.add.graphics().setDepth(20);
+    this.handleGfx = this.add.graphics().setDepth(30).setVisible(false);
     this.drawExistingPieces();
 
     const gridBottom = GRID_OY + MAP_H * GRID;
@@ -194,9 +228,9 @@ export class BuildScene extends Phaser.Scene {
         gridBottom + 4,
         "Pick a piece from the list under the map",
         {
-          fontFamily: "Trebuchet MS, sans-serif",
+          fontFamily: Fonts.body,
           fontSize: "11px",
-          color: "#c4a574",
+          color: Theme.inkMutedCss,
           align: "center",
           wordWrap: { width: width - 32 },
           backgroundColor: "#00000088",
@@ -205,18 +239,16 @@ export class BuildScene extends Phaser.Scene {
       )
       .setOrigin(0.5, 0);
 
-    // Phone action row: ROTATE · PLACE/CONFIRM · MOVE — large tap targets
-    const btnY = gridBottom + 48;
-    this.rotateBtn = this.makeActionBtn(width * 0.18, btnY, "ROTATE", "#4a3a28");
-    this.placeBtn = this.makeActionBtn(width * 0.5, btnY, "PLACE", "#3a5a28");
-    this.moveBtn = this.makeActionBtn(width * 0.82, btnY, "MOVE", "#2a4a5a");
-    // Sit beside BACK-ish strip, not over the catalog (playtest overlap)
-    this.cancelBtn = this.makeActionBtn(
-      width * 0.18,
-      btnY + 38,
-      "CANCEL",
-      "#5a3a22",
-    );
+    // Two Board rows under the map (UI brief): ROTATE/PLACE/MOVE · UNDO/SNAP/CANCEL
+    // Centers spaced for ≥44px-tall chips (review note: pad must clear thumb bar)
+    const row1Y = gridBottom + 44;
+    const row2Y = row1Y + 52;
+    this.rotateBtn = this.makeActionBtn(width * 0.18, row1Y, "ROTATE", Theme.panelRaisedCss);
+    this.placeBtn = this.makeActionBtn(width * 0.5, row1Y, "PLACE", Theme.successCss);
+    this.moveBtn = this.makeActionBtn(width * 0.82, row1Y, "MOVE", "#2a4a5a");
+    this.undoBtn = this.makeActionBtn(width * 0.18, row2Y, "UNDO", Theme.panelCss);
+    this.snapBtn = this.makeActionBtn(width * 0.5, row2Y, "SNAP · on", Theme.panelRaisedCss);
+    this.cancelBtn = this.makeActionBtn(width * 0.82, row2Y, "CANCEL", Theme.dangerCss);
     this.cancelBtn.setVisible(false);
 
     this.paintPicker = new PaintPicker(this);
@@ -233,49 +265,38 @@ export class BuildScene extends Phaser.Scene {
       if (this.paintPicker.isOpen()) return;
       this.beginRelocate();
     });
+    this.undoBtn.on("pointerdown", () => {
+      if (this.paintPicker.isOpen()) return;
+      this.tryUndo();
+    });
+    this.snapBtn.on("pointerdown", () => {
+      if (this.paintPicker.isOpen()) return;
+      this.toggleSnap();
+    });
     this.cancelBtn.on("pointerdown", () => {
       if (this.paintPicker.isOpen()) return;
       this.cancelEdit();
     });
 
-    // Extra gap so CANCEL (btnY+38) does not cover the first catalog row
-    this.drawCatalog(gridBottom + 108);
+    // Catalog below the second action row (≥44px taps + gap)
+    this.drawCatalog(row2Y + 48);
 
     const back = this.add
       .text(width / 2, height - 22, "← BACK TO TOWN", {
-        fontFamily: "Trebuchet MS, sans-serif",
+        fontFamily: Fonts.body,
         fontSize: "14px",
-        color: "#fff8e7",
-        backgroundColor: "#5a3a22",
+        color: Theme.ink,
+        backgroundColor: Theme.dangerCss,
         padding: { x: 12, y: 7 },
       })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    back.on("pointerdown", () => this.scene.start("Town"));
-
-    // Tap grid: move ghost, or select a placed piece when idle
-    this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
-      const gx = Math.floor((p.x - GRID_OX) / GRID);
-      const gy = Math.floor((p.y - GRID_OY) / GRID);
-      if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return;
-      if (p.y > gridBottom) return;
-
-      if (this.selected || this.relocating) {
-        this.ghostGx = gx;
-        this.ghostGy = gy;
-        this.refreshGhost();
-        return;
-      }
-
-      if (this.editing) {
-        const hit = this.hitExisting(gx, gy);
-        if (hit) this.selectExisting(hit);
-        return;
-      }
-
-      const hit = this.hitExisting(gx, gy);
-      if (hit) this.selectExisting(hit);
+    back.on("pointerdown", () => {
+      GameState.clearPlaceUndo();
+      this.scene.start("Town");
     });
+
+    this.bindPlaceDrag(gridBottom);
 
     const kb = this.input.keyboard;
     if (kb) {
@@ -287,6 +308,12 @@ export class BuildScene extends Phaser.Scene {
       );
       kb.addKey(Phaser.Input.Keyboard.KeyCodes.R).on("down", () =>
         this.tryRotate(),
+      );
+      kb.addKey(Phaser.Input.Keyboard.KeyCodes.U).on("down", () =>
+        this.tryUndo(),
+      );
+      kb.addKey(Phaser.Input.Keyboard.KeyCodes.S).on("down", () =>
+        this.toggleSnap(),
       );
     }
 
@@ -310,7 +337,7 @@ export class BuildScene extends Phaser.Scene {
         );
       }
     } else if (this.selected) {
-      this.hint.setText("Placing on map · ROTATE · PLACE / A");
+      this.hint.setText("Drag above thumb · ROTATE · PLACE / A");
     }
 
     this.highlightCatalog();
@@ -337,17 +364,224 @@ export class BuildScene extends Phaser.Scene {
     label: string,
     bg: string,
   ): Phaser.GameObjects.Text {
+    // UI brief: ≥44×40 Board chips, Karla 12–13
+    // 13px font + y-pad 16×2 ≈ 45px hit height (code-review: was ~37)
     return this.add
       .text(x, y, label, {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "14px",
-        color: "#fff8e7",
+        fontFamily: Fonts.body,
+        fontSize: "13px",
+        color: Theme.ink,
         backgroundColor: bg,
-        padding: { x: 14, y: 10 },
+        padding: { x: 14, y: 16 },
       })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true })
       .setAlpha(0.4);
+  }
+
+  /**
+   * Phone drag: ghost sits DRAG_OFFSET_Y above the finger; brass grip at contact.
+   * Tap (no move) still jumps the ghost to the cell under the finger — no offset.
+   */
+  private bindPlaceDrag(gridBottom: number): void {
+    this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
+      if (this.paintPicker.isOpen()) return;
+      if (p.y > gridBottom || p.y < GRID_OY) return;
+      const gx = Math.floor((p.x - GRID_OX) / GRID);
+      const gy = Math.floor((p.y - GRID_OY) / GRID);
+      if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return;
+
+      if (this.selected || this.relocating) {
+        this.dragging = true;
+        this.dragPointerId = p.id;
+        this.dragStartX = p.x;
+        this.dragStartY = p.y;
+        this.dragMoved = false;
+        this.freeGhostCx = null;
+        this.freeGhostCy = null;
+        return;
+      }
+
+      if (this.editing) {
+        const hit = this.hitExisting(gx, gy);
+        if (hit) this.selectExisting(hit);
+        return;
+      }
+
+      const hit = this.hitExisting(gx, gy);
+      if (hit) this.selectExisting(hit);
+    });
+
+    this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+      if (!this.dragging || p.id !== this.dragPointerId) return;
+      if (!this.selected && !this.relocating) return;
+
+      const dist = Phaser.Math.Distance.Between(
+        this.dragStartX,
+        this.dragStartY,
+        p.x,
+        p.y,
+      );
+      if (!this.dragMoved && dist < DRAG_SLOP_PX) return;
+      this.dragMoved = true;
+
+      // Aim point = contact lifted so ghost stays above the thumb
+      const aimX = p.x;
+      const aimY = p.y - DRAG_OFFSET_Y;
+      this.applyDragAim(aimX, aimY);
+      this.drawDragHandle(p.x, p.y);
+
+      if (!dragTipShown) {
+        dragTipShown = true;
+        this.status.setColor(Theme.inkMutedCss);
+        this.status.setText("Drag — ghost sits above your thumb");
+      }
+    });
+
+    this.input.on("pointerup", (p: Phaser.Input.Pointer) => {
+      if (!this.dragging || p.id !== this.dragPointerId) return;
+      this.endDrag(p);
+    });
+    this.input.on("pointerupoutside", (p: Phaser.Input.Pointer) => {
+      if (!this.dragging || p.id !== this.dragPointerId) return;
+      this.endDrag(p);
+    });
+  }
+
+  private endDrag(p: Phaser.Input.Pointer): void {
+    const wasDrag = this.dragMoved;
+    this.dragging = false;
+    this.dragPointerId = -1;
+    this.handleGfx.clear().setVisible(false);
+
+    if (!this.selected && !this.relocating) {
+      this.dragMoved = false;
+      this.freeGhostCx = null;
+      this.freeGhostCy = null;
+      return;
+    }
+
+    if (!wasDrag) {
+      // Tap-to-place: jump ghost to the cell under the finger (no offset)
+      const gx = Math.floor((p.x - GRID_OX) / GRID);
+      const gy = Math.floor((p.y - GRID_OY) / GRID);
+      if (gx >= 0 && gy >= 0 && gx < MAP_W && gy < MAP_H) {
+        this.ghostGx = gx;
+        this.ghostGy = gy;
+      }
+    } else if (!this.snapOn) {
+      // Free float → nearest tile on release
+      this.commitFreeGhostToTile();
+    }
+
+    this.dragMoved = false;
+    this.freeGhostCx = null;
+    this.freeGhostCy = null;
+    this.refreshGhost();
+  }
+
+  private applyDragAim(aimX: number, aimY: number): void {
+    const placeableId = this.activePlaceableId();
+    if (!placeableId) return;
+    const { w, h } = GameState.footprintFor(placeableId, this.ghostRotation);
+
+    if (this.snapOn) {
+      this.freeGhostCx = null;
+      this.freeGhostCy = null;
+      // Aim is footprint center → top-left tile
+      let gx = Math.round((aimX - GRID_OX) / GRID - w / 2);
+      let gy = Math.round((aimY - GRID_OY) / GRID - h / 2);
+      gx = Phaser.Math.Clamp(gx, 0, MAP_W - w);
+      gy = Phaser.Math.Clamp(gy, 0, MAP_H - h);
+      this.ghostGx = gx;
+      this.ghostGy = gy;
+    } else {
+      this.freeGhostCx = aimX;
+      this.freeGhostCy = aimY;
+      // Keep tile coords as nearest for PLACE validity while floating
+      this.commitFreeGhostToTile();
+    }
+    this.refreshGhost();
+  }
+
+  private commitFreeGhostToTile(): void {
+    const placeableId = this.activePlaceableId();
+    if (!placeableId) return;
+    const { w, h } = GameState.footprintFor(placeableId, this.ghostRotation);
+    const cx = this.freeGhostCx ?? GRID_OX + (this.ghostGx + w / 2) * GRID;
+    const cy = this.freeGhostCy ?? GRID_OY + (this.ghostGy + h / 2) * GRID;
+    let gx = Math.round((cx - GRID_OX) / GRID - w / 2);
+    let gy = Math.round((cy - GRID_OY) / GRID - h / 2);
+    gx = Phaser.Math.Clamp(gx, 0, MAP_W - w);
+    gy = Phaser.Math.Clamp(gy, 0, MAP_H - h);
+    this.ghostGx = gx;
+    this.ghostGy = gy;
+  }
+
+  /** Brass 12×12 grip + nail at the finger contact (not on ghost center). */
+  private drawDragHandle(fingerX: number, fingerY: number): void {
+    const g = this.handleGfx;
+    g.clear().setVisible(true);
+    const s = 12;
+    g.fillStyle(Theme.accent, 1);
+    g.fillRoundedRect(fingerX - s / 2, fingerY - s / 2, s, s, 2);
+    g.lineStyle(1, 0x1a1410, 0.55);
+    g.strokeRoundedRect(fingerX - s / 2, fingerY - s / 2, s, s, 2);
+    // Nail
+    g.fillStyle(Theme.panelRaised, 1);
+    g.fillRect(fingerX - 1.5, fingerY - 1.5, 3, 3);
+  }
+
+  private toggleSnap(): void {
+    this.snapOn = !this.snapOn;
+    snapPref = this.snapOn;
+    this.refreshActionButtons();
+    this.status.setColor(Theme.inkMutedCss);
+    this.status.setText(this.snapOn ? "Snap on" : "Snap · free");
+    if (this.selected || this.relocating) this.refreshGhost();
+  }
+
+  private tryUndo(): void {
+    if (!GameState.canPlaceUndo()) {
+      this.status.setColor(Theme.inkMutedCss);
+      this.status.setText("Nothing to undo.");
+      this.tweens.add({
+        targets: this.undoBtn,
+        alpha: 0.2,
+        yoyo: true,
+        duration: 90,
+        repeat: 1,
+      });
+      return;
+    }
+    const undoneId = this.editing?.id;
+    const flash = GameState.undoLastPlaceAction();
+    if (!flash) {
+      this.status.setColor("#e8a090");
+      this.status.setText("Nothing to undo.");
+      return;
+    }
+    // Keep edit selection when undoing rotate/move of the same piece
+    const keepEdit =
+      this.editing &&
+      flash !== "Undid last place" &&
+      (this.editing.kind === "building"
+        ? GameState.data.placements.some((p) => p.id === undoneId)
+        : GameState.data.roads.some((r) => r.id === undoneId));
+    const live = keepEdit
+      ? this.editing!.kind === "building"
+        ? GameState.data.placements.find((p) => p.id === this.editing!.id)
+        : GameState.data.roads.find((r) => r.id === this.editing!.id)
+      : null;
+    this.scene.restart({
+      resumePlaceable: keepEdit ? undefined : (this.selected ?? undefined),
+      resumeEdit: keepEdit ? this.editing! : undefined,
+      relocating: keepEdit ? this.relocating : false,
+      ghostGx: live?.gx ?? this.ghostGx,
+      ghostGy: live?.gy ?? this.ghostGy,
+      ghostRotation: live?.rotation ?? this.ghostRotation,
+      flash,
+    } satisfies BuildResumeData);
   }
 
   private invLine(): string {
@@ -423,17 +657,25 @@ export class BuildScene extends Phaser.Scene {
         this.editing?.kind === "building" && this.editing.id === p.id;
       if (selected && this.relocating) continue;
       const site = GameState.isConstructionSite(p);
+      const stakedOnly = GameState.buildingPhaseOf(p) === "site";
       const colors = resolveBuildingColors(p.buildingId, p.paintId);
       const bw = w * GRID - 3;
       const bh = h * GRID - 3;
-      // Sites: scaffold silhouette (no permanent name tag)
+      // Sites: ghost of finished landmark (stake beat). No permanent name tag.
       this.add
-        .rectangle(cx, cy, bw, bh, colors.wall, site ? 0.35 : 1)
+        .rectangle(
+          cx,
+          cy,
+          bw,
+          bh,
+          colors.wall,
+          site ? (stakedOnly ? 0.28 : 0.45) : 1,
+        )
         .setStrokeStyle(
           selected ? 3 : 2,
-          selected ? 0xffe08a : site ? 0xc4a574 : 0xf0d9b5,
+          selected ? 0xffe08a : site ? 0xe8a050 : 0xf0d9b5,
         );
-      if (!site) {
+      {
         const roofH = Math.max(5, Math.round(bh * 0.28));
         this.add.rectangle(
           cx,
@@ -441,17 +683,21 @@ export class BuildScene extends Phaser.Scene {
           bw - 2,
           roofH,
           colors.roof,
-          1,
+          site ? (stakedOnly ? 0.32 : 0.55) : 1,
         );
       }
       if (site) {
-        this.add
-          .text(cx, cy, "╳", {
-            fontSize: "14px",
-            color: "#c4a574",
-            fontFamily: "Trebuchet MS, sans-serif",
-          })
-          .setOrigin(0.5);
+        // Corner stakes — geometric markers, not letter tags
+        const hw = bw / 2 - 2;
+        const hh = bh / 2 - 2;
+        for (const [ox, oy] of [
+          [-hw, -hh],
+          [hw, -hh],
+          [-hw, hh],
+          [hw, hh],
+        ] as const) {
+          this.add.rectangle(cx + ox, cy + oy, 4, 4, 0xe8a050, 0.95);
+        }
       }
       if (p.rotation !== 0) {
         this.add
@@ -544,6 +790,8 @@ export class BuildScene extends Phaser.Scene {
 
   private cancelEdit(): void {
     const wasPlacing = !!this.selected && !this.editing;
+    // UI brief: clearing catalog / place mode drops the undo stack
+    if (wasPlacing) GameState.clearPlaceUndo();
     this.scene.restart({
       flash: wasPlacing ? "Placement cancelled." : "Edit cancelled.",
     } satisfies BuildResumeData);
@@ -709,20 +957,34 @@ export class BuildScene extends Phaser.Scene {
 
     this.rotateBtn.setAlpha(placing || editing || moving ? 1 : 0.35);
     this.rotateBtn.setBackgroundColor(
-      placing || editing || moving ? "#4a3a28" : "#2a2018",
+      placing || editing || moving ? Theme.panelRaisedCss : "#2a2018",
+    );
+
+    // UNDO: muted when empty; ink + accent feel when armed
+    const canUndo = GameState.canPlaceUndo();
+    this.undoBtn.setAlpha(canUndo ? 1 : 0.4);
+    this.undoBtn.setColor(canUndo ? Theme.ink : Theme.inkMutedCss);
+    this.undoBtn.setBackgroundColor(canUndo ? Theme.panelRaisedCss : Theme.panelCss);
+
+    // SNAP toggle chrome
+    this.snapBtn.setText(this.snapOn ? "SNAP · on" : "SNAP · free");
+    this.snapBtn.setAlpha(1);
+    this.snapBtn.setColor(this.snapOn ? Theme.ink : Theme.inkMutedCss);
+    this.snapBtn.setBackgroundColor(
+      this.snapOn ? Theme.panelRaisedCss : Theme.panelCss,
     );
 
     if (moving) {
       this.placeBtn.setText("CONFIRM");
       this.placeBtn.setAlpha(1);
-      this.placeBtn.setBackgroundColor("#3a5a28");
+      this.placeBtn.setBackgroundColor(Theme.successCss);
       this.moveBtn.setVisible(false);
       this.cancelBtn.setVisible(true).setAlpha(1);
     } else if (siteEdit) {
       // Ops sites: CLEAR frees the footprint
       this.placeBtn.setText("CLEAR");
       this.placeBtn.setAlpha(1);
-      this.placeBtn.setBackgroundColor("#6b2020");
+      this.placeBtn.setBackgroundColor(Theme.dangerCss);
       this.moveBtn.setVisible(true).setAlpha(1);
       this.cancelBtn.setVisible(true).setAlpha(1);
     } else if (paintEdit) {
@@ -741,7 +1003,7 @@ export class BuildScene extends Phaser.Scene {
     } else if (placing) {
       this.placeBtn.setText("PLACE");
       this.placeBtn.setAlpha(1);
-      this.placeBtn.setBackgroundColor("#3a5a28");
+      this.placeBtn.setBackgroundColor(Theme.successCss);
       this.moveBtn.setVisible(true).setAlpha(0.3);
       // Always offer a way out of placing mode (phone thumbs need CANCEL)
       this.cancelBtn.setVisible(true).setAlpha(1);
@@ -755,11 +1017,11 @@ export class BuildScene extends Phaser.Scene {
   }
 
   /**
-   * Ghost colors:
-   * - green = legal tile + can afford (or free relocate)
-   * - amber = legal tile but can't afford
-   * - red = illegal tile (fence / gate / overlap)
+   * Ghost colors (UI brief):
+   * - fill alpha ≤0.45
+   * - valid = accent stroke; blocked = danger stroke
    * - gold outline when editing in place (no relocate yet)
+   * - free-float drag draws at finger-offset center when SNAP is off
    */
   private refreshGhost(): void {
     this.ghostGfx.clear();
@@ -779,21 +1041,7 @@ export class BuildScene extends Phaser.Scene {
         this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
       }
       if (isEnterable(placeableId as never)) {
-        const door = doorWorldMark(
-          this.ghostGx,
-          this.ghostGy,
-          w,
-          h,
-          this.ghostRotation,
-          GRID,
-        );
-        this.ghostGfx.fillStyle(0x1a1410, 0.9);
-        this.ghostGfx.fillRect(
-          GRID_OX + door.x - door.slabW / 2,
-          GRID_OY + door.y - door.slabH / 2,
-          Math.max(4, door.slabW * 0.85),
-          Math.max(4, door.slabH * 0.85),
-        );
+        this.drawGhostDoor(this.ghostGx, this.ghostGy, w, h);
       }
       return;
     }
@@ -828,21 +1076,21 @@ export class BuildScene extends Phaser.Scene {
     const nameBit = sitePlace ? `${def.name} site` : def.name;
 
     if (geomErr) {
-      fill = 0xb85c38;
-      stroke = 0xe8a090;
-      statusColor = "#e8a090";
+      fill = Theme.danger;
+      stroke = Theme.danger;
+      statusColor = Theme.dangerCss;
       statusText = `${nameBit} ${tileLabel} ${rotLabel}: ${geomErr}`;
     } else if (!afford) {
       fill = 0xc4893a;
-      stroke = 0xf0c060;
+      stroke = Theme.accent;
       statusColor = "#f0c060";
       statusText = missing
         ? `${nameBit}: short ${missing}.`
         : `${nameBit}: short on materials.`;
     } else {
-      fill = 0x5a8f4a;
-      stroke = 0xa8c090;
-      statusColor = "#c4a574";
+      fill = Theme.success;
+      stroke = Theme.accent;
+      statusColor = Theme.inkMutedCss;
       statusText = freeMove
         ? `Move ${def.name} → ${tileLabel} ${rotLabel} · CONFIRM`
         : sitePlace
@@ -850,13 +1098,68 @@ export class BuildScene extends Phaser.Scene {
           : `${def.name} → ${tileLabel} ${rotLabel} · PLACE / A`;
     }
 
-    for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
-      const px = GRID_OX + t.gx * GRID;
-      const py = GRID_OY + t.gy * GRID;
-      this.ghostGfx.fillStyle(fill, 0.45);
-      this.ghostGfx.fillRect(px + 1, py + 1, GRID - 2, GRID - 2);
-      this.ghostGfx.lineStyle(2, stroke, 0.95);
-      this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+    // Free-float: draw footprint centered on finger-offset aim, not tile-locked
+    const floating =
+      this.dragging &&
+      this.dragMoved &&
+      !this.snapOn &&
+      this.freeGhostCx !== null &&
+      this.freeGhostCy !== null;
+
+    if (floating) {
+      const ox = this.freeGhostCx! - (w * GRID) / 2;
+      const oy = this.freeGhostCy! - (h * GRID) / 2;
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) {
+          const px = ox + dx * GRID;
+          const py = oy + dy * GRID;
+          this.ghostGfx.fillStyle(fill, 0.45);
+          this.ghostGfx.fillRect(px + 1, py + 1, GRID - 2, GRID - 2);
+          this.ghostGfx.lineStyle(2, stroke, 0.95);
+          this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+        }
+      }
+      if (def.kind === "building" && isEnterable(def.id)) {
+        // Door notch relative to free float top-left (fake gx/gy in px space)
+        const door = doorWorldMark(0, 0, w, h, this.ghostRotation, GRID);
+        this.ghostGfx.fillStyle(0x1a1410, 0.85);
+        this.ghostGfx.fillRect(
+          ox + door.x - door.slabW / 2,
+          oy + door.y - door.slabH / 2,
+          Math.max(4, door.slabW * 0.85),
+          Math.max(4, door.slabH * 0.85),
+        );
+      }
+    } else {
+      for (const t of footprintTiles(this.ghostGx, this.ghostGy, w, h)) {
+        const px = GRID_OX + t.gx * GRID;
+        const py = GRID_OY + t.gy * GRID;
+        this.ghostGfx.fillStyle(fill, 0.45);
+        this.ghostGfx.fillRect(px + 1, py + 1, GRID - 2, GRID - 2);
+        this.ghostGfx.lineStyle(2, stroke, 0.95);
+        this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+      }
+      if (def.kind === "building" && isEnterable(def.id)) {
+        this.drawGhostDoor(this.ghostGx, this.ghostGy, w, h);
+      }
+    }
+
+    // Ops/dwelling site: ghost silhouette of the finished landmark inside the
+    // footprint so staking shows the reward shape (not only colored tiles).
+    if (sitePlace && !geomErr) {
+      const colors = resolveBuildingColors(def.id as BuildingId, undefined);
+      const gx0 = GRID_OX + this.ghostGx * GRID;
+      const gy0 = GRID_OY + this.ghostGy * GRID;
+      const fw = w * GRID;
+      const fh = h * GRID;
+      const pad = 4;
+      this.ghostGfx.fillStyle(colors.wall, 0.38);
+      this.ghostGfx.fillRect(gx0 + pad, gy0 + pad, fw - pad * 2, fh - pad * 2);
+      const roofH = Math.max(8, Math.round(fh * 0.34));
+      this.ghostGfx.fillStyle(colors.roof, 0.5);
+      this.ghostGfx.fillRect(gx0 + pad + 1, gy0 + pad, fw - pad * 2 - 2, roofH);
+      this.ghostGfx.lineStyle(2, 0xe8a050, 0.85);
+      this.ghostGfx.strokeRect(gx0 + pad - 1, gy0 + pad - 1, fw - pad * 2 + 2, fh - pad * 2 + 2);
     }
 
     // Ghost door notch — rotates with footprint so entrance side is obvious
@@ -884,9 +1187,21 @@ export class BuildScene extends Phaser.Scene {
     if (this.selected || this.relocating) {
       this.placeBtn.setAlpha(geomErr || !afford ? 0.45 : 1);
       this.placeBtn.setBackgroundColor(
-        geomErr || !afford ? "#5a3a22" : "#3a5a28",
+        geomErr || !afford ? "#5a3a22" : Theme.successCss,
       );
     }
+  }
+
+  /** Door notch on the ghost — turns with ROTATE so entrance side is obvious. */
+  private drawGhostDoor(gx: number, gy: number, w: number, h: number): void {
+    const door = doorWorldMark(gx, gy, w, h, this.ghostRotation, GRID);
+    this.ghostGfx.fillStyle(0x1a1410, 0.85);
+    this.ghostGfx.fillRect(
+      GRID_OX + door.x - door.slabW / 2,
+      GRID_OY + door.y - door.slabH / 2,
+      Math.max(4, door.slabW * 0.85),
+      Math.max(4, door.slabH * 0.85),
+    );
   }
 
   private tryRotate(): void {
