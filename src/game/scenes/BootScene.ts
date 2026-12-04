@@ -165,7 +165,7 @@ export class BootScene extends Phaser.Scene {
       }
       GameState.seedAllMaterials(40);
     }
-    // ?caveengine=1 — set 1 phone seed: Night camp + want zone + Mae Cave tips
+    // ?caveengine=1 — set 1 phone seed: Night camp + want zone (Build) + Mae Cave tips
     const startCaveEngine = params.get("caveengine") === "1";
     let caveEngineSpawn: { spawnX: number; spawnY: number } | null = null;
     if (startCaveEngine) {

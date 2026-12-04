@@ -43,6 +43,10 @@ import {
 } from "../data/townGrid";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
+import {
+  rustWantZoneTiles,
+  wantZoneTiles,
+} from "../systems/residentWants";
 import { PaintPicker } from "../ui/PaintPicker";
 import {
   BOARD_HEADER_H,
@@ -221,6 +225,8 @@ export class BuildScene extends Phaser.Scene {
     this.ghostGfx = this.add.graphics().setDepth(20);
     this.handleGfx = this.add.graphics().setDepth(30).setVisible(false);
     this.drawExistingPieces();
+    // Immigrant want yards — Build mode only (prefs Anders 2026-12-04)
+    this.placeWantZoneHighlight();
 
     const gridBottom = GRID_OY + MAP_H * GRID;
     this.status = this.add
@@ -617,6 +623,50 @@ export class BuildScene extends Phaser.Scene {
           .rectangle(px, py, GRID - 1, GRID - 1, color, 1)
           .setStrokeStyle(1, 0x000000, 0.2);
       }
+    }
+  }
+
+  /**
+   * Soft glow on yard tiles for active layout wants — no text labels.
+   * Shown only while Build / construction mode is open (not Town walk).
+   * Outline ring only so dual wants don't flood the dollhouse grid.
+   */
+  private placeWantZoneHighlight(): void {
+    // Above grid + placed pieces (default 0); below ghost (20) / handle (30)
+    const zoneDepth = 10;
+    const fillA = 0.28;
+    const strokeA = 0.55;
+    const pulseA = 0.42;
+
+    const drawTiles = (
+      tiles: Array<{ gx: number; gy: number }>,
+      color: number,
+    ) => {
+      for (const t of tiles) {
+        const x = GRID_OX + (t.gx + 0.5) * GRID;
+        const y = GRID_OY + (t.gy + 0.5) * GRID;
+        const glow = this.add
+          .rectangle(x, y, GRID - 4, GRID - 4, color, fillA)
+          .setStrokeStyle(2, color, strokeA)
+          .setDepth(zoneDepth);
+        this.tweens.add({
+          targets: glow,
+          alpha: pulseA,
+          duration: 1100,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut",
+        });
+      }
+    };
+
+    const b = GameState.barkeeperWant();
+    if (b.status === "active" || b.status === "building") {
+      drawTiles(wantZoneTiles(GameState.data.placements), 0x5ad4a0);
+    }
+    const r = GameState.rustWant();
+    if (r.status === "active" || r.status === "building") {
+      drawTiles(rustWantZoneTiles(GameState.data.placements), 0xd4a05a);
     }
   }
 

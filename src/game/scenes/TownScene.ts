@@ -79,10 +79,6 @@ import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { BeatBoard, playWorldBeatBurst } from "../ui/BeatBoard";
-import {
-  wantZoneTiles,
-  rustWantZoneTiles,
-} from "../systems/residentWants";
 import { PaintPicker } from "../ui/PaintPicker";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { SmithBoard } from "../ui/SmithBoard";
@@ -152,8 +148,6 @@ export class TownScene extends Phaser.Scene {
   private builders: Phaser.GameObjects.Image[] = [];
   /** Night campfire sleep mats / blankets / sleepers (no permanent labels). */
   private campSleepers: Phaser.GameObjects.GameObject[] = [];
-  /** Soft want-zone glow tiles (active layout want — no text). */
-  private wantZoneGfx: Phaser.GameObjects.GameObject[] = [];
   /**
    * Day↔Night camp/scaffold swap deferred while Rest/talk Boards are open.
    * Applied once menus close so soft-reload never kills mid-Board UI.
@@ -409,8 +403,7 @@ export class TownScene extends Phaser.Scene {
     // Immigrant wants v1 — porch lantern prop (no catalog / no label)
     this.placePorchLantern();
     this.placeRustPorchStool();
-    // Active layout want — soft yard zone (glow only, no text labels)
-    this.placeWantZoneHighlight();
+    // Want-zone glow lives in BuildScene only (Anders 2026-12-04) — not Town walk
 
     // Mae: outdoors by day; hidden evenings/nights when her hut exists
     this.mae = new TownNpc(this);
@@ -871,56 +864,6 @@ export class TownScene extends Phaser.Scene {
   }
 
   /**
-   * Soft glow on yard tiles for active layout wants — no text labels.
-   * Drawn ABOVE Night period wash so the pulse reads at 390 on phone.
-   * Outline ring only (not a filled disk) so dual wants don't flood the yard.
-   */
-  private placeWantZoneHighlight(): void {
-    for (const g of this.wantZoneGfx) g.destroy();
-    this.wantZoneGfx = [];
-
-    // Above wash RT (PERIOD_OVERLAY_DEPTH + 1); below HUD (~900) / temp floats (~20 ok under wash — zones need wash+)
-    const zoneDepth = PERIOD_OVERLAY_DEPTH + 2;
-    const night = getTownPeriod() === "night";
-    // Night: stronger fill/stroke so mint/amber survive dark wash
-    const fillA = night ? 0.34 : 0.2;
-    const strokeA = night ? 0.62 : 0.4;
-    const pulseA = night ? 0.48 : 0.32;
-
-    const drawTiles = (
-      tiles: Array<{ gx: number; gy: number }>,
-      color: number,
-    ) => {
-      for (const t of tiles) {
-        const x = (t.gx + 0.5) * TILE;
-        const y = (t.gy + 0.5) * TILE;
-        const glow = this.add
-          .rectangle(x, y, TILE - 6, TILE - 6, color, fillA)
-          .setStrokeStyle(2, color, strokeA)
-          .setDepth(zoneDepth);
-        this.wantZoneGfx.push(glow);
-        this.tweens.add({
-          targets: glow,
-          alpha: pulseA,
-          duration: 1100,
-          yoyo: true,
-          repeat: -1,
-          ease: "Sine.easeInOut",
-        });
-      }
-    };
-
-    const b = GameState.barkeeperWant();
-    if (b.status === "active" || b.status === "building") {
-      drawTiles(wantZoneTiles(GameState.data.placements), 0x5ad4a0);
-    }
-    const r = GameState.rustWant();
-    if (r.status === "active" || r.status === "building") {
-      drawTiles(rustWantZoneTiles(GameState.data.placements), 0xd4a05a);
-    }
-  }
-
-  /**
    * Swap scaffold workers ↔ campfire sleep mats without a full Town restart.
    * Safe while Rest/talk Boards are closed — used on Day↔Night chrome flips.
    */
@@ -956,8 +899,6 @@ export class TownScene extends Phaser.Scene {
 
     this.spawnConstructionWorkers();
     this.spawnNightCampSleepers();
-    // Want-zone strength differs Day vs Night
-    this.placeWantZoneHighlight();
     this.pendingNightCampResync = false;
   }
 
@@ -2259,8 +2200,7 @@ export class TownScene extends Phaser.Scene {
           this.hud.flash("Porch lantern's up");
           this.time.delayedCall(500, () => this.reloadTownPreservePos());
         } else if (result === "wantAccepted") {
-          // Refresh want-zone glow without waiting for a later Town reload
-          this.placeWantZoneHighlight();
+          // Zone glow shows in Build mode only — toast here is enough on Town walk
           this.hud.flash("Barkeeper wants a well near the Saloon.");
         } else if (result === "bought") {
           this.hud.refresh();
