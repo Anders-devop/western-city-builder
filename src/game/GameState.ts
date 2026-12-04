@@ -80,6 +80,7 @@ import {
   stageFromProgress,
   type ConstructStage,
 } from "./systems/lureConstruction";
+import { forageCycleDeltaForSleep } from "./systems/townTime";
 
 const SAVE_KEY = "western-city-builder-v1";
 
@@ -1231,6 +1232,40 @@ class GameStateStore {
   } | null {
     if (!this.hasHomestead()) return null;
     return this.fullRestHeal();
+  }
+
+  /**
+   * After Rest / sleepUntilPeriod (campfire or Homestead bed): advance
+   * construction + forage by the same in-game span the sleep skipped
+   * (equivalent to waiting awake that long).
+   *
+   * - Pulls lure/upgrade job windows earlier by `skippedMs` (finishAtMs /
+   *   startedAtMs / stages), then ticks so completed builds settle now.
+   * - Ages forage harvest stamps by how many day-cycle indices that span
+   *   crosses on the wall clock.
+   *
+   * Period lighting stays on cycleAnchorMs (unchanged here). Returns tick toasts.
+   */
+  applySleepTimeSkip(
+    skippedMs: number,
+    nowMs: number = Date.now(),
+  ): string[] {
+    if (skippedMs > 0) {
+      for (const job of this.data.lure.jobs) {
+        job.startedAtMs -= skippedMs;
+        job.finishAtMs -= skippedMs;
+      }
+
+      const cycleDelta = forageCycleDeltaForSleep(skippedMs, nowMs);
+      if (cycleDelta > 0) {
+        for (const id of Object.keys(this.data.forageHarvests)) {
+          this.data.forageHarvests[id]! -= cycleDelta;
+        }
+      }
+
+      this.save();
+    }
+    return this.tickLureConstruction(nowMs);
   }
 
   /** Debug / future combat: set a status label the campfire can clear. */
