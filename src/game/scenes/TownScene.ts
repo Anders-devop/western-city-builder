@@ -70,6 +70,7 @@ import {
   type TownPeriodLook,
 } from "../systems/townTime";
 import {
+  asWorld,
   classifyUiLayer,
   coverWorldCamera,
   softNudgeThenFollow,
@@ -652,6 +653,16 @@ export class TownScene extends Phaser.Scene {
     this.attachTempFollowLabel(resident.sprite, name, -40);
   }
 
+  /**
+   * World sprites created after create()'s classifyUiLayer keep cameraFilter=0
+   * and draw on the UI cam too (zoom 1, scroll 0) — Anders "tiny duplicate"
+   * outdoor Barkeeper/Smith ghosts near the NW edge / wagon. Re-tag world vs UI.
+   */
+  private markTownWorldLayer(): void {
+    if (!this.cameras.getCamera("ui")) return;
+    classifyUiLayer(this);
+  }
+
   /** Temp clarity tag that tracks a moving sprite (NPC / site worker / you). */
   private attachTempFollowLabel(
     target: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite,
@@ -659,6 +670,11 @@ export class TownScene extends Phaser.Scene {
     offsetY = -40,
   ): void {
     const label = makeTempNameLabel(this, target.x, target.y + offsetY, name);
+    // Mid-game attaches (arrival / night camp) must not land on the UI cam.
+    if (this.cameras.getCamera("ui")) {
+      asWorld(this, target);
+      asWorld(this, label);
+    }
     this.tempNameFollowers.push({ label, target, offsetY });
   }
 
@@ -914,6 +930,8 @@ export class TownScene extends Phaser.Scene {
     this.spawnConstructionWorkers();
     this.spawnNightCampSleepers();
     this.pendingNightCampResync = false;
+    // Workers / sleepers / labels were added after create() classify
+    this.markTownWorldLayer();
   }
 
   private townMenusOpen(): boolean {
@@ -987,6 +1005,9 @@ export class TownScene extends Phaser.Scene {
       if (result.startedConstruct) {
         if (result.toast) this.hud.flash(result.toast);
         playWorldBeatBurst(this, this.player.x, this.player.y - 20);
+        // Arrival save cleared — drop dual-cam citizen/wagon now; park owns the cart
+        this.clearArrivalActors();
+        this.spawnParkedCaravans();
         this.scheduleTownReload(500);
         return;
       }
@@ -1011,6 +1032,8 @@ export class TownScene extends Phaser.Scene {
         if (entry) {
           softNudgeThenFollow(this, entry, this.player);
         }
+        // spawnArrivalActors runs mid-visit — retag so UI cam doesn't ghost minis
+        this.markTownWorldLayer();
         return;
       }
       if (fromEnter) this.hud.flash(err);
@@ -1235,6 +1258,8 @@ export class TownScene extends Phaser.Scene {
     wagon.setData("porch", porch);
     wagon.setData("poly", poly);
     this.updateArrivalVisuals();
+    // Mid-visit spawn: wagon + citizen + label must stay world-cam only
+    this.markTownWorldLayer();
   }
 
   /**
@@ -1299,6 +1324,16 @@ export class TownScene extends Phaser.Scene {
   }
 
   private clearArrivalActors(): void {
+    const citizen = this.arrivalCitizen;
+    if (citizen) {
+      this.tempNameFollowers = this.tempNameFollowers.filter((f) => {
+        if (f.target === citizen) {
+          f.label.destroy();
+          return false;
+        }
+        return true;
+      });
+    }
     this.arrivalWagon?.destroy(true);
     this.arrivalWagon = null;
     this.arrivalHorse?.destroy();
@@ -1376,6 +1411,8 @@ export class TownScene extends Phaser.Scene {
         horse,
       });
     }
+    // Mid-visit respawn (syncParkedCaravanVisuals) — keep carts off the UI cam
+    if (this.parkedCaravans.length > 0) this.markTownWorldLayer();
   }
 
   private syncParkedCaravanVisuals(): void {
