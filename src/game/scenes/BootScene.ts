@@ -4,6 +4,7 @@
 
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
+import { TILE, WANTED_BOARD_TILE } from "../data/townGrid";
 import { GameState } from "../GameState";
 import { APP_VERSION } from "../../version";
 import { Fonts, Theme } from "../ui/theme";
@@ -75,10 +76,30 @@ export class BootScene extends Phaser.Scene {
 
     // ?dungeon=1 jumps straight into the Cave after the boot tap (scout-ping / floor tests)
     const startDungeon = params.get("dungeon") === "1";
+    // ?wanted=1 seeds a ready Ore haul + spawns beside the Wanted board (D6 Try Live)
+    const startWanted = params.get("wanted") === "1";
+    if (startWanted) {
+      GameState.debugSeedWantedReady();
+    }
     this.input.once("pointerdown", () => {
       // First gesture unlocks Web Audio on mobile browsers
       GameAudio.unlock();
-      this.scene.start(startDungeon ? "Dungeon" : "Town");
+      if (startDungeon) {
+        this.scene.start("Dungeon");
+        return;
+      }
+      if (startWanted) {
+        // One tile west of the Wanted board — floating A ready
+        const gx = WANTED_BOARD_TILE.gx - 1;
+        const gy = WANTED_BOARD_TILE.gy;
+        this.scene.start("Town", {
+          spawnX: (gx + 0.5) * TILE,
+          spawnY: (gy + 0.5) * TILE,
+          skipHeal: true,
+        });
+        return;
+      }
+      this.scene.start("Town");
     });
   }
 
