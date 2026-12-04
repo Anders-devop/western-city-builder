@@ -49,16 +49,19 @@ const COST_ROAD = 1;
 /**
  * Build a walkability + road cost grid.
  * `allowPlacementId` — target site tiles are walkable (goal / park on lot).
+ * `blockReserved` — default true (caravan avoids Forest/Cave/Wanted).
+ * Set false for player-matching NPC walks (WES-129): portals aren’t wall bodies.
  */
 export function buildTownWalkGrid(
   placements: readonly TownPathingPlacement[],
   roads: readonly TownPathingRoad[],
-  opts?: { allowPlacementId?: number },
+  opts?: { allowPlacementId?: number; blockReserved?: boolean },
 ): {
   blocked: boolean[][];
   road: boolean[][];
   hasAnyRoad: boolean;
 } {
+  const blockReserved = opts?.blockReserved !== false;
   const blocked = Array.from({ length: MAP_H }, () =>
     Array.from({ length: MAP_W }, () => false),
   );
@@ -68,7 +71,7 @@ export function buildTownWalkGrid(
 
   for (let gy = 0; gy < MAP_H; gy++) {
     for (let gx = 0; gx < MAP_W; gx++) {
-      if (isBorder(gx, gy) || isReservedTownProp(gx, gy)) {
+      if (isBorder(gx, gy) || (blockReserved && isReservedTownProp(gx, gy))) {
         blocked[gy]![gx] = true;
       }
     }

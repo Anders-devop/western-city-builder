@@ -4,15 +4,13 @@
  * Eve/Night: indoors at hangout when the job table says indoors (hidden outdoors).
  *
  * Schedules live in systems/npcRoutines.ts — not one-off Mae/Saloon special cases.
+ * Outdoor move: tile-to-tile via shared town walkability (WES-129) — no footprint clip.
  * No permanent name tag — floating A marks talk when nearby.
  */
 
 import Phaser from "phaser";
 import {
   footprintTiles,
-  inBounds,
-  isBorder,
-  isReservedTownProp,
   TILE,
 } from "../data/townGrid";
 import type { BuildingId } from "../data/buildings";
@@ -26,6 +24,8 @@ import {
   routineForRecipe,
   type NpcJobId,
 } from "../systems/npcRoutines";
+import { OutdoorGridStepper } from "../systems/outdoorGridStep";
+import { isTownWanderTile } from "../systems/townWalkability";
 import { getTownPeriod } from "../systems/townTime";
 
 const WALK_SPEED = 38;
@@ -36,6 +36,7 @@ const NEAR_ANCHOR_IDLE_MS_MAX = 3400;
 /** Work linger — smith/trader/scout idle longer on the door-side work tile. */
 const WORK_IDLE_MS_MIN = 2400;
 const WORK_IDLE_MS_MAX = 4200;
+const BLOCKED_RETRY_MS = 500;
 
 export interface TownResidentOpts {
   /** Save key in lure.settledSpecialists / recipe id */
@@ -68,11 +69,11 @@ export class TownResident {
   readonly dayAnchorId: BuildingId;
   readonly hangoutId: BuildingId;
   private readonly wanderRadius: number;
-  private targetGx: number;
-  private targetGy: number;
+  private readonly stepper: OutdoorGridStepper;
   private idleUntil = 0;
   private paused = false;
   private outdoorsVisible = true;
+  private waitingForIdle = true;
 
   constructor(scene: Phaser.Scene, opts: TownResidentOpts) {
     this.recipeId = opts.recipeId;
@@ -89,8 +90,6 @@ export class TownResident {
     const start =
       this.pickOutdoorStart() ??
       this.pickWalkableNearAnchor() ?? { gx: 5, gy: 5 };
-    this.targetGx = start.gx;
-    this.targetGy = start.gy;
     const x = (start.gx + 0.5) * TILE;
     const y = (start.gy + 0.5) * TILE;
 
@@ -100,7 +99,9 @@ export class TownResident {
       .setDepth(6);
     if (tint != null) this.sprite.setTint(tint);
 
+    this.stepper = new OutdoorGridStepper(start.gx, start.gy);
     this.idleUntil = scene.time.now + 400;
+    this.waitingForIdle = true;
     this.applyOutdoorVisibility();
   }
 
@@ -132,45 +133,48 @@ export class TownResident {
     this.applyOutdoorVisibility();
     if (!this.outdoorsVisible || this.paused) return;
 
-    const tx = (this.targetGx + 0.5) * TILE;
-    const ty = (this.targetGy + 0.5) * TILE;
-    const dx = tx - this.sprite.x;
-    const dy = ty - this.sprite.y;
-    const dist = Math.hypot(dx, dy);
+    this.stepper.ensureWalkableStand(this.sprite);
 
-    if (dist > 2) {
-      const step = (WALK_SPEED * delta) / 1000;
-      const nx = dx / dist;
-      const ny = dy / dist;
-      this.sprite.x += nx * Math.min(step, dist);
-      this.sprite.y += ny * Math.min(step, dist);
-      if (nx < -0.05) this.sprite.setFlipX(true);
-      else if (nx > 0.05) this.sprite.setFlipX(false);
+    if (!this.waitingForIdle) {
+      const result = this.stepper.step(this.sprite, delta, WALK_SPEED);
+      if (result === "moving") return;
+      if (result === "blocked") {
+        this.waitingForIdle = true;
+        this.idleUntil = time + BLOCKED_RETRY_MS;
+        return;
+      }
+      this.waitingForIdle = true;
+      const atWork = this.isWorkTile(this.stepper.goalGx, this.stepper.goalGy);
+      const nearAnchor = this.isNearAnchorYard(
+        this.stepper.goalGx,
+        this.stepper.goalGy,
+      );
+      const idleMin = atWork
+        ? WORK_IDLE_MS_MIN
+        : nearAnchor
+          ? NEAR_ANCHOR_IDLE_MS_MIN
+          : IDLE_MS_MIN;
+      const idleMax = atWork
+        ? WORK_IDLE_MS_MAX
+        : nearAnchor
+          ? NEAR_ANCHOR_IDLE_MS_MAX
+          : IDLE_MS_MAX;
+      this.idleUntil = time + idleMin + Math.random() * (idleMax - idleMin);
       return;
     }
 
-    this.sprite.setPosition(tx, ty);
     if (time < this.idleUntil) return;
 
-    const next = this.pickNextTile();
-    if (next) {
-      this.targetGx = next.gx;
-      this.targetGy = next.gy;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const next = this.pickNextTile();
+      if (!next) break;
+      if (next.gx === this.gx && next.gy === this.gy) continue;
+      if (this.stepper.setGoal(this.sprite, next)) {
+        this.waitingForIdle = false;
+        return;
+      }
     }
-
-    const atWork = this.isWorkTile(this.targetGx, this.targetGy);
-    const nearAnchor = this.isNearAnchorYard(this.targetGx, this.targetGy);
-    const idleMin = atWork
-      ? WORK_IDLE_MS_MIN
-      : nearAnchor
-        ? NEAR_ANCHOR_IDLE_MS_MIN
-        : IDLE_MS_MIN;
-    const idleMax = atWork
-      ? WORK_IDLE_MS_MAX
-      : nearAnchor
-        ? NEAR_ANCHOR_IDLE_MS_MAX
-        : IDLE_MS_MAX;
-    this.idleUntil = time + idleMin + Math.random() * (idleMax - idleMin);
+    this.idleUntil = time + BLOCKED_RETRY_MS;
   }
 
   private applyOutdoorVisibility(): void {
@@ -257,14 +261,14 @@ export class TownResident {
     // Prefer door-side work tiles so Day reads as "on the job" (forge / porch / post)
     if (Math.random() < 0.55) {
       const work = this.pickWorkTile();
-      if (work && (work.gx !== this.targetGx || work.gy !== this.targetGy)) {
+      if (work && (work.gx !== this.gx || work.gy !== this.gy)) {
         return work;
       }
     }
     const yard = this.outdoorTilesNearAnchor(this.wanderRadius);
     if (yard.length === 0) return this.pickWalkableNearAnchor();
     const others = yard.filter(
-      (c) => c.gx !== this.targetGx || c.gy !== this.targetGy,
+      (c) => c.gx !== this.gx || c.gy !== this.gy,
     );
     const pool = others.length > 0 ? others : yard;
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
@@ -341,11 +345,8 @@ export class TownResident {
     const out: Array<{ gx: number; gy: number }> = [];
     for (let gy = anchor.gy - radius; gy < anchor.gy + h + radius; gy++) {
       for (let gx = anchor.gx - radius; gx < anchor.gx + w + radius; gx++) {
-        if (!inBounds(gx, gy)) continue;
-        if (isBorder(gx, gy)) continue;
-        if (isReservedTownProp(gx, gy)) continue;
+        if (!isTownWanderTile(gx, gy)) continue;
         if (this.isOnAnchorTile(gx, gy)) continue;
-        if (GameState.isBuildingTile(gx, gy)) continue;
         const cheb = Math.max(
           Math.abs(gx + 0.5 - cx),
           Math.abs(gy + 0.5 - cy),
