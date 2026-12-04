@@ -194,12 +194,11 @@ export function coverWorldCamera(
     const zoom = pixelCleanZoom(Math.max(1, cover, followFloor));
     cam.setZoom(zoom);
     cam.setBounds(0, 0, worldW, worldH);
-    // Integer/half zoom keeps roundPixels from fighting true center.
-    cam.setRoundPixels(Number.isInteger(zoom));
+    // Always off: even integer zoom + roundPixels floors fractional rest mid
+    // (playtest #92 FAIL @390). Pixel-clean zoom still keeps cover crisp.
+    cam.setRoundPixels(false);
 
-    // Exact lock: centerOn every frame (not lerped startFollow). Lerped follow
-    // + floor(scroll) left a sticky midPoint bias so the cowboy sat a few px
-    // left of screen mid on tip.
+    // Exact lock via postupdate centerOn (not lerped startFollow).
     const t = target?.() ?? undefined;
     cam.stopFollow();
     if (t) {
@@ -218,22 +217,27 @@ export function coverWorldCamera(
 
   let { zoom, follow } = applyZoomAndFollow();
 
+  // postupdate = after arcade physics moves the body, before render.
+  // update-time centerOn was midErr 0 then physics stepped → ~2.67 world-px
+  // lead while walking (~5–7 screen px) — playtest #92 FAIL.
   const tick = (): void => {
     const t = target?.() as
       | (Phaser.GameObjects.GameObject & { x?: number; y?: number })
       | undefined
       | null;
     if (!t || typeof t.x !== "number" || typeof t.y !== "number") return;
-    // centerOn + bounds clamp in Phaser; preRender refreshes midPoint from scroll.
     cam.centerOn(t.x, t.y);
   };
   const prevTick = (scene as unknown as Record<string, unknown>)[TICK_KEY] as
     | (() => void)
     | undefined;
-  if (prevTick) scene.events.off("update", prevTick);
+  if (prevTick) {
+    scene.events.off("update", prevTick);
+    scene.events.off(Phaser.Scenes.Events.POST_UPDATE, prevTick);
+  }
   (scene as unknown as Record<string, unknown>)[TICK_KEY] = tick;
   if (follow) {
-    scene.events.on("update", tick);
+    scene.events.on(Phaser.Scenes.Events.POST_UPDATE, tick);
     tick();
   }
 
@@ -249,7 +253,7 @@ export function coverWorldCamera(
   scene.scale.on("resize", onResize);
 
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-    scene.events.off("update", tick);
+    scene.events.off(Phaser.Scenes.Events.POST_UPDATE, tick);
     scene.scale.off("resize", onResize);
   });
 
