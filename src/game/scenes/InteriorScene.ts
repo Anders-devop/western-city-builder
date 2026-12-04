@@ -554,6 +554,12 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
+    // Path B porch-lantern build continues while indoors (Eve/Night bar)
+    const wantToast = GameState.tickBarkeeperWantBuild();
+    if (wantToast) {
+      this.hud.flash(wantToast);
+    }
+
     this.player.move(this.controls.getMoveVector());
     this.hud.refresh();
 
@@ -611,6 +617,8 @@ export class InteriorScene extends Phaser.Scene {
           this.barkeeperBoard.show((result) => {
             if (result === "bought") {
               this.hud.flash("Pack updated — eat or drink from backpack.");
+            } else if (result === "rewarded") {
+              this.hud.flash("Porch lantern's up");
             }
             this.hud.refresh();
           });

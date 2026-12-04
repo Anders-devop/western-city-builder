@@ -123,6 +123,8 @@ export class BootScene extends Phaser.Scene {
     const startHomestead = params.get("homestead") === "1";
     // ?routines=1 — spawn mid-town for Day outdoor worker read
     const startRoutines = params.get("routines") === "1";
+    // ?want=1 — immigrant wants v1: settled barkeeper + Well near Saloon, Day porch
+    const startWant = params.get("want") === "1";
     if (startWanted) {
       GameState.debugSeedWantedReady();
     }
@@ -140,6 +142,11 @@ export class BootScene extends Phaser.Scene {
       // Seed already ran above; only need spawn coords
       routinesSpawn = { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
     }
+    let wantSpawn: { spawnX: number; spawnY: number } | null = null;
+    if (startWant) {
+      wantSpawn = GameState.seedBarkeeperWantPlaytest();
+      setTownPeriodOverride("day");
+    }
     this.input.once("pointerdown", () => {
       // First gesture unlocks Web Audio on mobile browsers
       GameAudio.unlock();
@@ -154,6 +161,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: (gx + 0.5) * TILE,
           spawnY: (gy + 0.5) * TILE,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startWant && wantSpawn) {
+        this.scene.start("Town", {
+          spawnX: wantSpawn.spawnX,
+          spawnY: wantSpawn.spawnY,
           skipHeal: true,
         });
         return;
@@ -450,6 +465,23 @@ export class BootScene extends Phaser.Scene {
       g.lineBetween(23, 26, 31, 26);
       g.lineBetween(23, 30, 30, 30);
       g.generateTexture("prop-wanted", 36, 44);
+      g.destroy();
+    }
+
+    // Immigrant wants v1 — porch lantern prop (no world label)
+    if (!this.textures.exists("prop-porch-lantern")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Post
+      g.fillStyle(0x5a3a22, 1);
+      g.fillRect(10, 18, 4, 14);
+      // Cage
+      g.fillStyle(0x8a6a3a, 1);
+      g.fillRoundedRect(6, 4, 12, 16, 2);
+      g.fillStyle(0xffc070, 1);
+      g.fillCircle(12, 11, 4);
+      g.fillStyle(0xffe08a, 0.9);
+      g.fillCircle(12, 10, 2);
+      g.generateTexture("prop-porch-lantern", 24, 32);
       g.destroy();
     }
 

@@ -92,6 +92,18 @@ import {
   forageCycleDeltaForSleep,
   getTownCycleIndex,
 } from "./systems/townTime";
+import {
+  BARKEEPER_WANT_ID,
+  PORCH_LANTERN_TAX,
+  barkeeperLayoutShortage,
+  defaultResidentWants,
+  isBarkeeperLayoutMet,
+  normalizeResidentWants,
+  porchLanternWorldPos,
+  type ResidentWantState,
+  type ResidentWantStatus,
+  type ResidentWantsSave,
+} from "./systems/residentWants";
 
 const SAVE_KEY = "western-city-builder-v1";
 
@@ -258,6 +270,11 @@ export interface SaveData {
    * Count toward inventoryCap; absent on older saves → empty bag.
    */
   consumables: ConsumableBag;
+  /**
+   * Immigrant wants v1 — absent on older saves → {}.
+   * Only barkeeper layout want ships in v1.
+   */
+  residentWants: ResidentWantsSave;
 }
 
 /** Soft Cave jobs pinned on the town Wanted board. */
@@ -465,6 +482,7 @@ function defaultSave(): SaveData {
     interiorVerbs: defaultInteriorVerbs(),
     wanted: defaultWanted(),
     consumables: defaultConsumables(),
+    residentWants: defaultResidentWants(),
   };
 }
 
@@ -698,6 +716,9 @@ class GameStateStore {
         ),
         consumables: normalizeConsumables(
           (v2 as SaveData & { consumables?: unknown }).consumables,
+        ),
+        residentWants: normalizeResidentWants(
+          (v2 as SaveData & { residentWants?: unknown }).residentWants,
         ),
       };
       this.recomputeMaxHp();
@@ -1168,6 +1189,218 @@ class GameStateStore {
     this.data.npcs.sawRustToast = true;
     this.save();
     return true;
+  }
+
+  // ── Immigrant wants v1 (barkeeper · Well near Saloon) ──────────────
+
+  barkeeperWant(): ResidentWantState {
+    const existing = this.data.residentWants.barkeeper;
+    if (existing) return existing;
+    return { wantId: BARKEEPER_WANT_ID, status: "idle" };
+  }
+
+  barkeeperWantStatus(): ResidentWantStatus {
+    this.tickBarkeeperWantBuild();
+    return this.barkeeperWant().status;
+  }
+
+  /** Settled barkeeper is the only Ask target in v1. */
+  canAskBarkeeperWant(): boolean {
+    return (
+      this.isSpecialistSettled(BARKEEPER_LURE.id) &&
+      this.hasFinishedSaloon()
+    );
+  }
+
+  isBarkeeperWantLayoutMet(): boolean {
+    return isBarkeeperLayoutMet(this.data.placements);
+  }
+
+  barkeeperWantShortageText(): string {
+    return barkeeperLayoutShortage(this.data.placements);
+  }
+
+  acceptBarkeeperWant(): void {
+    if (!this.canAskBarkeeperWant()) return;
+    const cur = this.barkeeperWant();
+    if (cur.status !== "idle") return;
+    this.data.residentWants.barkeeper = {
+      wantId: BARKEEPER_WANT_ID,
+      status: "active",
+    };
+    this.save();
+  }
+
+  /** Path A — layout met → instant porch lantern. */
+  completeBarkeeperWantPathA(): string {
+    this.tickBarkeeperWantBuild();
+    const cur = this.barkeeperWant();
+    if (cur.status === "satisfied" && cur.rewarded) {
+      return "Porch is already set.";
+    }
+    if (cur.status !== "active" && cur.status !== "building") {
+      return "They haven't asked yet.";
+    }
+    if (!this.isBarkeeperWantLayoutMet()) {
+      return this.barkeeperWantShortageText() || "Well still too far.";
+    }
+    this.applyBarkeeperLanternReward();
+    return "Porch lantern's up";
+  }
+
+  /** Path B — leave mats after layout met; short build beat. */
+  startBarkeeperWantPathB(): string {
+    this.tickBarkeeperWantBuild();
+    const cur = this.barkeeperWant();
+    if (cur.status === "satisfied" && cur.rewarded) {
+      return "Porch is already set.";
+    }
+    if (cur.status !== "active") {
+      return "They haven't asked yet.";
+    }
+    if (!this.isBarkeeperWantLayoutMet()) {
+      return this.barkeeperWantShortageText() || "Well still too far.";
+    }
+    if (!canAfford(this.data.inventory, PORCH_LANTERN_TAX)) {
+      return formatMissingMaterials(this.data.inventory, PORCH_LANTERN_TAX);
+    }
+    payCost(this.data.inventory, PORCH_LANTERN_TAX);
+    this.data.residentWants.barkeeper = {
+      wantId: BARKEEPER_WANT_ID,
+      status: "building",
+      buildingEndsAt: Date.now() + 4500,
+    };
+    this.save();
+    return "Barkeeper hanging a porch lantern…";
+  }
+
+  canAffordBarkeeperLanternTax(): boolean {
+    return canAfford(this.data.inventory, PORCH_LANTERN_TAX);
+  }
+
+  /** Advance Path B build; returns toast when it just finished. */
+  tickBarkeeperWantBuild(): string | null {
+    const cur = this.data.residentWants.barkeeper;
+    if (!cur || cur.status !== "building") return null;
+    const ends = cur.buildingEndsAt ?? 0;
+    if (Date.now() < ends) return null;
+    this.applyBarkeeperLanternReward();
+    return "Porch lantern's up";
+  }
+
+  hasBarkeeperPorchLantern(): boolean {
+    const cur = this.data.residentWants.barkeeper;
+    return !!cur?.rewarded;
+  }
+
+  porchLanternPos(): { x: number; y: number } | null {
+    if (!this.hasBarkeeperPorchLantern()) return null;
+    return porchLanternWorldPos(this.data.placements);
+  }
+
+  private applyBarkeeperLanternReward(): void {
+    this.data.residentWants.barkeeper = {
+      wantId: BARKEEPER_WANT_ID,
+      status: "satisfied",
+      rewarded: true,
+    };
+    this.save();
+  }
+
+  /**
+   * Try Live (?want=1): Saloon finished + barkeeper settled + Well in range,
+   * want idle, Day pinned spawn near porch. Ask → Accept → That's done.
+   */
+  seedBarkeeperWantPlaytest(): { spawnX: number; spawnY: number } {
+    this.debugForceLureReady();
+    this.debugForceFinishConstruction();
+    if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
+      this.markSpecialistSettled(BARKEEPER_LURE.id);
+    }
+    this.data.residentWants.barkeeper = {
+      wantId: BARKEEPER_WANT_ID,
+      status: "idle",
+    };
+    this.save();
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (saloon) {
+      const { w, h } = this.footprintFor(saloon.buildingId, saloon.rotation);
+      return {
+        spawnX: (saloon.gx + w / 2) * TILE,
+        spawnY: (saloon.gy + h) * TILE + TILE * 0.6,
+      };
+    }
+    return { spawnX: 5.5 * TILE, spawnY: 5.5 * TILE };
+  }
+
+  /** DEBUG: accept + force layout-complete Path A (needs Saloon; places Well if missing). */
+  debugForceBarkeeperWantComplete(): string {
+    if (!this.hasFinishedSaloon()) {
+      const lure = this.debugForceLureReady();
+      if (!this.hasFinishedSaloon()) return lure;
+      this.debugForceFinishConstruction();
+    }
+    if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
+      this.markSpecialistSettled(BARKEEPER_LURE.id);
+    }
+    const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
+    if (!saloon) return "No Saloon.";
+    // Ensure a Well within 2 tiles of Saloon (prefer south/east free tile)
+    let well = this.data.placements.find((p) => p.buildingId === "well");
+    if (!well || (well.phase ?? "complete") !== "complete") {
+      const spot = this.debugFindWellNearSaloon(saloon);
+      if (!spot) return "No free tile for Well near Saloon.";
+      // Remove unfinished well if any
+      this.data.placements = this.data.placements.filter(
+        (p) => p.buildingId !== "well",
+      );
+      this.data.placements.push({
+        id: this.data.nextPlacementId++,
+        buildingId: "well",
+        gx: spot.gx,
+        gy: spot.gy,
+        rotation: 0,
+      });
+    } else if (!isBarkeeperLayoutMet(this.data.placements)) {
+      const spot = this.debugFindWellNearSaloon(saloon);
+      if (spot) {
+        well.gx = spot.gx;
+        well.gy = spot.gy;
+      }
+    }
+    this.data.residentWants.barkeeper = {
+      wantId: BARKEEPER_WANT_ID,
+      status: "active",
+    };
+    this.applyBarkeeperLanternReward();
+    this.save();
+    return "Barkeeper want complete · porch lantern up";
+  }
+
+  debugClearBarkeeperWant(): string {
+    this.data.residentWants.barkeeper = {
+      wantId: BARKEEPER_WANT_ID,
+      status: "idle",
+    };
+    this.save();
+    return "Barkeeper want cleared";
+  }
+
+  private debugFindWellNearSaloon(
+    saloon: PlacedBuilding,
+  ): { gx: number; gy: number } | null {
+    const { w, h } = this.footprintFor(saloon.buildingId, saloon.rotation);
+    const candidates: Array<{ gx: number; gy: number }> = [
+      { gx: saloon.gx + w, gy: saloon.gy + h - 1 },
+      { gx: saloon.gx - 1, gy: saloon.gy },
+      { gx: saloon.gx + w, gy: saloon.gy },
+      { gx: saloon.gx, gy: saloon.gy + h },
+      { gx: saloon.gx + 1, gy: saloon.gy + h },
+    ];
+    for (const c of candidates) {
+      if (this.canPlace("well", c.gx, c.gy) === null) return c;
+    }
+    return null;
   }
 
   hasBenefit(benefit: BenefitId): boolean {
