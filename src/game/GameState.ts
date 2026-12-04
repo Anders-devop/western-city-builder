@@ -19,6 +19,11 @@ import {
   type Rotation,
 } from "./data/buildings";
 import {
+  isPaintableBuilding,
+  normalizePaintId,
+  type BuildingPaintId,
+} from "./data/buildingPaint";
+import {
   ACTIVE_LURES,
   BARKEEPER_LURE,
   RUST_LURE,
@@ -106,6 +111,11 @@ export interface PlacedBuilding {
    * Tier stays on during an upgrade job — benefits never drop mid-work.
    */
   tier?: BuildingTier;
+  /**
+   * Georama paint stain. Missing / undefined = catalog default color.
+   * Campfire is never painted (rest-pad art).
+   */
+  paintId?: BuildingPaintId;
 }
 
 /** One in-progress citizen build or Tier-2 improve (persists across Town visits). */
@@ -543,7 +553,7 @@ function migrateV1(legacy: LegacySaveV1): SaveData {
   return next;
 }
 
-/** Fill missing rotation / phase / tier on older v2 saves. */
+/** Fill missing rotation / phase / tier / paint on older v2 saves. */
 function normalizePlacements(
   raw: PlacedBuilding[] | undefined,
 ): PlacedBuilding[] {
@@ -554,6 +564,7 @@ function normalizePlacements(
       const phase = normalizePhase(p.phase);
       const constructStage = normalizeConstructStage(p.constructStage);
       const tier = normalizeTier(p.tier);
+      const paintId = normalizePaintId(p.paintId);
       const next: PlacedBuilding = {
         id: p.id,
         buildingId: p.buildingId,
@@ -564,6 +575,7 @@ function normalizePlacements(
       if (phase) next.phase = phase;
       if (constructStage !== undefined) next.constructStage = constructStage;
       if (tier) next.tier = tier;
+      if (paintId && isPaintableBuilding(p.buildingId)) next.paintId = paintId;
       return next;
     });
 }
@@ -2236,6 +2248,40 @@ class GameStateStore {
     if (!placed) return "Building not found.";
     const next = ((placed.rotation + 90) % 360) as Rotation;
     return this.moveBuilding(placementId, placed.gx, placed.gy, next);
+  }
+
+  /**
+   * True when a placement can take Georama paint (finished landmark, not campfire).
+   * Sites / scaffolds wait until the resident finishes.
+   */
+  canPaintBuilding(placed: PlacedBuilding): boolean {
+    if (!isPaintableBuilding(placed.buildingId)) return false;
+    if (this.isConstructionSite(placed)) return false;
+    return (placed.phase ?? "complete") === "complete";
+  }
+
+  /**
+   * Apply or clear a Georama paint stain on a finished building.
+   * `paintId: null` restores the catalog default color.
+   */
+  setBuildingPaint(
+    placementId: number,
+    paintId: BuildingPaintId | null,
+  ): string | null {
+    const placed = this.data.placements.find((p) => p.id === placementId);
+    if (!placed) return "Building not found.";
+    if (!this.canPaintBuilding(placed)) {
+      return "Only finished landmarks take paint.";
+    }
+    if (paintId === null) {
+      delete placed.paintId;
+    } else {
+      const id = normalizePaintId(paintId);
+      if (!id) return "Unknown paint stain.";
+      placed.paintId = id;
+    }
+    this.save();
+    return null;
   }
 
   /** Rotate a placed road in place by +90°. */

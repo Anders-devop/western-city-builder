@@ -6,14 +6,15 @@
  * 1) Pick catalog OR tap a placed piece
  * 2) ROTATE (big button) before place / while editing
  * 3) PLACE new · or MOVE then CONFIRM for relocate
+ * 4) PAINT finished landmarks (Georama stain tray)
  *
  * Why a mini-grid here? Phone portrait can't show the full walkable town and a
  * long recipe list at once — this screen is the "dollhouse editor."
  */
 
 import Phaser from "phaser";
+import { resolveBuildingColors } from "../data/buildingPaint";
 import {
-  BUILDINGS,
   PLACEABLE_LIST,
   ROADS,
   getPlaceable,
@@ -38,6 +39,7 @@ import {
 } from "../data/townGrid";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
+import { PaintPicker } from "../ui/PaintPicker";
 import {
   BOARD_HEADER_H,
   Fonts,
@@ -90,6 +92,7 @@ export class BuildScene extends Phaser.Scene {
   private moveBtn!: Phaser.GameObjects.Text;
   private cancelBtn!: Phaser.GameObjects.Text;
   private hint!: Phaser.GameObjects.Text;
+  private paintPicker!: PaintPicker;
 
   constructor() {
     super("Build");
@@ -132,7 +135,7 @@ export class BuildScene extends Phaser.Scene {
       .text(
         width / 2,
         20,
-        "List under the map · or tap a placed piece to rotate / move",
+        "List under the map · tap a placed piece to rotate / move / paint",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
@@ -214,10 +217,24 @@ export class BuildScene extends Phaser.Scene {
     );
     this.cancelBtn.setVisible(false);
 
-    this.rotateBtn.on("pointerdown", () => this.tryRotate());
-    this.placeBtn.on("pointerdown", () => this.tryConfirm());
-    this.moveBtn.on("pointerdown", () => this.beginRelocate());
-    this.cancelBtn.on("pointerdown", () => this.cancelEdit());
+    this.paintPicker = new PaintPicker(this);
+
+    this.rotateBtn.on("pointerdown", () => {
+      if (this.paintPicker.isOpen()) return;
+      this.tryRotate();
+    });
+    this.placeBtn.on("pointerdown", () => {
+      if (this.paintPicker.isOpen()) return;
+      this.tryConfirm();
+    });
+    this.moveBtn.on("pointerdown", () => {
+      if (this.paintPicker.isOpen()) return;
+      this.beginRelocate();
+    });
+    this.cancelBtn.on("pointerdown", () => {
+      if (this.paintPicker.isOpen()) return;
+      this.cancelEdit();
+    });
 
     // Extra gap so CANCEL (btnY+38) does not cover the first catalog row
     this.drawCatalog(gridBottom + 108);
@@ -273,16 +290,21 @@ export class BuildScene extends Phaser.Scene {
 
     if (this.editing) {
       const def = getPlaceable(this.editing.placeableId);
+      const canPaint = this.editingPaintable();
       this.hint.setText(
         this.relocating
           ? "Relocate · tap map · CONFIRM (free, no mats)"
-          : "Editing placed piece · ROTATE / MOVE / CANCEL",
+          : canPaint
+            ? "Editing · ROTATE / MOVE / PAINT / CANCEL"
+            : "Editing placed piece · ROTATE / MOVE / CANCEL",
       );
       if (!data?.flash) {
         this.status.setText(
           this.relocating
             ? `Moving ${def.name}: tap a new tile, ROTATE, then CONFIRM.`
-            : `${def.name}: ROTATE in place, or MOVE to a new tile (free).`,
+            : canPaint
+              ? `${def.name}: ROTATE, MOVE, or PAINT.`
+              : `${def.name}: ROTATE in place, or MOVE to a new tile (free).`,
         );
       }
     } else if (this.selected) {
@@ -392,7 +414,6 @@ export class BuildScene extends Phaser.Scene {
     }
 
     for (const p of GameState.data.placements) {
-      const def = BUILDINGS[p.buildingId];
       const { w, h } = GameState.footprintFor(p.buildingId, p.rotation);
       const cx = GRID_OX + (p.gx + w / 2) * GRID;
       const cy = GRID_OY + (p.gy + h / 2) * GRID;
@@ -400,20 +421,27 @@ export class BuildScene extends Phaser.Scene {
         this.editing?.kind === "building" && this.editing.id === p.id;
       if (selected && this.relocating) continue;
       const site = GameState.isConstructionSite(p);
+      const colors = resolveBuildingColors(p.buildingId, p.paintId);
+      const bw = w * GRID - 3;
+      const bh = h * GRID - 3;
       // Sites: scaffold silhouette (no permanent name tag)
       this.add
-        .rectangle(
-          cx,
-          cy,
-          w * GRID - 3,
-          h * GRID - 3,
-          def.color,
-          site ? 0.35 : 1,
-        )
+        .rectangle(cx, cy, bw, bh, colors.wall, site ? 0.35 : 1)
         .setStrokeStyle(
           selected ? 3 : 2,
           selected ? 0xffe08a : site ? 0xc4a574 : 0xf0d9b5,
         );
+      if (!site) {
+        const roofH = Math.max(5, Math.round(bh * 0.28));
+        this.add.rectangle(
+          cx,
+          cy - bh / 2 + roofH / 2,
+          bw - 2,
+          roofH,
+          colors.roof,
+          1,
+        );
+      }
       if (site) {
         this.add
           .text(cx, cy, "╳", {
@@ -472,7 +500,12 @@ export class BuildScene extends Phaser.Scene {
       ghostRotation: live.rotation,
       flash: site
         ? `${def.name} site — ROTATE / MOVE / CLEAR.`
-        : `${def.name} selected — ROTATE or MOVE.`,
+        : target.kind === "building" &&
+            GameState.canPaintBuilding(
+              live as (typeof GameState.data.placements)[number],
+            )
+          ? `${def.name} selected — ROTATE / MOVE / PAINT.`
+          : `${def.name} selected — ROTATE or MOVE.`,
     } satisfies BuildResumeData);
   }
 
@@ -643,11 +676,20 @@ export class BuildScene extends Phaser.Scene {
     return !!live && GameState.isConstructionSite(live);
   }
 
+  private editingPaintable(): boolean {
+    if (!this.editing || this.editing.kind !== "building") return false;
+    const live = GameState.data.placements.find(
+      (p) => p.id === this.editing!.id,
+    );
+    return !!live && GameState.canPaintBuilding(live);
+  }
+
   private refreshActionButtons(): void {
     const placing = !!this.selected;
     const editing = !!this.editing && !this.relocating;
     const moving = !!this.editing && this.relocating;
     const siteEdit = editing && this.editingSite();
+    const paintEdit = editing && this.editingPaintable();
 
     this.rotateBtn.setAlpha(placing || editing || moving ? 1 : 0.35);
     this.rotateBtn.setBackgroundColor(
@@ -665,6 +707,13 @@ export class BuildScene extends Phaser.Scene {
       this.placeBtn.setText("CLEAR");
       this.placeBtn.setAlpha(1);
       this.placeBtn.setBackgroundColor("#6b2020");
+      this.moveBtn.setVisible(true).setAlpha(1);
+      this.cancelBtn.setVisible(true).setAlpha(1);
+    } else if (paintEdit) {
+      // Finished landmark: middle button opens Georama paint tray
+      this.placeBtn.setText("PAINT");
+      this.placeBtn.setAlpha(1);
+      this.placeBtn.setBackgroundColor("#5a3a4a");
       this.moveBtn.setVisible(true).setAlpha(1);
       this.cancelBtn.setVisible(true).setAlpha(1);
     } else if (editing) {
@@ -835,7 +884,50 @@ export class BuildScene extends Phaser.Scene {
     this.status.setText("Pick a catalog piece or tap a placed one first.");
   }
 
+  private openPaintForEdit(): void {
+    if (!this.editing || this.editing.kind !== "building") return;
+    const placementId = this.editing.id;
+    const def = getPlaceable(this.editing.placeableId);
+    this.paintPicker.show({
+      placementId,
+      onDone: (result) => {
+        if (result === "cancel") return;
+        const err =
+          result === "reset"
+            ? GameState.setBuildingPaint(placementId, null)
+            : GameState.setBuildingPaint(placementId, result);
+        if (err) {
+          this.status.setColor("#e8a090");
+          this.status.setText(err);
+          return;
+        }
+        this.scene.restart({
+          resumeEdit: this.editing!,
+          relocating: false,
+          ghostGx: this.ghostGx,
+          ghostGy: this.ghostGy,
+          ghostRotation: this.ghostRotation,
+          flash:
+            result === "reset"
+              ? `${def.name}: paint washed off.`
+              : `${def.name}: paint set.`,
+        } satisfies BuildResumeData);
+      },
+    });
+  }
+
   private tryConfirm(): void {
+    // Finished landmark edit tray: middle button is PAINT
+    if (
+      this.editing &&
+      !this.relocating &&
+      !this.selected &&
+      this.editingPaintable()
+    ) {
+      this.openPaintForEdit();
+      return;
+    }
+
     if (this.editing && this.relocating) {
       const err =
         this.editing.kind === "building"
@@ -896,7 +988,9 @@ export class BuildScene extends Phaser.Scene {
       this.status.setColor("#e8a090");
       this.status.setText(
         this.editing
-          ? "Tap MOVE to relocate, or ROTATE in place."
+          ? this.editingPaintable()
+            ? "Tap PAINT, MOVE, or ROTATE."
+            : "Tap MOVE to relocate, or ROTATE in place."
           : "Pick a building or road from the list under the map.",
       );
       return;
