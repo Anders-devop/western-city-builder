@@ -22,6 +22,7 @@ import {
   type PlaceableId,
   type Rotation,
 } from "../data/buildings";
+import { BLUEPRINT_SCRAP_LIST } from "../data/blueprintScraps";
 import { isLureSiteBuilding } from "../data/lureRecipes";
 import {
   MATERIALS,
@@ -570,14 +571,15 @@ export class BuildScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: !locked });
 
       const fp = `${b.footprint.w}×${b.footprint.h}`;
+      // Canyon scrap tip wins over "after fire" so Cave→Georama teaches clearly
       const title = already
         ? siteRow
           ? `${b.name} site ✓`
           : `${b.name} ✓`
-        : needsFireFirst
-          ? `${b.name} · after fire`
-          : needsScrap
-            ? `${b.name} · canyon scrap`
+        : needsScrap
+          ? `${b.name} · canyon scrap`
+          : needsFireFirst
+            ? `${b.name} · after fire`
             : siteRow
               ? `${b.name} site ${fp}`
               : `${b.name} ${fp}`;
@@ -588,12 +590,12 @@ export class BuildScene extends Phaser.Scene {
         color: locked ? "#888" : "#f0d9b5",
       });
       const nextScrap = GameState.nextBlueprintGoal();
-      const tip = needsFireFirst
-        ? "Build the campfire first"
-        : needsScrap
-          ? nextScrap
-            ? `Floor ${nextScrap.floor} scrap unlocks`
-            : "Need a Canyon scrap"
+      const tip = needsScrap
+        ? nextScrap
+          ? `Floor ${nextScrap.floor} scrap unlocks`
+          : "Need a Canyon scrap"
+        : needsFireFirst
+          ? "Build the campfire first"
           : siteRow
             ? "Frame only — neighbor finishes"
             : b.kind === "road"
@@ -627,21 +629,23 @@ export class BuildScene extends Phaser.Scene {
             flash,
           } satisfies BuildResumeData);
         });
-      } else if (needsFireFirst) {
-        bg.on("pointerdown", () => {
-          this.status.setColor("#f0c060");
-          this.status.setText(
-            "Mae wants a campfire first — forage, then plant the fire.",
-          );
-        });
       } else if (needsScrap) {
         bg.on("pointerdown", () => {
-          const scrap = GameState.nextBlueprintGoal();
+          const scrap = BLUEPRINT_SCRAP_LIST.find((s) =>
+            (s.catalogBuildings as readonly string[]).includes(b.id),
+          );
           this.status.setColor("#f0c060");
           this.status.setText(
             scrap
               ? `${b.name} waits on ${scrap.title} — clear Cave Floor ${scrap.floor}.`
               : `${b.name} needs a Canyon blueprint scrap.`,
+          );
+        });
+      } else if (needsFireFirst) {
+        bg.on("pointerdown", () => {
+          this.status.setColor("#f0c060");
+          this.status.setText(
+            "Mae wants a campfire first — forage, then plant the fire.",
           );
         });
       }
