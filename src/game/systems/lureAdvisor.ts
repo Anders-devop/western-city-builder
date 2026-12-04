@@ -16,6 +16,7 @@ import {
   type BuildPhase,
   type PlacedBuilding,
 } from "../GameState";
+import { PAD_HARD_BLOCK_HINT, PAD_NEEDED_HINT } from "./caravanArrival";
 
 export interface LureChecklistRow {
   key: string;
@@ -101,12 +102,19 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
     .join(", ");
 
   const bName = BUILDINGS[recipe.builds].name;
+  const arriving =
+    !!site &&
+    !!GameState.activeArrival() &&
+    GameState.activeArrival()!.placementId === site.id;
+  const hasPad = GameState.hasCaravanPad();
   const siteLabel =
     phase === "complete"
       ? `${bName} finished`
       : phase === "constructing"
         ? `${bName} going up…`
-        : `${bName} site planted`;
+        : arriving
+          ? `${bName} — caravan rolling in`
+          : `${bName} site planted`;
 
   const rows: LureChecklistRow[] = [
     {
@@ -127,12 +135,18 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
       met: matsMet,
       detail: matDetail,
     },
+    {
+      key: "pad",
+      label: "Caravan Pad",
+      met: hasPad,
+    },
   ];
 
   const ready =
     !settled &&
     !!site &&
     phase === "site" &&
+    !arriving &&
     buildingRows.every((r) => r.met) &&
     popMet &&
     matsMet;
@@ -143,13 +157,20 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
       : `They're settled in — the ${bName}'s open for business.`
     : phase === "constructing"
       ? `They're raising the ${bName} now — hang around and watch.`
-      : pickStillShort(recipe, {
-          hasSite: hasSite && phase !== "complete",
-          buildingRows,
-          popMet,
-          matsMet,
-          inv,
-        });
+      : arriving
+        ? `Caravan's rolling in for the ${bName} — watch the pad.`
+        : ready && !hasPad
+          ? GameState.lureConstructHardBlocked()
+            ? PAD_HARD_BLOCK_HINT
+            : PAD_NEEDED_HINT
+          : pickStillShort(recipe, {
+              hasSite: hasSite && phase !== "complete",
+              buildingRows,
+              popMet,
+              matsMet,
+              inv,
+              hasPad,
+            });
   return { recipe, rows, ready, settled, stillShort, site };
 }
 
@@ -161,6 +182,7 @@ function pickStillShort(
     popMet: boolean;
     matsMet: boolean;
     inv: Inventory;
+    hasPad: boolean;
   },
 ): string {
   const bName = BUILDINGS[recipe.builds].name;
@@ -179,6 +201,11 @@ function pickStillShort(
     return short
       ? `Site's up — still short ${short} for the finish.`
       : "Park more mats in the pack — they'll use it to finish.";
+  }
+  if (!state.hasPad) {
+    return GameState.lureConstructHardBlocked()
+      ? PAD_HARD_BLOCK_HINT
+      : PAD_NEEDED_HINT;
   }
   return "They're on the way — watch that site.";
 }

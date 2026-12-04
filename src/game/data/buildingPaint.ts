@@ -76,7 +76,7 @@ export function resolveBuildingColors(
   return { wall, roof: companionRoof(wall) };
 }
 
-/** Campfire is a rest pad silhouette — not a paintable landmark. */
+/** Campfire / Caravan Pad are ground props — not paintable landmarks. */
 export function isPaintableBuilding(buildingId: BuildingId): boolean {
-  return buildingId !== "campfire";
+  return buildingId !== "campfire" && buildingId !== "caravan_pad";
 }
