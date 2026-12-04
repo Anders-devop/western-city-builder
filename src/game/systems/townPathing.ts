@@ -117,8 +117,11 @@ export function findTownPath(
   }
 
   const key = (gx: number, gy: number) => gy * MAP_W + gx;
-  const dist = new Int32Array(MAP_W * MAP_H).fill(Number.MAX_SAFE_INTEGER);
-  const came = new Int32Array(MAP_W * MAP_H).fill(-1);
+  // Plain number[] — Int32Array + Number.MAX_SAFE_INTEGER overflows to -1
+  // and BFS never expands (nc < dist never true).
+  const INF = 1e9;
+  const dist = Array.from({ length: MAP_W * MAP_H }, () => INF);
+  const came = Array.from({ length: MAP_W * MAP_H }, () => -1);
   const heap: Array<{ gx: number; gy: number; c: number }> = [];
 
   const push = (gx: number, gy: number, c: number) => {
@@ -165,7 +168,7 @@ export function findTownPath(
   }
 
   const goalKey = key(goal.gx, goal.gy);
-  if (dist[goalKey] === Number.MAX_SAFE_INTEGER) return null;
+  if (dist[goalKey]! >= INF) return null;
 
   const path: PathTile[] = [];
   let cursor = goalKey;
