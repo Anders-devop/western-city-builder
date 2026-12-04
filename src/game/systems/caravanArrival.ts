@@ -271,16 +271,9 @@ export function planArrivalPath(
     start,
     goal,
   );
-  if (!path || path.length === 0) {
-    // Fallback: direct start→goal if both walkable
-    if (
-      !grid.blocked[start.gy]?.[start.gx] &&
-      !grid.blocked[goal.gy]?.[goal.gx]
-    ) {
-      return { entrySide, path: [start, goal] };
-    }
-    return null;
-  }
+  // No start→goal shortcut: polyline lerp would clip through buildings.
+  // beginLureArrival surfaces “No clear path…” when this returns null.
+  if (!path || path.length === 0) return null;
   return { entrySide, path };
 }
 
