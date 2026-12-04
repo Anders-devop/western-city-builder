@@ -664,9 +664,9 @@ class GameStateStore {
 
   /**
    * Phone / Try Live helper (?interiors=1): free-place Campfire + Mae's hut +
-   * Saloon + Workshop + Trading Post + Stash if missing, so enter/exit can be
-   * tested without a full Build-yard loop. Does not touch materials, roads, or
-   * dungeon progress.
+   * Saloon + Workshop + Trading Post + Stash + Homestead if missing, so
+   * enter/exit (and bed Rest) can be tested without a full Build-yard loop.
+   * Does not touch materials, roads, or dungeon progress.
    */
   seedEnterableBuildings(): void {
     const spots: Array<{
@@ -723,6 +723,15 @@ class GameStateStore {
           { gx: 7, gy: 5 },
         ],
       },
+      {
+        buildingId: "homestead",
+        candidates: [
+          { gx: 1, gy: 6 },
+          { gx: 1, gy: 7 },
+          { gx: 2, gy: 7 },
+          { gx: 7, gy: 2 },
+        ],
+      },
     ];
     let changed = false;
     for (const spot of spots) {
@@ -767,6 +776,86 @@ class GameStateStore {
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
       this.save();
     }
+  }
+
+  /**
+   * Try Live (?homestead=1): Campfire + finished Homestead + spawn by the door.
+   * Jump straight into bed Rest without a Build-yard loop.
+   */
+  seedHomesteadRest(): { spawnX: number; spawnY: number } {
+    // Campfire first so canPlace gate is happy for Homestead
+    const fireSpots = [
+      { gx: 5, gy: 5 },
+      { gx: 4, gy: 5 },
+      { gx: 6, gy: 5 },
+    ];
+    if (!this.ownedBuildings().includes("campfire")) {
+      const open = fireSpots.find(
+        (c) =>
+          inBounds(c.gx, c.gy) &&
+          !isBorder(c.gx, c.gy) &&
+          !isReservedTownProp(c.gx, c.gy) &&
+          !this.buildingAt(c.gx, c.gy),
+      );
+      if (open) {
+        this.data.placements.push({
+          id: this.data.nextPlacementId++,
+          buildingId: "campfire",
+          gx: open.gx,
+          gy: open.gy,
+          rotation: 0,
+          phase: "complete",
+        });
+      }
+    }
+
+    const homeSpots = [
+      { gx: 1, gy: 6 },
+      { gx: 1, gy: 7 },
+      { gx: 2, gy: 7 },
+      { gx: 7, gy: 2 },
+      { gx: 3, gy: 6 },
+    ];
+    let home = this.data.placements.find((p) => p.buildingId === "homestead");
+    if (!home) {
+      const open = homeSpots.find(
+        (c) => this.canPlace("homestead", c.gx, c.gy) === null,
+      );
+      if (open) {
+        home = {
+          id: this.data.nextPlacementId++,
+          buildingId: "homestead",
+          gx: open.gx,
+          gy: open.gy,
+          rotation: 0,
+          phase: "complete",
+        };
+        this.data.placements.push(home);
+      }
+    }
+
+    this.recomputeMaxHp();
+    this.data.hp = Math.min(this.data.hp, this.data.maxHp);
+    this.save();
+
+    const hx = home?.gx ?? 1;
+    const hy = home?.gy ?? 6;
+    const { w, h } = this.footprintFor("homestead", home?.rotation ?? 0);
+    // Prefer south door face; fall back west if that tile is fence / portal
+    let sgx = hx + Math.min(1, w - 1);
+    let sgy = hy + h;
+    if (
+      !inBounds(sgx, sgy) ||
+      isBorder(sgx, sgy) ||
+      isReservedTownProp(sgx, sgy)
+    ) {
+      sgx = Math.max(1, hx - 1);
+      sgy = hy + Math.floor(h / 2);
+    }
+    return {
+      spawnX: (sgx + 0.5) * TILE,
+      spawnY: (sgy + 0.5) * TILE,
+    };
   }
 
   /**
@@ -1018,13 +1107,14 @@ class GameStateStore {
     return effectiveRecipe(def, steps > 0, steps || 1);
   }
 
-  /** Inventory soft cap — stash + Mae's hut + settled dwellings add room */
+  /** Inventory soft cap — stash + Mae's hut + dwellings + homestead add room */
   inventoryCap(): number {
     const base = 40;
     const bonus = this.hasBenefit("stashBonus") ? 20 : 0;
     const hut = this.hasBenefit("foremanHome") ? 5 : 0;
     const cabin = this.hasBenefit("dwellingHome") ? 3 : 0;
-    return base + bonus + hut + cabin;
+    const home = this.hasBenefit("playerHome") ? 4 : 0;
+    return base + bonus + hut + cabin + home;
   }
 
   totalItems(): number {
@@ -1093,26 +1183,54 @@ class GameStateStore {
     return this.completedBuildings().includes("campfire");
   }
 
+  /** True once the player's Homestead is finished (indoor bed Rest). */
+  hasHomestead(): boolean {
+    return this.completedBuildings().includes("homestead");
+  }
+
   /** Placement of the unique campfire, if built. */
   campfirePlacement(): PlacedBuilding | null {
     return this.data.placements.find((p) => p.buildingId === "campfire") ?? null;
   }
 
   /**
-   * Full heal at a placed campfire (paired with sleepUntilPeriod in Town).
-   * Max HP + clear any status label. No-op (returns null) until the fire exists.
+   * Full heal used by campfire Rest and Homestead bed Rest.
+   * Max HP + clear any status label.
    */
-  restAtCampfire(): {
+  fullRestHeal(): {
     healedTo: number;
     clearedStatus: string | null;
-  } | null {
-    if (!this.hasCampfire()) return null;
+  } {
     this.recomputeMaxHp();
     const clearedStatus = this.data.status;
     this.data.hp = this.data.maxHp;
     this.data.status = null;
     this.save();
     return { healedTo: this.data.hp, clearedStatus };
+  }
+
+  /**
+   * Full heal at a placed campfire (paired with sleepUntilPeriod in Town).
+   * No-op (returns null) until the fire exists.
+   */
+  restAtCampfire(): {
+    healedTo: number;
+    clearedStatus: string | null;
+  } | null {
+    if (!this.hasCampfire()) return null;
+    return this.fullRestHeal();
+  }
+
+  /**
+   * Full heal at the Homestead bed (paired with sleepUntilPeriod in Interior).
+   * No-op until Homestead is built. Campfire stays the first Mae rest ask outdoors.
+   */
+  restAtHomestead(): {
+    healedTo: number;
+    clearedStatus: string | null;
+  } | null {
+    if (!this.hasHomestead()) return null;
+    return this.fullRestHeal();
   }
 
   /** Debug / future combat: set a status label the campfire can clear. */

@@ -15,7 +15,8 @@ export type BuildingId =
   | "watchtower"
   | "trading_post"
   | "maes_hut"
-  | "rusts_cabin";
+  | "rusts_cabin"
+  | "homestead";
 
 export type RoadId = "road_straight" | "road_corner";
 
@@ -56,7 +57,8 @@ export type BenefitId =
   | "dungeonHint"
   | "tradeDiscount"
   | "foremanHome"
-  | "dwellingHome";
+  | "dwellingHome"
+  | "playerHome";
 
 export interface Footprint {
   w: number;
@@ -210,6 +212,23 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "dwellingHome",
     benefitText: "+3 pack capacity (spare cot crates)",
     description: "A porch and a cot — the Regular's home, not the Saloon.",
+    unique: true,
+  },
+  /**
+   * Player's own roof — Mae Build (player finishes), not a Lure C resident job.
+   * Campfire stays the first rest ask; homestead bed is the indoor sleep pad.
+   */
+  homestead: {
+    id: "homestead",
+    kind: "building",
+    name: "Homestead",
+    color: 0x7a5530,
+    footprint: { w: 2, h: 2 },
+    // After Campfire+Stash — Forest-fundable, no ore gate
+    recipe: { wood: 8, scrap: 2, hide: 2 },
+    benefit: "playerHome",
+    benefitText: "Bed: sleep until Day / Evening / Night · +4 pack",
+    description: "Your own roof in Dustwell — a bed to rest when the trail's done.",
     unique: true,
   },
 };

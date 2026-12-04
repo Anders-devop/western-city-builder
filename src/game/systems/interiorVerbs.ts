@@ -12,12 +12,12 @@ import {
   type TownPeriod,
 } from "./townTime";
 
-/** Soft heal at the Saloon bar — campfire remains the full rest. */
+/** Soft heal at the Saloon bar — campfire / Homestead bed remain full Rest. */
 export const SALOON_SIP_HEAL = 10;
 /** A2 Tier-2 Saloon — stronger sip, still not a full rest. */
 export const SALOON_SIP_HEAL_T2 = 15;
 
-export type InteriorVerb = "browse" | "desk" | "sip";
+export type InteriorVerb = "browse" | "desk" | "sip" | "rest";
 
 /** Stamp so sip resets each Day / Evening / Night beat (incl. sleep / DEBUG). */
 export function currentSipStamp(nowMs = Date.now()): string {
