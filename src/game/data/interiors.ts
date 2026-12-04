@@ -30,7 +30,7 @@ export interface InteriorDef {
   props: InteriorProp[];
 }
 
-/** Enterable set: Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust/Cal cabins, Homestead. */
+/** Enterable set: Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust/Cal/Vera cabins, Homestead. */
 export type EnterableBuildingId =
   | "maes_hut"
   | "saloon"
@@ -39,6 +39,7 @@ export type EnterableBuildingId =
   | "stash"
   | "rusts_cabin"
   | "cals_cabin"
+  | "veras_cabin"
   | "homestead";
 
 export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
@@ -49,6 +50,7 @@ export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "stash",
   "rusts_cabin",
   "cals_cabin",
+  "veras_cabin",
   "homestead",
 ];
 
@@ -134,6 +136,16 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     props: [
       { gx: 2, gy: 4, label: "Cot", color: 0x3a3020 },
       { gx: 6, gy: 5, label: "Stool", color: 0x5a4830 },
+    ],
+  },
+  veras_cabin: {
+    buildingId: "veras_cabin",
+    title: "Vera's Cabin",
+    blurb: "A tidy cot, a window sill, and canyon dust swept neat.",
+    floorColor: 0x485040,
+    props: [
+      { gx: 2, gy: 4, label: "Cot", color: 0x3a4030 },
+      { gx: 6, gy: 5, label: "Sill", color: 0x6a6850 },
     ],
   },
   homestead: {

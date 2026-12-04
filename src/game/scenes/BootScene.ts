@@ -183,11 +183,17 @@ export class BootScene extends Phaser.Scene {
     const startCal = params.get("cal") === "1";
     // ?calwant=1 — Cal soft multi-want: settled + idle want, Day porch
     const startCalWant = params.get("calwant") === "1";
+    // ?vera=1 — third Regular: Saloon + Rust + Cal + Vera; Eve pin at Vera cabin
+    const startVera = params.get("vera") === "1";
     let calSpawn: { spawnX: number; spawnY: number } | null = null;
     let calWantSpawn: { spawnX: number; spawnY: number } | null = null;
+    let veraSpawn: { spawnX: number; spawnY: number } | null = null;
     if (startCalWant) {
       calWantSpawn = GameState.seedCalWantPlaytest();
       setTownPeriodOverride("day");
+    } else if (startVera) {
+      veraSpawn = GameState.seedVeraPlaytest();
+      setTownPeriodOverride("evening");
     } else if (startCal) {
       calSpawn = GameState.seedCalPlaytest();
       setTownPeriodOverride("evening");
@@ -280,6 +286,14 @@ export class BootScene extends Phaser.Scene {
         this.scene.start("Town", {
           spawnX: calWantSpawn.spawnX,
           spawnY: calWantSpawn.spawnY,
+          skipHeal: true,
+        });
+        return;
+      }
+      if (startVera && veraSpawn) {
+        this.scene.start("Town", {
+          spawnX: veraSpawn.spawnX,
+          spawnY: veraSpawn.spawnY,
           skipHeal: true,
         });
         return;
@@ -921,6 +935,35 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(11, 29, 4, 3);
       g.fillRect(17, 29, 4, 3);
       g.generateTexture("npc-cal", 32, 32);
+      g.destroy();
+    }
+
+    // Third Regular Vera — flat crown + sage bandana + ponytail (≠ Rust / Cal)
+    if (!this.textures.exists("npc-vera")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Flat crown (no wide brim)
+      g.fillStyle(0x3a4030, 1);
+      g.fillRoundedRect(11, 2, 10, 8, 2);
+      // Sage bandana
+      g.fillStyle(0x6a9070, 1);
+      g.fillRect(10, 9, 12, 3);
+      // Head
+      g.fillStyle(0xc4a080, 1);
+      g.fillCircle(16, 14, 5);
+      // Ponytail
+      g.fillStyle(0x3a2a1a, 1);
+      g.fillEllipse(22, 14, 6, 8);
+      // Coat (cooler sage-brown)
+      g.fillStyle(0x4a5440, 1);
+      g.fillRoundedRect(9, 18, 14, 12, 2);
+      // Shirt peek
+      g.fillStyle(0x8a9078, 1);
+      g.fillRect(14, 19, 4, 7);
+      // Legs
+      g.fillStyle(0x2a2418, 1);
+      g.fillRect(11, 29, 4, 3);
+      g.fillRect(17, 29, 4, 3);
+      g.generateTexture("npc-vera", 32, 32);
       g.destroy();
     }
 

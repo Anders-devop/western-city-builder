@@ -4,6 +4,7 @@
  * Homestead bed: same Rest picker as campfire (sleep until period + full heal).
  * Mae's hut: evenings/nights she is here (talk / Build); daytime desk still works.
  * Saloon: passers-by until Regulars have homes; Rust + Cal at bar Eve when settled.
+ * Vera: home hangout in her cabin Eve+Night (not Saloon / fire).
  * Barkeeper (settled, Eve/Night): Board trade — buy food/drinks for soft mats.
  * Sip at the bar prop stays a separate free soft heal.
  * Workshop: smith at the anvil Eve/Night when settled — WES-99 Craft Board (Cave mats → buffs).
@@ -32,7 +33,9 @@ import {
   RUST_LURE,
   SMITH_LURE,
   TRADER_LURE,
+  VERA_LURE,
 } from "../data/lureRecipes";
+import { veraRoutineIndoors } from "../systems/npcRoutines";
 import {
   isUpgradeRecipeId,
   upgradeById,
@@ -65,6 +68,7 @@ import { SmithBoard } from "../ui/SmithBoard";
 import { NpcDialogue } from "../ui/NpcDialogue";
 import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
+import { VeraDialogue } from "../ui/VeraDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
 import {
   TEMP_BUILDING_LABEL,
@@ -105,6 +109,7 @@ export class InteriorScene extends Phaser.Scene {
   private dialogue!: NpcDialogue;
   private rustDialogue!: RustDialogue;
   private calDialogue!: CalDialogue;
+  private veraDialogue!: VeraDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
   private smithBoard!: SmithBoard;
@@ -128,6 +133,8 @@ export class InteriorScene extends Phaser.Scene {
   private rustPresent = false;
   private calSprite: Phaser.GameObjects.Image | null = null;
   private calPresent = false;
+  private veraSprite: Phaser.GameObjects.Image | null = null;
+  private veraPresent = false;
   private passerSprites: Phaser.GameObjects.Image[] = [];
   /** Temp clarity name floats (Anders) — sync in update. */
   private tempNameFollowers: TempNameFollow[] = [];
@@ -164,6 +171,8 @@ export class InteriorScene extends Phaser.Scene {
     this.rustPresent = false;
     this.calSprite = null;
     this.calPresent = false;
+    this.veraSprite = null;
+    this.veraPresent = false;
     this.passerSprites = [];
     this.tempNameFollowers = [];
     this.verbProps = [];
@@ -367,12 +376,39 @@ export class InteriorScene extends Phaser.Scene {
       });
     }
 
+    // Third Regular Vera: Eve+Night home hangout (cabin), not Saloon / fire
+    const veraHome = GameState.isVeraSettled();
+    this.veraPresent =
+      this.buildingId === "veras_cabin" &&
+      veraHome &&
+      !GameState.isSpecialistBusyOnJob(VERA_LURE.id) &&
+      veraRoutineIndoors(true);
+    if (this.veraPresent) {
+      // Near the cot — home-bed hangout read (sleep pose = bed-sleep PR)
+      const vx = ox + 2.5 * TILE + TILE / 2;
+      const vy = 5.2 * TILE + TILE / 2;
+      this.veraSprite = this.add
+        .image(vx, vy, "npc-vera")
+        .setDisplaySize(40, 44)
+        .setTint(0x889868)
+        .setDepth(8)
+        .setAlpha(0);
+      this.attachTempFollowLabel(this.veraSprite, "Vera");
+      this.tweens.add({
+        targets: this.veraSprite,
+        alpha: 1,
+        duration: 450,
+        ease: "Sine.easeOut",
+      });
+    }
+
     // Passers-by: Saloon Eve/Night while no Regular home (and rare after)
     if (this.buildingId === "saloon") {
       this.spawnPassersBy(ox);
     }
 
-    // Cabin interiors: Eve/Night Regulars are at Saloon — rooms stay empty
+    // Rust/Cal cabin interiors: Eve/Night Regulars are at Saloon — rooms stay empty
+    // Vera cabin: she is present Eve+Night (home hangout above)
 
     this.player = new Player(
       this,
@@ -391,6 +427,7 @@ export class InteriorScene extends Phaser.Scene {
     this.dialogue = new NpcDialogue(this);
     this.rustDialogue = new RustDialogue(this);
     this.calDialogue = new CalDialogue(this);
+    this.veraDialogue = new VeraDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
     this.smithBoard = new SmithBoard(this);
@@ -426,6 +463,8 @@ export class InteriorScene extends Phaser.Scene {
         this.hud.flash(`Rust at the bar · ${townPeriodLabel()}`);
       } else if (this.calPresent) {
         this.hud.flash(`Cal at the bar · ${townPeriodLabel()}`);
+      } else if (this.veraPresent) {
+        this.hud.flash(`Vera is home · ${townPeriodLabel()}`);
       } else if (this.barkeeperPresent) {
         this.hud.flash(`Barkeeper's behind the bar · ${townPeriodLabel()}`);
       } else if (this.smithPresent) {
@@ -480,6 +519,12 @@ export class InteriorScene extends Phaser.Scene {
             ? "Cal is at the Saloon — evening gossip."
             : "Cal is out for air.",
         );
+      } else if (
+        this.buildingId === "veras_cabin" &&
+        GameState.isVeraSettled() &&
+        !this.veraPresent
+      ) {
+        this.hud.flash("Vera is out for air.");
       } else if (this.buildingId === "homestead") {
         this.hud.flash("Your roof — A at the bed to Rest");
       } else if (this.passerSprites.length > 0) {
@@ -500,15 +545,16 @@ export class InteriorScene extends Phaser.Scene {
 
     const rustHome = GameState.isRustSettled();
     const calHome = GameState.isCalSettled();
+    const veraHome = GameState.isVeraSettled();
     let count = 0;
-    if (!rustHome && !calHome) {
+    if (!rustHome && !calHome && !veraHome) {
       count = 1 + (Math.random() < 0.55 ? 1 : 0);
-    } else if (rustHome && !calHome) {
-      // Soft WES-100: passers still OK while Cal lacks a roof
-      count = Math.random() < 0.45 ? 1 : 0;
+    } else if ((rustHome || calHome) && !veraHome) {
+      // Soft: passers still OK while Vera lacks a roof
+      count = Math.random() < 0.4 ? 1 : 0;
     } else {
-      // Both Regulars home — rare ambient stranger
-      count = Math.random() < 0.28 ? 1 : 0;
+      // Three Regulars home — rare ambient stranger
+      count = Math.random() < 0.22 ? 1 : 0;
     }
     if (count <= 0) return;
 
@@ -676,6 +722,17 @@ export class InteriorScene extends Phaser.Scene {
     return d < 56;
   }
 
+  private isNearVera(): boolean {
+    if (!this.veraPresent || !this.veraSprite) return false;
+    const d = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.veraSprite.x,
+      this.veraSprite.y,
+    );
+    return d < 56;
+  }
+
   update(): void {
     this.refreshPeriodWash();
     syncTempNameFollowers(this.tempNameFollowers);
@@ -684,6 +741,7 @@ export class InteriorScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.calDialogue.isOpen() ||
+      this.veraDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.smithBoard.isOpen() ||
@@ -736,6 +794,16 @@ export class InteriorScene extends Phaser.Scene {
       if (this.controls.consumeAction()) {
         this.prompt.hide();
         this.calDialogue.show(() => {
+          /* close only — never Build */
+        });
+      }
+      return;
+    }
+    if (this.isNearVera() && this.veraSprite) {
+      this.prompt.showAt(this.veraSprite.x, this.veraSprite.y, -42);
+      if (this.controls.consumeAction()) {
+        this.prompt.hide();
+        this.veraDialogue.show(() => {
           /* close only — never Build */
         });
       }
@@ -918,6 +986,7 @@ export class InteriorScene extends Phaser.Scene {
       this.dialogue.isOpen() ||
       this.rustDialogue.isOpen() ||
       this.calDialogue.isOpen() ||
+      this.veraDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.smithBoard.isOpen()
@@ -1003,6 +1072,7 @@ export class InteriorScene extends Phaser.Scene {
           this.dialogue.destroy();
           this.rustDialogue.destroy();
           this.calDialogue.destroy();
+          this.veraDialogue.destroy();
           this.barkeeperBoard.destroy();
           this.traderBoard.destroy();
           this.smithBoard.destroy();
@@ -1038,6 +1108,7 @@ export class InteriorScene extends Phaser.Scene {
     this.dialogue.destroy();
     this.rustDialogue.destroy();
     this.calDialogue.destroy();
+    this.veraDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
     this.smithBoard.destroy();

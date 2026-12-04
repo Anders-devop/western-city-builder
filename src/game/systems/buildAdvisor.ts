@@ -60,7 +60,8 @@ export function buildAdvice(): BuildAdvice {
     ? "Sleep at your campfire or your Homestead bed to heal and wake in Day, Evening, or Night."
     : "Sleep at your campfire to heal and wake in Day, Evening, or Night.";
   const roofTip =
-    completed.has("rusts_cabin") && !completed.has("cals_cabin")
+    (completed.has("rusts_cabin") && !completed.has("cals_cabin")) ||
+    (completed.has("cals_cabin") && !completed.has("veras_cabin"))
       ? " Another roof means another neighbor."
       : "";
   const howToPlay = hasFire

@@ -22,6 +22,7 @@ export const TEMP_BUILDING_LABEL: Record<BuildingId, string> = {
   maes_hut: "Mae Hut",
   rusts_cabin: "Rust Cabin",
   cals_cabin: "Cal Cabin",
+  veras_cabin: "Vera Cabin",
   homestead: "Homestead",
 };
 

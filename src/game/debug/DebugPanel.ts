@@ -447,6 +447,9 @@ class DebugPanel {
     // WES-100 second Regular
     addBtn("Cal: settle", 0x5a4030, () => this.forceCal());
     addBtn("Cal: clear", 0x4a3428, () => this.clearCal());
+    // Third Regular Vera
+    addBtn("Vera: settle", 0x4a5040, () => this.forceVera());
+    addBtn("Vera: clear", 0x3a4030, () => this.clearVera());
     // D6 Wanted board — pin ore haul + seed canyon mats
     addBtn("Wanted: ready", 0x5a3a28, () => this.seedWanted());
     // Immigrant wants v1 — barkeeper Well layout + porch lantern
@@ -589,6 +592,20 @@ class DebugPanel {
 
   private clearCal(): void {
     const msg = GameState.debugClearCal();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private forceVera(): void {
+    const msg = GameState.debugForceVeraSettle();
+    this.flash(msg);
+    this.closePanel();
+    this.restartAfterLure(msg);
+  }
+
+  private clearVera(): void {
+    const msg = GameState.debugClearVera();
     this.flash(msg);
     this.closePanel();
     this.restartAfterLure(msg);
