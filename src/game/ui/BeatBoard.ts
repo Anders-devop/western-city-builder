@@ -242,6 +242,13 @@ export function playWorldBeatBurst(
     .circle(x, y, 10, color, 0)
     .setStrokeStyle(3, color, 0.95)
     .setDepth(40);
+  const flash = scene.add.circle(x, y, 18, color, 0.45).setDepth(39);
+  // Stay on the world cam — UI cam would show an unzoomed twin (same dual-cam bug as NPCs)
+  const ui = scene.cameras.getCamera("ui");
+  if (ui) {
+    ring.cameraFilter |= ui.id;
+    flash.cameraFilter |= ui.id;
+  }
   scene.tweens.add({
     targets: ring,
     scale: 4.2,
@@ -250,7 +257,6 @@ export function playWorldBeatBurst(
     ease: "Cubic.easeOut",
     onComplete: () => ring.destroy(),
   });
-  const flash = scene.add.circle(x, y, 18, color, 0.45).setDepth(39);
   scene.tweens.add({
     targets: flash,
     alpha: 0,
