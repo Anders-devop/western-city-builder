@@ -13,6 +13,9 @@ import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { GameState } from "../GameState";
 import {
+  caravanPolicyLabel,
+} from "../systems/caravanArrival";
+import {
   getTownPeriod,
   setTownPeriodOverride,
   townPeriodLabel,
@@ -343,6 +346,14 @@ class DebugPanel {
 
     addBtn("Reset first-run flags", 0x4a3a50, () => this.resetTutorial());
 
+    // Caravan A/B — Anders phone test (persists in save)
+    const policy = GameState.getCaravanPolicy();
+    addBtn(
+      `Caravan: ${caravanPolicyLabel(policy)}`,
+      0x4a3a28,
+      () => this.toggleCaravanPolicy(),
+    );
+
     // Lure C Try Live cheats
     addBtn("Lure: force ready", 0x5a3a18, () => this.forceLure());
     addBtn("Workshop: force ready", 0x5a4820, () => this.forceWorkshop());
@@ -373,6 +384,14 @@ class DebugPanel {
     // Bottom pad so the last button isn't flush against the clip edge
     contentH = rowY + 12 - scrollTop;
     applyScroll(0);
+  }
+
+  private toggleCaravanPolicy(): void {
+    const msg = GameState.toggleCaravanPolicy();
+    this.flash(msg);
+    this.closePanel();
+    // Rebuild so pad unlock / hard-block catalog refresh immediately
+    this.restartAfterLure(msg);
   }
 
   private seedWanted(): void {

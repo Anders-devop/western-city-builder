@@ -16,11 +16,13 @@ import {
   type Inventory,
 } from "../data/materials";
 import { GameState } from "../GameState";
+import { PAD_HARD_BLOCK_HINT, PAD_NEEDED_HINT } from "./caravanArrival";
 import { evaluateLure, openSiteStatuses } from "./lureAdvisor";
 
-/** Prefer these early rebuilds — campfire is always first; homestead after stash. */
+/** Prefer these early rebuilds — campfire is always first; pad after fire. */
 const STARTER_ORDER: BuildingId[] = [
   "campfire",
+  "caravan_pad",
   "stash",
   "homestead",
   "well",
@@ -61,14 +63,18 @@ export function buildAdvice(): BuildAdvice {
     ? `Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in. ${sleepTip}`
     : "Drag to walk. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Sleep only at a built campfire.";
 
-  const missing = STARTER_ORDER.filter(
-    (id) => !owned.has(id) && GameState.isCatalogBuildingUnlocked(id),
-  );
+  const missing = STARTER_ORDER.filter((id) => {
+    if (owned.has(id)) return false;
+    if (id === "caravan_pad") return GameState.isCaravanPadUnlocked();
+    return GameState.isCatalogBuildingUnlocked(id);
+  });
   for (const def of BUILDING_LIST) {
     if (
       !owned.has(def.id) &&
       !missing.includes(def.id) &&
-      GameState.isCatalogBuildingUnlocked(def.id)
+      (def.id === "caravan_pad"
+        ? GameState.isCaravanPadUnlocked()
+        : GameState.isCatalogBuildingUnlocked(def.id))
     ) {
       missing.push(def.id);
     }
@@ -85,8 +91,27 @@ export function buildAdvice(): BuildAdvice {
   const plantedSite = openSites.find(
     (s) => s.site && GameState.buildingPhaseOf(s.site) === "site",
   );
+  const arriving = GameState.activeArrival();
+  const readyNeedsPad = openSites.find(
+    (s) => s.ready && !GameState.hasCaravanPad(),
+  );
 
-  if (constructing) {
+  if (arriving) {
+    const lureRecipe =
+      GameState.unlockedLures().find((r) => r.id === arriving.recipeId) ?? null;
+    if (lureRecipe) {
+      suggestId = lureRecipe.builds;
+      suggestText = `Caravan's rolling in — watch the pad, then the ${BUILDINGS[lureRecipe.builds].name}.`;
+    } else {
+      suggestId = "caravan_pad";
+      suggestText = "Caravan's rolling in — watch the pad.";
+    }
+  } else if (readyNeedsPad) {
+    suggestId = "caravan_pad";
+    suggestText = GameState.lureConstructHardBlocked()
+      ? PAD_HARD_BLOCK_HINT
+      : PAD_NEEDED_HINT;
+  } else if (constructing) {
     suggestId = constructing.recipe.builds;
     suggestText = constructing.stillShort;
   } else if (plantedSite) {
@@ -127,12 +152,19 @@ export function buildAdvice(): BuildAdvice {
   }
 
   // Nudge toward a ready lure if nothing else is urgent
-  if (hasFire && !constructing && !plantedSite) {
+  if (hasFire && !constructing && !plantedSite && !arriving && !readyNeedsPad) {
     for (const recipe of GameState.unlockedLures()) {
       const status = evaluateLure(recipe);
       if (status.ready) {
-        suggestText = `${status.recipe.specialistName} is ready to finish the ${BUILDINGS[status.recipe.builds].name} — hang around town and watch.`;
-        suggestId = status.recipe.builds;
+        if (!GameState.hasCaravanPad()) {
+          suggestText = GameState.lureConstructHardBlocked()
+            ? PAD_HARD_BLOCK_HINT
+            : PAD_NEEDED_HINT;
+          suggestId = "caravan_pad";
+        } else {
+          suggestText = `${status.recipe.specialistName} is ready — hang around town and watch the caravan.`;
+          suggestId = status.recipe.builds;
+        }
         break;
       }
     }
@@ -144,6 +176,8 @@ export function buildAdvice(): BuildAdvice {
     hasFire &&
     !constructing &&
     !plantedSite &&
+    !arriving &&
+    !readyNeedsPad &&
     scrapTip &&
     !GameState.isCatalogBuildingUnlocked("watchtower") &&
     !owned.has("watchtower")

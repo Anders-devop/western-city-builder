@@ -818,11 +818,17 @@ export class BuildScene extends Phaser.Scene {
       const already = b.unique && owned.has(b.id as never);
       const needsFireFirst =
         b.kind === "building" && b.id !== "campfire" && !hasFire;
+      const needsPadUnlock =
+        b.kind === "building" &&
+        b.id === "caravan_pad" &&
+        !already &&
+        !GameState.isCaravanPadUnlocked();
       const needsScrap =
         b.kind === "building" &&
         !already &&
         !GameState.isCatalogBuildingUnlocked(b.id);
-      const locked = already || needsFireFirst || needsScrap;
+      const locked =
+        already || needsFireFirst || needsPadUnlock || needsScrap;
       const afford = canAfford(GameState.data.inventory, recipe);
       const siteRow = b.kind === "building" && isLureSiteBuilding(b.id);
       const bgColor =
@@ -842,11 +848,15 @@ export class BuildScene extends Phaser.Scene {
           : `${b.name} ✓`
         : needsScrap
           ? `${b.name} · canyon scrap`
-          : needsFireFirst
-            ? `${b.name} · after fire`
-            : siteRow
-              ? `${b.name} site ${fp}`
-              : `${b.name} ${fp}`;
+          : needsPadUnlock
+            ? GameState.getCaravanPolicy() === "B"
+              ? `${b.name} · after stake`
+              : `${b.name} · after fire`
+            : needsFireFirst
+              ? `${b.name} · after fire`
+              : siteRow
+                ? `${b.name} site ${fp}`
+                : `${b.name} ${fp}`;
 
       this.add.text(x + 6, y + 2, title, {
         fontFamily: "Trebuchet MS, sans-serif",

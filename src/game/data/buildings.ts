@@ -10,6 +10,7 @@ export type BuildingId =
   | "campfire"
   | "stash"
   | "well"
+  | "caravan_pad"
   | "saloon"
   | "workshop"
   | "watchtower"
@@ -61,7 +62,8 @@ export type BenefitId =
   | "tradeDiscount"
   | "foremanHome"
   | "dwellingHome"
-  | "playerHome";
+  | "playerHome"
+  | "caravanPad";
 
 export interface Footprint {
   w: number;
@@ -138,6 +140,23 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "healBonus",
     benefitText: "Marks the watering hole",
     description: "Cool water for weary prospectors. Needs canyon ore.",
+    unique: true,
+  },
+  /**
+   * Immigrant parking — player finishes instantly (infra, not Lure C).
+   * Unlock timing depends on Caravan policy A (after Campfire) / B (after first stake).
+   */
+  caravan_pad: {
+    id: "caravan_pad",
+    kind: "building",
+    name: "Caravan Pad",
+    color: 0x7a6a52,
+    footprint: { w: 2, h: 2 },
+    // Cheap trail mats — one Forest trip after Campfire
+    recipe: { wood: 3, scrap: 1 },
+    benefit: "caravanPad",
+    benefitText: "Neighbors park the team before they build",
+    description: "A dusty hitch for wagons — prepare Dustwell for arrivals.",
     unique: true,
   },
   saloon: {

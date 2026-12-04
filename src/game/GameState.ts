@@ -99,6 +99,17 @@ import {
   type ConstructStage,
 } from "./systems/lureConstruction";
 import {
+  arrivalVisualBeat,
+  DEFAULT_CARAVAN_POLICY,
+  entrySideForPadRotation,
+  hasAnyOpsSiteStaked,
+  normalizeCaravanPolicy,
+  PAD_HARD_BLOCK_HINT,
+  PAD_NEEDED_HINT,
+  type CaravanPolicy,
+  type LureArrivalSave,
+} from "./systems/caravanArrival";
+import {
   FORAGE_REGROW_CYCLES,
   forageCycleDeltaForSleep,
   getTownCycleIndex,
@@ -183,6 +194,8 @@ export interface LureSave {
   /** Recipe ids whose specialist has settled (e.g. lure_barkeeper). */
   settledSpecialists: string[];
   jobs: LureConstructionJob[];
+  /** Active caravan arrival beat (null when idle). */
+  arrival: LureArrivalSave | null;
 }
 
 /** Soft NPC meet flags — no permanent world labels. */
@@ -291,6 +304,12 @@ export interface SaveData {
    * Only barkeeper layout want ships in v1.
    */
   residentWants: ResidentWantsSave;
+  /**
+   * Caravan arrival A/B policy for Anders phone tests.
+   * A = soft + pad after Campfire · B = hard + pad after first stake.
+   * Absent on older saves → A.
+   */
+  caravanPolicy: CaravanPolicy;
 }
 
 /** Claimed Canyon blueprint scraps — unlock catalog / lure / paint / improve. */
@@ -344,6 +363,37 @@ function defaultLure(): LureSave {
   return {
     settledSpecialists: [],
     jobs: [],
+    arrival: null,
+  };
+}
+
+function normalizeArrival(raw: unknown): LureArrivalSave | null {
+  if (!raw || typeof raw !== "object") return null;
+  const a = raw as Partial<LureArrivalSave>;
+  if (
+    typeof a.placementId !== "number" ||
+    typeof a.recipeId !== "string" ||
+    typeof a.padPlacementId !== "number" ||
+    typeof a.startedAtMs !== "number"
+  ) {
+    return null;
+  }
+  const side = a.entrySide;
+  if (
+    side !== "north" &&
+    side !== "south" &&
+    side !== "east" &&
+    side !== "west"
+  ) {
+    return null;
+  }
+  return {
+    placementId: a.placementId,
+    recipeId: a.recipeId,
+    padPlacementId: a.padPlacementId,
+    startedAtMs: a.startedAtMs,
+    entrySide: side,
+    holdForDay: a.holdForDay === true ? true : undefined,
   };
 }
 
@@ -431,7 +481,13 @@ function normalizeLure(raw: Partial<LureSave> | undefined): LureSave {
         })
     : [];
   // Migrate pendingConstructionId → empty jobs (Town will re-begin if site ready)
-  return { settledSpecialists: settled, jobs };
+  return {
+    settledSpecialists: settled,
+    jobs,
+    arrival: normalizeArrival(
+      (raw as LureSave & { arrival?: unknown }).arrival,
+    ),
+  };
 }
 
 function normalizeTutorial(raw: unknown): TutorialFlags {
@@ -505,6 +561,7 @@ function defaultSave(): SaveData {
     consumables: defaultConsumables(),
     blueprints: defaultBlueprints(),
     residentWants: defaultResidentWants(),
+    caravanPolicy: DEFAULT_CARAVAN_POLICY,
   };
 }
 
@@ -761,6 +818,9 @@ class GameStateStore {
         ),
         residentWants: normalizeResidentWants(
           (v2 as SaveData & { residentWants?: unknown }).residentWants,
+        ),
+        caravanPolicy: normalizeCaravanPolicy(
+          (v2 as SaveData & { caravanPolicy?: unknown }).caravanPolicy,
         ),
       };
       this.grandfatherBlueprintUnlocks();
@@ -1570,6 +1630,69 @@ class GameStateStore {
     return this.data.placements.find((p) => p.buildingId === "campfire") ?? null;
   }
 
+  /** Finished Caravan Pad, if built. */
+  caravanPadPlacement(): PlacedBuilding | null {
+    const p = this.data.placements.find((x) => x.buildingId === "caravan_pad");
+    if (!p || (p.phase ?? "complete") !== "complete") return null;
+    return p;
+  }
+
+  hasCaravanPad(): boolean {
+    return this.caravanPadPlacement() !== null;
+  }
+
+  getCaravanPolicy(): CaravanPolicy {
+    return normalizeCaravanPolicy(this.data.caravanPolicy);
+  }
+
+  /** DEBUG / Anders phone test — flip A ↔ B and persist. */
+  setCaravanPolicy(policy: CaravanPolicy): string {
+    this.data.caravanPolicy = policy;
+    this.save();
+    return policy === "A"
+      ? "Caravan policy → A (soft + pad after Campfire)"
+      : "Caravan policy → B (hard + pad after first stake)";
+  }
+
+  toggleCaravanPolicy(): string {
+    const next: CaravanPolicy =
+      this.getCaravanPolicy() === "A" ? "B" : "A";
+    return this.setCaravanPolicy(next);
+  }
+
+  /**
+   * Pad catalog unlock:
+   * A → after Campfire · B → after first ops/dwelling site is staked.
+   */
+  isCaravanPadUnlocked(): boolean {
+    if (!this.hasCampfire()) return false;
+    if (this.getCaravanPolicy() === "A") return true;
+    return hasAnyOpsSiteStaked(this.data.placements);
+  }
+
+  /** Soft-block (A): stake OK, construct waits. Hard-block (B): same stake OK. */
+  needsPadBeforeConstruct(): boolean {
+    return !this.hasCaravanPad();
+  }
+
+  /**
+   * Policy B hard gate: construct / arrival cannot pay to start until pad exists.
+   * (Stake stays allowed — pad unlocks after the first ops site is planted.)
+   */
+  lureConstructHardBlocked(): boolean {
+    return this.getCaravanPolicy() === "B" && !this.hasCaravanPad();
+  }
+
+  activeArrival(): LureArrivalSave | null {
+    return this.data.lure.arrival ?? null;
+  }
+
+  clearArrival(): void {
+    if (!this.data.lure.arrival) return;
+    this.data.lure.arrival = null;
+    this.save();
+  }
+
   /**
    * Full heal used by campfire Rest and Homestead bed Rest.
    * Max HP + clear any status label.
@@ -1758,6 +1881,16 @@ class GameStateStore {
       ) {
         return "Mae wants a campfire first — forage, then plant the fire.";
       }
+      // Caravan Pad unlock (policy A after fire · B after first stake)
+      if (
+        options.ignorePlacementId === undefined &&
+        def.id === "caravan_pad" &&
+        !this.isCaravanPadUnlocked()
+      ) {
+        return this.getCaravanPolicy() === "B"
+          ? "Stake an ops site first — then plant the Caravan Pad."
+          : "Mae wants a campfire before the Caravan Pad.";
+      }
       // D4g: some catalog rows wait on Canyon blueprint scraps
       if (
         options.ignorePlacementId === undefined &&
@@ -1887,11 +2020,115 @@ class GameStateStore {
     this.data.lure.jobs = this.data.lure.jobs.filter(
       (j) => j.placementId !== placementId,
     );
+    if (this.data.lure.arrival?.placementId === placementId) {
+      this.data.lure.arrival = null;
+    }
     this.save();
     return null;
   }
 
-  /** Start resident construction when a lure recipe is ready. */
+  /**
+   * Start the caravan arrival beat when a lure is ready and a pad exists.
+   * Does not pay tax / start scaffold — that waits for walk-to-site.
+   */
+  beginLureArrival(
+    recipe: LureRecipe,
+    nowMs: number = Date.now(),
+  ): string | null {
+    if (this.data.lure.arrival) {
+      return "A caravan is already rolling in.";
+    }
+    const site = this.data.placements.find((p) => p.buildingId === recipe.builds);
+    if (!site) return `No ${BUILDINGS[recipe.builds].name} site planted.`;
+    if ((site.phase ?? "complete") !== "site") {
+      return `${BUILDINGS[recipe.builds].name} is already rising or finished.`;
+    }
+    if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
+      return "Already under construction.";
+    }
+    const pad = this.caravanPadPlacement();
+    if (!pad) {
+      return this.lureConstructHardBlocked()
+        ? PAD_HARD_BLOCK_HINT
+        : PAD_NEEDED_HINT;
+    }
+    for (const id of recipe.requiresBuildings) {
+      if (!this.completedBuildings().includes(id)) {
+        return `Still need ${BUILDINGS[id].name}.`;
+      }
+    }
+    const tax = recipe.requiresStashMats;
+    if (!canAfford(this.data.inventory, tax)) {
+      const missing = formatMissingMaterials(this.data.inventory, tax);
+      return missing
+        ? `Need ${missing} in the pack for the finish.`
+        : "Not enough mats for the finish.";
+    }
+    this.data.lure.arrival = {
+      placementId: site.id,
+      recipeId: recipe.id,
+      padPlacementId: pad.id,
+      startedAtMs: nowMs,
+      entrySide: entrySideForPadRotation(pad.rotation),
+    };
+    this.save();
+    return null;
+  }
+
+  /**
+   * Advance a persisted arrival: Night hold → Day release → begin construct.
+   * Returns { toast, startedConstruct } for TownScene to flash / reload.
+   */
+  tickLureArrival(nowMs: number = Date.now()): {
+    toast: string | null;
+    startedConstruct: boolean;
+    holdingNight: boolean;
+  } {
+    const arrival = this.data.lure.arrival;
+    if (!arrival) {
+      return { toast: null, startedConstruct: false, holdingNight: false };
+    }
+    const recipe = lureById(arrival.recipeId);
+    const site = this.data.placements.find((p) => p.id === arrival.placementId);
+    const pad = this.data.placements.find((p) => p.id === arrival.padPlacementId);
+    if (!recipe || !site || !pad || (site.phase ?? "complete") !== "site") {
+      this.data.lure.arrival = null;
+      this.save();
+      return { toast: null, startedConstruct: false, holdingNight: false };
+    }
+
+    const beat = arrivalVisualBeat(arrival, nowMs);
+    if (beat === "hold_night") {
+      if (!arrival.holdForDay) {
+        arrival.holdForDay = true;
+        this.save();
+      }
+      return {
+        toast: null,
+        startedConstruct: false,
+        holdingNight: true,
+      };
+    }
+    if (beat !== "done") {
+      return { toast: null, startedConstruct: false, holdingNight: false };
+    }
+
+    // Day (or evening) — citizen reached the site; start scaffold
+    this.data.lure.arrival = null;
+    const err = this.beginLureConstruction(recipe, nowMs);
+    if (err) {
+      // Soft-fail: clear arrival so the player isn't soft-locked; toast the reason
+      this.save();
+      return { toast: err, startedConstruct: false, holdingNight: false };
+    }
+    return {
+      toast: recipe.raisingToast,
+      startedConstruct: true,
+      holdingNight: false,
+    };
+  }
+
+  /** Start resident construction when a lure recipe is ready (after arrival). */
   beginLureConstruction(recipe: LureRecipe, nowMs: number = Date.now()): string | null {
     const site = this.data.placements.find((p) => p.buildingId === recipe.builds);
     if (!site) return `No ${BUILDINGS[recipe.builds].name} site planted.`;
@@ -1900,6 +2137,18 @@ class GameStateStore {
     }
     if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
       return "Already under construction.";
+    }
+    if (!this.hasCaravanPad()) {
+      return this.lureConstructHardBlocked()
+        ? PAD_HARD_BLOCK_HINT
+        : PAD_NEEDED_HINT;
+    }
+    // Arrival must finish first (DEBUG force-finish may skip via clearArrival)
+    if (
+      this.data.lure.arrival &&
+      this.data.lure.arrival.placementId === site.id
+    ) {
+      return "Caravan still rolling in.";
     }
     for (const id of recipe.requiresBuildings) {
       if (!this.completedBuildings().includes(id)) {
@@ -2144,6 +2393,11 @@ class GameStateStore {
         return toast;
       }
     }
+    // Mid-arrival — skip the caravan beat and start construct
+    if (this.data.lure.arrival) {
+      this.data.lure.arrival = null;
+      this.save();
+    }
     // No job — try Saloon / Workshop / Trading Post site
     const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
     if (saloon && (saloon.phase ?? "complete") === "site") {
@@ -2174,14 +2428,16 @@ class GameStateStore {
   }
 
   /**
-   * DEBUG: campfire + stash + well + saloon site + mats (does not auto-finish).
+   * DEBUG: campfire + pad + stash + well + saloon site + mats (does not auto-finish).
    */
   debugForceLureReady(): string {
+    // Saloon before pad so policy B unlock is satisfied if canPlace runs.
     const spots: Array<{ buildingId: BuildingId; gx: number; gy: number }> = [
       { buildingId: "campfire", gx: 5, gy: 5 },
       { buildingId: "stash", gx: 2, gy: 2 },
       { buildingId: "well", gx: 4, gy: 2 },
       { buildingId: "saloon", gx: 6, gy: 2 },
+      { buildingId: "caravan_pad", gx: 3, gy: 6 },
     ];
     for (const spot of spots) {
       if (this.ownedBuildings().includes(spot.buildingId)) continue;
@@ -2192,15 +2448,30 @@ class GameStateStore {
         { gx: 2, gy: 4 },
         { gx: 5, gy: 4 },
         { gx: 7, gy: 5 },
+        { gx: 8, gy: 6 },
       ];
       const open = candidates.find((c) => {
-        if (spot.buildingId === "campfire") {
-          return (
-            inBounds(c.gx, c.gy) &&
-            !isBorder(c.gx, c.gy) &&
-            !isReservedTownProp(c.gx, c.gy) &&
-            !this.buildingAt(c.gx, c.gy)
-          );
+        // DEBUG seed bypasses campfire-first / pad-unlock gates
+        if (
+          spot.buildingId === "campfire" ||
+          spot.buildingId === "caravan_pad"
+        ) {
+          const { w, h } = this.footprintFor(spot.buildingId, 0);
+          for (let dy = 0; dy < h; dy++) {
+            for (let dx = 0; dx < w; dx++) {
+              const tx = c.gx + dx;
+              const ty = c.gy + dy;
+              if (
+                !inBounds(tx, ty) ||
+                isBorder(tx, ty) ||
+                isReservedTownProp(tx, ty) ||
+                this.buildingAt(tx, ty)
+              ) {
+                return false;
+              }
+            }
+          }
+          return true;
         }
         return this.canPlace(spot.buildingId, c.gx, c.gy) === null;
       });
@@ -2230,12 +2501,15 @@ class GameStateStore {
       this.data.lure.jobs = this.data.lure.jobs.filter(
         (j) => j.placementId !== saloon.id,
       );
+      if (this.data.lure.arrival?.placementId === saloon.id) {
+        this.data.lure.arrival = null;
+      }
     }
     this.seedAllMaterials(100);
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
-    return "Lure ready: Campfire + Stash + Well + Saloon site + mats.";
+    return "Lure ready: Campfire + Pad + Stash + Well + Saloon site + mats.";
   }
 
   /** DEBUG: wipe lure progress and remove ops sites/buildings. */
