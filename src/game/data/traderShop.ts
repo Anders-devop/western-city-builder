@@ -46,8 +46,8 @@ export const TRADER_DEALS: TraderDeal[] = [
   {
     id: "buy_scrap",
     kind: "buy",
-    title: "Buy scrap",
-    blurb: "Three scrap, in exchange for ore from the Cave.",
+    title: "Buy scrap metal",
+    blurb: "Three scrap metal, in exchange for ore from the Cave.",
     pay: { ore: 2 },
     get: { scrap: 3 },
   },

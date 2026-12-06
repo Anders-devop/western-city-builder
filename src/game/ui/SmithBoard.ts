@@ -275,7 +275,7 @@ export class SmithBoard {
     const quotes = smithEdgeQuotes();
     const anyAfford = quotes.some((q) => q.afford);
     this.body.setText(
-      `Sharpen\n\nRestores 5 HP, once per time of day.\nCost: 1 Ore or 2 Scrap.\n\nHP ${hp}/${maxHp}${
+      `Sharpen\n\nRestores 5 HP, once per time of day.\nCost: 1 Ore or 2 Scrap metal.\n\nHP ${hp}/${maxHp}${
         anyAfford ? "" : "\n\nYou don't have the materials."
       }`,
     );

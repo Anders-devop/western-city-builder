@@ -53,8 +53,8 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
   },
   scrap_haul: {
     id: "scrap_haul",
-    title: "Scrap dive",
-    blurb: "There isn't much scrap in the Forest. Bring scrap from the Cave.",
+    title: "Scrap metal dive",
+    blurb: "There isn't much scrap metal in the Forest. Bring scrap metal from the Cave.",
     kind: "deliver",
     deliver: { scrap: 3 },
     reward: { wood: 5, herbs: 2, hide: 1 },

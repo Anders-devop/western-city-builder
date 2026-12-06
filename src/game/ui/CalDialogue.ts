@@ -250,7 +250,7 @@ export class CalDialogue {
       .join("\n");
 
     this.body.setText(
-      `Cal: I'll trade herbs, scrap and hide. Small deals, fair prices.\n\n${lines}`,
+      `Cal: I'll trade herbs, scrap metal and hide. Small deals, fair prices.\n\n${lines}`,
     );
 
     const opts: MenuOption[] = deals.map((deal) => ({

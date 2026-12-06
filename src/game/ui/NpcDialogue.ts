@@ -294,7 +294,7 @@ export class NpcDialogue {
     let body: string;
     if (state === "A") {
       body =
-        "Mae: Dustwell is just dirt and hope right now. Gather wood and scrap at the Forest gate, then come back and talk to me. We'll build a campfire so you have somewhere to rest.";
+        "Mae: Dustwell is just dirt and hope right now. Gather wood and scrap metal at the Forest gate, then come back and talk to me. We'll build a campfire so you have somewhere to rest.";
     } else if (state === "B") {
       body =
         "Mae: You've got enough materials for a campfire. Open the Build menu and place it somewhere central. Sleeping there heals you and lets you skip ahead to morning, evening or night.";

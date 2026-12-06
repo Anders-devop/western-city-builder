@@ -923,7 +923,7 @@ export class BuildScene extends Phaser.Scene {
       const nextScrap = GameState.nextBlueprintGoal();
       const tip = needsScrap
         ? nextScrap
-          ? `Unlocks with the Cave Floor ${nextScrap.floor} scrap`
+          ? `Unlocks with the blueprint scrap from Cave Floor ${nextScrap.floor}`
           : "Needs a Cave blueprint scrap"
         : needsFireFirst
           ? "Build the campfire first"

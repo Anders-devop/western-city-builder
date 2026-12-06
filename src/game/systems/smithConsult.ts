@@ -85,7 +85,7 @@ export function smithEdgeQuotes(): SmithEdgeQuote[] {
     {
       pay: "scrap",
       cost: SMITH_EDGE_SCRAP_COST,
-      label: "2 Scrap",
+      label: "2 Scrap metal",
       afford: canAfford(inv, SMITH_EDGE_SCRAP_COST),
     },
   ];

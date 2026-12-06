@@ -5729,7 +5729,7 @@ class GameStateStore {
       return { ok: false, message: "It's still burning." };
     }
     if ((this.data.inventory.scrap ?? 0) < 1) {
-      return { ok: false, message: "You need 1 Scrap to refill it." };
+      return { ok: false, message: "You need 1 scrap metal to refill it." };
     }
     this.data.inventory = payCost(this.data.inventory, { scrap: 1 });
     mount.fuelFloors = WALL_LANTERN_FULL_FUEL;

@@ -31,7 +31,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
   },
   scrap: {
     id: "scrap",
-    name: "Scrap",
+    name: "Scrap metal",
     color: 0x6b6b6b,
     tip: "A little in the Forest, more in the Cave",
   },

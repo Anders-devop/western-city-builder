@@ -249,7 +249,7 @@ export class RustDialogue {
       .join("\n");
 
     this.body.setText(
-      `Rust: I'll trade herbs, hide and scrap. Small deals, fair prices.\n\n${lines}`,
+      `Rust: I'll trade herbs, hide and scrap metal. Small deals, fair prices.\n\n${lines}`,
     );
 
     const opts: MenuOption[] = deals.map((deal) => ({
@@ -434,7 +434,7 @@ export class RustDialogue {
   private showCanyon(): void {
     const tip = GameState.depthGoalText();
     this.body.setText(
-      `Rust: The Cave is dangerous, but it's where the useful scrap is.\n\n${tip}`,
+      `Rust: The Cave is dangerous, but it's where the useful scrap metal is.\n\n${tip}`,
     );
     this.setOptions([
       {
@@ -482,7 +482,7 @@ export class RustDialogue {
 
   private showWho(): void {
     this.body.setText(
-      "Rust: Just a regular customer. Mae builds, I drink, and you haul the scrap.\n\nI've got my own cabin now. The Saloon's for stories, the cabin's for sleep.",
+      "Rust: Just a regular customer. Mae builds, I drink, and you haul the scrap metal.\n\nI've got my own cabin now. The Saloon's for stories, the cabin's for sleep.",
     );
     this.setOptions([
       {

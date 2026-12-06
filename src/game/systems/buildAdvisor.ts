@@ -64,7 +64,7 @@ export function buildAdvice(): BuildAdvice {
       ? " Every new home brings a new neighbor."
       : "";
   const howToPlay = hasFire
-    ? `How it works: gather wood and hide in the Forest, then ore, scrap and relics in the Cave, then talk to me and rebuild. Some buildings need a new neighbor to finish them. Ask me who might move in.${roofTip} ${sleepTip}`
+    ? `How it works: gather wood and hide in the Forest, then ore, scrap metal and relics in the Cave, then talk to me and rebuild. Some buildings need a new neighbor to finish them. Ask me who might move in.${roofTip} ${sleepTip}`
     : "Drag to walk. Press A to talk and to enter gates. The Forest has easy materials; the Cave has better ones. Talk to me to rebuild. You can only sleep at a built campfire.";
 
   const missing = STARTER_ORDER.filter((id) => {
@@ -190,10 +190,10 @@ export function buildAdvice(): BuildAdvice {
     forageNudge = craftTip;
   } else if (!hasFire) {
     forageNudge =
-      "You don't have a campfire yet. Gather wood and scrap in the Forest, then talk to me and open the Build menu.";
+      "You don't have a campfire yet. Gather wood and scrap metal in the Forest, then talk to me and open the Build menu.";
   } else if (packUsed <= THIN_PACK) {
     forageNudge =
-      "Your pack is nearly empty. Gather wood and hide in the Forest, then ore and scrap in the Cave.";
+      "Your pack is nearly empty. Gather wood and hide in the Forest, then ore and scrap metal in the Cave.";
   } else if (forestFat && nextScrap) {
     // Cave-as-engine: Forest-fat pack still needs Canyon-only mats / scraps
     forageNudge =
@@ -202,7 +202,7 @@ export function buildAdvice(): BuildAdvice {
         : `You have plenty of Forest materials but still need things from the Cave. Floor ${nextScrap.floor} hides ${nextScrap.title.toLowerCase()}.`;
   } else if (forestFat) {
     forageNudge =
-      "You have plenty of Forest wood. For ore, relics and rare scrap, go into the Cave.";
+      "You have plenty of Forest wood. For ore, relics and scrap metal, go into the Cave.";
   } else if (deepest < 1 && (owned.has("stash") || shortOnCanyon)) {
     forageNudge =
       "You have enough from the Forest. The Saloon, Workshop and job board need materials from the Cave, so head in when you're ready.";

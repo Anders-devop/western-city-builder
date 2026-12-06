@@ -111,7 +111,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   stash: {
     buildingId: "stash",
     title: "Stash Shed",
-    blurb: "Dry shelves for wood, scrap and whatever else you haul.",
+    blurb: "Dry shelves for wood, scrap metal and whatever else you haul.",
     floorColor: 0x5a4a32,
     props: [
       { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820, verb: "browse" },

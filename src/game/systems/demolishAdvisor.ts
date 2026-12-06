@@ -231,7 +231,7 @@ export function demolishConfirmBody(buildingId: BuildingId): string {
     .filter((k) => (refund[k] ?? 0) > 0)
     .map((k) => `${refund[k]} ${MATERIALS[k].name}`);
   const salvage =
-    bits.length > 0 ? bits.join(", ") : "a little scrap";
+    bits.length > 0 ? bits.join(", ") : "a little scrap metal";
   const dwellingBit = isDwellingLureBuilding(buildingId)
     ? " The resident will lose their home."
     : "";
