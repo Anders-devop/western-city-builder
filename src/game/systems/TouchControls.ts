@@ -69,8 +69,6 @@ export class TouchControls {
   /** Drawn A radius (~34–36). Invisible hit pad brings thumb target ≥44. */
   private readonly actionRadius = 35;
   private readonly actionHitPad = 10;
-  /** Left portion of the play area that starts move-drags (brief: ~55%). */
-  private readonly moveZoneFrac = 0.55;
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd?: Record<string, Phaser.Input.Keyboard.Key>;
   private onResize?: () => void;
@@ -169,15 +167,18 @@ export class TouchControls {
     this.onResize = () => this.layoutAction();
     this.scene.scale.on("resize", this.onResize);
 
-    this.scene.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
-      const { width } = this.scene.scale;
+    this.scene.input.on(
+      "pointerdown",
+      (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       const hudTop = HUD_SAFE_TOP + readSafeInsets().top;
       // Leave the top HUD band alone (backpack / DEBUG / inventory)
       if (p.y < hudTop) return;
       // A owns the right corner — don't steal its taps into a move-drag
       if (this.hitAction(p.x, p.y)) return;
-      // Move gesture only from the left ~55% (right side stays free for A)
-      if (p.x >= width * this.moveZoneFrac) return;
+      // Buttons / menus under the finger keep their own taps
+      if (over.length > 0) return;
+      // Drag-to-move works from anywhere else, including the right side
+      // (it used to be left ~55% only, so the bottom-right felt dead).
       if (this.pointerId !== null) return;
       this.pointerId = p.id;
       this.stick.active = true;
@@ -186,7 +187,8 @@ export class TouchControls {
       this.stick.y = 0;
       this.dirArrow.clear();
       this.dirArrow.setVisible(false);
-    });
+      },
+    );
 
     this.scene.input.on("pointermove", (p: Phaser.Input.Pointer) => {
       if (p.id === this.pointerId && this.stick.active) {
