@@ -2105,7 +2105,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     if (atFire && nearBoard) {
-      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40);
+      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40, "read");
       if (this.controls.consumeAction()) {
         this.openWantedBoard();
       }
@@ -2164,7 +2164,7 @@ export class TownScene extends Phaser.Scene {
 
     // Wanted board before gates — Cave jobs should win when both are adjacent
     if (nearBoard) {
-      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40);
+      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40, "read");
       if (this.controls.consumeAction()) {
         this.openWantedBoard();
       }

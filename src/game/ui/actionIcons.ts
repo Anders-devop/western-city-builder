@@ -4,12 +4,13 @@
  *
  * - attack:   sword — a foe / den is in reach
  * - talk:     speech bubble — an NPC or board can be talked to
+ * - read:     notice sheet — the Wanted board and anything else you read
  * - interact: chest — doors, chests, campfire, gates, pickups, anything else
  */
 
 import Phaser from "phaser";
 
-export type ActionKind = "attack" | "talk" | "interact";
+export type ActionKind = "attack" | "talk" | "read" | "interact";
 
 /** Draw the icon centered on (0,0), roughly 22px across at scale 1. */
 export function drawActionIcon(
@@ -52,6 +53,17 @@ export function drawActionIcon(
     g.fillCircle(-5, -1.5, 1.7);
     g.fillCircle(0, -1.5, 1.7);
     g.fillCircle(5, -1.5, 1.7);
+    return;
+  }
+
+  if (kind === "read") {
+    // Wanted-poster sheet with text lines and a folded corner
+    g.fillRoundedRect(-8, -10, 16, 20, 2);
+    g.fillStyle(detail, 1);
+    g.fillRect(-5, -5, 10, 2);
+    g.fillRect(-5, -1, 10, 2);
+    g.fillRect(-5, 3, 6, 2);
+    g.fillTriangle(8, -10, 8, -5, 3, -10);
     return;
   }
 
