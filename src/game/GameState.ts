@@ -85,6 +85,7 @@ import {
   type RegularTrader,
 } from "./data/regularSoftTrade";
 import {
+  CRAFT_PORTABLE_IDS,
   WALL_LANTERN_CAP,
   WALL_LANTERN_FULL_FUEL,
   craftRecipeById,
@@ -5609,6 +5610,29 @@ class GameStateStore {
     if (!this.canOpenCraftBench()) {
       return { ok: false, message: "Smith's away — come back when the forge is open." };
     }
+    return this.craftRecipe(id);
+  }
+
+  /**
+   * Craft from the pack menu — no smith needed. Simple crafts only
+   * (torch, nail kit, whetstone, wall lantern); the watch stays at the forge.
+   */
+  craftFromPack(
+    id: CraftRecipeId,
+  ):
+    | { ok: true; id: CraftRecipeId; toast: string; paid: Partial<Inventory> }
+    | { ok: false; message: string } {
+    if (!CRAFT_PORTABLE_IDS.includes(id)) {
+      return { ok: false, message: "That one needs the Smith's forge." };
+    }
+    return this.craftRecipe(id);
+  }
+
+  private craftRecipe(
+    id: CraftRecipeId,
+  ):
+    | { ok: true; id: CraftRecipeId; toast: string; paid: Partial<Inventory> }
+    | { ok: false; message: string } {
     const recipe = craftRecipeById(id);
     if (!recipe) return { ok: false, message: "Not on the anvil." };
 
@@ -5760,7 +5784,7 @@ class GameStateStore {
     let darkToast: string | null = null;
     if (!lit && !wallLit && !this.data.craft.darkCaveToastShown) {
       this.data.craft.darkCaveToastShown = true;
-      darkToast = "Too dark · craft a torch at the Smith";
+      darkToast = "Too dark · craft a torch from your pack";
       this.save();
     }
     return { lit, darkToast };

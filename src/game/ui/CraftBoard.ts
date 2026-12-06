@@ -9,6 +9,7 @@ import { canAfford, formatMissingMaterials } from "../data/materials";
 import {
   CRAFT_HOME_IDS,
   CRAFT_OTHER_IDS,
+  CRAFT_PORTABLE_IDS,
   craftIconKey,
   craftRecipesFor,
   formatCraftCostShort,
@@ -60,6 +61,8 @@ export class CraftBoard {
   private lastResult: CraftBoardResult = "close";
   private page: "home" | "other" = "home";
   private selectedId: string | null = null;
+  /** Opened from the pack — no smith, simple crafts on one page. */
+  private portable = false;
 
   private readonly panelW: number;
   private readonly panelH: number;
@@ -163,7 +166,11 @@ export class CraftBoard {
     return this.open;
   }
 
-  show(onDone: (result: CraftBoardResult) => void): void {
+  show(
+    onDone: (result: CraftBoardResult) => void,
+    opts?: { portable?: boolean },
+  ): void {
+    this.portable = !!opts?.portable;
     this.onDone = onDone;
     this.open = true;
     this.lastResult = "close";
@@ -221,6 +228,18 @@ export class CraftBoard {
   private showHome(): void {
     this.page = "home";
     this.selectedId = null;
+    if (this.portable) {
+      this.body.setText("Craft from your pack.\nTap a tile to make it.");
+      this.renderTileGrid(craftRecipesFor(CRAFT_PORTABLE_IDS));
+      this.setOptions([
+        {
+          label: "› Close",
+          run: () => this.finish(this.lastResult),
+          muted: true,
+        },
+      ]);
+      return;
+    }
     this.body.setText("Smith: Canyon mats → tools.\nTap a tile to craft.");
     this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
     this.setOptions([
@@ -335,7 +354,9 @@ export class CraftBoard {
     }
 
     // Single tap crafts when affordable + not blocked
-    const result = GameState.craftAtSmith(recipe.id);
+    const result = this.portable
+      ? GameState.craftFromPack(recipe.id)
+      : GameState.craftAtSmith(recipe.id);
     if (!result.ok) {
       this.body.setText(result.message);
       this.refreshTilesOnly();
@@ -350,7 +371,11 @@ export class CraftBoard {
 
   /** Re-bind current page recipes after a craft / select (keep footer). */
   private refreshTilesOnly(): void {
-    const ids = this.page === "other" ? CRAFT_OTHER_IDS : CRAFT_HOME_IDS;
+    const ids = this.portable
+      ? CRAFT_PORTABLE_IDS
+      : this.page === "other"
+        ? CRAFT_OTHER_IDS
+        : CRAFT_HOME_IDS;
     this.renderTileGrid(craftRecipesFor(ids));
   }
 
