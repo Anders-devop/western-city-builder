@@ -1,7 +1,8 @@
 /**
  * Smith Craft Board — Canyon mats → tools as a tap-to-craft image tile grid.
  * Same D1 Board chrome as Mae / Barkeeper / Trader / Wanted.
- * Opens from Smith Board › Craft (Day porch or Eve anvil).
+ * Opens from Smith Board › Craft (Day porch or Eve anvil), or from the
+ * backpack header › Craft (simple crafts only, no Smith needed).
  */
 
 import Phaser from "phaser";
