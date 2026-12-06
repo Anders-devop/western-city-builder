@@ -14,26 +14,26 @@ export interface MaterialDef {
 }
 
 export const MATERIALS: Record<MaterialId, MaterialDef> = {
-  wood: { id: "wood", name: "Wood", color: 0x8b5a2b, tip: "Planks & frames" },
+  wood: { id: "wood", name: "Wood", color: 0x8b5a2b, tip: "Used for planks and frames" },
   ore: {
     id: "ore",
     name: "Ore",
     color: 0x7a8a9a,
-    tip: "Canyon only — tools & nails",
+    tip: "Cave only. Used for tools and nails.",
   },
-  hide: { id: "hide", name: "Hide", color: 0xa67c52, tip: "Leather & tents" },
-  herbs: { id: "herbs", name: "Herbs", color: 0x5a8f4a, tip: "Healing & trade" },
+  hide: { id: "hide", name: "Hide", color: 0xa67c52, tip: "Used for leather and tents" },
+  herbs: { id: "herbs", name: "Herbs", color: 0x5a8f4a, tip: "Used for healing and trading" },
   relics: {
     id: "relics",
     name: "Relics",
     color: 0xd4a017,
-    tip: "Canyon only — rare depth finds",
+    tip: "Cave only. Rare finds from deep floors.",
   },
   scrap: {
     id: "scrap",
     name: "Scrap",
     color: 0x6b6b6b,
-    tip: "Forest scraps a little; Cave has more",
+    tip: "A little in the Forest, more in the Cave",
   },
 };
 

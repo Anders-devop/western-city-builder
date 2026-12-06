@@ -46,9 +46,9 @@ export function markSmithEdgeUsed(): void {
 
 /** Short Cave / forge nudges — Board body or toast; once per period. */
 const SMITH_TIPS = [
-  "Canyon ore sings for tools — Forest wood alone won't cut it.",
-  "Whetstone before the dark — Cave hits harder when the edge is true.",
-  "Watch the dark — torch first, then the deep floors.",
+  "Tools need ore from the Cave. Forest wood isn't enough.",
+  "Craft a whetstone before you go in. Your hits do more damage in the Cave.",
+  "The Cave is dark. Craft a torch before you go deeper.",
 ] as const;
 
 /**
@@ -103,14 +103,14 @@ export function trySmithTip(): SmithTipResult {
     return {
       ok: false,
       tip: "",
-      toast: "Smith's away — come back when the forge is open.",
+      toast: "The smith is away. Come back when the Workshop is open.",
     };
   }
   if (!canSmithTipThisPeriod()) {
     return {
       ok: false,
       tip: "",
-      toast: "Already spun that yarn this period.",
+      toast: "I've already given you a tip this time of day.",
     };
   }
   const tip = smithTipForPeriod();
@@ -129,7 +129,7 @@ export interface SmithEdgeResult {
 
 /**
  * Soft Edge — spend ore 1 or scrap 2 for +5 HP once per period.
- * Stamp only on successful pay+heal. Full HP: "Edge is fine", no stamp, no mats.
+ * Stamp only on successful pay+heal. Full HP: "Already at full health", no stamp, no mats.
  */
 export function trySmithEdge(pay: SmithEdgePay): SmithEdgeResult {
   const { hp, maxHp } = GameState.data;
@@ -140,7 +140,7 @@ export function trySmithEdge(pay: SmithEdgePay): SmithEdgeResult {
       healed: 0,
       hp,
       maxHp,
-      toast: "Smith's away — come back when the forge is open.",
+      toast: "The smith is away. Come back when the Workshop is open.",
     };
   }
 
@@ -150,7 +150,7 @@ export function trySmithEdge(pay: SmithEdgePay): SmithEdgeResult {
       healed: 0,
       hp,
       maxHp,
-      toast: "Edge already true this period.",
+      toast: "Already sharpened this time of day.",
     };
   }
 
@@ -161,7 +161,7 @@ export function trySmithEdge(pay: SmithEdgePay): SmithEdgeResult {
       healed: 0,
       hp,
       maxHp,
-      toast: "Edge is fine",
+      toast: "Already at full health",
     };
   }
 
@@ -173,7 +173,7 @@ export function trySmithEdge(pay: SmithEdgePay): SmithEdgeResult {
       healed: 0,
       hp,
       maxHp,
-      toast: `Short: ${formatMissingMaterials(GameState.data.inventory, cost)}.`,
+      toast: `Still need: ${formatMissingMaterials(GameState.data.inventory, cost)}.`,
     };
   }
 
@@ -188,7 +188,7 @@ export function trySmithEdge(pay: SmithEdgePay): SmithEdgeResult {
     healed,
     hp: GameState.data.hp,
     maxHp,
-    toast: `Edge true · +${healed} HP`,
+    toast: `Sharpened · +${healed} HP`,
     paid: cost,
   };
 }

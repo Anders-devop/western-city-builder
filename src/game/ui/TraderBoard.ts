@@ -160,20 +160,19 @@ export class TraderBoard {
     const steps = this.discountSteps();
     const fair =
       steps > 0
-        ? "Fair price — Post discount is on."
-        : "Soft mats only — no coin.";
+        ? "Fair prices. Your Trading Post discount applies."
+        : "Trades only. No coins in Dustwell.";
 
     const lines = TRADER_DEALS.map((d) => {
       const pay = discountedShopPay(d.pay, steps);
       const payTxt = formatTradeCost(pay);
       const getTxt = formatTradeGain(d.get);
-      const afford = canAfford(GameState.data.inventory, pay) ? "ready" : "short";
-      const arrow = d.kind === "sell" ? "→" : "←";
-      return `· ${d.title} — ${payTxt} ${arrow} ${getTxt} (${afford})`;
+      const afford = canAfford(GameState.data.inventory, pay) ? "you have it" : "missing items";
+      return `· ${d.title}: give ${payTxt}, get ${getTxt} (${afford})`;
     }).join("\n");
 
     this.body.setText(
-      `Trader: Scale's honest.\n${fair}\n\n${lines}`,
+      `Trader: Fair scales, fair trades.\n${fair}\n\n${lines}`,
     );
 
     const opts: MenuOption[] = TRADER_DEALS.map((deal) => ({
@@ -196,12 +195,12 @@ export class TraderBoard {
     const getTxt = formatTradeGain(deal.get);
     const afford = canAfford(GameState.data.inventory, pay);
     const fairLine = discounted
-      ? `Fair price (was ${formatTradeCost(basePay)}).`
-      : "Listed price.";
+      ? `Discounted price (normally ${formatTradeCost(basePay)}).`
+      : "Standard price.";
 
     this.body.setText(
       `${deal.title}\n\n${deal.blurb}\n\nPay: ${payTxt}\nGet: ${getTxt}\n${fairLine}\n\n${
-        afford ? "You've got the mats." : "Short on mats for this one."
+        afford ? "You have the materials." : "You don't have the materials for this one."
       }`,
     );
 
@@ -224,11 +223,11 @@ export class TraderBoard {
           }
           this.lastResult = "traded";
           this.body.setText(
-            `Done.\n\n− ${formatTradeCost(result.paid)}\n+ ${formatTradeGain(result.gained)}`,
+            `Trade complete.\n\nGave: ${formatTradeCost(result.paid)}\nGot: ${formatTradeGain(result.gained)}`,
           );
           this.setOptions([
             {
-              label: "› Trade more",
+              label: "› Trade again",
               run: () => this.showHome(),
             },
             {
@@ -241,15 +240,15 @@ export class TraderBoard {
       });
     } else {
       opts.push({
-        label: "› Can't afford",
+        label: "› Not enough materials",
         muted: true,
         run: () => {
           this.body.setText(
-            `Short.\n\n${formatMissingMaterials(GameState.data.inventory, pay)}`,
+            `You still need:\n\n${formatMissingMaterials(GameState.data.inventory, pay)}`,
           );
           this.setOptions([
             {
-              label: "› Other deals",
+              label: "› See other trades",
               run: () => this.showHome(),
             },
             {
@@ -262,7 +261,7 @@ export class TraderBoard {
       });
     }
     opts.push({
-      label: "› Other deals",
+      label: "› See other trades",
       run: () => this.showHome(),
     });
     opts.push({
@@ -289,7 +288,7 @@ export class TraderBoard {
       if (
         opt.muted ||
         opt.label.includes("Walk away") ||
-        opt.label.includes("Can't afford")
+        opt.label.includes("Not enough materials")
       ) {
         t.setStyle({
           backgroundColor: Theme.bgCss,

@@ -448,7 +448,7 @@ export class TownScene extends Phaser.Scene {
         !tut.coachReturnMae &&
         !GameState.hasCampfire()
       ) {
-        this.hud.flash("Talk to Mae — plant a Campfire");
+        this.hud.flash("Talk to Mae to build a campfire");
       }
     }
 
@@ -977,8 +977,8 @@ export class TownScene extends Phaser.Scene {
         this.nightHoldHintShown = true;
         this.hud.flash(
           GameState.hasCampfire()
-            ? "Team sleeps by the fire — build waits for Day."
-            : "Parked for the night — build waits for Day.",
+            ? "Everyone is asleep. Building resumes in the morning."
+            : "The wagon is parked for the night. Building resumes in the morning.",
         );
         // Night camp sleepers pick up construction crew once jobs exist;
         // arrival hold keeps them at site until Day — soft reload for camp art
@@ -1000,7 +1000,7 @@ export class TownScene extends Phaser.Scene {
       const err = GameState.beginLureArrival(ready.recipe);
       if (!err) {
         this.hud.flash(
-          `${ready.recipe.specialistName} rolling into Dustwell…`,
+          `${ready.recipe.specialistName} is arriving in Dustwell…`,
         );
         const pos = this.buildingWorldPos(ready.site);
         playWorldBeatBurst(this, pos.x, pos.y, 0xc4a574);
@@ -1416,7 +1416,7 @@ export class TownScene extends Phaser.Scene {
   /** Open sleep-until-period picker at the built campfire (heal + clock advance). */
   private openCampfireRest(): void {
     if (!GameState.hasCampfire()) {
-      this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
+      this.hud.flash("You need a campfire first. Gather materials, then ask Mae to open the Build menu.");
       return;
     }
     if (
@@ -1448,7 +1448,7 @@ export class TownScene extends Phaser.Scene {
     const before = GameState.data.hp;
     const heal = GameState.restAtCampfire();
     if (!heal) {
-      this.hud.flash("No campfire yet — forage, then ask Mae to open the yard.");
+      this.hud.flash("You need a campfire first. Gather materials, then ask Mae to open the Build menu.");
       return;
     }
     const periodBefore = getTownPeriod();
@@ -1962,7 +1962,7 @@ export class TownScene extends Phaser.Scene {
           return;
         }
         this.refreshBuildingArt(placementId);
-        this.hud.flash(result === "reset" ? "Paint washed off." : "Paint set.");
+        this.hud.flash(result === "reset" ? "Paint removed." : "Painted.");
       },
     });
   }
@@ -2200,9 +2200,9 @@ export class TownScene extends Phaser.Scene {
     this.prompt.hide();
     this.wantedBoard.show((result) => {
       if (result === "accepted") {
-        this.hud.flash("Job pinned — Cave pays.");
+        this.hud.flash("Job taken. Finish it in the Cave.");
       } else if (result === "turned_in") {
-        this.hud.flash("Wanted paid — pack updated.");
+        this.hud.flash("Job complete. Your pack was updated.");
       }
       this.hud.refresh();
     });
@@ -2215,10 +2215,10 @@ export class TownScene extends Phaser.Scene {
       this.prompt.hide();
       this.rustDialogue.show((result) => {
         if (result === "rewarded") {
-          this.hud.flash("Rust set a porch stool.");
+          this.hud.flash("Rust set out a porch stool.");
           this.time.delayedCall(500, () => this.reloadTownPreservePos());
         } else if (result === "wantAccepted") {
-          this.hud.flash("Rust wants a fire near the cabin.");
+          this.hud.flash("Rust wants a campfire near his cabin.");
           this.time.delayedCall(400, () => this.reloadTownPreservePos());
         } else if (result === "traded") {
           this.hud.refresh();
@@ -2230,10 +2230,10 @@ export class TownScene extends Phaser.Scene {
       this.prompt.hide();
       this.calDialogue.show((result) => {
         if (result === "rewarded") {
-          this.hud.flash("Cal's porch has water close.");
+          this.hud.flash("Cal's well is built near his porch.");
           this.time.delayedCall(500, () => this.reloadTownPreservePos());
         } else if (result === "wantAccepted") {
-          this.hud.flash("Cal wants a well near the cabin.");
+          this.hud.flash("Cal wants a well near his cabin.");
           // Glow is Build-only — no Town yard redraw
         } else if (result === "traded") {
           this.hud.refresh();
@@ -2245,11 +2245,11 @@ export class TownScene extends Phaser.Scene {
       this.prompt.hide();
       this.barkeeperBoard.show((result) => {
         if (result === "rewarded") {
-          this.hud.flash("Porch lantern's up");
+          this.hud.flash("Porch lantern hung");
           this.time.delayedCall(500, () => this.reloadTownPreservePos());
         } else if (result === "wantAccepted") {
           // Zone glow shows in Build mode only — toast here is enough on Town walk
-          this.hud.flash("Barkeeper wants a well near the Saloon.");
+          this.hud.flash("The barkeeper wants a well near the Saloon.");
         } else if (result === "bought") {
           this.hud.refresh();
         }
@@ -2259,7 +2259,7 @@ export class TownScene extends Phaser.Scene {
     if (resident.recipeId === TRADER_LURE.id) {
       this.prompt.hide();
       if (!GameState.canOpenTraderShop()) {
-        this.hud.flash("Trader's away — come back when the Post is open.");
+        this.hud.flash("The trader is away. Come back when the Trading Post is open.");
         return;
       }
       this.traderBoard.show((result) => {
@@ -2273,16 +2273,16 @@ export class TownScene extends Phaser.Scene {
     if (resident.recipeId === SMITH_LURE.id) {
       this.prompt.hide();
       if (!GameState.canOpenCraftBench()) {
-        this.hud.flash("Smith's away — come back when the forge is open.");
+        this.hud.flash("The smith is away. Come back when the Workshop is open.");
         return;
       }
       this.smithBoard.show((result) => {
         if (result === "crafted") {
           this.hud.flash("Tools ready");
         } else if (result === "tipped") {
-          this.hud.flash("Smith tip");
+          this.hud.flash("Smith's tip");
         } else if (result === "edged") {
-          this.hud.flash("Edge true");
+          this.hud.flash("Sharpened");
         }
         this.hud.refresh();
       });
@@ -2293,7 +2293,7 @@ export class TownScene extends Phaser.Scene {
       this.hud.flash(dayJobToast(job));
       return;
     }
-    this.hud.flash(`${name}: Workin's done for now.`);
+    this.hud.flash(`${name}: I'm done working for today.`);
   }
 
   private campfireWorldPos(): { x: number; y: number } | null {
@@ -2368,7 +2368,7 @@ export class TownScene extends Phaser.Scene {
             (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
           );
           const recipe = job ? upgradeById(job.recipeId) : null;
-          this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
+          this.hud.flash(recipe?.raisingToast ?? "Upgrade in progress…");
           this.scheduleTownReload(450);
           return;
         }

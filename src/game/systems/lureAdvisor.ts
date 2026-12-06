@@ -109,10 +109,10 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
     phase === "complete"
       ? `${bName} finished`
       : phase === "constructing"
-        ? `${bName} going up…`
+        ? `${bName} under construction…`
         : arriving
-          ? `${bName} — caravan rolling in`
-          : `${bName} site planted`;
+          ? `${bName}: wagon on its way`
+          : `${bName} site placed`;
 
   const rows: LureChecklistRow[] = [
     {
@@ -123,13 +123,13 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
     ...buildingRows,
     {
       key: "pop",
-      label: `Folks in town (${recipe.requiresPopulation})`,
+      label: `Town population (${recipe.requiresPopulation})`,
       met: popMet,
       detail: `${pop}/${recipe.requiresPopulation}`,
     },
     {
       key: "mats",
-      label: "Stash mats for finish",
+      label: "Materials in your pack to finish it",
       met: matsMet,
       detail: matDetail,
     },
@@ -146,14 +146,14 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
 
   const stillShort = settled
     ? recipe.id === "lure_rust"
-      ? "Rust has a roof — porch by day, bed at home come evening."
+      ? "Rust has a cabin now. He sits on the porch by day and sleeps at home in the evening."
       : recipe.id === "lure_cal"
-        ? "Another roof means another neighbor — porch by day, bed at home come evening."
-        : `They're settled in — the ${bName}'s open for business.`
+        ? "A new home brings a new neighbor, who sits on the porch by day and sleeps at home in the evening."
+        : `They've moved in. The ${bName} is open.`
     : phase === "constructing"
-      ? `They're raising the ${bName} now — hang around and watch.`
+      ? `They're building the ${bName} now. Stay in town and watch.`
       : arriving
-        ? `Caravan's rolling in for the ${bName} — they'll park on the site.`
+        ? `A wagon is arriving for the ${bName}. It will stop at the site.`
         : pickStillShort(recipe, {
               hasSite: hasSite && phase !== "complete",
               buildingRows,
@@ -176,22 +176,22 @@ function pickStillShort(
 ): string {
   const bName = BUILDINGS[recipe.builds].name;
   if (!state.hasSite) {
-    return `Plant the ${bName} site from the catalog.`;
+    return `Place the ${bName} site from the Build menu.`;
   }
   const missingBldg = state.buildingRows.find((r) => !r.met);
   if (missingBldg) {
-    return `We still need a ${missingBldg.label}.`;
+    return `You still need a ${missingBldg.label}.`;
   }
   if (!state.popMet) {
-    return "Town's too quiet — need more folks around.";
+    return "The town is too quiet. It needs more residents.";
   }
   if (!state.matsMet) {
     const short = formatMissingMaterials(state.inv, recipe.requiresStashMats);
     return short
-      ? `Site's up — still short ${short} for the finish.`
-      : "Park more mats in the pack — they'll use it to finish.";
+      ? `The site is placed. You still need ${short} in your pack to finish it.`
+      : "Carry more materials in your pack. The builder uses them to finish.";
   }
-  return "They're on the way — watch that site.";
+  return "They're on their way. Watch the site.";
 }
 
 export interface LureBoardPage {
@@ -214,7 +214,7 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
   const recipe = lures[i];
   if (!recipe) {
     return {
-      text: "Mae: Nobody's sniffing around yet.",
+      text: "Mae: Nobody is thinking of moving in yet.",
       pageIndex: 0,
       pageCount: 0,
       specialistName: "",
@@ -226,7 +226,7 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
   const status = evaluateLure(recipe);
   // Tight lines — one page must fit Mae's Board body under the choice band.
   const lines = [
-    "Mae: Neighbors I can smell coming —",
+    "Mae: These people might move in:",
     `${recipe.specialistName} → ${BUILDINGS[recipe.builds].name}`,
   ];
   for (const row of status.rows) {
@@ -237,7 +237,7 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
   lines.push(
     status.settled
       ? status.stillShort
-      : `Still short: ${status.stillShort}`,
+      : `Still needed: ${status.stillShort}`,
   );
 
   const next =
@@ -261,7 +261,7 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
 export function formatLureBoardBody(): string {
   const lures = GameState.unlockedLures();
   if (lures.length === 0) {
-    return "Mae: Nobody's sniffing around yet.";
+    return "Mae: Nobody is thinking of moving in yet.";
   }
   return lures.map((_, i) => formatLureBoardPage(i).text).join("\n\n");
 }

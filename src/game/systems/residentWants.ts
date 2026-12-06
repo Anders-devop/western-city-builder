@@ -183,11 +183,11 @@ export function calLayoutShortage(placements: PlacedBuilding[]): string {
   }
   const well = placements.find((p) => p.buildingId === CAL_WANT_LAYOUT_BUILDING);
   if (!isCompleteLandmark(well)) {
-    return "No well yet — ask Mae to plant a Town Well near Cal's porch.";
+    return "There's no well yet. Build a Town Well near Cal's porch.";
   }
   const dist = footprintChebyshev(cabin!, well!);
   if (dist > CAL_WANT_LAYOUT_RADIUS) {
-    return `Well still too far (${dist} tiles — need ≤${CAL_WANT_LAYOUT_RADIUS}).`;
+    return `The well is too far away (${dist} tiles; it must be within ${CAL_WANT_LAYOUT_RADIUS}).`;
   }
   return "";
 }
@@ -310,11 +310,11 @@ export function barkeeperLayoutShortage(
   }
   const well = placements.find((p) => p.buildingId === WANT_LAYOUT_BUILDING);
   if (!isCompleteLandmark(well)) {
-    return "No well yet — ask Mae to plant a Town Well nearby.";
+    return "There's no well yet. Build a Town Well near the Saloon.";
   }
   const dist = footprintChebyshev(saloon!, well!);
   if (dist > WANT_LAYOUT_RADIUS) {
-    return `Well still too far (${dist} tiles — need ≤${WANT_LAYOUT_RADIUS}).`;
+    return `The well is too far away (${dist} tiles; it must be within ${WANT_LAYOUT_RADIUS}).`;
   }
   return "";
 }

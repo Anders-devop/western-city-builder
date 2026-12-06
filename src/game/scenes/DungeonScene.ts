@@ -258,7 +258,7 @@ export class DungeonScene extends Phaser.Scene {
         this.leaving = true;
         GameState.resetContinueStreak();
         GameState.clearCraftBuffsOnLeaveCave();
-        this.hud.flash("You collapsed… waking in town.");
+        this.hud.flash("You collapsed… and woke up back in town.");
         GameState.data.hp = Math.max(20, Math.floor(GameState.data.maxHp * 0.35));
         GameState.save();
         this.time.delayedCall(700, () => {
@@ -302,9 +302,9 @@ export class DungeonScene extends Phaser.Scene {
           : `${this.milestone.boss.name} again`,
       );
     } else if (bonusPct > 0) {
-      this.hud.flash(`Loot +${bonusPct}% this floor`);
+      this.hud.flash(`+${bonusPct}% loot on this floor`);
     } else if (this.caveLit) {
-      this.hud.flash("Torch lights the way");
+      this.hud.flash("Your torch lights the way");
     }
 
     this.revealAroundPlayer(true);
@@ -605,7 +605,7 @@ export class DungeonScene extends Phaser.Scene {
       if (!this.bossBlockToasted) {
         this.bossBlockToasted = true;
         this.hud.flash(
-          `Defeat ${this.milestone?.boss.name ?? "the boss"} — EXIT stays shut`,
+          `Defeat ${this.milestone?.boss.name ?? "the boss"} to open the EXIT`,
         );
       }
     } else {
@@ -987,7 +987,7 @@ export class DungeonScene extends Phaser.Scene {
     g.fillRect(ox + px * cellW, oy + py * cellH, cellW + 0.5, cellH + 0.5);
 
     if (this.minimapTitle) {
-      this.minimapTitle.setText(this.minimapFull ? "Map (full)" : "Map");
+      this.minimapTitle.setText(this.minimapFull ? "Full map" : "Map");
     }
   }
 
@@ -998,7 +998,7 @@ export class DungeonScene extends Phaser.Scene {
     this.mapPickup = undefined;
     // Hold so update()'s idle hint doesn't eat the toast same frame
     this.flashHeld(
-      "Floor map! Minimap shows the full layout (vision stays local).",
+      "Floor map found! The minimap now shows the whole floor.",
     );
     this.redrawMinimap();
   }
@@ -1070,7 +1070,7 @@ export class DungeonScene extends Phaser.Scene {
     });
     this.time.delayedCall(400, () => {
       if (this.blueprintPickup?.active) {
-        this.flashHeld("Plans on the ground — press A to take them.", 2800);
+        this.flashHeld("Blueprints on the ground. Press A to take them.", 2800);
       }
     });
   }
@@ -1254,7 +1254,7 @@ export class DungeonScene extends Phaser.Scene {
       GameState.save();
       this.hud.refresh();
       this.flashHeld(
-        `${name} down! ${parts || ""} +${heal} HP → EXIT is open.`.trim(),
+        `${name} defeated! ${parts || ""} +${heal} HP. The EXIT is open.`.trim(),
       );
       const dropX = e.x;
       const dropY = e.y;
@@ -1295,7 +1295,7 @@ export class DungeonScene extends Phaser.Scene {
     const parts = (Object.keys(gained) as MaterialId[])
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
-    this.flashHeld(parts || "Chest empty — pack full?");
+    this.flashHeld(parts || "Nothing taken. Is your pack full?");
   }
 
   private clearFloor(): void {
@@ -1325,7 +1325,7 @@ export class DungeonScene extends Phaser.Scene {
       const result = GameState.milestoneClearLoot(this.floor);
       clearLoot = result.loot;
       banner = result.firstClear
-        ? `Milestone claimed! ${result.title}`
+        ? `Blueprint found! ${result.title}`
         : `Floor ${this.floor} cleared again`;
     } else {
       clearLoot = { ore: 1, scrap: 1 };
@@ -1380,7 +1380,7 @@ export class DungeonScene extends Phaser.Scene {
     );
     root.add(
       this.add
-        .text(cx, cy - 48, "Leave dungeon?", {
+        .text(cx, cy - 48, "Leave the Cave?", {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "18px",
           color: "#f0d9b5",
@@ -1500,7 +1500,7 @@ export class DungeonScene extends Phaser.Scene {
       .text(
         cx,
         cy - 32,
-        `HP ${GameState.data.hp}/${GameState.data.maxHp} kept if you Continue`,
+        `HP ${GameState.data.hp}/${GameState.data.maxHp} carries over if you continue`,
         {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "12px",
@@ -1543,7 +1543,7 @@ export class DungeonScene extends Phaser.Scene {
       .text(
         cx + 70,
         cy + 48,
-        `Floor ${nextFloor} · +${nextBonus}% loot\n(+${pctLabel}% per push)`,
+        `Floor ${nextFloor}: +${nextBonus}% loot\n(+${pctLabel}% for each floor deeper)`,
         {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "11px",

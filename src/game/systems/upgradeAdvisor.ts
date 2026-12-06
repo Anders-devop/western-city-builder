@@ -59,14 +59,14 @@ export function evaluateUpgrade(recipe: UpgradeRecipe): UpgradeStatus {
 
   const bName = BUILDINGS[recipe.buildingId].name;
   const landmarkLabel = !site
-    ? `${bName} missing`
+    ? `${bName}: not built`
     : upgrading
-      ? `${bName} improving…`
+      ? `${bName}: upgrade in progress…`
       : done
-        ? `${bName} Tier 2`
+        ? `${bName}: upgraded`
         : complete
-          ? `${bName} standing`
-          : `${bName} not finished`;
+          ? `${bName}: built`
+          : `${bName}: not finished`;
 
   const rows: UpgradeChecklistRow[] = [
     {
@@ -77,13 +77,13 @@ export function evaluateUpgrade(recipe: UpgradeRecipe): UpgradeStatus {
     {
       key: "specialist",
       label: recipe.requiresSpecialistId
-        ? `${recipe.specialistName} settled`
-        : `${recipe.specialistName} (optional)`,
+        ? `${recipe.specialistName} has moved in`
+        : `${recipe.specialistName} (not required)`,
       met: specialistOk,
     },
     {
       key: "mats",
-      label: "Stash mats for improve",
+      label: "Materials in your pack for the upgrade",
       met: matsMet,
       detail: matDetail,
     },
@@ -98,9 +98,9 @@ export function evaluateUpgrade(recipe: UpgradeRecipe): UpgradeStatus {
     !GameState.hasActiveUpgradeJob();
 
   const stillShort = done
-    ? `${bName}'s already reinforced — that's as far as we go for now.`
+    ? `${bName} is already fully upgraded.`
     : upgrading
-      ? `They're reinforcing the ${bName} — hang around and watch.`
+      ? `They're upgrading the ${bName}. Stay in town and watch.`
       : pickStillShort(recipe, {
           hasLandmark: complete,
           specialistOk,
@@ -124,21 +124,21 @@ function pickStillShort(
 ): string {
   const bName = BUILDINGS[recipe.buildingId].name;
   if (!state.hasLandmark) {
-    return `Finish the ${bName} first — then we can improve it.`;
+    return `Finish the ${bName} first, then we can upgrade it.`;
   }
   if (!state.specialistOk) {
-    return `Need ${recipe.specialistName} settled before they can improve it.`;
+    return `The ${recipe.specialistName} needs to move in before the upgrade.`;
   }
   if (state.busy) {
-    return "Someone's already swinging on an improvement — wait for them.";
+    return "Another upgrade is already in progress. Wait for it to finish.";
   }
   if (!state.matsMet) {
     const short = formatMissingMaterials(state.inv, recipe.requiresStashMats);
     return short
-      ? `Still short ${short} for the improve.`
-      : "Park more mats in the pack for the improve.";
+      ? `You still need ${short} for the upgrade.`
+      : "Carry more materials in your pack for the upgrade.";
   }
-  return "Mats are ready — hand them over when you want the work started.";
+  return "You have the materials. Hand them over when you want the upgrade to start.";
 }
 
 export interface UpgradeBoardPage {
@@ -164,7 +164,7 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
   const recipe = upgrades[i];
   if (!recipe) {
     return {
-      text: "Mae: Nothing standing worth improving yet.",
+      text: "Mae: There's nothing ready to upgrade yet.",
       pageIndex: 0,
       pageCount: 0,
       specialistName: "",
@@ -179,7 +179,7 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
   const status = evaluateUpgrade(recipe);
   const bName = BUILDINGS[recipe.buildingId].name;
   const lines = [
-    "Mae: Improve what's standing —",
+    "Mae: Available upgrades:",
     `${recipe.specialistName} → ${bName}`,
     `Goal: ${recipe.benefitText}`,
   ];
@@ -191,7 +191,7 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
   lines.push(
     status.done || status.upgrading
       ? status.stillShort
-      : `Still short: ${status.stillShort}`,
+      : `Still needed: ${status.stillShort}`,
   );
 
   const next =

@@ -303,27 +303,27 @@ export function calRoutineIndoors(
 }
 
 /** Soft toast when the player tries to talk to a bed sleeper. */
-export const BED_SLEEP_TALK_TOAST = "They're turned in";
+export const BED_SLEEP_TALK_TOAST = "They're asleep";
 
 /** Soft toast when an indoor shop is winding down after closing. */
-export const WORKPLACE_CLOSING_TOAST = "Closing up for the evening";
+export const WORKPLACE_CLOSING_TOAST = "Closing for the evening";
 
 /** Short toast lines — auto-clear; never permanent labels. */
 export function dayJobToast(jobId: NpcJobId): string {
   switch (jobId) {
     case "barkeeper":
-      return "Barkeeper: Bar's open inside — step in for food and drinks.";
+      return "Barkeeper: The bar is open. Come inside for food and drinks.";
     case "smith":
-      return "Smith: Forge is hot inside — Craft at the anvil.";
+      return "Smith: The forge is hot. Come inside to craft tools.";
     case "trader":
-      return "Trader: Counter's open inside — soft mats ready.";
+      return "Trader: The counter is open. Come inside to trade.";
     case "rust":
-      return "Rust: Porch day's fine — cabin bed when the light goes.";
+      return "Rust: Nice day for the porch. I'll head home when it gets dark.";
     case "cal":
-      return "Cal: Porch day's quiet — home when evening drops.";
+      return "Cal: Quiet day on the porch. I'll head home in the evening.";
     case "scout":
-      return "Scout: Tower watch — EXIT pings stay hot.";
+      return "Scout: I'm watching from the tower. I can point you to the Cave exit.";
     case "mae":
-      return "Mae: Day's for walking Dustwell.";
+      return "Mae: I spend the day walking around Dustwell.";
   }
 }

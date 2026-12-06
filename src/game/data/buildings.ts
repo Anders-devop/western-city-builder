@@ -112,8 +112,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // Cheapest first build — one Forest trip (even after Forest soft-cap)
     recipe: { wood: 2, scrap: 1 },
     benefit: "campfireRest",
-    benefitText: "Sleep until Day / Evening / Night (full heal)",
-    description: "First thing Dustwell needs — a fire to rest by after the trail.",
+    benefitText: "Sleep until morning, evening or night (full heal)",
+    description: "The first thing Dustwell needs: a fire to rest by.",
     unique: true,
   },
   stash: {
@@ -125,8 +125,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // Second cheap build after the campfire (Forest still funds wood+scrap)
     recipe: { wood: 6, scrap: 2 },
     benefit: "stashBonus",
-    benefitText: "+20 inventory capacity",
-    description: "A dry shed so your haul doesn't blow away.",
+    benefitText: "+20 pack space",
+    description: "A dry shed for storing your materials.",
     unique: true,
   },
   well: {
@@ -139,8 +139,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     recipe: { wood: 5, ore: 4, herbs: 2 },
     // healBonus unused for passive return heal; rest is the built campfire
     benefit: "healBonus",
-    benefitText: "Marks the watering hole",
-    description: "Cool water for weary prospectors. Needs canyon ore.",
+    benefitText: "The town's water source",
+    description: "Cool water for tired travelers. Needs ore from the Cave.",
     unique: true,
   },
   /**
@@ -156,8 +156,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // Cheap trail mats — one Forest trip after Campfire
     recipe: { wood: 3, scrap: 1 },
     benefit: "caravanPad",
-    benefitText: "Neighbors park the team before they build",
-    description: "A dusty hitch for wagons — prepare Dustwell for arrivals.",
+    benefitText: "Builders park their wagons here before building",
+    description: "A place for wagons to stop. Prepares Dustwell for new arrivals.",
     unique: true,
   },
   saloon: {
@@ -170,7 +170,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     recipe: { wood: 12, hide: 4, herbs: 3, scrap: 4 },
     benefit: "maxHpBonus",
     benefitText: "+20 max HP",
-    description: "Rest, stories, and a sturdier constitution.",
+    description: "Rest, stories and a bit more health.",
     unique: true,
   },
   workshop: {
@@ -183,7 +183,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     recipe: { wood: 6, ore: 8, scrap: 5 },
     benefit: "damageBonus",
     benefitText: "+4 melee damage",
-    description: "Sharpen tools with canyon ore — Forest won't cut it.",
+    description: "Craft tools with ore from the Cave. The Forest has none.",
     unique: true,
   },
   watchtower: {
@@ -194,8 +194,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     footprint: { w: 1, h: 2 },
     recipe: { wood: 10, ore: 3, hide: 2 },
     benefit: "dungeonHint",
-    benefitText: "Scout EXIT ping + direction in dungeon",
-    description: "Scout the canyon trails from above.",
+    benefitText: "A scout points you toward the exit in the Cave",
+    description: "Watch over the Cave trails from above.",
     unique: true,
   },
   trading_post: {
@@ -207,8 +207,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // Relics are canyon-only (bosses / deep chests)
     recipe: { wood: 7, hide: 5, relics: 1 },
     benefit: "tradeDiscount",
-    benefitText: "Cheaper rebuild recipes (−1 cheapest mat)",
-    description: "Caravans want a canyon relic before they'll settle.",
+    benefitText: "Buildings cost less (−1 of the cheapest material)",
+    description: "Traders want a relic from the Cave before they'll move in.",
     unique: true,
   },
   maes_hut: {
@@ -220,8 +220,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // A little ore so her roof also hints at a Cave trip (still friendly)
     recipe: { wood: 8, scrap: 3, hide: 2, ore: 1 },
     benefit: "foremanHome",
-    benefitText: "+5 pack capacity (Mae keeps spare crates)",
-    description: "A small adobe hut so the foreman has a roof in Dustwell.",
+    benefitText: "+5 pack space (Mae keeps spare crates)",
+    description: "A small adobe hut for the foreman.",
     unique: true,
   },
   rusts_cabin: {
@@ -233,8 +233,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // Full recipe is finish-tax via Lure C; catalog plants a cheap site frame
     recipe: { wood: 6, scrap: 2, hide: 1 },
     benefit: "dwellingHome",
-    benefitText: "+3 pack capacity (spare cot crates)",
-    description: "A porch and a cot — the Regular's home, not the Saloon.",
+    benefitText: "+3 pack space (spare crates)",
+    description: "A porch and a cot. Rust's home, separate from the Saloon.",
     unique: true,
   },
   /** WES-100 — second dwelling; Cal only belongs after this roof finishes. */
@@ -246,8 +246,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     footprint: { w: 1, h: 1 },
     recipe: { wood: 5, scrap: 2, hide: 1 },
     benefit: "dwellingHome",
-    benefitText: "+3 pack capacity (neighbor crates)",
-    description: "Another porch in Dustwell — Cal's roof, not the Saloon.",
+    benefitText: "+3 pack space (spare crates)",
+    description: "Another porch in Dustwell. Cal's home, separate from the Saloon.",
     unique: true,
   },
   /**
@@ -263,8 +263,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // After Campfire+Stash — Forest-fundable, no ore gate
     recipe: { wood: 8, scrap: 2, hide: 2 },
     benefit: "playerHome",
-    benefitText: "Bed: sleep until Day / Evening / Night · +4 pack",
-    description: "Your own roof in Dustwell — a bed to rest when the trail's done.",
+    benefitText: "Bed: sleep until morning, evening or night · +4 pack space",
+    description: "Your own home in Dustwell, with a bed to rest in.",
     unique: true,
   },
 };
@@ -276,8 +276,8 @@ export const ROADS: Record<RoadId, RoadDef> = {
     color: 0x6a5a48,
     footprint: { w: 1, h: 1 },
     recipe: { wood: 1 },
-    benefitText: "Walkable dirt track",
-    description: "Lay a straight stretch of packed earth.",
+    benefitText: "A dirt road to walk on",
+    description: "A straight stretch of road.",
     unique: false,
     variant: "straight",
   },
@@ -288,8 +288,8 @@ export const ROADS: Record<RoadId, RoadDef> = {
     color: 0x5e4e3c,
     footprint: { w: 1, h: 1 },
     recipe: { wood: 1, scrap: 1 },
-    benefitText: "Walkable corner piece",
-    description: "Bend the trail around a building.",
+    benefitText: "A road corner",
+    description: "Bend the road around a building.",
     unique: false,
     variant: "corner",
   },

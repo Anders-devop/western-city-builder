@@ -160,8 +160,8 @@ export class CalDialogue {
     const period = getTownPeriod();
     const body =
       period === "day"
-        ? "Cal: Porch day's fine. Got a minute?"
-        : "Cal: Pull up. Canyon gossip's cheaper than a drink.";
+        ? "Cal: Nice day for the porch. Got a minute?"
+        : "Cal: Pull up a seat. Cave gossip is cheaper than a drink.";
 
     this.body.setText(body);
     const canAsk = GameState.canAskCalWant();
@@ -181,7 +181,7 @@ export class CalDialogue {
     }
     opts.push(
       {
-        label: "› Heard about the canyon?",
+        label: "› Heard anything about the Cave?",
         run: () => this.showCanyon(),
       },
       {
@@ -206,7 +206,7 @@ export class CalDialogue {
   /** Thin porch stock — 2 buys + 1 sell; once-per-period soft cap. */
   private showTradeHome(): void {
     if (!GameState.canSoftTradeWith("cal")) {
-      this.body.setText("Cal: Need my own roof before I swap mats.");
+      this.body.setText("Cal: I need my own cabin before I can trade with you.");
       this.setOptions([
         {
           label: "› Ask something else",
@@ -222,7 +222,7 @@ export class CalDialogue {
 
     if (!GameState.canSoftTradeThisPeriod("cal")) {
       this.body.setText(
-        "Cal: Already swapped this period — try me next beat.",
+        "Cal: We've already traded this time of day. Try me later.",
       );
       this.setOptions([
         {
@@ -243,15 +243,14 @@ export class CalDialogue {
         const payTxt = formatSoftTradeCost(d.pay);
         const getTxt = formatSoftTradeGain(d.get);
         const afford = canAfford(GameState.data.inventory, d.pay)
-          ? "ready"
-          : "short";
-        const arrow = d.kind === "sell" ? "→" : "←";
-        return `· ${d.title} — ${payTxt} ${arrow} ${getTxt} (${afford})`;
+          ? "you have it"
+          : "missing items";
+        return `· ${d.title}: give ${payTxt}, get ${getTxt} (${afford})`;
       })
       .join("\n");
 
     this.body.setText(
-      `Cal: Quiet porch swap — herbs, scrap, hide. Thin and fair.\n\n${lines}`,
+      `Cal: I'll trade herbs, scrap and hide. Small deals, fair prices.\n\n${lines}`,
     );
 
     const opts: MenuOption[] = deals.map((deal) => ({
@@ -273,7 +272,7 @@ export class CalDialogue {
 
     this.body.setText(
       `${deal.title}\n\n${deal.blurb}\n\nPay: ${payTxt}\nGet: ${getTxt}\n\n${
-        afford ? "You've got the mats." : "Short on mats for this one."
+        afford ? "You have the materials." : "You don't have the materials for this one."
       }`,
     );
 
@@ -297,7 +296,7 @@ export class CalDialogue {
           }
           this.lastResult = "traded";
           this.body.setText(
-            `Done.\n\n− ${formatSoftTradeCost(result.paid)}\n+ ${formatSoftTradeGain(result.gained)}`,
+            `Trade complete.\n\nGave: ${formatSoftTradeCost(result.paid)}\nGot: ${formatSoftTradeGain(result.gained)}`,
           );
           this.setOptions([
             {
@@ -313,15 +312,15 @@ export class CalDialogue {
       });
     } else {
       opts.push({
-        label: "› Can't afford",
+        label: "› Not enough materials",
         muted: true,
         run: () => {
           this.body.setText(
-            `Short.\n\n${formatMissingMaterials(GameState.data.inventory, deal.pay)}`,
+            `You still need:\n\n${formatMissingMaterials(GameState.data.inventory, deal.pay)}`,
           );
           this.setOptions([
             {
-              label: "› Other deals",
+              label: "› See other trades",
               run: () => this.showTradeHome(),
             },
             {
@@ -333,7 +332,7 @@ export class CalDialogue {
       });
     }
     opts.push({
-      label: "› Other deals",
+      label: "› See other trades",
       run: () => this.showTradeHome(),
     });
     opts.push({
@@ -348,7 +347,7 @@ export class CalDialogue {
     const want = GameState.calWant();
     if (want.status === "satisfied" && want.rewarded) {
       this.body.setText(
-        "Cal: Well's close enough. Porch drinks easy — thank you.",
+        "Cal: The well's close enough. Thank you.",
       );
       this.setOptions([
         {
@@ -364,7 +363,7 @@ export class CalDialogue {
     }
     if (want.status === "idle") {
       this.body.setText(
-        "Cal: A well close to the cabin — porch life's thirsty work. Plant one nearby and the yard'll feel like home.",
+        "Cal: Porch life is thirsty work. Build a well near my cabin and this place will feel like home.",
       );
       this.setOptions([
         {
@@ -373,7 +372,7 @@ export class CalDialogue {
             const result = GameState.acceptCalWant();
             if (result === "busy") {
               this.body.setText(
-                "Cal: Town's busy listening — try after one wish settles.",
+                "Cal: The town is busy with another request. Try again once that one is done.",
               );
               this.setOptions([
                 {
@@ -392,7 +391,7 @@ export class CalDialogue {
               return;
             }
             this.body.setText(
-              "Cal: Good. Keep the well near my porch — yard'll glow in Build when it's close enough.",
+              "Cal: Good. Build the well near my porch. The area will glow in the Build menu when it's close enough.",
             );
             this.setOptions([
               {
@@ -412,7 +411,7 @@ export class CalDialogue {
     // active
     if (GameState.isCalWantLayoutMet()) {
       this.body.setText(
-        "Cal: Well's right where I wanted. Porch feels settled.",
+        "Cal: The well's right where I wanted it. Thank you.",
       );
       this.setOptions([
         {
@@ -436,12 +435,12 @@ export class CalDialogue {
       return;
     }
     const shortage =
-      GameState.calWantShortageText() || "Well still too far from the cabin.";
+      GameState.calWantShortageText() || "The well is too far from the cabin.";
     const nudge = GameState.craftWantNailNudge();
     this.body.setText(
       nudge
-        ? `Cal: Still need that well near the cabin.\n\n${shortage}\n\n${nudge}`
-        : `Cal: Still need that well near the cabin.\n\n${shortage}`,
+        ? `Cal: I still need a well near my cabin.\n\n${shortage}\n\n${nudge}`
+        : `Cal: I still need a well near my cabin.\n\n${shortage}`,
     );
     this.setOptions([
       {
@@ -458,7 +457,7 @@ export class CalDialogue {
   private showCanyon(): void {
     const tip = GameState.depthGoalText();
     this.body.setText(
-      `Cal: Different trail than Rust's — same dark.\n\n${tip}`,
+      `Cal: Different story than Rust's, same dark Cave.\n\n${tip}`,
     );
     this.setOptions([
       {
@@ -482,11 +481,11 @@ export class CalDialogue {
 
   private showWork(): void {
     this.body.setText(
-      "Cal: Wanted board by the Cave gate — pin scrap, haul mats, get paid. I drink; you run the dark.",
+      "Cal: There's a job board by the Cave gate. Take a job, bring back materials, get paid. I drink, you run the Cave.",
     );
     this.setOptions([
       {
-        label: "› Heard about the canyon?",
+        label: "› Heard anything about the Cave?",
         run: () => this.showCanyon(),
       },
       {
@@ -506,11 +505,11 @@ export class CalDialogue {
 
   private showWho(): void {
     this.body.setText(
-      "Cal: Just another Regular. Mae builds, Rust drinks, I listen.\n\nGot my own roof now — Saloon's for stories, cabin's for sleep.",
+      "Cal: Just another regular customer. Mae builds, Rust drinks, I listen.\n\nI've got my own cabin now. The Saloon's for stories, the cabin's for sleep.",
     );
     this.setOptions([
       {
-        label: "› Heard about the canyon?",
+        label: "› Heard anything about the Cave?",
         run: () => this.showCanyon(),
       },
       {
@@ -545,7 +544,7 @@ export class CalDialogue {
         opt.muted ||
         opt.label.includes("Goodbye") ||
         opt.label.includes("Not now") ||
-        opt.label.includes("Can't afford")
+        opt.label.includes("Not enough materials")
       ) {
         t.setStyle({
           backgroundColor: Theme.bgCss,

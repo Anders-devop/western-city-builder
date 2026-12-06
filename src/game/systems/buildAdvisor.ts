@@ -57,15 +57,15 @@ export function buildAdvice(): BuildAdvice {
   // D2 first-run trim when no fire; keep Cave-necessity loop copy after Campfire
   const hasHome = completed.has("homestead");
   const sleepTip = hasHome
-    ? "Sleep at your campfire or your Homestead bed to heal and wake in Day, Evening, or Night."
-    : "Sleep at your campfire to heal and wake in Day, Evening, or Night.";
+    ? "Sleep at your campfire or in your Homestead bed to heal and skip ahead to morning, evening or night."
+    : "Sleep at your campfire to heal and skip ahead to morning, evening or night.";
   const roofTip =
     completed.has("rusts_cabin") && !completed.has("cals_cabin")
-      ? " Another roof means another neighbor."
+      ? " Every new home brings a new neighbor."
       : "";
   const howToPlay = hasFire
-    ? `Loop: Forest for wood/hide → Cave for ore, scrap depth, and relics → talk to me → rebuild. Ops sites need a neighbor to finish — ask who might move in.${roofTip} ${sleepTip}`
-    : "Drag to walk. A talks and enters gates. Forest = quick mats. Cave = deeper haul. Talk to me to rebuild. Sleep only at a built campfire.";
+    ? `How it works: gather wood and hide in the Forest, then ore, scrap and relics in the Cave, then talk to me and rebuild. Some buildings need a new neighbor to finish them. Ask me who might move in.${roofTip} ${sleepTip}`
+    : "Drag to walk. Press A to talk and to enter gates. The Forest has easy materials; the Cave has better ones. Talk to me to rebuild. You can only sleep at a built campfire.";
 
   const missing = STARTER_ORDER.filter((id) => {
     if (owned.has(id)) return false;
@@ -102,47 +102,47 @@ export function buildAdvice(): BuildAdvice {
       GameState.unlockedLures().find((r) => r.id === arriving.recipeId) ?? null;
     if (lureRecipe) {
       suggestId = lureRecipe.builds;
-      suggestText = `Caravan's rolling in — watch them park on the ${BUILDINGS[lureRecipe.builds].name} site.`;
+      suggestText = `A wagon is on its way. Watch it arrive at the ${BUILDINGS[lureRecipe.builds].name} site.`;
     } else {
       suggestId = null;
-      suggestText = "Caravan's rolling in — watch them park on the site.";
+      suggestText = "A wagon is on its way. Watch it arrive at the site.";
     }
   } else if (constructing) {
     suggestId = constructing.recipe.builds;
     suggestText = constructing.stillShort;
   } else if (plantedSite) {
     suggestId = plantedSite.recipe.builds;
-    suggestText = `${BUILDINGS[plantedSite.recipe.builds].name} site's planted — ${plantedSite.stillShort}`;
+    suggestText = `${BUILDINGS[plantedSite.recipe.builds].name} site is placed. ${plantedSite.stillShort}`;
   } else if (missing.length === 0) {
     suggestText =
-      "Town's looking proud — every landmark's up. Lay more roads if you like, or delve deeper.";
+      "You've built everything available. Lay more roads or explore deeper in the Cave.";
   } else {
     suggestId = pickSuggestion(missing, inv, !hasFire);
     const def = BUILDINGS[suggestId];
     const recipe = GameState.placementRecipe(suggestId);
     if (isLureSiteBuilding(suggestId)) {
       if (canAfford(inv, recipe)) {
-        suggestText = `Next up: plant the ${def.name} site (frame only). A neighbor finishes it when the town's ready.`;
+        suggestText = `Next: place the ${def.name} site (just the frame). A neighbor will finish it once the town is ready.`;
       } else {
         const short = formatMissingMaterials(inv, recipe);
-        suggestText = `I'd plant the ${def.name} site next. Still short for the frame: ${short}.`;
+        suggestText = `I'd place the ${def.name} site next. You still need ${short} for the frame.`;
       }
     } else if (canAfford(inv, recipe)) {
       suggestText = hasFire
-        ? `Next up: ${def.name}. You've got the mats — open the yard and plant it. (${def.benefitText})`
-        : `Plant the Campfire first — you've got the mats. Open the yard and drop it somewhere central. That's where you sleep and heal.`;
+        ? `Next: ${def.name}. You have the materials. Open the Build menu and place it. (${def.benefitText})`
+        : `Build the Campfire first. You have the materials. Open the Build menu and place it somewhere central. That's where you sleep and heal.`;
     } else {
       const short = formatMissingMaterials(inv, recipe);
       if (!hasFire) {
-        suggestText = `We need a campfire before anything else. Forage the Forest — still short: ${short}. Then open the yard and plant the fire.`;
+        suggestText = `We need a campfire before anything else. Gather materials in the Forest. You still need ${short}. Then open the Build menu and place the campfire.`;
       } else {
         const needsCave = missingMaterials(inv, recipe).some(
           (m) => m.id === "ore" || m.id === "relics" || m.id === "scrap",
         );
         const caveBit = needsCave
-          ? " Cave gate's where ore and relics come from."
+          ? " Ore and relics come from the Cave."
           : "";
-        suggestText = `I'd chase ${def.name} next (${def.benefitText}). Still short: ${short}.${caveBit}`;
+        suggestText = `I'd go for ${def.name} next (${def.benefitText}). You still need ${short}.${caveBit}`;
       }
     }
   }
@@ -152,7 +152,7 @@ export function buildAdvice(): BuildAdvice {
     for (const recipe of GameState.unlockedLures()) {
       const status = evaluateLure(recipe);
       if (status.ready) {
-        suggestText = `${status.recipe.specialistName} is ready — hang around town and watch the caravan.`;
+        suggestText = `${status.recipe.specialistName} is ready to move in. Stay in town and watch the wagon arrive.`;
         suggestId = status.recipe.builds;
         break;
       }
@@ -190,30 +190,30 @@ export function buildAdvice(): BuildAdvice {
     forageNudge = craftTip;
   } else if (!hasFire) {
     forageNudge =
-      "No campfire yet — Forest gate for wood and scrap, then talk to me and open the Build yard.";
+      "You don't have a campfire yet. Gather wood and scrap in the Forest, then talk to me and open the Build menu.";
   } else if (packUsed <= THIN_PACK) {
     forageNudge =
-      "Pack's thin — Forest for wood/hide, then the Cave for ore and scrap depth.";
+      "Your pack is nearly empty. Gather wood and hide in the Forest, then ore and scrap in the Cave.";
   } else if (forestFat && nextScrap) {
     // Cave-as-engine: Forest-fat pack still needs Canyon-only mats / scraps
     forageNudge =
       nextScrap.floor === 3 && deepest < 3
-        ? "Pack's fat on forest wood — Floor 3 plans still in the dark. Cave teaches what Dustwell can plant."
-        : `Pack's forest-fat — still need Canyon haul. Floor ${nextScrap.floor} hides ${nextScrap.title.toLowerCase()}.`;
+        ? "You have plenty of Forest wood. The Watchtower plans are hidden on Cave Floor 3, and blueprint scraps unlock new buildings."
+        : `You have plenty of Forest materials but still need things from the Cave. Floor ${nextScrap.floor} hides ${nextScrap.title.toLowerCase()}.`;
   } else if (forestFat) {
     forageNudge =
-      "Pack's fat on forest wood — Cave gate's where ore, relics, and deep scrap come from.";
+      "You have plenty of Forest wood. For ore, relics and rare scrap, go into the Cave.";
   } else if (deepest < 1 && (owned.has("stash") || shortOnCanyon)) {
     forageNudge =
-      "Stash is fine from the flats — Saloon scrap, Workshop ore, and the Wanted board live in the Cave. Take that gate when you're ready.";
+      "You have enough from the Forest. The Saloon, Workshop and job board need materials from the Cave, so head in when you're ready.";
   } else if (nextScrap && deepest < nextScrap.floor) {
     forageNudge =
       nextScrap.floor === 3
-        ? "Floor 3 plans still in the dark — Cave scraps unlock Watchtower + Scout."
-        : `Depth goal Floor ${nextScrap.floor} hides ${nextScrap.title.toLowerCase()} — Cave scraps unlock what Dustwell can plant.`;
+        ? "The Watchtower plans are hidden on Cave Floor 3. They unlock the Watchtower and a scout."
+        : `Goal: reach Cave Floor ${nextScrap.floor}, where ${nextScrap.title.toLowerCase()} is hidden. Blueprint scraps unlock new buildings.`;
   } else if (deepest < 3 && shortOnCanyon) {
     forageNudge =
-      "Need more canyon haul? Push a Cave floor or two — ore, relics, and deep scrap don't grow in the sagebrush.";
+      "Need more materials? Go a floor or two deeper in the Cave. Ore, relics and rare scrap don't grow in the Forest.";
   } else if (scrapTip && GameState.data.blueprints.unlocked.length > 0) {
     forageNudge = scrapTip;
   }

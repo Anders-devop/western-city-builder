@@ -45,7 +45,7 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
   ore_haul: {
     id: "ore_haul",
     title: "Ore haul",
-    blurb: "Canyon only — haul ore so Mae can set nails.",
+    blurb: "Bring ore from the Cave so Mae can make nails.",
     kind: "deliver",
     deliver: { ore: 2 },
     reward: { wood: 6, hide: 2, herbs: 1 },
@@ -54,7 +54,7 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
   scrap_haul: {
     id: "scrap_haul",
     title: "Scrap dive",
-    blurb: "Flats scrap is thin — Cave scrap pays the board.",
+    blurb: "There isn't much scrap in the Forest. Bring scrap from the Cave.",
     kind: "deliver",
     deliver: { scrap: 3 },
     reward: { wood: 5, herbs: 2, hide: 1 },
@@ -62,8 +62,8 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
   },
   relic_tip: {
     id: "relic_tip",
-    title: "Relic tip",
-    blurb: "One canyon relic for the town ledger.",
+    title: "Relic hunt",
+    blurb: "Bring one relic from the Cave for the town records.",
     kind: "deliver",
     deliver: { relics: 1 },
     reward: { wood: 6, hide: 2, herbs: 2, scrap: 1 },
@@ -71,8 +71,8 @@ export const WANTED_JOBS: Record<WantedJobId, WantedJobDef> = {
   },
   dustjaw_reach: {
     id: "dustjaw_reach",
-    title: "Dustjaw scrape",
-    blurb: "Push to Floor 3 — Dustjaw's den. Come back alive.",
+    title: "Dustjaw hunt",
+    blurb: "Reach Cave Floor 3, where Dustjaw lives. Come back alive.",
     kind: "depth",
     minDeepest: 3,
     reward: { ore: 3, relics: 1, scrap: 3 },

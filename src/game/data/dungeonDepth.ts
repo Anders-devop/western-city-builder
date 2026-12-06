@@ -123,9 +123,9 @@ export function depthGoalHint(
 ): string {
   const next = nextMilestoneGoal(claimed);
   if (!next) {
-    return `Canyon mastered · diving floor ${currentFloor}`;
+    return `All blueprints found · exploring Floor ${currentFloor}`;
   }
-  return `Depth goal: ${next.title}`;
+  return `Next goal: ${next.title}`;
 }
 
 export function formatLootParts(

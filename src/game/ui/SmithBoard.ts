@@ -162,11 +162,11 @@ export class SmithBoard {
   private showHome(): void {
     const tipReady = canSmithTipThisPeriod();
     const edgeReady = canSmithEdgeThisPeriod();
-    const tipLine = tipReady ? "Tip ready" : "Tip spent";
-    const edgeLine = edgeReady ? "Edge ready" : "Edge spent";
+    const tipLine = tipReady ? "Tip: available" : "Tip: used";
+    const edgeLine = edgeReady ? "Sharpen: available" : "Sharpen: used";
 
     this.body.setText(
-      `Smith: Anvil's hot.\nCraft tools — or a soft tip and edge.\n\n· ${tipLine}\n· ${edgeLine}`,
+      `Smith: The forge is hot.\nI can craft tools, or give you a tip or sharpen your gear.\n\n· ${tipLine}\n· ${edgeLine}`,
     );
 
     const opts: MenuOption[] = [
@@ -175,12 +175,12 @@ export class SmithBoard {
         run: () => this.openCraft(),
       },
       {
-        label: tipReady ? "› Tip" : "› Tip · later",
+        label: tipReady ? "› Tip" : "› Tip (not available yet)",
         muted: !tipReady,
         run: () => this.showTip(),
       },
       {
-        label: edgeReady ? "› Edge" : "› Edge · later",
+        label: edgeReady ? "› Edge" : "› Sharpen (not available yet)",
         muted: !edgeReady,
         run: () => this.showEdge(),
       },
@@ -238,7 +238,7 @@ export class SmithBoard {
 
   private showEdge(): void {
     if (!canSmithEdgeThisPeriod()) {
-      this.body.setText("Edge already true this period.");
+      this.body.setText("Already sharpened this time of day.");
       this.setOptions([
         {
           label: "› Back",
@@ -257,7 +257,7 @@ export class SmithBoard {
     if (hp >= maxHp) {
       // Full HP: toast only — no stamp (Edge still available after damage)
       const result = trySmithEdge("ore");
-      this.body.setText(`${result.toast}\n\nNothing to hone right now.`);
+      this.body.setText(`${result.toast}\n\nNothing to sharpen right now.`);
       this.setOptions([
         {
           label: "› Back",
@@ -275,8 +275,8 @@ export class SmithBoard {
     const quotes = smithEdgeQuotes();
     const anyAfford = quotes.some((q) => q.afford);
     this.body.setText(
-      `Edge\n\nSoft repair — +5 HP once this period.\nPay 1 Ore or 2 Scrap.\n\nHP ${hp}/${maxHp}${
-        anyAfford ? "" : "\n\nShort on mats for an edge."
+      `Sharpen\n\nRestores 5 HP, once per time of day.\nCost: 1 Ore or 2 Scrap.\n\nHP ${hp}/${maxHp}${
+        anyAfford ? "" : "\n\nYou don't have the materials."
       }`,
     );
 
@@ -294,7 +294,7 @@ export class SmithBoard {
           muted: true,
           run: () => {
             this.body.setText(
-              `Short.\n\n${formatMissingMaterials(GameState.data.inventory, q.cost)}`,
+              `You still need:\n\n${formatMissingMaterials(GameState.data.inventory, q.cost)}`,
             );
             this.setOptions([
               {

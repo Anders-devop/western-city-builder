@@ -25,9 +25,9 @@ interface RestOption {
 }
 
 const CHOICES: RestOption[] = [
-  { label: "Sleep until Day", result: "day" },
-  { label: "Sleep until Evening", result: "evening" },
-  { label: "Sleep until Night", result: "night" },
+  { label: "Sleep until morning", result: "day" },
+  { label: "Sleep until evening", result: "evening" },
+  { label: "Sleep until night", result: "night" },
   { label: "Never mind", result: "cancel" },
 ];
 
@@ -146,5 +146,5 @@ export function restWakeToast(
   const statusBit = clearedStatus ? ` · cleared ${clearedStatus}` : "";
   const healBit =
     gained > 0 ? ` · HP ${healedTo}/${maxHp} (+${gained})` : ` · HP ${healedTo}/${maxHp}`;
-  return `Slept until ${townPeriodLabel(period)}${healBit}${statusBit}`;
+  return `Slept until ${townPeriodLabel(period).toLowerCase()}${healBit}${statusBit}`;
 }
