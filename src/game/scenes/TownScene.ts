@@ -423,6 +423,7 @@ export class TownScene extends Phaser.Scene {
     // No idle banner / period chip / scene title — HP, pack, DEBUG, A only
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
+    this.prompt.bindControls(this.controls);
     this.dialogue = new NpcDialogue(this);
     this.restMenu = new RestMenu(this);
     this.rustDialogue = new RustDialogue(this);
@@ -2081,21 +2082,21 @@ export class TownScene extends Phaser.Scene {
     // overlapping — see enterable branch below.
     if (atFire && (nearWorker || nearMae || nearRegular)) {
       if (nearWorker) {
-        this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42);
+        this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42, "talk");
         if (this.controls.consumeAction()) {
           this.talkToResident(nearWorker);
         }
         return;
       }
       if (nearMae) {
-        this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
+        this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42, "talk");
         if (this.controls.consumeAction()) {
           this.openBuilderTalk();
         }
         return;
       }
       if (nearRegular) {
-        this.prompt.showAt(nearRegular.sprite.x, nearRegular.sprite.y, -42);
+        this.prompt.showAt(nearRegular.sprite.x, nearRegular.sprite.y, -42, "talk");
         if (this.controls.consumeAction()) {
           this.talkToResident(nearRegular);
         }
@@ -2137,7 +2138,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     if (nearWorker) {
-      this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42);
+      this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42, "talk");
       if (this.controls.consumeAction()) {
         this.talkToResident(nearWorker);
       }
@@ -2146,7 +2147,7 @@ export class TownScene extends Phaser.Scene {
 
     // Outdoor Mae talk / Build (daytime only when hut exists)
     if (nearMae) {
-      this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42);
+      this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42, "talk");
       if (this.controls.consumeAction()) {
         this.openBuilderTalk();
       }
@@ -2154,7 +2155,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     if (nearRegular) {
-      this.prompt.showAt(nearRegular.sprite.x, nearRegular.sprite.y, -42);
+      this.prompt.showAt(nearRegular.sprite.x, nearRegular.sprite.y, -42, "talk");
       if (this.controls.consumeAction()) {
         this.talkToResident(nearRegular);
       }

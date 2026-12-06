@@ -279,6 +279,7 @@ export class DungeonScene extends Phaser.Scene {
     this.bossBlockToasted = false;
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
+    this.prompt.bindControls(this.controls);
     this.beatBoard = new BeatBoard(this);
 
     for (const t of burnToasts) this.hud.flash(t);
@@ -617,7 +618,7 @@ export class DungeonScene extends Phaser.Scene {
 
     if (canShowPrompt) {
       if (foeInRange) {
-        this.prompt.showAt(foeInRange.x, foeInRange.y, -32);
+        this.prompt.showAt(foeInRange.x, foeInRange.y, -32, "attack");
       } else if (scrapInRange) {
         this.prompt.showAt(scrapInRange.x, scrapInRange.y, -30);
       } else if (lanternTarget) {

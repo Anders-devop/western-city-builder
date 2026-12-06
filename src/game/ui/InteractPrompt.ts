@@ -7,7 +7,8 @@
  */
 
 import Phaser from "phaser";
-import { Fonts } from "./theme";
+import { drawActionIcon, type ActionKind } from "./actionIcons";
+import type { TouchControls } from "../systems/TouchControls";
 
 const DEPTH = 850;
 const BOB_PX = 5;
@@ -21,6 +22,9 @@ export class InteractPrompt {
   private bobTween?: Phaser.Tweens.Tween;
   private pulseTween?: Phaser.Tweens.Tween;
   private shown = false;
+  private controls?: TouchControls;
+  private readonly icon: Phaser.GameObjects.Graphics;
+  private kind: ActionKind | null = null;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -29,16 +33,11 @@ export class InteractPrompt {
       .circle(0, 0, 14, 0xb85c38, 0.95)
       .setStrokeStyle(2, 0xf0d9b5, 0.95);
 
-    const letter = scene.add
-      .text(0, 0, "A", {
-        fontFamily: Fonts.body,
-        fontSize: "16px",
-        color: "#fff8e7",
-      })
-      .setOrigin(0.5);
+    this.icon = scene.add.graphics().setScale(0.7);
+    this.setKind("interact");
 
     // Badge bobs locally; root tracks the world anchor each frame
-    this.badge = scene.add.container(0, 0, [this.disc, letter]);
+    this.badge = scene.add.container(0, 0, [this.disc, this.icon]);
     this.root = scene.add
       .container(0, 0, [this.badge])
       .setDepth(DEPTH)
@@ -46,8 +45,24 @@ export class InteractPrompt {
       .setAlpha(0);
   }
 
-  /** Place above a world point. `offsetY` lifts the badge (negative = up). */
-  showAt(x: number, y: number, offsetY = -34): void {
+  /** Mirror the current verb onto the on-screen A button. */
+  bindControls(controls: TouchControls): void {
+    this.controls = controls;
+  }
+
+  private setKind(kind: ActionKind): void {
+    if (kind === this.kind) return;
+    this.kind = kind;
+    drawActionIcon(this.icon, kind, 0xfff8e7, 0xb85c38);
+  }
+
+  /**
+   * Place above a world point. `offsetY` lifts the badge (negative = up).
+   * `kind` picks the icon: sword / speech bubble / chest (default).
+   */
+  showAt(x: number, y: number, offsetY = -34, kind: ActionKind = "interact"): void {
+    this.setKind(kind);
+    this.controls?.setContext(kind);
     this.root.setPosition(x, y + offsetY);
 
     if (!this.shown) {
@@ -65,6 +80,7 @@ export class InteractPrompt {
   }
 
   hide(): void {
+    this.controls?.setContext(null);
     if (!this.shown) return;
     this.shown = false;
     this.stopMotion();

@@ -11,7 +11,8 @@
  */
 
 import Phaser from "phaser";
-import { Fonts, Theme } from "../ui/theme";
+import { Theme } from "../ui/theme";
+import { drawActionIcon, type ActionKind } from "../ui/actionIcons";
 import { HUD_SAFE_TOP } from "../ui/Hud";
 
 export interface StickState {
@@ -47,10 +48,16 @@ function readSafeInsets(): {
   return insets;
 }
 
+/** Icons are drawn ~22px wide; scale to fill the 70px disc. */
+const ICON_SCALE = 1.5;
+
 export class TouchControls {
   private scene: Phaser.Scene;
   private actionBtn!: Phaser.GameObjects.Arc;
-  private actionLabel!: Phaser.GameObjects.Text;
+  private actionIcon!: Phaser.GameObjects.Graphics;
+  /** What A would do right now; null = nothing in reach (icon dimmed). */
+  private context: ActionKind | null = null;
+  private pressedVisual = false;
   /** Faint chevron — visible only while a move-drag is active. */
   private dirArrow!: Phaser.GameObjects.Graphics;
   private dragOrigin = new Phaser.Math.Vector2();
@@ -89,26 +96,44 @@ export class TouchControls {
       .setVisible(false);
 
     const { ax, ay } = this.actionAnchor();
-    // Arc hit-testing is centered on the circle — reliable for thumbs
-    this.actionBtn = this.scene.add
+        this.actionBtn = this.scene.add
       .circle(ax, ay, this.actionRadius, Theme.panelRaised, 0.92)
       .setStrokeStyle(2, Theme.accent, 1)
       .setScrollFactor(0)
       .setDepth(depth)
       .setInteractive(
-        new Phaser.Geom.Circle(0, 0, this.actionRadius + this.actionHitPad),
+        // Hit areas are in the object's local space (origin top-left), so
+        // center the circle on the disc. Circle(0,0,…) only covered the
+        // top-left corner and made A ignore most taps.
+        new Phaser.Geom.Circle(
+          this.actionRadius,
+          this.actionRadius,
+          this.actionRadius + this.actionHitPad,
+        ),
         Phaser.Geom.Circle.Contains,
       );
 
-    this.actionLabel = this.scene.add
-      .text(ax, ay, "A", {
-        fontFamily: Fonts.display,
-        fontSize: "19px",
-        color: Theme.ink,
-      })
-      .setOrigin(0.5)
+    this.actionIcon = this.scene.add
+      .graphics()
+      .setPosition(ax, ay)
       .setScrollFactor(0)
+      .setScale(ICON_SCALE)
       .setDepth(depth + 1);
+    this.redrawIcon();
+  }
+
+  /** Switch the A icon: sword (attack), speech bubble (talk), chest (interact). */
+  setContext(kind: ActionKind | null): void {
+    if (kind === this.context) return;
+    this.context = kind;
+    this.redrawIcon();
+  }
+
+  private redrawIcon(): void {
+    const fill = this.pressedVisual ? Theme.bg : Theme.accent;
+    const detail = this.pressedVisual ? Theme.accent : Theme.panelRaised;
+    drawActionIcon(this.actionIcon, this.context ?? "interact", fill, detail);
+    this.actionIcon.setAlpha(this.context ? 1 : 0.45);
   }
 
   /** Brief: nudge into corner ~width-64 / height-64 (+ safe-area). */
@@ -124,21 +149,20 @@ export class TouchControls {
   private layoutAction(): void {
     const { ax, ay } = this.actionAnchor();
     this.actionBtn.setPosition(ax, ay);
-    this.actionLabel.setPosition(ax, ay);
+    this.actionIcon.setPosition(ax, ay);
   }
 
   private setActionPressedVisual(pressed: boolean): void {
+    this.pressedVisual = pressed;
     if (pressed) {
       this.actionBtn.setFillStyle(Theme.accent, 1);
-      this.actionLabel.setColor(Theme.bgCss);
-      this.actionBtn.setScale(0.92);
-      this.actionLabel.setScale(0.92);
     } else {
       this.actionBtn.setFillStyle(Theme.panelRaised, 0.92);
-      this.actionLabel.setColor(Theme.ink);
-      this.actionBtn.setScale(1);
-      this.actionLabel.setScale(1);
     }
+    const scale = pressed ? 0.92 : 1;
+    this.actionBtn.setScale(scale);
+    this.actionIcon.setScale(scale * ICON_SCALE);
+    this.redrawIcon();
   }
 
   private bind(): void {
@@ -305,6 +329,6 @@ export class TouchControls {
     }
     this.dirArrow.destroy();
     this.actionBtn.destroy();
-    this.actionLabel.destroy();
+    this.actionIcon.destroy();
   }
 }
