@@ -1,8 +1,8 @@
 # WES-99 — Workshop craft bench (kickoff)
 
-**Status:** Ready / mid-build — **expanded** with Anders adds (watch + Cave torch + outdoor moon Night + **wall lanterns**) · **fold into this PR, not a new WES id**  
+**Status:** **Shipped** in #100 (v1.34.0) — **expanded** with Anders adds (watch + Cave torch + outdoor moon Night + **wall lanterns**) · **fold into this PR, not a new WES id**  
 **Fantasy:** Dark Cloud 2 forge — Canyon mats teach **time**, **Cave light**, and **authored wall lanterns**  
-**Template:** Barkeeper / Trader **phone Board** ([wes-98-interior-trader-shops-kickoff.md](./wes-98-interior-trader-shops-kickoff.md)) — not a forge minigame  
+**Template:** Barkeeper / Trader **phone Board** (WES-98, shipped in #97; its kickoff doc is no longer in the repo) — not a forge minigame  
 **Prefs:** Craftable watch · Cave pitch-black without light · soft mats · floating A · no freaking labels · Unity **hold**  
 **Branch:** `cursor/wes-99-workshop-craft-bench-1111` (off latest `main`)  
 **Delta detail:** [wes-99-watch-and-cave-light.md](./wes-99-watch-and-cave-light.md) — §2 carried torch · §3 outdoor Night · **§4 wall lanterns**

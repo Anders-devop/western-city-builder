@@ -1,6 +1,6 @@
 # D2 — First-run guidance
 
-**Status:** Briefed (blocked on #12–#14 merge)  
+**Status:** **Shipped** in #17 (#12–#14 are merged)  
 **Pillar:** Phone thumb loop / discoverability  
 **Roadmap:** A4
 

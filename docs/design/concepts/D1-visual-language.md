@@ -1,6 +1,6 @@
 # D1 — Shared visual language (*Saloon Board*)
 
-**Status:** In PR [#16](https://github.com/Anders-devop/western-city-builder/pull/16) — Anders phone playtest, then merge  
+**Status:** **Shipped** in [#16](https://github.com/Anders-devop/western-city-builder/pull/16)  
 **Pillar:** Placeholder art OK; unclear chrome is not  
 **Direction:** Warm wood panels, cream ledger ink, brass scrap accents — one dusty frontier comic on every screen.
 
