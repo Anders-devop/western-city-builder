@@ -1,8 +1,8 @@
 # WES-100 — Second dwelling / Regular (kickoff)
 
-**Status:** **Ready to build** (2026-12-04)  
+**Status:** **Shipped** in #102 (v1.36.0)  
 **Fantasy:** Dark Cloud 2 — another immigrant only **belongs** after a **roof**; Saloon strangers stay passers until then  
-**Already on main:** D3 Rust cabin + passers-by ([D3-builder-handoff.md](./D3-builder-handoff.md) · `rusts_cabin` / `lure_rust`) · craft tip **#100** (`0289872`)  
+**Already on main:** D3 Rust cabin + passers-by (`rusts_cabin` / `lure_rust`; D3 handoff doc is no longer in the repo) · craft tip **#100** (`0289872`)  
 **This slice:** A **second** dwelling + **second** named Regular — not a redo of Rust  
 **Branch:** off latest `main` after craft **#100** · one agent · **one PR** (e.g. `cursor/wes-100-second-dwelling-regular-…`)  
 **Prefs lock:** Named Regular **only after** own home via Lure C; **Saloon alone → passers-by only** (never named) · caravan WES-108 reuse · floating A · no freaking labels · Unity hold · **no** `dustwell-*` Publish  

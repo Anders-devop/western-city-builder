@@ -1,6 +1,6 @@
 # D3 — Saloon Regular (second NPC)
 
-**Status:** Briefed (blocked on #14 + Saloon path)  
+**Status:** **Shipped** — passers-by #47, Regular Rust, Regular Cal #102; third Regular Vera in open PR #125  
 **Pillar:** One town fantasy / Georama payoff  
 **Roadmap:** A1 expansion
 

@@ -1,6 +1,6 @@
 # D4 — Interior verbs
 
-**Status:** Building (soft ship)  
+**Status:** **Shipped** in #49  
 **Pillar:** One town fantasy / interiors pay rent  
 **UI spec:** Project `docs/design/D4-interior-verbs-ui.md`
 

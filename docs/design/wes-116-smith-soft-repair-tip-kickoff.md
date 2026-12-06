@@ -1,6 +1,6 @@
 # WES-116 — Smith soft repair / tip (kickoff)
 
-**Status:** Ready to staff **in parallel** with WES-87 (Cave-teaches backlog after craft + Cal)  
+**Status:** **Shipped** in #104 (v1.37.0); WES-87 shipped in #105  
 **Tracker:** WES-116  
 **Fantasy:** Dark Cloud 2 — the Workshop smith is more than a craft clerk; a quick **tip** or **edge** keeps the canyon loop sticky  
 **Already on main:** WES-99 Craft Board + smith settle · interior verbs · soft mats  
