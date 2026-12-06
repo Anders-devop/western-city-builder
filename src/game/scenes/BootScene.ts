@@ -806,13 +806,23 @@ export class BootScene extends Phaser.Scene {
 
     if (!this.textures.exists("icon-forest")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Ground bar + 3 pine triangles (center tallest) + tiny stump
-      g.fillStyle(Theme.inkMuted, 1);
-      g.fillRect(4, 26, 24, 4);
-      g.fillTriangle(8, 26, 2, 12, 14, 12);
-      g.fillTriangle(16, 26, 6, 4, 26, 4);
-      g.fillTriangle(24, 26, 18, 12, 30, 12);
-      g.fillRect(14, 24, 4, 3);
+      // Coloured pines (dark outline + two-tone foliage + brown trunks) so the
+      // gate reads as "trees" at a glance, not a grey arrow cluster.
+      const pine = (cx: number, base: number, h: number, w: number): void => {
+        g.fillStyle(0x5a3a22, 1);
+        g.fillRect(cx - 1.5, base, 3, 4);
+        g.fillStyle(0x16381f, 1);
+        g.fillTriangle(cx, base - h - 1, cx - w / 2 - 1, base + 1, cx + w / 2 + 1, base + 1);
+        g.fillStyle(0x2f6b3a, 1);
+        g.fillTriangle(cx, base - h + 2, cx - w / 2 + 1, base - 1, cx + w / 2 - 1, base - 1);
+        g.fillStyle(0x4f9a52, 1);
+        g.fillTriangle(cx, base - h + 2, cx - w / 2 + 1, base - 1, cx, base - 1);
+      };
+      pine(9, 24, 14, 13);
+      pine(23, 24, 14, 13);
+      pine(16, 25, 21, 17);
+      g.fillStyle(0x16381f, 1);
+      g.fillRect(3, 28, 26, 2);
       g.generateTexture("icon-forest", 32, 32);
       g.destroy();
     }
@@ -1091,17 +1101,26 @@ export class BootScene extends Phaser.Scene {
    * Spec: docs/design/forage-pickup-icons-ui.md in Project store.
    */
   private makeMaterialIconTextures(): void {
-    // Wood — 3 stacked logs + end-circle on middle
+    // Wood — 3 stacked logs, cut ends facing right (ring + bark outline)
     if (!this.textures.exists("icon-mat-wood")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      g.fillStyle(0x8b5a2b, 1);
-      g.fillRoundedRect(4, 6, 22, 6, 2);
-      g.fillRoundedRect(5, 13, 22, 6, 2);
-      g.fillRoundedRect(3, 20, 22, 6, 2);
-      g.fillStyle(0x5a3a22, 1);
-      g.fillCircle(25, 16, 3);
-      g.fillStyle(0xa67c52, 1);
-      g.fillCircle(25, 16, 1.5);
+      const log = (x: number, y: number, w: number): void => {
+        g.fillStyle(0x3a2414, 1);
+        g.fillRoundedRect(x - 1, y - 1, w + 2, 10, 3);
+        g.fillStyle(0x8b5a2b, 1);
+        g.fillRoundedRect(x, y, w, 8, 2);
+        g.fillStyle(0xa8743c, 1);
+        g.fillRect(x + 2, y + 1, w - 8, 2);
+        g.fillStyle(0x3a2414, 1);
+        g.fillEllipse(x + w, y + 4, 8, 10);
+        g.fillStyle(0xd9b07a, 1);
+        g.fillEllipse(x + w, y + 4, 6, 8);
+        g.lineStyle(1, 0x8b5a2b, 1);
+        g.strokeEllipse(x + w, y + 4, 3, 4);
+      };
+      log(2, 4, 21);
+      log(2, 14, 21);
+      log(2, 23, 21);
       g.generateTexture("icon-mat-wood", 32, 32);
       g.destroy();
     }
@@ -1165,18 +1184,37 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
-    // Scrap — L-bracket plate + brass rivet
+    // Scrap metal — cog wheel + bent plate (reads as salvaged iron, not a glyph)
     if (!this.textures.exists("icon-mat-scrap")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      g.fillStyle(0x6b6b6b, 1);
-      // Bent plate as L
-      g.fillRoundedRect(6, 6, 18, 8, 1);
-      g.fillRoundedRect(6, 6, 8, 20, 1);
-      g.fillStyle(0x4a4a4a, 1);
-      g.fillRect(8, 14, 14, 3);
-      // Rivet
-      g.fillStyle(0xd4a05a, 1);
-      g.fillRect(18, 8, 3, 3);
+      // Bent plate behind
+      g.fillStyle(0x2a2a2a, 1);
+      g.fillRect(2, 20, 20, 10);
+      g.fillStyle(0x8a8f96, 1);
+      g.fillRect(3, 21, 18, 8);
+      g.fillStyle(0xb4bac2, 1);
+      g.fillRect(3, 21, 18, 2);
+      g.fillStyle(0x2a2a2a, 1);
+      g.fillCircle(7, 25, 1.5);
+      g.fillCircle(17, 25, 1.5);
+      // Cog
+      const cx = 20, cy = 12;
+      g.fillStyle(0x2a2a2a, 1);
+      for (let i = 0; i < 8; i++) {
+        const a2 = (i * Math.PI) / 4;
+        g.fillCircle(cx + Math.cos(a2) * 9, cy + Math.sin(a2) * 9, 3.2);
+      }
+      g.fillCircle(cx, cy, 8.5);
+      g.fillStyle(0x7a808a, 1);
+      for (let i = 0; i < 8; i++) {
+        const a2 = (i * Math.PI) / 4;
+        g.fillCircle(cx + Math.cos(a2) * 9, cy + Math.sin(a2) * 9, 2.2);
+      }
+      g.fillCircle(cx, cy, 7.5);
+      g.fillStyle(0xb4bac2, 1);
+      g.fillCircle(cx - 2, cy - 2, 3);
+      g.fillStyle(0x2a2a2a, 1);
+      g.fillCircle(cx, cy, 3);
       g.generateTexture("icon-mat-scrap", 32, 32);
       g.destroy();
     }
