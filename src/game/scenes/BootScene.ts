@@ -787,19 +787,26 @@ export class BootScene extends Phaser.Scene {
   private makeIconTextures(): void {
     if (!this.textures.exists("icon-backpack")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Body
-      g.fillStyle(Theme.inkMuted, 1);
-      g.fillRoundedRect(7, 10, 18, 18, 3);
-      // Flap
-      g.fillStyle(Theme.inkMuted, 1);
-      g.fillRoundedRect(6, 7, 20, 7, 2);
-      // Straps (vertical)
-      g.lineStyle(2, Theme.inkMuted, 1);
-      g.lineBetween(11, 8, 11, 14);
-      g.lineBetween(21, 8, 21, 14);
-      // Buckle scrap
-      g.fillStyle(Theme.accent, 1);
-      g.fillRect(14, 11, 4, 3);
+      const O = 0x2a1d14;
+      // Top handle loop
+      g.lineStyle(3, O, 1);
+      g.strokeRoundedRect(12, 2, 8, 7, 2);
+      // Outlined body
+      g.fillStyle(O, 1);
+      g.fillRoundedRect(4, 7, 24, 24, 5);
+      g.fillStyle(0xa9672f, 1);
+      g.fillRoundedRect(6, 9, 20, 20, 4);
+      // Flap (darker) + strap + gold buckle
+      g.fillStyle(0x7a4520, 1);
+      g.fillRoundedRect(6, 9, 20, 10, 4);
+      g.fillStyle(O, 1);
+      g.fillRect(10, 17, 3, 8);
+      g.fillRect(19, 17, 3, 8);
+      g.fillStyle(0xe0b040, 1);
+      g.fillRect(14, 15, 4, 5);
+      // Front pocket
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRoundedRect(10, 23, 12, 5, 1);
       g.generateTexture("icon-backpack", 32, 32);
       g.destroy();
     }
@@ -829,56 +836,24 @@ export class BootScene extends Phaser.Scene {
 
     if (!this.textures.exists("icon-cave")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Soft mountain mound
-      g.fillStyle(Theme.inkMuted, 1);
-      g.fillEllipse(16, 18, 28, 22);
-      // Dark arch mouth
-      g.fillStyle(Theme.bg, 1);
-      g.fillEllipse(16, 22, 12, 14);
+      const O = 0x1c1410;
+      // Rocky hill with outline, boulders, and a dark cave mouth with fangs
+      g.fillStyle(O, 1);
+      g.fillEllipse(16, 20, 31, 25);
+      g.fillStyle(0x8a8478, 1);
+      g.fillEllipse(16, 19, 28, 22);
+      g.fillStyle(0xa8a294, 1);
+      g.fillEllipse(11, 12, 10, 6);
+      g.fillStyle(0x6a6458, 1);
+      g.fillCircle(5, 24, 3);
+      g.fillCircle(27, 23, 3);
+      g.fillStyle(O, 1);
+      g.fillEllipse(16, 23, 15, 15);
+      g.fillRect(8, 23, 16, 8);
+      g.fillStyle(0xa8a294, 1);
+      g.fillTriangle(11, 17, 15, 17, 13, 22);
+      g.fillTriangle(17, 17, 21, 17, 19, 21);
       g.generateTexture("icon-cave", 32, 32);
-      g.destroy();
-    }
-
-    // D6 Wanted board — post + two scrap papers (no letter tags)
-    if (!this.textures.exists("prop-wanted")) {
-      const g = this.make.graphics({ x: 0, y: 0 });
-      // Post
-      g.fillStyle(0x5a3a22, 1);
-      g.fillRect(18, 8, 5, 36);
-      // Crossbar
-      g.fillStyle(0x6b4528, 1);
-      g.fillRect(6, 10, 28, 4);
-      // Paper scraps (cream + brass pin dots)
-      g.fillStyle(0xf3e6d0, 1);
-      g.fillRoundedRect(4, 16, 14, 18, 2);
-      g.fillRoundedRect(20, 18, 14, 16, 2);
-      g.fillStyle(Theme.accent, 1);
-      g.fillRect(9, 18, 3, 3);
-      g.fillRect(25, 20, 3, 3);
-      // Tiny ink lines (not letters)
-      g.lineStyle(1, 0x2e2118, 0.55);
-      g.lineBetween(7, 24, 15, 24);
-      g.lineBetween(7, 28, 14, 28);
-      g.lineBetween(23, 26, 31, 26);
-      g.lineBetween(23, 30, 30, 30);
-      g.generateTexture("prop-wanted", 36, 44);
-      g.destroy();
-    }
-
-    // Immigrant wants v1 — porch lantern prop (no world label)
-    if (!this.textures.exists("prop-porch-lantern")) {
-      const g = this.make.graphics({ x: 0, y: 0 });
-      // Post
-      g.fillStyle(0x5a3a22, 1);
-      g.fillRect(10, 18, 4, 14);
-      // Cage
-      g.fillStyle(0x8a6a3a, 1);
-      g.fillRoundedRect(6, 4, 12, 16, 2);
-      g.fillStyle(0xffc070, 1);
-      g.fillCircle(12, 11, 4);
-      g.fillStyle(0xffe08a, 0.9);
-      g.fillCircle(12, 10, 2);
-      g.generateTexture("prop-porch-lantern", 24, 32);
       g.destroy();
     }
 
@@ -1219,51 +1194,102 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
-    // Ore — faceted 5-sided crystal chunk
+    // Ore — dark rock with glinting metal veins and sparkles
     if (!this.textures.exists("icon-mat-ore")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      g.fillStyle(0x7a8a9a, 1);
+      const O = 0x2a2a30;
+      g.fillStyle(O, 1);
       g.beginPath();
-      g.moveTo(16, 4);
-      g.lineTo(28, 12);
-      g.lineTo(24, 28);
-      g.lineTo(8, 28);
-      g.lineTo(4, 12);
-      g.closePath();
-      g.fillPath();
-      // Lighter facet
-      g.fillStyle(0xa8b4c0, 1);
-      g.fillTriangle(16, 4, 28, 12, 16, 16);
+      g.moveTo(15, 3); g.lineTo(27, 9); g.lineTo(30, 21); g.lineTo(22, 30);
+      g.lineTo(8, 30); g.lineTo(2, 20); g.lineTo(5, 8);
+      g.closePath(); g.fillPath();
+      g.fillStyle(0x5a5e66, 1);
+      g.beginPath();
+      g.moveTo(15, 5); g.lineTo(25, 10); g.lineTo(28, 20); g.lineTo(21, 28);
+      g.lineTo(9, 28); g.lineTo(4, 20); g.lineTo(7, 10);
+      g.closePath(); g.fillPath();
+      g.fillStyle(0x7a808a, 1);
+      g.fillTriangle(15, 5, 25, 10, 15, 16);
+      // Metal veins
+      g.fillStyle(0xe8c860, 1);
+      g.fillRect(9, 17, 6, 3);
+      g.fillRect(14, 20, 7, 3);
+      g.fillRect(19, 14, 4, 3);
+      g.fillStyle(0xfff3b0, 1);
+      g.fillRect(10, 17, 2, 1);
+      g.fillRect(15, 20, 2, 1);
+      // Sparkle
+      g.fillRect(24, 3, 2, 6);
+      g.fillRect(22, 5, 6, 2);
       g.generateTexture("icon-mat-ore", 32, 32);
       g.destroy();
     }
 
-    // Relics — tall kite shard + cross-bar
+    // Relics — ancient clay jug with a gold rim/band and a crack
     if (!this.textures.exists("icon-mat-relics")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      g.fillStyle(0xd4a017, 1);
-      g.fillTriangle(16, 2, 26, 16, 16, 30);
-      g.fillTriangle(16, 2, 6, 16, 16, 30);
-      // Cross-bar
-      g.fillStyle(0xe8b86d, 1);
-      g.fillRect(8, 14, 16, 4);
-      g.fillStyle(0xb8860b, 1);
-      g.fillRect(14, 10, 4, 12);
+      const O = 0x3a2414;
+      // Handles
+      g.lineStyle(3, O, 1);
+      g.strokeCircle(6, 16, 4);
+      g.strokeCircle(26, 16, 4);
+      // Body + neck
+      g.fillStyle(O, 1);
+      g.fillEllipse(16, 20, 22, 20);
+      g.fillRect(11, 4, 10, 10);
+      g.fillStyle(0xc87840, 1);
+      g.fillEllipse(16, 20, 19, 17);
+      g.fillRect(12, 5, 8, 9);
+      // Gold rim + band
+      g.fillStyle(0xe8b830, 1);
+      g.fillRect(10, 2, 12, 4);
+      g.fillRect(8, 18, 16, 3);
+      // Highlight + crack
+      g.fillStyle(0xe8a068, 1);
+      g.fillEllipse(11, 22, 4, 7);
+      g.lineStyle(1.5, O, 1);
+      g.lineBetween(20, 22, 18, 25);
+      g.lineBetween(18, 25, 21, 28);
       g.generateTexture("icon-mat-relics", 32, 32);
       g.destroy();
     }
 
-    // Food — plate + stew mound (pack consumable from barkeeper)
+    // Food — steaming bowl of stew with a spoon
     if (!this.textures.exists("icon-consumable-food")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      g.fillStyle(0x6b5340, 1);
-      g.fillEllipse(16, 22, 24, 10);
-      g.fillStyle(0xc4a070, 1);
-      g.fillEllipse(16, 20, 20, 8);
-      g.fillStyle(0x8a4a28, 1);
-      g.fillEllipse(16, 17, 12, 8);
+      const O = 0x2a1d14;
+      // Steam
+      g.lineStyle(2, 0xf0e2c0, 1);
+      g.lineBetween(11, 4, 13, 8);
+      g.lineBetween(13, 8, 11, 12);
+      g.lineBetween(18, 3, 20, 7);
+      g.lineBetween(20, 7, 18, 11);
+      // Spoon
+      g.lineStyle(3, O, 1);
+      g.lineBetween(27, 6, 21, 17);
+      g.fillStyle(O, 1);
+      g.fillCircle(28, 5, 3);
+      // Bowl
+      g.fillStyle(O, 1);
+      g.fillEllipse(15, 17, 27, 9);
+      g.fillRect(3, 17, 24, 3);
+      g.fillEllipse(15, 23, 24, 14);
       g.fillStyle(0xb86a3a, 1);
-      g.fillEllipse(16, 15, 8, 5);
+      g.fillEllipse(15, 17, 23, 6);
+      g.fillStyle(0x7a3a1a, 1);
+      g.fillCircle(10, 17, 1.5);
+      g.fillCircle(17, 16, 1.5);
+      g.fillCircle(21, 18, 1.5);
+      g.fillStyle(0xc4a070, 1);
+      g.fillEllipse(15, 23, 21, 11);
+      g.fillStyle(0xb88a58, 1);
+      g.fillRect(5, 19, 20, 3);
+      g.fillStyle(0xb86a3a, 1);
+      g.fillEllipse(15, 18, 21, 5);
+      g.fillStyle(0x7a3a1a, 1);
+      g.fillCircle(10, 18, 1.5);
+      g.fillCircle(17, 17, 1.5);
+      g.fillCircle(21, 19, 1.5);
       g.generateTexture("icon-consumable-food", 32, 32);
       g.destroy();
     }
