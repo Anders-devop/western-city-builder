@@ -4,7 +4,7 @@
  *
  * - attack:   sword — a foe / den is in reach
  * - talk:     speech bubble — an NPC or board can be talked to
- * - read:     notice sheet — the Wanted board and anything else you read
+ * - read:     open book — the Wanted board and anything else you read
  * - interact: chest — doors, chests, campfire, gates, pickups, anything else
  */
 
@@ -57,13 +57,33 @@ export function drawActionIcon(
   }
 
   if (kind === "read") {
-    // Wanted-poster sheet with text lines and a folded corner
-    g.fillRoundedRect(-8, -10, 16, 20, 2);
+    // Open book: two page spreads meeting at the spine, with text lines
+    g.fillPoints(
+      [
+        new Phaser.Geom.Point(-11, -7),
+        new Phaser.Geom.Point(-1, -5),
+        new Phaser.Geom.Point(-1, 9),
+        new Phaser.Geom.Point(-11, 7),
+      ],
+      true,
+    );
+    g.fillPoints(
+      [
+        new Phaser.Geom.Point(11, -7),
+        new Phaser.Geom.Point(1, -5),
+        new Phaser.Geom.Point(1, 9),
+        new Phaser.Geom.Point(11, 7),
+      ],
+      true,
+    );
+    g.fillRect(-1, -6, 2, 15); // spine
     g.fillStyle(detail, 1);
-    g.fillRect(-5, -5, 10, 2);
-    g.fillRect(-5, -1, 10, 2);
-    g.fillRect(-5, 3, 6, 2);
-    g.fillTriangle(8, -10, 8, -5, 3, -10);
+    g.fillRect(-9, -2, 6, 1.5);
+    g.fillRect(-9, 1, 6, 1.5);
+    g.fillRect(-9, 4, 6, 1.5);
+    g.fillRect(3, -2, 6, 1.5);
+    g.fillRect(3, 1, 6, 1.5);
+    g.fillRect(3, 4, 6, 1.5);
     return;
   }
 
