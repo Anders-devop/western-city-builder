@@ -5131,6 +5131,12 @@ class GameStateStore {
     // Watchtower already Tier 2 → tower glass known
     const tower = this.data.placements.find((p) => p.buildingId === "watchtower");
     if (tower && this.buildingTierOf(tower) >= 2) unlock("tower_glass");
+    // Scraps already claimed also taught their craft recipes
+    for (const id of this.data.blueprints.unlocked) {
+      for (const cid of BLUEPRINT_SCRAPS[id]?.craftIds ?? []) {
+        if (this.learnCraftRecipe(cid)) changed = true;
+      }
+    }
     if (changed) this.save();
   }
 
@@ -5153,6 +5159,7 @@ class GameStateStore {
       ...this.data.blueprints.unlocked,
       scrap.id,
     ];
+    for (const id of scrap.craftIds ?? []) this.learnCraftRecipe(id);
     this.save();
     return scrap;
   }
@@ -5163,6 +5170,7 @@ class GameStateStore {
     if (!scrap) return null;
     if (!this.isBlueprintUnlocked(id)) {
       this.data.blueprints.unlocked = [...this.data.blueprints.unlocked, id];
+      for (const cid of scrap.craftIds ?? []) this.learnCraftRecipe(cid);
       this.save();
     }
     return scrap;
