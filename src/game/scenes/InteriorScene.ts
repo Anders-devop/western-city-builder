@@ -394,6 +394,7 @@ export class InteriorScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
+    this.prompt.bindControls(this.controls);
     this.dialogue = new NpcDialogue(this);
     this.rustDialogue = new RustDialogue(this);
     this.calDialogue = new CalDialogue(this);
@@ -763,7 +764,7 @@ export class InteriorScene extends Phaser.Scene {
 
     // Talk to Mae indoors before desk / OUT when both are close
     if (this.isNearMae() && this.maeSprite) {
-      this.prompt.showAt(this.maeSprite.x, this.maeSprite.y, -42);
+      this.prompt.showAt(this.maeSprite.x, this.maeSprite.y, -42, "talk");
       if (this.controls.consumeAction()) {
         if (this.maeAsleep) {
           this.hud.flash(BED_SLEEP_TALK_TOAST);
@@ -776,7 +777,7 @@ export class InteriorScene extends Phaser.Scene {
 
     // Bed sleepers: soft toast only — no Regular Board while asleep (WES-144)
     if (this.isNearRust() && this.rustSprite) {
-      this.prompt.showAt(this.rustSprite.x, this.rustSprite.y, -28);
+      this.prompt.showAt(this.rustSprite.x, this.rustSprite.y, -28, "talk");
       if (this.controls.consumeAction()) {
         this.prompt.hide();
         if (this.rustAsleep) {
@@ -790,7 +791,7 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
     if (this.isNearCal() && this.calSprite) {
-      this.prompt.showAt(this.calSprite.x, this.calSprite.y, -28);
+      this.prompt.showAt(this.calSprite.x, this.calSprite.y, -28, "talk");
       if (this.controls.consumeAction()) {
         this.prompt.hide();
         if (this.calAsleep) {
@@ -825,7 +826,7 @@ export class InteriorScene extends Phaser.Scene {
           )
         : Number.POSITIVE_INFINITY;
       if (dBark <= dVerb) {
-        this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42);
+        this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42, "talk");
         if (this.controls.consumeAction()) {
           this.prompt.hide();
           this.barkeeperBoard.show((result) => {
@@ -852,7 +853,7 @@ export class InteriorScene extends Phaser.Scene {
 
     // Smith Board at the anvil (Workshop Eve/Night) — Craft + Tip + Edge
     if (this.isNearSmith() && this.smithSprite) {
-      this.prompt.showAt(this.smithSprite.x, this.smithSprite.y, -42);
+      this.prompt.showAt(this.smithSprite.x, this.smithSprite.y, -42, "talk");
       if (this.controls.consumeAction()) {
         this.prompt.hide();
         if (!GameState.canOpenCraftBench()) {
@@ -883,7 +884,7 @@ export class InteriorScene extends Phaser.Scene {
 
     // Trader shop Board at the counter (Trading Post Eve) — WES-98
     if (this.isNearTrader() && this.traderSprite) {
-      this.prompt.showAt(this.traderSprite.x, this.traderSprite.y, -42);
+      this.prompt.showAt(this.traderSprite.x, this.traderSprite.y, -42, "talk");
       if (this.controls.consumeAction()) {
         this.prompt.hide();
         if (!GameState.canOpenTraderShop()) {
@@ -908,7 +909,7 @@ export class InteriorScene extends Phaser.Scene {
     );
     const close = dist < 44;
     if (close) {
-      this.prompt.showAt(this.exitZone.x, this.exitZone.y, -34);
+      this.prompt.showAt(this.exitZone.x, this.exitZone.y, -34, "enter");
       if (this.controls.consumeAction()) {
         this.leaveToTown();
       }

@@ -279,6 +279,7 @@ export class DungeonScene extends Phaser.Scene {
     this.bossBlockToasted = false;
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
+    this.prompt.bindControls(this.controls);
     this.beatBoard = new BeatBoard(this);
 
     for (const t of burnToasts) this.hud.flash(t);
@@ -585,7 +586,7 @@ export class DungeonScene extends Phaser.Scene {
 
     // Hard rule: at OUT, A is leave-only — never attack / open chests
     if (nearEntry) {
-      if (canShowPrompt) this.prompt.showAt(this.entryGate.x, this.entryGate.y, -34);
+      if (canShowPrompt) this.prompt.showAt(this.entryGate.x, this.entryGate.y, -34, "enter");
       else this.prompt.hide();
       this.bossBlockToasted = false;
       if (pressedA) this.showLeaveDungeonConfirm();
@@ -594,7 +595,7 @@ export class DungeonScene extends Phaser.Scene {
 
     // Deeper EXIT: fight first if a foe is in melee, else clear / claim
     if (nearExit && !this.bossAlive && !foeInRange) {
-      if (canShowPrompt) this.prompt.showAt(this.exit.x, this.exit.y, -34);
+      if (canShowPrompt) this.prompt.showAt(this.exit.x, this.exit.y, -34, "enter");
       else this.prompt.hide();
       this.bossBlockToasted = false;
       if (pressedA) this.clearFloor();
@@ -617,7 +618,7 @@ export class DungeonScene extends Phaser.Scene {
 
     if (canShowPrompt) {
       if (foeInRange) {
-        this.prompt.showAt(foeInRange.x, foeInRange.y, -32);
+        this.prompt.showAt(foeInRange.x, foeInRange.y, -32, "attack");
       } else if (scrapInRange) {
         this.prompt.showAt(scrapInRange.x, scrapInRange.y, -30);
       } else if (lanternTarget) {

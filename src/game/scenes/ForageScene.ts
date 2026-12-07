@@ -205,6 +205,7 @@ export class ForageScene extends Phaser.Scene {
     this.hud = new Hud(this, "");
     // Depth 850 — above Forest period wash (100), below HUD (~900)
     this.prompt = new InteractPrompt(this);
+    this.prompt.bindControls(this.controls);
     this.toast = new ForageToast(this);
 
     followPlayerInWorld(this, this.player, MAP_W * TILE, MAP_H * TILE);
@@ -720,7 +721,7 @@ export class ForageScene extends Phaser.Scene {
       const abovePlayer = -40;
       const minScreenY = HUD_SAFE_TOP + 18;
       const offsetY = Math.max(abovePlayer, minScreenY - playerScreenY);
-      this.prompt.showAt(this.player.x, this.player.y, offsetY);
+      this.prompt.showAt(this.player.x, this.player.y, offsetY, "enter");
       if (this.controls.consumeAction()) {
         if (GameState.totalItems() > this.entryPackTotal) {
           GameState.markFirstForestReturn();
@@ -732,7 +733,7 @@ export class ForageScene extends Phaser.Scene {
 
     const foe = this.nearestCoyoteInReach();
     if (foe) {
-      this.prompt.showAt(foe.x, foe.y, -32);
+      this.prompt.showAt(foe.x, foe.y, -32, "attack");
       if (this.controls.consumeAction()) {
         if (this.attackCooldown <= 0) this.swingAttack();
       }
@@ -741,7 +742,7 @@ export class ForageScene extends Phaser.Scene {
 
     const den = this.nearestDenInReach();
     if (den) {
-      this.prompt.showAt(den.x, den.y, -30);
+      this.prompt.showAt(den.x, den.y, -30, "attack");
       if (this.controls.consumeAction()) {
         if (this.attackCooldown <= 0) this.swingAttack();
       }
