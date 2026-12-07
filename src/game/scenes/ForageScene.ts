@@ -151,8 +151,17 @@ export class ForageScene extends Phaser.Scene {
         wy,
         materialIconKey(n.mat),
       ) as Phaser.Physics.Arcade.Sprite;
-      // Spec: ~24–28px silhouette, no tinted square / letter chip
-      spr.setDisplaySize(26, 26);
+      // Dark round plate under each pickup so the icon pops off tan/green
+      // tiles; slightly larger than before so the shape reads on phones.
+      const plate = this.add.graphics().setDepth(5);
+      plate.fillStyle(0x2a1d14, 0.8);
+      plate.fillCircle(wx, wy, 19);
+      plate.lineStyle(2, 0xf0e2c0, 0.9);
+      plate.strokeCircle(wx, wy, 19);
+      spr.once("destroy", () => {
+        if (plate.active) plate.destroy();
+      });
+      spr.setDisplaySize(32, 32);
       spr.setDepth(6);
       spr.setData("id", n.id);
       spr.setData("mat", n.mat);
@@ -160,8 +169,8 @@ export class ForageScene extends Phaser.Scene {
       // Soft accent under-glow at night — destroyed with the sprite (any path)
       if (night) {
         const glow = this.add
-          .circle(wx, wy, 14, Theme.accent, 0.2)
-          .setDepth(5);
+          .circle(wx, wy, 22, Theme.accent, 0.25)
+          .setDepth(4);
         spr.setData("glow", glow);
         spr.once("destroy", () => {
           if (glow.active) glow.destroy();
