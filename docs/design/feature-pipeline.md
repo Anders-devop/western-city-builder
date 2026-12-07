@@ -1,6 +1,6 @@
 # Feature pipeline
 
-Updated: 2026-12-03 (Europe/Copenhagen) ~23:55
+Updated: 2026-12-06 · main at **v1.47.0** · open PRs: #125, #127
 
 ## Stages
 
@@ -8,52 +8,56 @@ Updated: 2026-12-03 (Europe/Copenhagen) ~23:55
 
 Only **one** major gameplay feature should be *Assigned* at a time unless the work is non-overlapping (e.g. UI skin + dungeon-only, or **explicit parallel playtests**).
 
-## In flight (do not start competing town work)
+## In flight
 
 | Item | PR | Notes |
 |------|-----|-------|
-| Campfire full rest + Build UI clarity | #14 | First-build gate; rest replaces passive town heal |
-| Dungeon combat UX + cave necessity | #13 | Forest soft-cap; Mae pushes Cave |
-| Dungeon OUT portal + Continue in-run | #12 | Removes FLEE |
+| Third Regular **Vera** (home hangout) | #125 | Open; **merge conflicts** with main — needs rebase before playtest |
+| WES-145 fix tiny outdoor Barkeeper/Smith duplicate sprites | #127 | Open; clean, ready for phone playtest |
 
-**Designer recommendation:** playtest merge order **#12 → #13 → #14** (dungeon leave/continue first, then combat/economy, then town rest ritual).
+Everything else previously listed as in flight has shipped (see below). Each merge is followed by a `Bump ship version` PR.
 
-## Active design assignment
+## Live on main (v1.47.0)
 
-| ID | Concept | Status | Artifact |
-|----|---------|--------|----------|
-| D1 | Shared visual language (*Saloon Board*) | **In PR #16** — playtest | `cursor/d1-saloon-board-ui-5c89` |
-| WES-23 / A1d | **Georama lure** | **Anders confirmed Lure C** — hold raw #23; ship-gate polish | Project `docs/lure-c-post-confirm-consult.md` + `wes-23-lure-three-way-result.md` |
+| Area | What shipped | PRs |
+|------|--------------|-----|
+| Dungeon / forest | OUT gate + Continue in-run, combat UX, Cave necessity, depth/continue/fog/minimap, Forest dens + coyotes, day/night forage, Watchtower scout ping, Cave engine + campfire night | #7, #12, #13, #26, #33, #53, #94 |
+| Town rest / build | Campfire full rest, sleep to Day/Evening/Night (advances construction), Build UI clarity, Homestead bed, paint, rotate/relocate, demolish / sell-back, phone place UX | #14, #43, #70, #74, #75, #10, #108, #83 |
+| D1 | Saloon Board shared UI | #16 |
+| D2 | First-run guidance (coach marks, Mae greets) | #17 |
+| D3 | Saloon passers-by until a Regular has a cabin; Regular Rust; second dwelling + Regular Cal | #47, #102 |
+| D4 | Interior verbs (Stash browse, Mae desk tip, Saloon sip) | #49 |
+| D5 | Dusk / evening / night tint; later dark night + lights | #25, #28 |
+| D6 | Wanted scrap board (soft Cave jobs) | #55 |
+| D7 | Workshop craft bench (watch, torch, Cave pitch-black, moon Night, wall lanterns), Craft Board tile grid | #100, #112 |
+| D8 / A5 | Balance pass: Cave loop, Wanted payoffs, slower Lure C | #59 |
+| WES-23 Lure C | Winner shipped as ship-gate (slow day-aware build, ops buildings, routines); visible beats; Tier-2 upgrades | #38, #84, #65 |
+| Citizens | Job x time-of-day routines, Day indoor ops + evening bed sleep (WES-144), shared walk collisions (WES-129), wants v1 + Cal multi-want, craft to wants wire | #76, #126, #117, #80, #121, #109 |
+| Economy / trade | Barkeeper food and drinks, interior trader shops, Regular porch swaps (Rust, Cal), blueprint scraps | #71, #97, #124, #82 |
+| Caravan | Arrival fantasy, site park + pathing, covered wagon | #90, #96, #110 |
+| Town feedback | Smith Tip + Edge, prosperity meter + Mae report, roads-matter tip + heal (WES-132) | #104, #105, #120 |
+| Camera / phone | Fullscreen cover cam, screen-center lock, floating A | #87, #92, #32 |
 
-### WES-23 variants (prototypes)
+### WES-23 variants (closed)
 
-| Track | Fantasy | Rank / next |
-|-------|---------|-------------|
-| **Lure A** #20 | Catalog places **finished** building; resident moves in | 3rd — **close/cancel** (keep toast polish for hybrid backlog) |
-| **Lure B** #24 | **Sized lot** only; specialist builds | 2nd — **close/cancel** (keep checklist explicitness for hybrid) |
-| **Lure C** #23 | Catalog **scaffold** → gather → resident finishes | **Winner** — **do not merge raw**; open ship-gate PR (slow day-aware build · all ops buildings · resident routines) |
+Lure C won the three-way playtest and shipped. Lure A (#20) and Lure B (#24) were closed unmerged; #23 was closed unmerged and replaced by the ship-gate PR #38.
 
-Optional hybrid (not blocking ship-gate): C’s site+actor + B’s checklist clarity + A’s toast polish timed after a construction stage.
+## Next wave
 
-## Next wave (after merges / after Lure C ship-gate)
+No briefed items are assigned. Candidates, in rough order:
 
-| ID | Concept | Priority | Agent |
-|----|---------|----------|-------|
-| D2 | First-run guidance (phone discoverability) | High | Gameplay implementer |
-| D3 | Saloon Regular (2nd NPC when Saloon exists) | High | Gameplay implementer |
-| D4 | Interior verbs (stash browse / saloon sip) | Medium | Gameplay implementer |
-| D5 | Dustwell dusk tint (day/evening/night feel) | Medium | UI + light gameplay |
-| D6 | Wanted scrap board (soft dungeon jobs) | **In PR** | Gameplay — town board near Cave; deliver/depth pins |
-| D7 | Workshop craft bench (short buffs) | Low | Gameplay + balance |
-| D8 | Balance pass from phone play | After D2–D3 | Balance agent |
+| Item | Notes |
+|------|-------|
+| Land #125 (Vera) | Rebase, then playtest |
+| Land #127 (sprite dupes) | Playtest, merge |
+| Stale branches cleanup | ~90 old remote `cursor/*` branches |
+| Relic shrine | Still concept-only; not in code |
 
 ## Concept backlog (not briefed yet)
 
-- Caravan visitor at Trading Post
-- Watchtower scout ping (minimap ping on enter)
-- Road plaza bonus (connected roads → tiny heal or Mae tip)
 - Relic shrine (spend relics for permanent tiny perk)
-- Coyote dens in Forest (tiny risk nodes — feeds A6)
+
+Shipped from the old backlog: caravan visitor (#90, #96), Watchtower scout ping (#53), road plaza bonus (#120), coyote dens (#33).
 
 ## Phase C (gated)
 

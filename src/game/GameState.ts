@@ -85,6 +85,7 @@ import {
   type RegularTrader,
 } from "./data/regularSoftTrade";
 import {
+  CRAFT_PORTABLE_IDS,
   WALL_LANTERN_CAP,
   WALL_LANTERN_FULL_FUEL,
   craftRecipeById,
@@ -408,6 +409,12 @@ export interface CraftBuffSave {
   nailKitReady: boolean;
   /** +1 Cave hit damage until leave Cave or next Day. */
   whetstoneReady: boolean;
+  /**
+   * Recipes the player knows how to make from the pack menu. Torch is known
+   * from the start; others are taught by the Smith (first forge craft) or
+   * found as blueprints (`learnCraftRecipe`).
+   */
+  learned: CraftRecipeId[];
   /** Pack count of unplaced Cave wall-lantern kits. */
   wallLanternKits: number;
   /** Placed Cave wall mounts (persist; fuel pauses in Town). */
@@ -784,6 +791,7 @@ function defaultCraftBuffs(): CraftBuffSave {
     torchReady: false,
     nailKitReady: false,
     whetstoneReady: false,
+    learned: ["torch"],
     wallLanternKits: 0,
     wallLanterns: [],
     maeCanyonTipShown: false,
@@ -828,11 +836,27 @@ function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
     typeof c.wallLanternKits === "number" && c.wallLanternKits > 0
       ? Math.floor(c.wallLanternKits)
       : 0;
+  const learned: CraftRecipeId[] = ["torch"];
+  if (Array.isArray(c.learned)) {
+    for (const id of c.learned) {
+      if (craftRecipeById(id as CraftRecipeId) && !learned.includes(id)) {
+        learned.push(id);
+      }
+    }
+  } else {
+    // Older save: whatever the player already made counts as known.
+    if (c.nailKitReady) learned.push("nail_kit");
+    if (c.whetstoneReady) learned.push("whetstone");
+    if (kits > 0 || (Array.isArray(c.wallLanterns) && c.wallLanterns.length > 0)) {
+      learned.push("wall_lantern");
+    }
+  }
   return {
     hasPocketWatch: !!c.hasPocketWatch,
     torchReady: !!c.torchReady,
     nailKitReady: !!c.nailKitReady,
     whetstoneReady: !!c.whetstoneReady,
+    learned,
     wallLanternKits: kits,
     wallLanterns: normalizeWallLanterns(c.wallLanterns),
     maeCanyonTipShown: !!c.maeCanyonTipShown,
@@ -5107,6 +5131,12 @@ class GameStateStore {
     // Watchtower already Tier 2 → tower glass known
     const tower = this.data.placements.find((p) => p.buildingId === "watchtower");
     if (tower && this.buildingTierOf(tower) >= 2) unlock("tower_glass");
+    // Scraps already claimed also taught their craft recipes
+    for (const id of this.data.blueprints.unlocked) {
+      for (const cid of BLUEPRINT_SCRAPS[id]?.craftIds ?? []) {
+        if (this.learnCraftRecipe(cid)) changed = true;
+      }
+    }
     if (changed) this.save();
   }
 
@@ -5129,6 +5159,7 @@ class GameStateStore {
       ...this.data.blueprints.unlocked,
       scrap.id,
     ];
+    for (const id of scrap.craftIds ?? []) this.learnCraftRecipe(id);
     this.save();
     return scrap;
   }
@@ -5139,6 +5170,7 @@ class GameStateStore {
     if (!scrap) return null;
     if (!this.isBlueprintUnlocked(id)) {
       this.data.blueprints.unlocked = [...this.data.blueprints.unlocked, id];
+      for (const cid of scrap.craftIds ?? []) this.learnCraftRecipe(cid);
       this.save();
     }
     return scrap;
@@ -5609,6 +5641,46 @@ class GameStateStore {
     if (!this.canOpenCraftBench()) {
       return { ok: false, message: "The smith is away. Come back when the Workshop is open." };
     }
+    const result = this.craftRecipe(id);
+    // The Smith shows you how the first time you forge something together.
+    if (result.ok && this.learnCraftRecipe(id)) this.save();
+    return result;
+  }
+
+  knowsCraftRecipe(id: CraftRecipeId): boolean {
+    return this.data.craft.learned.includes(id);
+  }
+
+  /** Teach a recipe (Smith lesson or blueprint find). True if it was new. */
+  learnCraftRecipe(id: CraftRecipeId): boolean {
+    if (this.data.craft.learned.includes(id)) return false;
+    this.data.craft.learned.push(id);
+    return true;
+  }
+
+  /**
+   * Craft from the pack menu — no smith needed. Simple crafts only
+   * (torch, nail kit, whetstone, wall lantern); the watch stays at the forge.
+   */
+  craftFromPack(
+    id: CraftRecipeId,
+  ):
+    | { ok: true; id: CraftRecipeId; toast: string; paid: Partial<Inventory> }
+    | { ok: false; message: string } {
+    if (!CRAFT_PORTABLE_IDS.includes(id)) {
+      return { ok: false, message: "That one needs the Smith's forge." };
+    }
+    if (!this.knowsCraftRecipe(id)) {
+      return { ok: false, message: "You don't know how to make that yet." };
+    }
+    return this.craftRecipe(id);
+  }
+
+  private craftRecipe(
+    id: CraftRecipeId,
+  ):
+    | { ok: true; id: CraftRecipeId; toast: string; paid: Partial<Inventory> }
+    | { ok: false; message: string } {
     const recipe = craftRecipeById(id);
     if (!recipe) return { ok: false, message: "That isn't offered." };
 
@@ -5760,7 +5832,7 @@ class GameStateStore {
     let darkToast: string | null = null;
     if (!lit && !wallLit && !this.data.craft.darkCaveToastShown) {
       this.data.craft.darkCaveToastShown = true;
-      darkToast = "Too dark to see · craft a torch at the Workshop";
+      darkToast = "Too dark to see · craft a torch from your pack";
       this.save();
     }
     return { lit, darkToast };

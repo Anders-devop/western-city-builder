@@ -927,7 +927,8 @@ export class TownScene extends Phaser.Scene {
       this.smithBoard.isOpen() ||
       this.wantedBoard.isOpen() ||
       this.paintPicker.isOpen() ||
-      this.beatBoard.isOpen()
+      this.beatBoard.isOpen() ||
+      this.hud.isCraftOpen()
     );
   }
 

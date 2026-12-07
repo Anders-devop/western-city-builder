@@ -26,6 +26,7 @@ import {
   materialIconKey,
   type MaterialId,
 } from "../data/materials";
+import { CraftBoard } from "./CraftBoard";
 import { PocketWatchHud } from "./PocketWatchHud";
 import {
   BOARD_HEADER_H,
@@ -63,6 +64,9 @@ export class Hud {
   private hintClearAt = 0;
   /** Corner watch face once crafted (WES-99) — no period text chip. */
   private pocketWatch!: PocketWatchHud;
+  /** Pack-opened craft menu (no smith) — torches etc. Not offered in the Cave. */
+  private craftBoard!: CraftBoard;
+  private panelCraft!: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, hint = "") {
     this.scene = scene;
@@ -112,6 +116,7 @@ export class Hud {
     }
 
     this.pocketWatch = new PocketWatchHud(scene);
+    this.craftBoard = new CraftBoard(scene);
     this.refresh();
 
     // Removable DEBUG cheats — delete DebugPanel.ts + this call to remove
@@ -211,6 +216,21 @@ export class Hud {
       .setInteractive({ useHandCursor: true })
       .setVisible(false);
 
+    // Craft entry sits in the pack header — a torch before the Cave needs no NPC.
+    this.panelCraft = this.scene.add
+      .text(x + width - 44, y + 6, "Craft", {
+        fontFamily: Fonts.body,
+        fontSize: "13px",
+        color: Theme.accentCss,
+        padding: { x: 8, y: 6 },
+      })
+      .setOrigin(1, 0)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 6)
+      .setInteractive({ useHandCursor: true })
+      .setVisible(false);
+    this.panelCraft.on("pointerdown", () => this.openCraft());
+
     this.panelClose.on("pointerdown", () => this.setPanelOpen(false));
     this.panelHit.on("pointerdown", () => {
       /* swallow taps so they don't hit the world */
@@ -226,6 +246,27 @@ export class Hud {
     this.setPanelOpen(true);
   }
 
+  isCraftOpen(): boolean {
+    return this.craftBoard.isOpen();
+  }
+
+  private openCraft(): void {
+    if (this.scene.scene.key === "Dungeon") {
+      this.flash("Craft before you head into the Cave.", 1800, {
+        keepPanel: true,
+      });
+      return;
+    }
+    this.setPanelOpen(false);
+    this.craftBoard.show(
+      () => {
+        this.panelInvSig = "";
+        this.refresh();
+      },
+      { portable: true },
+    );
+  }
+
   isPackOpen(): boolean {
     return this.panelOpen;
   }
@@ -237,6 +278,7 @@ export class Hud {
     this.panelTitle.setVisible(open);
     this.panelCap.setVisible(open);
     this.panelClose.setVisible(open);
+    this.panelCraft.setVisible(open);
     for (const row of this.panelRows) row.setVisible(open);
     // Toast sits above the pack sheet (y≈pad+30 vs panel y≈pad+72) — keep it
     // visible so Stash browse can confirm with a capacity flash.

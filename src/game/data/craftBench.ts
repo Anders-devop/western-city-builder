@@ -46,6 +46,14 @@ export const CRAFT_HOME_IDS: CraftRecipeId[] = [
   "whetstone",
 ];
 
+/** Simple crafts the player can make anywhere from the pack (no smith). */
+export const CRAFT_PORTABLE_IDS: CraftRecipeId[] = [
+  "torch",
+  "nail_kit",
+  "whetstone",
+  "wall_lantern",
+];
+
 /** › Other crafts — wall lantern kit (Cave mounts). */
 export const CRAFT_OTHER_IDS: CraftRecipeId[] = ["wall_lantern"];
 
