@@ -1076,43 +1076,74 @@ export class BootScene extends Phaser.Scene {
    * Spec: docs/design/forage-pickup-icons-ui.md in Project store.
    */
   private makeMaterialIconTextures(): void {
-    // Wood — 3 stacked logs, cut ends facing right (ring + bark outline)
+    // Wood — a leafy tree (trunk + roots + round canopy) with a chopped log at its foot
     if (!this.textures.exists("icon-mat-wood")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      const log = (x: number, y: number, w: number): void => {
-        g.fillStyle(0x3a2414, 1);
-        g.fillRoundedRect(x - 1, y - 1, w + 2, 10, 3);
-        g.fillStyle(0x8b5a2b, 1);
-        g.fillRoundedRect(x, y, w, 8, 2);
-        g.fillStyle(0xa8743c, 1);
-        g.fillRect(x + 2, y + 1, w - 8, 2);
-        g.fillStyle(0x3a2414, 1);
-        g.fillEllipse(x + w, y + 4, 8, 10);
-        g.fillStyle(0xd9b07a, 1);
-        g.fillEllipse(x + w, y + 4, 6, 8);
-        g.lineStyle(1, 0x8b5a2b, 1);
-        g.strokeEllipse(x + w, y + 4, 3, 4);
-      };
-      log(2, 4, 21);
-      log(2, 14, 21);
-      log(2, 23, 21);
+      const O = 0x1f3a1a;
+      // Trunk
+      g.fillStyle(0x3a2414, 1);
+      g.fillRect(13, 16, 7, 14);
+      g.fillTriangle(13, 30, 9, 31, 13, 26);
+      g.fillTriangle(20, 30, 24, 31, 20, 26);
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRect(14, 17, 5, 13);
+      g.fillStyle(0xa8743c, 1);
+      g.fillRect(14, 17, 2, 13);
+      // Canopy: outline pass then fills
+      g.fillStyle(O, 1);
+      g.fillCircle(16, 9, 9);
+      g.fillCircle(8, 14, 7);
+      g.fillCircle(24, 14, 7);
+      g.fillStyle(0x3f8a3a, 1);
+      g.fillCircle(16, 9, 8);
+      g.fillCircle(8, 14, 6);
+      g.fillCircle(24, 14, 6);
+      g.fillStyle(0x56a84a, 1);
+      g.fillCircle(13, 7, 4);
+      g.fillCircle(7, 12, 3);
+      g.fillCircle(21, 10, 3);
+      g.fillStyle(0x2f6b2a, 1);
+      g.fillCircle(19, 15, 3);
       g.generateTexture("icon-mat-wood", 32, 32);
       g.destroy();
     }
 
-    // Herbs — short stem + 3 teardrop leaves
+    // Herbs — a leafy bush dotted with flowers/herb sprigs
     if (!this.textures.exists("icon-mat-herbs")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      g.fillStyle(0x3d5a2a, 1);
-      g.fillRect(15, 14, 2, 14);
-      g.fillStyle(0x5a8f4a, 1);
-      // Center leaf
-      g.fillEllipse(16, 10, 8, 14);
-      // Left / right fan leaves
-      g.fillEllipse(9, 14, 7, 12);
-      g.fillEllipse(23, 14, 7, 12);
-      g.fillStyle(0x7aaf5a, 1);
-      g.fillEllipse(16, 9, 4, 8);
+      const O = 0x1f3a1a;
+      g.fillStyle(O, 1);
+      g.fillCircle(16, 14, 11);
+      g.fillCircle(7, 21, 7);
+      g.fillCircle(25, 21, 7);
+      g.fillRect(4, 22, 24, 8);
+      g.fillStyle(0x3f8a3a, 1);
+      g.fillCircle(16, 14, 10);
+      g.fillCircle(7, 21, 6);
+      g.fillCircle(25, 21, 6);
+      g.fillRect(5, 22, 22, 7);
+      g.fillStyle(0x5aa84a, 1);
+      g.fillCircle(13, 11, 5);
+      g.fillCircle(8, 19, 3);
+      g.fillCircle(22, 17, 4);
+      g.fillStyle(0x2f6b2a, 1);
+      g.fillCircle(19, 22, 3);
+      g.fillCircle(11, 25, 3);
+      // Herb blossoms (purple + white + pink)
+      g.fillStyle(0xb06ad0, 1);
+      g.fillCircle(12, 9, 2);
+      g.fillCircle(21, 12, 2);
+      g.fillCircle(9, 22, 2);
+      g.fillStyle(0xf4eedc, 1);
+      g.fillCircle(17, 17, 2);
+      g.fillCircle(24, 23, 2);
+      g.fillStyle(0xe86a8a, 1);
+      g.fillCircle(16, 6, 2);
+      g.fillCircle(15, 25, 2);
+      g.fillStyle(0xf0c040, 1);
+      g.fillRect(12, 9, 1, 1);
+      g.fillRect(17, 17, 1, 1);
+      g.fillRect(16, 6, 1, 1);
       g.generateTexture("icon-mat-herbs", 32, 32);
       g.destroy();
     }
@@ -1159,37 +1190,50 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
-    // Scrap metal — cog wheel + bent plate (reads as salvaged iron, not a glyph)
+    // Scrap metal — rusty Old West junk heap: bent sheet, barrel hoop, horseshoe, nails
     if (!this.textures.exists("icon-mat-scrap")) {
       const g = this.make.graphics({ x: 0, y: 0 });
-      // Bent plate behind
-      g.fillStyle(0x2a2a2a, 1);
-      g.fillRect(2, 20, 20, 10);
-      g.fillStyle(0x8a8f96, 1);
-      g.fillRect(3, 21, 18, 8);
-      g.fillStyle(0xb4bac2, 1);
-      g.fillRect(3, 21, 18, 2);
-      g.fillStyle(0x2a2a2a, 1);
-      g.fillCircle(7, 25, 1.5);
-      g.fillCircle(17, 25, 1.5);
-      // Cog
-      const cx = 20, cy = 12;
-      g.fillStyle(0x2a2a2a, 1);
-      for (let i = 0; i < 8; i++) {
-        const a2 = (i * Math.PI) / 4;
-        g.fillCircle(cx + Math.cos(a2) * 9, cy + Math.sin(a2) * 9, 3.2);
-      }
-      g.fillCircle(cx, cy, 8.5);
-      g.fillStyle(0x7a808a, 1);
-      for (let i = 0; i < 8; i++) {
-        const a2 = (i * Math.PI) / 4;
-        g.fillCircle(cx + Math.cos(a2) * 9, cy + Math.sin(a2) * 9, 2.2);
-      }
-      g.fillCircle(cx, cy, 7.5);
-      g.fillStyle(0xb4bac2, 1);
-      g.fillCircle(cx - 2, cy - 2, 3);
-      g.fillStyle(0x2a2a2a, 1);
-      g.fillCircle(cx, cy, 3);
+      const O = 0x2a1a12;
+      // Rusty bent sheet (back)
+      g.fillStyle(O, 1);
+      g.fillTriangle(2, 29, 6, 11, 21, 29);
+      g.fillStyle(0x9a5a30, 1);
+      g.fillTriangle(4, 28, 7, 13, 19, 28);
+      g.fillStyle(0x7a4222, 1);
+      g.fillTriangle(10, 28, 7, 13, 12, 28);
+      g.fillStyle(0xc88050, 1);
+      g.fillRect(7, 15, 2, 6);
+      // Barrel hoop (iron ring, right)
+      g.lineStyle(5, O, 1);
+      g.strokeCircle(22, 21, 7);
+      g.lineStyle(3, 0x6a6e74, 1);
+      g.strokeCircle(22, 21, 7);
+      g.lineStyle(1, 0xa8aeb6, 1);
+      g.strokeCircle(22, 21, 8);
+      // Horseshoe (front, top) - U shape opening down
+      g.lineStyle(6, O, 1);
+      g.beginPath();
+      g.arc(12, 11, 6, Math.PI, 0, false);
+      g.strokePath();
+      g.lineBetween(6, 11, 6, 17);
+      g.lineBetween(18, 11, 18, 17);
+      g.lineStyle(3, 0xb4bac2, 1);
+      g.beginPath();
+      g.arc(12, 11, 6, Math.PI, 0, false);
+      g.strokePath();
+      g.lineBetween(6, 11, 6, 16);
+      g.lineBetween(18, 11, 18, 16);
+      // Nail holes
+      g.fillStyle(O, 1);
+      g.fillRect(7, 9, 1, 1);
+      g.fillRect(16, 9, 1, 1);
+      g.fillRect(11, 5, 1, 1);
+      // Loose nails
+      g.fillStyle(0x4a4a50, 1);
+      g.fillRect(22, 3, 2, 8);
+      g.fillRect(21, 2, 4, 2);
+      g.fillRect(27, 8, 2, 7);
+      g.fillRect(26, 7, 4, 2);
       g.generateTexture("icon-mat-scrap", 32, 32);
       g.destroy();
     }
