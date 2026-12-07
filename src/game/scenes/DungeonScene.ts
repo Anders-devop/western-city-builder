@@ -586,7 +586,7 @@ export class DungeonScene extends Phaser.Scene {
 
     // Hard rule: at OUT, A is leave-only — never attack / open chests
     if (nearEntry) {
-      if (canShowPrompt) this.prompt.showAt(this.entryGate.x, this.entryGate.y, -34);
+      if (canShowPrompt) this.prompt.showAt(this.entryGate.x, this.entryGate.y, -34, "enter");
       else this.prompt.hide();
       this.bossBlockToasted = false;
       if (pressedA) this.showLeaveDungeonConfirm();
@@ -595,7 +595,7 @@ export class DungeonScene extends Phaser.Scene {
 
     // Deeper EXIT: fight first if a foe is in melee, else clear / claim
     if (nearExit && !this.bossAlive && !foeInRange) {
-      if (canShowPrompt) this.prompt.showAt(this.exit.x, this.exit.y, -34);
+      if (canShowPrompt) this.prompt.showAt(this.exit.x, this.exit.y, -34, "enter");
       else this.prompt.hide();
       this.bossBlockToasted = false;
       if (pressedA) this.clearFloor();

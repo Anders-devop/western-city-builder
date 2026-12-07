@@ -909,7 +909,7 @@ export class InteriorScene extends Phaser.Scene {
     );
     const close = dist < 44;
     if (close) {
-      this.prompt.showAt(this.exitZone.x, this.exitZone.y, -34);
+      this.prompt.showAt(this.exitZone.x, this.exitZone.y, -34, "enter");
       if (this.controls.consumeAction()) {
         this.leaveToTown();
       }

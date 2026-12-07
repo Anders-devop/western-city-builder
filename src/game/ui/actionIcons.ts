@@ -5,12 +5,13 @@
  * - attack:   sword — a foe / den is in reach
  * - talk:     speech bubble — an NPC or board can be talked to
  * - read:     open book — the Wanted board and anything else you read
+ * - enter:    doorway with arrow — change scene (house, Forest, Cave, back out)
  * - interact: chest — doors, chests, campfire, gates, pickups, anything else
  */
 
 import Phaser from "phaser";
 
-export type ActionKind = "attack" | "talk" | "read" | "interact";
+export type ActionKind = "attack" | "talk" | "read" | "enter" | "interact";
 
 /** Draw the icon centered on (0,0), roughly 22px across at scale 1. */
 export function drawActionIcon(
@@ -84,6 +85,15 @@ export function drawActionIcon(
     g.fillRect(3, -2, 6, 1.5);
     g.fillRect(3, 1, 6, 1.5);
     g.fillRect(3, 4, 6, 1.5);
+    return;
+  }
+
+  if (kind === "enter") {
+    // Arched doorway with an arrow cut through it
+    g.fillRoundedRect(-9, -11, 18, 22, { tl: 9, tr: 9, bl: 0, br: 0 });
+    g.fillStyle(detail, 1);
+    g.fillRect(-6, -1, 8, 2.5); // arrow shaft
+    g.fillTriangle(1, -5, 1, 6, 7, 0.75); // arrow head
     return;
   }
 

@@ -2128,7 +2128,7 @@ export class TownScene extends Phaser.Scene {
     const enterable = this.nearestEnterableBuilding();
     if (enterable) {
       const door = this.doorWorldPos(enterable);
-      this.prompt.showAt(door.x, door.y, -28);
+      this.prompt.showAt(door.x, door.y, -28, "enter");
       if (actionReady && this.controls.consumeAction()) {
         this.enterBuilding(enterable.buildingId);
       } else if (!actionReady) {
@@ -2186,7 +2186,7 @@ export class TownScene extends Phaser.Scene {
     const nearest = this.nearestAdjacentGate();
 
     if (nearest) {
-      this.prompt.showAt(nearest.x, nearest.y, -36);
+      this.prompt.showAt(nearest.x, nearest.y, -36, "enter");
       const kind = nearest.getData("kind") as string;
       if (this.controls.consumeAction()) {
         this.leaveTo(kind);

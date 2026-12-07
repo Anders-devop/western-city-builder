@@ -712,7 +712,7 @@ export class ForageScene extends Phaser.Scene {
       const abovePlayer = -40;
       const minScreenY = HUD_SAFE_TOP + 18;
       const offsetY = Math.max(abovePlayer, minScreenY - playerScreenY);
-      this.prompt.showAt(this.player.x, this.player.y, offsetY);
+      this.prompt.showAt(this.player.x, this.player.y, offsetY, "enter");
       if (this.controls.consumeAction()) {
         if (GameState.totalItems() > this.entryPackTotal) {
           GameState.markFirstForestReturn();
