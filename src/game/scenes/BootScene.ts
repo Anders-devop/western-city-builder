@@ -1190,50 +1190,43 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
-    // Scrap metal — rusty Old West junk heap: bent sheet, barrel hoop, horseshoe, nails
+    // Scrap metal — rusty Old West junk heap: bent sheet, horseshoe (open end up), nails
     if (!this.textures.exists("icon-mat-scrap")) {
       const g = this.make.graphics({ x: 0, y: 0 });
       const O = 0x2a1a12;
-      // Rusty bent sheet (back)
+      // Rusty bent sheet (back, lower)
       g.fillStyle(O, 1);
-      g.fillTriangle(2, 29, 6, 11, 21, 29);
+      g.fillTriangle(1, 30, 9, 16, 31, 30);
       g.fillStyle(0x9a5a30, 1);
-      g.fillTriangle(4, 28, 7, 13, 19, 28);
+      g.fillTriangle(3, 29, 10, 18, 28, 29);
       g.fillStyle(0x7a4222, 1);
-      g.fillTriangle(10, 28, 7, 13, 12, 28);
+      g.fillTriangle(14, 29, 10, 18, 22, 29);
       g.fillStyle(0xc88050, 1);
-      g.fillRect(7, 15, 2, 6);
-      // Barrel hoop (iron ring, right)
-      g.lineStyle(5, O, 1);
-      g.strokeCircle(22, 21, 7);
-      g.lineStyle(3, 0x6a6e74, 1);
-      g.strokeCircle(22, 21, 7);
-      g.lineStyle(1, 0xa8aeb6, 1);
-      g.strokeCircle(22, 21, 8);
-      // Horseshoe (front, top) - U shape opening down
-      g.lineStyle(6, O, 1);
+      g.fillRect(10, 21, 2, 5);
+      // Horseshoe, U with the opening facing UP
+      g.lineStyle(7, O, 1);
       g.beginPath();
-      g.arc(12, 11, 6, Math.PI, 0, false);
+      g.arc(16, 15, 7, 0, Math.PI, false);
       g.strokePath();
-      g.lineBetween(6, 11, 6, 17);
-      g.lineBetween(18, 11, 18, 17);
-      g.lineStyle(3, 0xb4bac2, 1);
+      g.lineBetween(9, 15, 9, 6);
+      g.lineBetween(23, 15, 23, 6);
+      g.lineStyle(4, 0xb4bac2, 1);
       g.beginPath();
-      g.arc(12, 11, 6, Math.PI, 0, false);
+      g.arc(16, 15, 7, 0, Math.PI, false);
       g.strokePath();
-      g.lineBetween(6, 11, 6, 16);
-      g.lineBetween(18, 11, 18, 16);
+      g.lineBetween(9, 15, 9, 7);
+      g.lineBetween(23, 15, 23, 7);
       // Nail holes
       g.fillStyle(O, 1);
-      g.fillRect(7, 9, 1, 1);
-      g.fillRect(16, 9, 1, 1);
-      g.fillRect(11, 5, 1, 1);
+      g.fillRect(8, 11, 2, 1);
+      g.fillRect(22, 11, 2, 1);
+      g.fillRect(15, 21, 2, 1);
       // Loose nails
       g.fillStyle(0x4a4a50, 1);
-      g.fillRect(22, 3, 2, 8);
-      g.fillRect(21, 2, 4, 2);
-      g.fillRect(27, 8, 2, 7);
-      g.fillRect(26, 7, 4, 2);
+      g.fillRect(4, 20, 2, 8);
+      g.fillRect(3, 19, 4, 2);
+      g.fillRect(27, 22, 2, 7);
+      g.fillRect(26, 21, 4, 2);
       g.generateTexture("icon-mat-scrap", 32, 32);
       g.destroy();
     }
