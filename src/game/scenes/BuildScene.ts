@@ -171,7 +171,7 @@ export class BuildScene extends Phaser.Scene {
       .text(
         width / 2,
         20,
-        "List under the map · tap a placed piece to rotate / move / paint",
+        "Choose a building from the list below the map, or tap a placed building to rotate, move or paint it",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
@@ -234,7 +234,7 @@ export class BuildScene extends Phaser.Scene {
       .text(
         width / 2,
         gridBottom + 4,
-        "Pick a piece from the list under the map",
+        "Choose a building from the list below the map",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
@@ -255,7 +255,7 @@ export class BuildScene extends Phaser.Scene {
     this.placeBtn = this.makeActionBtn(width * 0.5, row1Y, "PLACE", Theme.successCss);
     this.moveBtn = this.makeActionBtn(width * 0.82, row1Y, "MOVE", "#2a4a5a");
     this.undoBtn = this.makeActionBtn(width * 0.18, row2Y, "UNDO", Theme.panelCss);
-    this.snapBtn = this.makeActionBtn(width * 0.5, row2Y, "SNAP · on", Theme.panelRaisedCss);
+    this.snapBtn = this.makeActionBtn(width * 0.5, row2Y, "SNAP: on", Theme.panelRaisedCss);
     this.cancelBtn = this.makeActionBtn(width * 0.82, row2Y, "CANCEL", Theme.dangerCss);
     this.cancelBtn.setVisible(false);
 
@@ -330,10 +330,10 @@ export class BuildScene extends Phaser.Scene {
       const canPaint = this.editingPaintable();
       this.hint.setText(
         this.relocating
-          ? "Relocate · tap map · CONFIRM (free, no mats)"
+          ? "Moving: tap the map, then CONFIRM (free)"
           : canPaint
-            ? "Editing · ROTATE / MOVE / PAINT / CANCEL"
-            : "Editing placed piece · ROTATE / MOVE / CANCEL",
+            ? "Editing: ROTATE, MOVE, PAINT or CANCEL"
+            : "Editing: ROTATE, MOVE or CANCEL",
       );
       if (!data?.flash) {
         this.status.setText(
@@ -345,7 +345,7 @@ export class BuildScene extends Phaser.Scene {
         );
       }
     } else if (this.selected) {
-      this.hint.setText("Drag above thumb · ROTATE · PLACE / A");
+      this.hint.setText("Drag to position · ROTATE · PLACE");
     }
 
     this.highlightCatalog();
@@ -442,7 +442,7 @@ export class BuildScene extends Phaser.Scene {
       if (!dragTipShown) {
         dragTipShown = true;
         this.status.setColor(Theme.inkMutedCss);
-        this.status.setText("Drag — ghost sits above your thumb");
+        this.status.setText("Drag to position. The preview appears above your thumb");
       }
     });
 
@@ -545,7 +545,7 @@ export class BuildScene extends Phaser.Scene {
     snapPref = this.snapOn;
     this.refreshActionButtons();
     this.status.setColor(Theme.inkMutedCss);
-    this.status.setText(this.snapOn ? "Snap on" : "Snap · free");
+    this.status.setText(this.snapOn ? "Snap on" : "Snap off");
     if (this.selected || this.relocating) this.refreshGhost();
   }
 
@@ -597,7 +597,7 @@ export class BuildScene extends Phaser.Scene {
     const bits = (Object.keys(MATERIALS) as MaterialId[])
       .map((k) => `${MATERIAL_SHORT[k]}${inv[k]}`)
       .join(" ");
-    return `Mats ${bits}`;
+    return `Materials: ${bits}`;
   }
 
   private syncGhostFromEdit(): void {
@@ -819,20 +819,20 @@ export class BuildScene extends Phaser.Scene {
       ghostGy: live.gy,
       ghostRotation: live.rotation,
       flash: site
-        ? `${def.name} site — ROTATE / MOVE / CLEAR.`
+        ? `${def.name} site: ROTATE, MOVE or CLEAR.`
         : target.kind === "building" &&
             GameState.canPaintBuilding(
               live as (typeof GameState.data.placements)[number],
             )
-          ? `${def.name} selected — ROTATE / MOVE / PAINT.`
-          : `${def.name} selected — ROTATE or MOVE.`,
+          ? `${def.name} selected: ROTATE, MOVE or PAINT.`
+          : `${def.name} selected: ROTATE or MOVE.`,
     } satisfies BuildResumeData);
   }
 
   private beginRelocate(): void {
     if (!this.editing) {
       this.status.setColor("#e8a090");
-      this.status.setText("Tap a placed building or road first.");
+      this.status.setText("Tap a building or road first.");
       return;
     }
     const def = getPlaceable(this.editing.placeableId);
@@ -904,13 +904,13 @@ export class BuildScene extends Phaser.Scene {
           ? `${b.name} site ✓`
           : `${b.name} ✓`
         : needsScrap
-          ? `${b.name} · canyon scrap`
+          ? `${b.name} · needs a Cave blueprint scrap`
           : needsPadUnlock
             ? GameState.getCaravanPolicy() === "B"
-              ? `${b.name} · after stake`
-              : `${b.name} · after fire`
+              ? `${b.name} · needs a building site first`
+              : `${b.name} · build the campfire first`
             : needsFireFirst
-              ? `${b.name} · after fire`
+              ? `${b.name} · build the campfire first`
               : siteRow
                 ? `${b.name} site ${fp}`
                 : `${b.name} ${fp}`;
@@ -923,12 +923,12 @@ export class BuildScene extends Phaser.Scene {
       const nextScrap = GameState.nextBlueprintGoal();
       const tip = needsScrap
         ? nextScrap
-          ? `Floor ${nextScrap.floor} scrap unlocks`
-          : "Need a Canyon scrap"
+          ? `Unlocks with the blueprint scrap from Cave Floor ${nextScrap.floor}`
+          : "Needs a Cave blueprint scrap"
         : needsFireFirst
           ? "Build the campfire first"
           : siteRow
-            ? "Frame only — neighbor finishes"
+            ? "Frame only. A builder finishes it"
             : b.kind === "road"
               ? b.benefitText
               : b.benefitText.length > 28
@@ -948,10 +948,10 @@ export class BuildScene extends Phaser.Scene {
             recipe,
           );
           const flash = short
-            ? `${b.name}: short ${short}. Gather more, or pick another.`
+            ? `${b.name}: you still need ${short}. Gather more or pick something else.`
             : siteRow
-              ? `${b.name} site: tap grid, ROTATE, then PLACE (scaffold).`
-              : `${b.name} ${fp}: tap map tiles (${this.ghostGx},${this.ghostGy}), ROTATE, then PLACE.`;
+              ? `${b.name} site: tap the map, ROTATE if needed, then PLACE.`
+              : `${b.name} (${fp}): tap the map, ROTATE if needed, then PLACE.`;
           this.scene.restart({
             resumePlaceable: b.id,
             ghostGx: this.ghostGx,
@@ -968,15 +968,15 @@ export class BuildScene extends Phaser.Scene {
           this.status.setColor("#f0c060");
           this.status.setText(
             scrap
-              ? `${b.name} waits on ${scrap.title} — clear Cave Floor ${scrap.floor}.`
-              : `${b.name} needs a Canyon blueprint scrap.`,
+              ? `${b.name} needs the ${scrap.title}. Clear Cave Floor ${scrap.floor} to find it.`
+              : `${b.name} needs a blueprint scrap from the Cave.`,
           );
         });
       } else if (needsFireFirst) {
         bg.on("pointerdown", () => {
           this.status.setColor("#f0c060");
           this.status.setText(
-            "Mae wants a campfire first — forage, then plant the fire.",
+            "Mae wants a campfire first. Gather materials in the Forest, then place the campfire.",
           );
         });
       }
@@ -1059,7 +1059,7 @@ export class BuildScene extends Phaser.Scene {
     this.undoBtn.setBackgroundColor(canUndo ? Theme.panelRaisedCss : Theme.panelCss);
 
     // SNAP toggle chrome
-    this.snapBtn.setText(this.snapOn ? "SNAP · on" : "SNAP · free");
+    this.snapBtn.setText(this.snapOn ? "SNAP: on" : "SNAP: off");
     this.snapBtn.setAlpha(1);
     this.snapBtn.setColor(this.snapOn ? Theme.ink : Theme.inkMutedCss);
     this.snapBtn.setBackgroundColor(
@@ -1177,16 +1177,16 @@ export class BuildScene extends Phaser.Scene {
       stroke = Theme.accent;
       statusColor = "#f0c060";
       statusText = missing
-        ? `${nameBit}: short ${missing}.`
-        : `${nameBit}: short on materials.`;
+        ? `${nameBit}: you still need ${missing}.`
+        : `${nameBit}: not enough materials.`;
     } else {
       fill = Theme.success;
       stroke = Theme.accent;
       statusColor = Theme.inkMutedCss;
       statusText = freeMove
-        ? `Move ${def.name} → ${tileLabel} ${rotLabel} · CONFIRM`
+        ? `Move ${def.name} to ${tileLabel} ${rotLabel} · CONFIRM`
         : sitePlace
-          ? `${nameBit} → ${tileLabel} ${rotLabel} · PLACE scaffold`
+          ? `${nameBit} → ${tileLabel} ${rotLabel} · PLACE site`
           : `${def.name} → ${tileLabel} ${rotLabel} · PLACE / A`;
     }
 
@@ -1321,7 +1321,7 @@ export class BuildScene extends Phaser.Scene {
     }
 
     this.status.setColor("#e8a090");
-    this.status.setText("Pick a catalog piece or tap a placed one first.");
+    this.status.setText("Choose a building from the list or tap a placed one first.");
   }
 
   private openPaintForEdit(): void {
@@ -1349,8 +1349,8 @@ export class BuildScene extends Phaser.Scene {
           ghostRotation: this.ghostRotation,
           flash:
             result === "reset"
-              ? `${def.name}: paint washed off.`
-              : `${def.name}: paint set.`,
+              ? `${def.name}: paint removed.`
+              : `${def.name}: painted.`,
         } satisfies BuildResumeData);
       },
     });
@@ -1431,7 +1431,7 @@ export class BuildScene extends Phaser.Scene {
           ? this.editingPaintable()
             ? "Tap PAINT, MOVE, or ROTATE."
             : "Tap MOVE to relocate, or ROTATE in place."
-          : "Pick a building or road from the list under the map.",
+          : "Choose a building or road from the list below the map.",
       );
       return;
     }
@@ -1489,11 +1489,11 @@ export class BuildScene extends Phaser.Scene {
     }
     const campfireFlash =
       placeableId === "campfire"
-        ? "Campfire set — A to sleep until Day / Evening / Night"
+        ? "Campfire built. Press A next to it to sleep until morning, evening or night."
         : null;
     const homesteadFlash =
       placeableId === "homestead"
-        ? "Homestead up — step inside, A at the bed to Rest"
+        ? "Homestead built. Go inside and press A at the bed to rest."
         : null;
     const sitePlaced =
       def.kind === "building" && isLureSiteBuilding(def.id as never);
@@ -1507,10 +1507,10 @@ export class BuildScene extends Phaser.Scene {
         campfireFlash ??
         homesteadFlash ??
         (sitePlaced
-          ? `${def.name} site staked! Gather mats — Mae tips what's short.`
+          ? `${def.name} site placed. Gather the materials; Mae can tell you what's missing.`
           : keepGoing
-            ? `Placed ${def.name} at (${gx},${gy})! Tap next tile — still placing.`
-            : `Placed ${def.name} at (${gx},${gy}) ${GameState.footprintFor(placeableId, this.ghostRotation).w}×${GameState.footprintFor(placeableId, this.ghostRotation).h}. Pick another or back to town.`),
+            ? `Placed ${def.name}. Tap another tile to place more.`
+            : `Placed ${def.name} at (${gx},${gy}) ${GameState.footprintFor(placeableId, this.ghostRotation).w}×${GameState.footprintFor(placeableId, this.ghostRotation).h}. Choose another or go back to town.`),
     } satisfies BuildResumeData);
   }
 

@@ -84,8 +84,8 @@ function capChoices(options: MenuOption[]): MenuOption[] {
   shedFirst((l) => l.includes("Who might move in"));
   shedFirst((l) => l.includes("How do I play"));
   // Prefer Tear-down over Improve when the Board is full (demolish slice).
-  shedFirst((l) => l.includes("Improve what's standing"));
-  shedFirst((l) => l.includes("Tear something down"));
+  shedFirst((l) => l.includes("Upgrade a building"));
+  shedFirst((l) => l.includes("Tear a building down"));
 
   const kept = rest.slice(0, exit ? MAX_CHOICES - 1 : MAX_CHOICES);
   return exit ? [...kept, exit] : kept;
@@ -294,13 +294,13 @@ export class NpcDialogue {
     let body: string;
     if (state === "A") {
       body =
-        "Mae: Dustwell's just dirt and hope. Grab wood and scrap at the Forest gate, then talk to me — we'll plant a campfire so you've got a place to rest.";
+        "Mae: Dustwell is just dirt and hope right now. Gather wood and scrap metal at the Forest gate, then come back and talk to me. We'll build a campfire so you have somewhere to rest.";
     } else if (state === "B") {
       body =
-        "Mae: You've got the makings of a fire. Open the Build yard and plant the Campfire somewhere central — sleep there to heal and skip to Day, Evening, or Night.";
+        "Mae: You've got enough materials for a campfire. Open the Build menu and place it somewhere central. Sleeping there heals you and lets you skip ahead to morning, evening or night.";
     } else {
       body =
-        "Mae: Well look who rode in. Dustwell ain't rebuildin' itself — what do you need?";
+        "Mae: Well, look who rode in. Dustwell won't rebuild itself. What do you need?";
     }
 
     this.body.setText(body);
@@ -315,7 +315,7 @@ export class NpcDialogue {
       });
     }
     opts.push({
-      label: "› How's the town?",
+      label: "› How is the town doing?",
       run: () => this.showTownReport(),
     });
     opts.push({
@@ -330,19 +330,19 @@ export class NpcDialogue {
     }
     if (canImprove) {
       opts.push({
-        label: "› Improve what's standing?",
+        label: "› Upgrade a building",
         run: () => this.showUpgradeBoard(),
       });
     }
     if (demolishTalkUnlocked()) {
       opts.push({
-        label: "› Tear something down",
+        label: "› Tear a building down",
         run: () => this.showDemolishList(),
       });
     }
     opts.push(
       {
-        label: "› Open the Build yard",
+        label: "› Open the Build menu",
         run: () => this.finish("build"),
         muted: state === "A",
         emphasize: state === "B",
@@ -368,7 +368,7 @@ export class NpcDialogue {
 
     if (candidates.length === 0) {
       this.body.setText(
-        "Mae: Nothing finished worth tearing — plant a landmark first, then we can salvage.",
+        "Mae: There's nothing finished to tear down yet. Build something first.",
       );
       this.setOptions([
         {
@@ -384,7 +384,7 @@ export class NpcDialogue {
     }
 
     this.body.setText(
-      "Mae: Which roof comes down? Soft salvage — about half the mats. Campfire stays put.",
+      "Mae: Which building should come down? You get back about half of its materials. The campfire can't be torn down.",
     );
     const opts: MenuOption[] = candidates.map((c) => ({
       label: `› ${c.label}`,
@@ -392,7 +392,7 @@ export class NpcDialogue {
       run: () => {
         if (c.blocked) {
           this.body.setText(
-            `Mae: ${c.blockReason ?? "Can't tear that down right now."}`,
+            `Mae: ${c.blockReason ?? "We can't tear that down right now."}`,
           );
           this.setOptions([
             {
@@ -446,7 +446,7 @@ export class NpcDialogue {
   private runDemolish(placementId: number): void {
     const result = GameState.demolishBuilding(placementId);
     if (!result.ok) {
-      this.body.setText(`Mae: ${result.error ?? "Can't tear that down."}`);
+      this.body.setText(`Mae: ${result.error ?? "We can't tear that down."}`);
       this.setOptions([
         {
           label: "› Pick another",
@@ -467,13 +467,13 @@ export class NpcDialogue {
     this.pendingDemolishToast = result.toast;
     this.demolishNeedsReload = true;
     const lines = [
-      result.toast ? `Mae: ${result.toast}` : "Mae: It's down.",
+      result.toast ? `Mae: ${result.toast}` : "Mae: Done. It's down.",
       result.prosperityDropLine ? `\n\n${result.prosperityDropLine}` : "",
     ];
     this.body.setText(lines.join(""));
     this.setOptions([
       {
-        label: "› How's the town?",
+        label: "› How is the town doing?",
         run: () => this.showTownReportAfterDemolish(),
       },
       {
@@ -531,7 +531,7 @@ export class NpcDialogue {
         run: () => this.showSuggestion(),
       },
       {
-        label: "› Open the Build yard",
+        label: "› Open the Build menu",
         run: () => this.finish("build"),
         emphasize: this.greetingState() === "B",
       },
@@ -548,7 +548,7 @@ export class NpcDialogue {
 
   private showSuggestion(): void {
     const suggest =
-      this.advice?.suggestText ?? "Keep scrapin' mats and we'll figure it.";
+      this.advice?.suggestText ?? "Keep gathering materials and we'll figure something out.";
     const forage = this.advice?.forageNudge;
     const craftWant = GameState.craftWantNailNudge();
     const lines = [
@@ -559,7 +559,7 @@ export class NpcDialogue {
     this.body.setText(lines.join(""));
     const opts: MenuOption[] = [
       {
-        label: "› How's the town?",
+        label: "› How is the town doing?",
         run: () => this.showTownReport(),
       },
       {
@@ -575,13 +575,13 @@ export class NpcDialogue {
     }
     if (upgradeTalkUnlocked()) {
       opts.push({
-        label: "› Improve what's standing?",
+        label: "› Upgrade a building",
         run: () => this.showUpgradeBoard(),
       });
     }
     opts.push(
       {
-        label: "› Open the Build yard",
+        label: "› Open the Build menu",
         run: () => this.finish("build"),
         emphasize: this.greetingState() === "B",
       },
@@ -610,13 +610,13 @@ export class NpcDialogue {
     const opts: MenuOption[] = [];
     if (page.pageCount > 1 && page.nextName) {
       opts.push({
-        label: `› Next — ${page.nextName}`,
+        label: `› Next: ${page.nextName}`,
         run: () => this.showLureBoard(page.pageIndex + 1),
       });
     }
     opts.push(
       {
-        label: "› Open the Build yard",
+        label: "› Open the Build menu",
         run: () => this.finish("build"),
       },
       {
@@ -645,7 +645,7 @@ export class NpcDialogue {
       const recipe = GameState.unlockedUpgrades()[page.pageIndex];
       if (recipe) {
         opts.push({
-          label: "› Hand over the mats",
+          label: "› Hand over the materials",
           emphasize: true,
           run: () => {
             const err = GameState.beginUpgradeConstruction(recipe);
@@ -653,7 +653,7 @@ export class NpcDialogue {
               this.body.setText(`Mae: ${err}`);
               this.setOptions([
                 {
-                  label: "› Back to improve list",
+                  label: "› Back to the upgrade list",
                   run: () => this.showUpgradeBoard(page.pageIndex),
                 },
                 {
@@ -675,7 +675,7 @@ export class NpcDialogue {
     }
     if (page.pageCount > 1 && page.nextName) {
       opts.push({
-        label: `› Next — ${page.nextName}`,
+        label: `› Next: ${page.nextName}`,
         run: () => this.showUpgradeBoard(page.pageIndex + 1),
       });
     }
@@ -719,7 +719,7 @@ export class NpcDialogue {
           color: Theme.inkMutedCss,
           strokeThickness: 0,
         });
-      } else if (opt.label.includes("Build yard")) {
+      } else if (opt.label.includes("Build menu")) {
         t.setStyle({
           backgroundColor: Theme.successCss,
           color: Theme.ink,

@@ -317,7 +317,7 @@ export class Hud {
     const { inventory, consumables } = GameState.data;
     const cap = GameState.inventoryCap();
     const used = GameState.totalItems();
-    this.panelCap.setText(`Capacity ${used}/${cap}`);
+    this.panelCap.setText(`Pack space: ${used}/${cap}`);
     this.clearPanelRows();
 
     const held = (Object.keys(MATERIALS) as MaterialId[]).filter(
@@ -327,7 +327,7 @@ export class Hud {
     const rowsTop = this.panelY + BOARD_HEADER_H + 28;
     if (held.length === 0 && heldEats.length === 0) {
       const empty = this.scene.add
-        .text(this.panelX + 14, rowsTop, "Empty — go forage or delve.", {
+        .text(this.panelX + 14, rowsTop, "Empty. Gather materials in the Forest or the Cave.", {
           fontFamily: Fonts.body,
           fontSize: "13px",
           color: Theme.ink,
@@ -382,7 +382,7 @@ export class Hud {
       .text(
         this.panelX + 36,
         rowY,
-        `${def.name}  ${count}  · tap +${def.heal}`,
+        `${def.name}  ${count}  · tap to heal ${def.heal} HP`,
         {
           fontFamily: Fonts.body,
           fontSize: "13px",

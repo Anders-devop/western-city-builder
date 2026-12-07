@@ -68,8 +68,8 @@ export const BARKEEPER_LURE: LureRecipe = {
   requiresStashMats: { wood: 8, herbs: 3, hide: 2, scrap: 2 },
   requiresSite: true,
   maeHintLabel: "a barkeeper for the Saloon",
-  raisingToast: "Barkeeper raising the Saloon…",
-  settledToast: "Saloon's open — barkeeper moved in!",
+  raisingToast: "The barkeeper is building the Saloon…",
+  settledToast: "The Saloon is open. The barkeeper moved in!",
 };
 
 /**
@@ -86,8 +86,8 @@ export const SMITH_LURE: LureRecipe = {
   requiresStashMats: { wood: 4, ore: 3, scrap: 2 },
   requiresSite: true,
   maeHintLabel: "a smith for the Workshop",
-  raisingToast: "Smith raising the Workshop…",
-  settledToast: "Workshop's up — smith moved in!",
+  raisingToast: "The smith is building the Workshop…",
+  settledToast: "The Workshop is open. The smith moved in!",
 };
 
 /**
@@ -103,9 +103,9 @@ export const RUST_LURE: LureRecipe = {
   requiresPopulation: 2,
   requiresStashMats: { wood: 5, scrap: 2, hide: 1 },
   requiresSite: true,
-  maeHintLabel: "a cabin for Rust (the Regular)",
-  raisingToast: "Rust raising his cabin…",
-  settledToast: "Neighbor settled — Rust has a porch now!",
+  maeHintLabel: "a cabin for Rust (a regular customer)",
+  raisingToast: "Rust is building his cabin…",
+  settledToast: "Neighbor settled in. Rust has his own porch now!",
 };
 
 /**
@@ -121,9 +121,9 @@ export const CAL_LURE: LureRecipe = {
   requiresPopulation: 3,
   requiresStashMats: { wood: 5, scrap: 2, hide: 1 },
   requiresSite: true,
-  maeHintLabel: "a cabin for Cal (another Regular)",
-  raisingToast: "Cal raising a cabin…",
-  settledToast: "Another roof — Cal's got a porch now!",
+  maeHintLabel: "a cabin for Cal (another regular customer)",
+  raisingToast: "Cal is building his cabin…",
+  settledToast: "Cal has a cabin and a porch now!",
 };
 
 /**
@@ -140,8 +140,8 @@ export const SCOUT_LURE: LureRecipe = {
   requiresStashMats: { wood: 5, ore: 2, hide: 1 },
   requiresSite: true,
   maeHintLabel: "a scout for the Watchtower",
-  raisingToast: "Scout raising the Watchtower…",
-  settledToast: "Watchtower's up — scout moved in!",
+  raisingToast: "The scout is building the Watchtower…",
+  settledToast: "The Watchtower is open. The scout moved in!",
 };
 
 /**
@@ -159,8 +159,8 @@ export const TRADER_LURE: LureRecipe = {
   requiresStashMats: { wood: 5, hide: 3, relics: 1 },
   requiresSite: true,
   maeHintLabel: "a trader for the Trading Post",
-  raisingToast: "Trader raising the Trading Post…",
-  settledToast: "Trading Post's open — trader moved in!",
+  raisingToast: "The trader is building the Trading Post…",
+  settledToast: "The Trading Post is open. The trader moved in!",
 };
 
 /**

@@ -27,14 +27,14 @@ export const CONSUMABLES: Record<ConsumableId, ConsumableDef> = {
     id: "food",
     name: "Food",
     heal: 20,
-    tip: "Saloon plate — use from the pack",
+    tip: "Saloon plate. Eat it from your pack to heal.",
     icon: "icon-consumable-food",
   },
   drink: {
     id: "drink",
     name: "Drink",
     heal: 12,
-    tip: "Bar pour — use from the pack",
+    tip: "Drink from the bar. Use it from your pack to heal.",
     icon: "icon-consumable-drink",
   },
 };
@@ -64,13 +64,13 @@ export const BARKEEPER_OFFERS: BarkeeperOffer[] = [
   {
     id: "food",
     title: "Buy food",
-    blurb: "A hot plate. Stows in the pack — eat when you need it.",
+    blurb: "A hot meal. Keep it in your pack and eat it when you need to heal.",
     cost: { herbs: 2 },
   },
   {
     id: "drink",
     title: "Buy drink",
-    blurb: "Something wet from the tap. Soft heal in the pack, not the free Sip.",
+    blurb: "A drink from the tap. Keep it in your pack to heal later. This is different from the free Sip at the bar.",
     cost: { scrap: 1 },
   },
 ];

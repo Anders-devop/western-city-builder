@@ -423,11 +423,11 @@ export class InteriorScene extends Phaser.Scene {
 
     this.time.delayedCall(ACTION_LOCK_MS, () => {
       if (this.maeAsleep) {
-        this.hud.flash("Mae's turned in");
+        this.hud.flash("Mae is asleep");
       } else if (this.maePresent) {
         this.hud.flash(`Mae is home · ${townPeriodLabel()}`);
       } else if (this.buildingId === "maes_hut" && !maeIsIndoors(true)) {
-        this.hud.flash("Mae is out — evening or night.");
+        this.hud.flash("Mae is out. Come back in the evening or at night.");
       } else if (this.rustAsleep) {
         this.hud.flash("Rust is asleep");
       } else if (this.calAsleep) {
@@ -435,19 +435,19 @@ export class InteriorScene extends Phaser.Scene {
       } else if (this.barkeeperPresent) {
         this.hud.flash(
           workplaceIsOperating()
-            ? `Barkeeper's behind the bar · ${townPeriodLabel()}`
+            ? `The barkeeper is behind the bar · ${townPeriodLabel()}`
             : WORKPLACE_CLOSING_TOAST,
         );
       } else if (this.smithPresent) {
         this.hud.flash(
           workplaceIsOperating()
-            ? `Smith's at the anvil · ${townPeriodLabel()}`
+            ? `The smith is at the forge · ${townPeriodLabel()}`
             : WORKPLACE_CLOSING_TOAST,
         );
       } else if (this.traderPresent) {
         this.hud.flash(
           workplaceIsOperating()
-            ? `Trader's at the counter · ${townPeriodLabel()}`
+            ? `The trader is at the counter · ${townPeriodLabel()}`
             : WORKPLACE_CLOSING_TOAST,
         );
       } else if (
@@ -455,45 +455,45 @@ export class InteriorScene extends Phaser.Scene {
         GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
         GameState.isSpecialistBusyOnJob(BARKEEPER_LURE.id)
       ) {
-        this.hud.flash("Barkeeper's reinforcing outside.");
+        this.hud.flash("The barkeeper is outside working on an upgrade.");
       } else if (
         this.buildingId === "saloon" &&
         GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
         !residentIsIndoors(true)
       ) {
-        this.hud.flash("Barkeeper's turned in at the fire.");
+        this.hud.flash("The barkeeper is asleep by the campfire.");
       } else if (
         this.buildingId === "workshop" &&
         GameState.isSpecialistSettled(SMITH_LURE.id) &&
         GameState.isSpecialistBusyOnJob(SMITH_LURE.id)
       ) {
-        this.hud.flash("Smith's working a site outside.");
+        this.hud.flash("The smith is outside working on a building.");
       } else if (
         this.buildingId === "workshop" &&
         GameState.isSpecialistSettled(SMITH_LURE.id) &&
         !residentIsIndoors(true)
       ) {
-        this.hud.flash("Smith's turned in at the fire.");
+        this.hud.flash("The smith is asleep by the campfire.");
       } else if (
         this.buildingId === "trading_post" &&
         GameState.isSpecialistSettled(TRADER_LURE.id) &&
         GameState.isSpecialistBusyOnJob(TRADER_LURE.id)
       ) {
-        this.hud.flash("Trader's at the scaffold outside.");
+        this.hud.flash("The trader is outside working on a building.");
       } else if (
         this.buildingId === "trading_post" &&
         GameState.isSpecialistSettled(TRADER_LURE.id) &&
         !residentIsIndoors(true)
       ) {
-        this.hud.flash("Trader's turned in at the fire.");
+        this.hud.flash("The trader is asleep by the campfire.");
       } else if (this.buildingId === "rusts_cabin" && GameState.isRustSettled()) {
-        this.hud.flash("Rust is out for air.");
+        this.hud.flash("Rust is outside.");
       } else if (this.buildingId === "cals_cabin" && GameState.isCalSettled()) {
-        this.hud.flash("Cal is out for air.");
+        this.hud.flash("Cal is outside.");
       } else if (this.buildingId === "homestead") {
-        this.hud.flash("Your roof — A at the bed to Rest");
+        this.hud.flash("Your home. Press A at the bed to rest.");
       } else if (this.passerSprites.length > 0) {
-        this.hud.flash("Passing trade at the bar…");
+        this.hud.flash("A customer is at the bar…");
       }
     });
   }
@@ -830,9 +830,9 @@ export class InteriorScene extends Phaser.Scene {
           this.prompt.hide();
           this.barkeeperBoard.show((result) => {
             if (result === "bought") {
-              this.hud.flash("Pack updated — eat or drink from backpack.");
+              this.hud.flash("Pack updated. Use food and drinks from your backpack.");
             } else if (result === "rewarded") {
-              this.hud.flash("Porch lantern's up");
+              this.hud.flash("Porch lantern hung");
             }
             this.hud.refresh();
           });
@@ -856,7 +856,7 @@ export class InteriorScene extends Phaser.Scene {
       if (this.controls.consumeAction()) {
         this.prompt.hide();
         if (!GameState.canOpenCraftBench()) {
-          this.hud.flash("Smith's away — come back when the forge is open.");
+          this.hud.flash("The smith is away. Come back when the Workshop is open.");
           return;
         }
         this.smithBoard.show((result) => {
@@ -871,9 +871,9 @@ export class InteriorScene extends Phaser.Scene {
               });
             }
           } else if (result === "tipped") {
-            this.hud.flash("Smith tip");
+            this.hud.flash("Smith's tip");
           } else if (result === "edged") {
-            this.hud.flash("Edge true");
+            this.hud.flash("Sharpened");
           }
           this.hud.refresh();
         });
@@ -887,7 +887,7 @@ export class InteriorScene extends Phaser.Scene {
       if (this.controls.consumeAction()) {
         this.prompt.hide();
         if (!GameState.canOpenTraderShop()) {
-          this.hud.flash("Trader's away — come back when the Post is open.");
+          this.hud.flash("The trader is away. Come back when the Trading Post is open.");
           return;
         }
         this.traderBoard.show((result) => {
@@ -972,7 +972,7 @@ export class InteriorScene extends Phaser.Scene {
   /** Same Rest picker as campfire — heal + sleep until period (floating A only). */
   private openHomesteadRest(): void {
     if (!GameState.hasHomestead()) {
-      this.hud.flash("No Homestead yet — ask Mae to open the yard.");
+      this.hud.flash("You don't have a Homestead yet. Ask Mae to open the Build menu.");
       return;
     }
     if (
@@ -1002,7 +1002,7 @@ export class InteriorScene extends Phaser.Scene {
     const before = GameState.data.hp;
     const heal = GameState.restAtHomestead();
     if (!heal) {
-      this.hud.flash("No Homestead yet — ask Mae to open the yard.");
+      this.hud.flash("You don't have a Homestead yet. Ask Mae to open the Build menu.");
       return;
     }
     const { skippedMs } = sleepUntilPeriod(target);
@@ -1079,7 +1079,7 @@ export class InteriorScene extends Phaser.Scene {
             (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
           );
           const recipe = job ? upgradeById(job.recipeId) : null;
-          this.hud.flash(recipe?.raisingToast ?? "Neighbors reinforcing…");
+          this.hud.flash(recipe?.raisingToast ?? "Upgrade in progress…");
           this.time.delayedCall(450, () => this.leaveToTown());
           return;
         }

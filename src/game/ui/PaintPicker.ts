@@ -137,7 +137,7 @@ export class PaintPicker {
         () => {
           if (!GameState.isPaintUnlocked(paint.id)) {
             this.hint.setColor("#f0c060");
-            this.hint.setText("Sealed Slate — Cave Floor 5 scrap");
+            this.hint.setText("Slate (locked): find the blueprint scrap on Cave Floor 5");
             return;
           }
           this.finish(paint.id);
@@ -173,7 +173,7 @@ export class PaintPicker {
     this.hint.setText(
       GameState.isPaintUnlocked("slate")
         ? ""
-        : "Dim Slate needs Floor 5 scrap",
+        : "Slate is locked: find the blueprint scrap on Cave Floor 5",
     );
     this.syncPreview();
     this.root.setVisible(true);

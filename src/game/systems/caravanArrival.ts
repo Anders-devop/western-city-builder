@@ -103,11 +103,11 @@ export function caravanPolicyLabel(policy: CaravanPolicy): string {
 
 /** @deprecated Pad deferred — kept so old copy compiles; unused as a gate. */
 export const PAD_NEEDED_HINT =
-  "They'll need a place to park the team first.";
+  "They need a place to park the wagon first.";
 
 /** @deprecated Pad deferred. */
 export const PAD_HARD_BLOCK_HINT =
-  "No pad yet — they won't start until the team has a hitch.";
+  "You need a Caravan Pad first. The wagon needs somewhere to stop.";
 
 export function arrivalElapsedMs(
   arrival: LureArrivalSave,

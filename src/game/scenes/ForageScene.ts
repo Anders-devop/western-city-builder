@@ -359,15 +359,15 @@ export class ForageScene extends Phaser.Scene {
       this.bonusToasted = true;
       this.toast.show({
         severity: "bonus",
-        message: "Dusk haul — richer herbs",
-        sub: "Hide runs fat too",
+        message: "Evening bonus: more herbs",
+        sub: "More hide too",
       });
     } else if (this.period === "night") {
       this.bonusToasted = true;
       this.toast.show({
         severity: "bonus",
-        message: "Night trail — richer haul",
-        sub: "Dens wake hungry",
+        message: "Night bonus: bigger hauls",
+        sub: "Coyote dens are more aggressive",
       });
     }
   }
@@ -531,7 +531,7 @@ export class ForageScene extends Phaser.Scene {
       this.nipToastUntil = this.time.now + 1600;
       this.toast.show({
         severity: "hurt",
-        message: "Coyote nipped you",
+        message: "A coyote bit you",
         interrupt: true,
       });
     }
@@ -600,8 +600,8 @@ export class ForageScene extends Phaser.Scene {
     });
     this.toast.show({
       severity: "clear",
-      message: "Den collapsed",
-      sub: "No more packs from here",
+      message: "Den destroyed",
+      sub: "No more coyotes will come from here",
       interrupt: true,
     });
     this.hud.flash("Den smashed");
@@ -631,7 +631,7 @@ export class ForageScene extends Phaser.Scene {
     const got = gained[mat] ?? 0;
     // Pack full: leave the node (+ glow); do not harvest-lock for 3 day cycles
     if (got <= 0) {
-      this.hud.flash("Pack full — build a Stash Shed!");
+      this.hud.flash("Pack full. Build a Stash Shed for more space.");
       this.hud.refresh();
       return;
     }
@@ -644,7 +644,7 @@ export class ForageScene extends Phaser.Scene {
     if (left <= 2 && GameState.data.dungeon.deepestFloor < 1) {
       this.time.delayedCall(700, () => {
         if (this.scene.isActive()) {
-          this.hud.flash("Flats are bare of metal — Cave has ore & relics.");
+          this.hud.flash("There's no metal here. Look for ore and relics in the Cave.");
         }
       });
     }

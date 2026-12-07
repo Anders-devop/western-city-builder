@@ -53,11 +53,11 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     floor: 3,
     title: "Tower plans",
     unlockToast:
-      "Blueprint scrap! Watchtower plans — Mae can coach a Scout. Whetstone sketch too: craft it from your pack.",
+      "Blueprint found! Watchtower plans. A scout can now move in. You also learned the whetstone: craft it from your pack.",
     maeTip:
-      "You pulled tower plans from Floor 3 — plant a Watchtower site and I'll smell a Scout.",
+      "You found the tower plans on Floor 3. Place a Watchtower site and a scout will want to move in.",
     wantedTip:
-      "Canyon tip: Floor 3 hides Watchtower plans — Cave teaches the tower, not the Flats.",
+      "Tip: the Watchtower plans are on Cave Floor 3.",
     catalogBuildings: ["watchtower"],
     lureIds: [SCOUT_LURE.id],
     paintIds: [],
@@ -69,11 +69,11 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     floor: 5,
     title: "Slate scrap",
     unlockToast:
-      "Blueprint scrap! Slate stain for the tray. Wall lantern plans too: craft it from your pack.",
+      "Blueprint found! New paint color: Slate. You also learned the wall lantern: craft it from your pack.",
     maeTip:
-      "Floor 5 left a slate scrap — one cool Canyon accent in the paint tray. Barn and Prairie stay free.",
+      "You found a scrap on Floor 5. Slate is now in your paint tray. Other colors are always free.",
     wantedTip:
-      "Canyon tip: Floor 5 soft-unlocks Slate only — base stains stay free so paint isn't a jail.",
+      "Tip: Cave Floor 5 unlocks the Slate paint color. The other colors are always free.",
     catalogBuildings: [],
     lureIds: [],
     // Soft gate: ≤1 accent from Cave — don't deep-lock Georama paint authorship
@@ -85,11 +85,11 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     id: "tower_glass",
     floor: 7,
     title: "Tower glass",
-    unlockToast: "Blueprint scrap! Tower glass — Scout can raise the Watchtower.",
+    unlockToast: "Blueprint found! Tower glass. The scout can upgrade the Watchtower.",
     maeTip:
-      "Floor 7 glass scrap — talk Improve and the Scout can raise that tower perch.",
+      "You found the tower glass on Floor 7. Ask Mae about upgrades to upgrade the Watchtower.",
     wantedTip:
-      "Canyon tip: Floor 7 scrap unlocks raising the Watchtower (Tier 2 scout glass).",
+      "Tip: Cave Floor 7 has the plans to upgrade the Watchtower.",
     catalogBuildings: [],
     lureIds: [],
     paintIds: [],
@@ -107,7 +107,7 @@ export const BLUEPRINT_SCRAP_LIST: BlueprintScrapDef[] = MILESTONE_FLOORS.map(
       (s) => s.floor === floor,
     );
     if (!scrap) {
-      throw new Error(`Missing blueprint scrap for milestone floor ${floor}`);
+      throw new Error(`Missing the blueprint scrap from Cave Floor ${floor}`);
     }
     return scrap;
   },

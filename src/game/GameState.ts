@@ -1516,7 +1516,7 @@ class GameStateStore {
     let stainTeaseLine: string | null = null;
     if (this.data.prosperity.stainTeasePending) {
       stainTeaseLine =
-        "Canyon ledger has a warmer stain now — slate's in the paint tray.";
+        "New paint color unlocked: Slate. Pick it from the paint tray.";
       this.data.prosperity.stainTeasePending = undefined;
       this.save();
     }
@@ -2131,11 +2131,11 @@ class GameStateStore {
   completeRustWant(): string {
     const cur = this.rustWant();
     if (cur.status === "satisfied" && cur.rewarded) {
-      return "Porch stool's already set.";
+      return "Rust's porch stool is already set up.";
     }
-    if (cur.status !== "active") return "Rust hasn't asked yet.";
+    if (cur.status !== "active") return "Rust hasn't asked for this yet.";
     if (!this.isRustWantLayoutMet()) {
-      return "Fire still too far from the cabin.";
+      return "The campfire is too far from Rust's cabin.";
     }
     this.data.residentWants.rust = {
       wantId: RUST_WANT_ID,
@@ -2144,7 +2144,7 @@ class GameStateStore {
     };
     this.recomputeProsperity({ persist: false });
     this.save();
-    return "Rust set a porch stool.";
+    return "Rust set out a porch stool.";
   }
 
   hasRustPorchStool(): boolean {
@@ -2195,11 +2195,11 @@ class GameStateStore {
   completeCalWant(): string {
     const cur = this.calWant();
     if (cur.status === "satisfied" && cur.rewarded) {
-      return "Already thanked you for that well.";
+      return "Cal already thanked you for the well.";
     }
-    if (cur.status !== "active") return "Cal hasn't asked yet.";
+    if (cur.status !== "active") return "Cal hasn't asked for this yet.";
     if (!this.isCalWantLayoutMet()) {
-      return this.calWantShortageText() || "Well still too far from the cabin.";
+      return this.calWantShortageText() || "The well is too far from Cal's cabin.";
     }
     this.data.residentWants.cal = {
       wantId: CAL_WANT_ID,
@@ -2208,7 +2208,7 @@ class GameStateStore {
     };
     this.recomputeProsperity({ persist: false });
     this.save();
-    return "Town feels a touch fuller — Cal's porch has water close.";
+    return "Cal is happy: the well is close to his porch.";
   }
 
   /** Path A — layout met → instant porch lantern. */
@@ -2216,16 +2216,16 @@ class GameStateStore {
     this.tickBarkeeperWantBuild();
     const cur = this.barkeeperWant();
     if (cur.status === "satisfied" && cur.rewarded) {
-      return "Porch is already set.";
+      return "The porch is already finished.";
     }
     if (cur.status !== "active" && cur.status !== "building") {
-      return "They haven't asked yet.";
+      return "They haven't asked for this yet.";
     }
     if (!this.isBarkeeperWantLayoutMet()) {
-      return this.barkeeperWantShortageText() || "Well still too far.";
+      return this.barkeeperWantShortageText() || "The well is too far away.";
     }
     this.applyBarkeeperLanternReward();
-    return "Porch lantern's up";
+    return "Porch lantern hung";
   }
 
   /** True when a crafted nail kit is packed (day-bound soft craft). */
@@ -2265,23 +2265,23 @@ class GameStateStore {
     this.tickBarkeeperWantBuild();
     const cur = this.barkeeperWant();
     if (cur.status === "satisfied" && cur.rewarded) {
-      return "Porch is already set.";
+      return "The porch is already finished.";
     }
     if (cur.status === "building") {
-      return "Already hanging the lantern — hang on.";
+      return "The lantern is already being hung. Give it a moment.";
     }
     if (cur.status !== "active") {
-      return "They haven't asked yet.";
+      return "They haven't asked for this yet.";
     }
     if (!this.isBarkeeperWantLayoutMet()) {
-      return this.barkeeperWantShortageText() || "Well still too far.";
+      return this.barkeeperWantShortageText() || "The well is too far away.";
     }
     if (!this.data.craft.nailKitReady) {
-      return "No nail kit — craft one at the Workshop.";
+      return "You need a nail kit. Craft one at the Workshop.";
     }
     this.data.craft.nailKitReady = false;
     this.applyBarkeeperLanternReward();
-    return "Nail kit spent · porch lantern's up";
+    return "Nail kit used · porch lantern hung";
   }
 
   /**
@@ -2298,7 +2298,7 @@ class GameStateStore {
     if (!barkeeperActive && !rustActive && !calActive) return null;
     this.data.craft.craftWantNailNudgeShown = true;
     this.save();
-    return "A nail kit from the Workshop would finish the porch fast.";
+    return "A nail kit from the Workshop would finish the porch faster.";
   }
 
   /** Path B — leave mats after layout met; short build beat. */
@@ -2306,13 +2306,13 @@ class GameStateStore {
     this.tickBarkeeperWantBuild();
     const cur = this.barkeeperWant();
     if (cur.status === "satisfied" && cur.rewarded) {
-      return "Porch is already set.";
+      return "The porch is already finished.";
     }
     if (cur.status !== "active") {
-      return "They haven't asked yet.";
+      return "They haven't asked for this yet.";
     }
     if (!this.isBarkeeperWantLayoutMet()) {
-      return this.barkeeperWantShortageText() || "Well still too far.";
+      return this.barkeeperWantShortageText() || "The well is too far away.";
     }
     if (!canAfford(this.data.inventory, PORCH_LANTERN_TAX)) {
       return formatMissingMaterials(this.data.inventory, PORCH_LANTERN_TAX);
@@ -2324,7 +2324,7 @@ class GameStateStore {
       buildingEndsAt: Date.now() + 4500,
     };
     this.save();
-    return "Barkeeper hanging a porch lantern…";
+    return "The barkeeper is hanging a porch lantern…";
   }
 
   canAffordBarkeeperLanternTax(): boolean {
@@ -2338,7 +2338,7 @@ class GameStateStore {
     const ends = cur.buildingEndsAt ?? 0;
     if (Date.now() < ends) return null;
     this.applyBarkeeperLanternReward();
-    return "Porch lantern's up";
+    return "Porch lantern hung";
   }
 
   hasBarkeeperPorchLantern(): boolean {
@@ -2584,12 +2584,12 @@ class GameStateStore {
       this.markSpecialistSettled(BARKEEPER_LURE.id);
     }
     const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
-    if (!saloon) return "No Saloon.";
+    if (!saloon) return "You need a Saloon first.";
     // Ensure a Well within 2 tiles of Saloon (prefer south/east free tile)
     let well = this.data.placements.find((p) => p.buildingId === "well");
     if (!well || (well.phase ?? "complete") !== "complete") {
       const spot = this.debugFindWellNearSaloon(saloon);
-      if (!spot) return "No free tile for Well near Saloon.";
+      if (!spot) return "No free space for a Well near the Saloon.";
       // Remove unfinished well if any
       this.data.placements = this.data.placements.filter(
         (p) => p.buildingId !== "well",
@@ -2614,7 +2614,7 @@ class GameStateStore {
     };
     this.applyBarkeeperLanternReward();
     this.save();
-    return "Barkeeper want complete · porch lantern up";
+    return "Barkeeper's request done · porch lantern hung";
   }
 
   debugClearBarkeeperWant(): string {
@@ -2623,7 +2623,7 @@ class GameStateStore {
       status: "idle",
     };
     this.save();
-    return "Barkeeper want cleared";
+    return "Barkeeper's request cleared";
   }
 
   /** DEBUG: accept + force layout-complete (needs Cal cabin; places Well if missing). */
@@ -2633,11 +2633,11 @@ class GameStateStore {
       if (!this.isCalSettled()) return settle;
     }
     const cabin = this.data.placements.find((p) => p.buildingId === "cals_cabin");
-    if (!cabin) return "No Cal cabin.";
+    if (!cabin) return "Cal's cabin isn't built yet.";
     let well = this.data.placements.find((p) => p.buildingId === "well");
     if (!well || (well.phase ?? "complete") !== "complete") {
       const spot = this.debugFindWellNearCalCabin(cabin);
-      if (!spot) return "No free tile for Well near Cal's cabin.";
+      if (!spot) return "No free space for a Well near Cal's cabin.";
       this.data.placements = this.data.placements.filter(
         (p) => p.buildingId !== "well",
       );
@@ -2662,7 +2662,7 @@ class GameStateStore {
     };
     this.recomputeProsperity({ persist: false });
     this.save();
-    return "Cal want complete · well by the porch";
+    return "Cal's request done · well built by his porch";
   }
 
   debugClearCalWant(): string {
@@ -2671,7 +2671,7 @@ class GameStateStore {
       status: "idle",
     };
     this.save();
-    return "Cal want cleared";
+    return "Cal's request cleared";
   }
 
   private debugFindWellNearCalCabin(
@@ -2990,11 +2990,11 @@ class GameStateStore {
         }
         const dayBit =
           forageCycleDelta === 1
-            ? "Forest aged a day"
-            : `Forest aged ${forageCycleDelta} days`;
+            ? "The Forest grew back a little (1 day)"
+            : `The Forest grew back a little (${forageCycleDelta} days)`;
         forageLine =
           newlyReady > 0
-            ? `${dayBit} · ${newlyReady} patch${newlyReady === 1 ? "" : "es"} ready`
+            ? `${dayBit} · ${newlyReady} forage spot${newlyReady === 1 ? "" : "s"} ready again`
             : dayBit;
       }
 
@@ -3083,10 +3083,10 @@ class GameStateStore {
     const tiles = footprintTiles(gx, gy, w, h);
 
     for (const t of tiles) {
-      if (!inBounds(t.gx, t.gy)) return "Footprint goes off the map.";
-      if (isBorder(t.gx, t.gy)) return "Can't build on the fence.";
+      if (!inBounds(t.gx, t.gy)) return "That doesn't fit on the map.";
+      if (isBorder(t.gx, t.gy)) return "You can't build on the fence.";
       if (isReservedTownProp(t.gx, t.gy)) {
-        return "That tile is reserved for town props.";
+        return "That tile is reserved for decorations.";
       }
     }
 
@@ -3096,7 +3096,7 @@ class GameStateStore {
         options.ignorePlacementId === undefined &&
         this.ownedBuildings().includes(def.id)
       ) {
-        return "You already built that.";
+        return "You've already built that.";
       }
       // Campfire is the first build — Mae won't green-light other landmarks yet
       if (
@@ -3104,7 +3104,7 @@ class GameStateStore {
         def.id !== "campfire" &&
         !this.hasCampfire()
       ) {
-        return "Mae wants a campfire first — forage, then plant the fire.";
+        return "Mae wants a campfire first. Gather materials in the Forest, then place the campfire.";
       }
       // Caravan Pad unlock (policy A after fire · B after first stake)
       if (
@@ -3113,8 +3113,8 @@ class GameStateStore {
         !this.isCaravanPadUnlocked()
       ) {
         return this.getCaravanPolicy() === "B"
-          ? "Stake an ops site first — then plant the Caravan Pad."
-          : "Mae wants a campfire before the Caravan Pad.";
+          ? "Place a building site first, then the Caravan Pad."
+          : "Build the campfire before the Caravan Pad.";
       }
       // D4g: some catalog rows wait on Canyon blueprint scraps
       if (
@@ -3125,14 +3125,14 @@ class GameStateStore {
           (s.catalogBuildings as readonly string[]).includes(def.id),
         );
         return scrap
-          ? `Need ${scrap.title} from Cave Floor ${scrap.floor} first.`
-          : "Need a Canyon blueprint scrap first.";
+          ? `You need the ${scrap.title} from Cave Floor ${scrap.floor} first.`
+          : "You need a blueprint scrap from the Cave first.";
       }
       for (const other of this.data.placements) {
         if (other.id === options.ignorePlacementId) continue;
         const o = this.footprintFor(other.buildingId, other.rotation);
         if (rectsOverlap(gx, gy, w, h, other.gx, other.gy, o.w, o.h)) {
-          return "Overlaps another building.";
+          return "That overlaps another building.";
         }
       }
       // Buildings may sit on roads (cover them) — roads stay under for look
@@ -3147,7 +3147,7 @@ class GameStateStore {
               r.id !== options.ignoreRoadId,
           )
         ) {
-          return "Road already there.";
+          return "There's already a road there.";
         }
         for (const other of this.data.placements) {
           if (other.id === options.ignorePlacementId) continue;
@@ -3155,7 +3155,7 @@ class GameStateStore {
           if (
             rectsOverlap(t.gx, t.gy, 1, 1, other.gx, other.gy, o.w, o.h)
           ) {
-            return "Can't pave under a building.";
+            return "You can't lay a road under a building.";
           }
         }
       }
@@ -3178,8 +3178,8 @@ class GameStateStore {
     if (!canAfford(this.data.inventory, recipe)) {
       const missing = formatMissingMaterials(this.data.inventory, recipe);
       return missing
-        ? `Can't afford — short ${missing}.`
-        : "Can't afford — short on materials.";
+        ? `Not enough materials. Still need: ${missing}.`
+        : "Not enough materials.";
     }
 
     this.data.inventory = payCost(this.data.inventory, recipe);
@@ -3241,10 +3241,10 @@ class GameStateStore {
    */
   clearConstructionSite(placementId: number): string | null {
     const idx = this.data.placements.findIndex((p) => p.id === placementId);
-    if (idx < 0) return "Site not found.";
+    if (idx < 0) return "That building site no longer exists.";
     const placed = this.data.placements[idx]!;
     if (!this.isConstructionSite(placed)) {
-      return "Only unfinished sites can be cleared.";
+      return "Only unfinished building sites can be cleared.";
     }
     this.data.placements.splice(idx, 1);
     this.data.lure.jobs = this.data.lure.jobs.filter(
@@ -3273,7 +3273,7 @@ class GameStateStore {
     if (idx < 0) {
       return {
         ok: false,
-        error: "Building not found.",
+        error: "That building no longer exists.",
         toast: null,
         refund: {},
         prosperityDropLine: null,
@@ -3456,11 +3456,11 @@ class GameStateStore {
       })
       .sort((a, b) => a.dist2 - b.dist2);
     const first = candidates[0];
-    if (!first) return "No finished landmark to demolish.";
+    if (!first) return "There's no finished building to tear down.";
     const result = this.demolishBuilding(first.p.id);
-    if (!result.ok) return result.error ?? "Demolish failed.";
+    if (!result.ok) return result.error ?? "Couldn't tear it down.";
     const name = demolishShortName(first.p.buildingId);
-    return result.toast ?? `${name} demolished.`;
+    return result.toast ?? `${name} torn down.`;
   }
 
   /** Placements shaped for town pathing (footprint after rotation). */
@@ -3490,27 +3490,27 @@ class GameStateStore {
     nowMs: number = Date.now(),
   ): string | null {
     if (this.data.lure.arrival) {
-      return "A caravan is already rolling in.";
+      return "A wagon is already on its way.";
     }
     const site = this.data.placements.find((p) => p.buildingId === recipe.builds);
-    if (!site) return `No ${BUILDINGS[recipe.builds].name} site planted.`;
+    if (!site) return `Place a ${BUILDINGS[recipe.builds].name} site first.`;
     if ((site.phase ?? "complete") !== "site") {
-      return `${BUILDINGS[recipe.builds].name} is already rising or finished.`;
+      return `${BUILDINGS[recipe.builds].name} is already being built or finished.`;
     }
     if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
       return "Already under construction.";
     }
     for (const id of recipe.requiresBuildings) {
       if (!this.completedBuildings().includes(id)) {
-        return `Still need ${BUILDINGS[id].name}.`;
+        return `You need a ${BUILDINGS[id].name} first.`;
       }
     }
     const tax = recipe.requiresStashMats;
     if (!canAfford(this.data.inventory, tax)) {
       const missing = formatMissingMaterials(this.data.inventory, tax);
       return missing
-        ? `Need ${missing} in the pack for the finish.`
-        : "Not enough mats for the finish.";
+        ? `Carry ${missing} in your pack so the builder can finish.`
+        : "You don't carry enough materials to finish the building.";
     }
     const { w, h } = this.footprintFor(site.buildingId, site.rotation);
     const siteP: TownPathingPlacement = {
@@ -3529,7 +3529,7 @@ class GameStateStore {
       this.data.roads,
     );
     if (!planned) {
-      return "No clear path to the site — clear a route around buildings.";
+      return "The wagon can't reach the site. Leave a clear path around the buildings.";
     }
     this.data.lure.arrival = {
       placementId: site.id,
@@ -3683,12 +3683,12 @@ class GameStateStore {
   /** Start resident construction when a lure recipe is ready (after arrival). */
   beginLureConstruction(recipe: LureRecipe, nowMs: number = Date.now()): string | null {
     if (getTownPeriod(nowMs) === "night") {
-      return "Night's for sleep by the fire — build waits for Day.";
+      return "Everyone sleeps at night. Building resumes in the morning.";
     }
     const site = this.data.placements.find((p) => p.buildingId === recipe.builds);
-    if (!site) return `No ${BUILDINGS[recipe.builds].name} site planted.`;
+    if (!site) return `Place a ${BUILDINGS[recipe.builds].name} site first.`;
     if ((site.phase ?? "complete") !== "site") {
-      return `${BUILDINGS[recipe.builds].name} is already rising or finished.`;
+      return `${BUILDINGS[recipe.builds].name} is already being built or finished.`;
     }
     if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
       return "Already under construction.";
@@ -3698,19 +3698,19 @@ class GameStateStore {
       this.data.lure.arrival &&
       this.data.lure.arrival.placementId === site.id
     ) {
-      return "Caravan still rolling in.";
+      return "The wagon is still on its way.";
     }
     for (const id of recipe.requiresBuildings) {
       if (!this.completedBuildings().includes(id)) {
-        return `Still need ${BUILDINGS[id].name}.`;
+        return `You need a ${BUILDINGS[id].name} first.`;
       }
     }
     const tax = recipe.requiresStashMats;
     if (!canAfford(this.data.inventory, tax)) {
       const missing = formatMissingMaterials(this.data.inventory, tax);
       return missing
-        ? `Need ${missing} in the pack for the finish.`
-        : "Not enough mats for the finish.";
+        ? `Carry ${missing} in your pack so the builder can finish.`
+        : "You don't carry enough materials to finish the building.";
     }
     this.data.inventory = payCost(this.data.inventory, tax);
     site.phase = "constructing";
@@ -3737,23 +3737,23 @@ class GameStateStore {
     nowMs: number = Date.now(),
   ): string | null {
     if (getTownPeriod(nowMs) === "night") {
-      return "Night's for sleep by the fire — improve waits for Day.";
+      return "Everyone sleeps at night. Upgrades resume in the morning.";
     }
     const site = this.data.placements.find(
       (p) => p.buildingId === recipe.buildingId,
     );
     const bName = BUILDINGS[recipe.buildingId].name;
     if (!this.isUpgradeRecipeUnlocked(recipe.id)) {
-      return "Need a deeper Canyon blueprint scrap before that improve.";
+      return "You need a blueprint scrap from deeper in the Cave before this upgrade.";
     }
     if (!site || (site.phase ?? "complete") !== "complete") {
-      return `Finish the ${bName} before improving it.`;
+      return `Finish the ${bName} before upgrading it.`;
     }
     if (this.buildingTierOf(site) >= recipe.toTier) {
-      return `${bName} is already reinforced.`;
+      return `${bName} is already upgraded.`;
     }
     if (this.hasActiveUpgradeJob()) {
-      return "Someone's already reinforcing a landmark.";
+      return "Another building is already being upgraded.";
     }
     if (this.data.lure.jobs.some((j) => j.placementId === site.id)) {
       return "Already under construction.";
@@ -3762,14 +3762,14 @@ class GameStateStore {
       recipe.requiresSpecialistId &&
       !this.isSpecialistSettled(recipe.requiresSpecialistId)
     ) {
-      return `Need ${recipe.specialistName} settled first.`;
+      return `The ${recipe.specialistName} needs to have moved in first.`;
     }
     const tax = recipe.requiresStashMats;
     if (!canAfford(this.data.inventory, tax)) {
       const missing = formatMissingMaterials(this.data.inventory, tax);
       return missing
-        ? `Need ${missing} in the pack for the improve.`
-        : "Not enough mats for the improve.";
+        ? `Carry ${missing} in your pack to start the upgrade.`
+        : "You don't carry enough materials for the upgrade.";
     }
     this.data.inventory = payCost(this.data.inventory, tax);
     site.constructStage = 0;
@@ -3891,9 +3891,9 @@ class GameStateStore {
       if (stage > job.lastToastedStage) {
         job.lastToastedStage = stage;
         if (stage === 1) {
-          toasts.push(`${recipe.specialistName} boarding the walls…`);
+          toasts.push(`${recipe.specialistName} is building the walls…`);
         } else if (stage === 2) {
-          toasts.push(`${recipe.specialistName} setting the roof…`);
+          toasts.push(`${recipe.specialistName} is putting on the roof…`);
         }
       }
       remaining.push(job);
@@ -3939,12 +3939,12 @@ class GameStateStore {
   ): string {
     if (job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId)) {
       const upgrade = upgradeById(job.recipeId);
-      if (!upgrade) return "Upgrade job is stale.";
+      if (!upgrade) return "That upgrade is no longer available.";
       this.finishUpgradeJob(site, upgrade);
       return upgrade.settledToast;
     }
     const recipe = lureById(job.recipeId);
-    if (!recipe) return "Construction job is stale.";
+    if (!recipe) return "That construction job is no longer available.";
     this.finishLureJob(site, recipe);
     return recipe.settledToast;
   }
@@ -3952,16 +3952,16 @@ class GameStateStore {
   /** DEBUG: skip one visual stage (or finish if already at roof). */
   debugSkipConstructStage(): string {
     const job = this.data.lure.jobs[0];
-    if (!job) return "No construction in progress.";
+    if (!job) return "Nothing is being built right now.";
     const site = this.data.placements.find((p) => p.id === job.placementId);
-    if (!site) return "Construction job is stale.";
+    if (!site) return "That construction job is no longer available.";
 
     const isUpgrade =
       job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
     const upgrade = isUpgrade ? upgradeById(job.recipeId) : null;
     const lure = !isUpgrade ? lureById(job.recipeId) : null;
-    if (isUpgrade && !upgrade) return "Upgrade job is stale.";
-    if (!isUpgrade && !lure) return "Construction job is stale.";
+    if (isUpgrade && !upgrade) return "That upgrade is no longer available.";
+    if (!isUpgrade && !lure) return "That construction job is no longer available.";
 
     const stage = site.constructStage ?? 0;
     if (stage >= 2) {
@@ -3986,8 +3986,8 @@ class GameStateStore {
       return next === 1 ? upgrade.stageWallsToast : upgrade.stageRoofToast;
     }
     return next === 1
-      ? `${lure!.specialistName} boarding the walls…`
-      : `${lure!.specialistName} setting the roof…`;
+      ? `${lure!.specialistName} is building the walls…`
+      : `${lure!.specialistName} is putting on the roof…`;
   }
 
   /** DEBUG: instantly finish the first active job (or force-ready site). */
@@ -4455,7 +4455,7 @@ class GameStateStore {
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
-    return "Watchtower complete — scout on tower watch (EXIT ping).";
+    return "Watchtower finished. The scout can now point you to the Cave exit.";
   }
 
   /**
@@ -4494,7 +4494,7 @@ class GameStateStore {
       const open = candidates.find(
         (c) => this.canPlace("rusts_cabin", c.gx, c.gy) === null,
       );
-      if (!open) return "No free tile for Rust's cabin.";
+      if (!open) return "No free space for Rust's cabin.";
       cabin = {
         id: this.data.nextPlacementId++,
         buildingId: "rusts_cabin",
@@ -4537,7 +4537,7 @@ class GameStateStore {
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
-    return "Rust cleared — Saloon passers-by only.";
+    return "Rust removed. Only passing customers visit the Saloon.";
   }
 
   /**
@@ -4561,7 +4561,7 @@ class GameStateStore {
       const open = candidates.find(
         (c) => this.canPlace("cals_cabin", c.gx, c.gy) === null,
       );
-      if (!open) return "No free tile for Cal's cabin.";
+      if (!open) return "No free space for Cal's cabin.";
       cabin = {
         id: this.data.nextPlacementId++,
         buildingId: "cals_cabin",
@@ -4606,7 +4606,7 @@ class GameStateStore {
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
     this.save();
-    return "Cal cleared — second Regular gone.";
+    return "Cal removed.";
   }
 
   /**
@@ -4797,7 +4797,7 @@ class GameStateStore {
     opts?: { recordUndo?: boolean },
   ): string | null {
     const placed = this.data.placements.find((p) => p.id === placementId);
-    if (!placed) return "Building not found.";
+    if (!placed) return "That building no longer exists.";
     const fromGx = placed.gx;
     const fromGy = placed.gy;
     const fromRot = placed.rotation;
@@ -4839,7 +4839,7 @@ class GameStateStore {
     opts?: { recordUndo?: boolean },
   ): string | null {
     const placed = this.data.roads.find((r) => r.id === roadPlacementId);
-    if (!placed) return "Road not found.";
+    if (!placed) return "That road no longer exists.";
     const fromGx = placed.gx;
     const fromGy = placed.gy;
     const fromRot = placed.rotation;
@@ -4878,7 +4878,7 @@ class GameStateStore {
    */
   rotateBuilding(placementId: number): string | null {
     const placed = this.data.placements.find((p) => p.id === placementId);
-    if (!placed) return "Building not found.";
+    if (!placed) return "That building no longer exists.";
     const next = ((placed.rotation + 90) % 360) as Rotation;
     return this.moveBuilding(placementId, placed.gx, placed.gy, next);
   }
@@ -4927,7 +4927,7 @@ class GameStateStore {
         this.data.inventory = addLoot(this.data.inventory, entry.recipe);
       }
       this.save();
-      return "Undid last place";
+      return "Undid last placement";
     }
 
     if (
@@ -4977,17 +4977,17 @@ class GameStateStore {
     paintId: BuildingPaintId | null,
   ): string | null {
     const placed = this.data.placements.find((p) => p.id === placementId);
-    if (!placed) return "Building not found.";
+    if (!placed) return "That building no longer exists.";
     if (!this.canPaintBuilding(placed)) {
-      return "Only finished landmarks take paint.";
+      return "Only finished buildings can be painted.";
     }
     if (paintId === null) {
       delete placed.paintId;
     } else {
       const id = normalizePaintId(paintId);
-      if (!id) return "Unknown paint stain.";
+      if (!id) return "Unknown paint color.";
       if (!this.isPaintUnlocked(id)) {
-        return "That stain's sealed — clear a deeper Canyon floor for the ledger.";
+        return "That paint color is locked. Reach a deeper Cave floor to unlock it.";
       }
       placed.paintId = id;
     }
@@ -4999,7 +4999,7 @@ class GameStateStore {
   /** Rotate a placed road in place by +90°. */
   rotateRoad(roadPlacementId: number): string | null {
     const placed = this.data.roads.find((r) => r.id === roadPlacementId);
-    if (!placed) return "Road not found.";
+    if (!placed) return "That road no longer exists.";
     const next = ((placed.rotation + 90) % 360) as Rotation;
     return this.moveRoad(roadPlacementId, placed.gx, placed.gy, next);
   }
@@ -5186,7 +5186,7 @@ class GameStateStore {
     }
     const scrap = this.unlockBlueprintScrap("tower_plans");
     return scrap
-      ? `${scrap.title} unlocked — Watchtower + Scout lure.`
+      ? `${scrap.title} unlocked: you can now build the Watchtower and a scout will move in.`
       : "Tower plans already unlocked.";
   }
 
@@ -5270,9 +5270,9 @@ class GameStateStore {
     const next = this.nextBlueprintGoal();
     if (!next) return null;
     if (next.floor === 3) {
-      return "Floor 3 plans still in the dark — pull them and I'll smell a Scout for the Watchtower.";
+      return "The Watchtower plans are hidden on Cave Floor 3. Find them and a scout will want to move in.";
     }
-    return `Cave Floor ${next.floor} hides ${next.title.toLowerCase()} — scraps teach what Dustwell can plant.`;
+    return `Cave Floor ${next.floor} hides ${next.title.toLowerCase()}. Blueprint scraps unlock new things to build.`;
   }
 
   /** Wanted board tip — names a find or points at the next milestone scrap. */
@@ -5284,16 +5284,16 @@ class GameStateStore {
       if (last) {
         const next = this.nextBlueprintGoal();
         return next
-          ? `${last.wantedTip} Next scrap: Floor ${next.floor}.`
+          ? `${last.wantedTip} Next blueprint scrap: Floor ${next.floor}.`
           : last.wantedTip;
       }
     }
     const next = this.nextBlueprintGoal();
     if (!next) {
-      return "Canyon scraps are mastered — every blueprint's in Dustwell's hands.";
+      return "You've found every blueprint scrap.";
     }
     if (next.floor === 3) {
-      return "Floor 3 plans still in the dark — Cave teaches the Watchtower, not the Flats.";
+      return "The Watchtower plans are on Cave Floor 3, not in the Forest.";
     }
     return next.wantedTip;
   }
@@ -5336,31 +5336,31 @@ class GameStateStore {
   /** Short status line for the Board body. */
   wantedStatusLine(): string {
     const job = wantedJobById(this.data.wanted.activeId);
-    if (!job) return "No scrap pinned.";
+    if (!job) return "No job posted.";
     if (job.kind === "deliver" && job.deliver) {
       if (this.wantedJobReady()) {
-        return `Ready — hand over ${formatWantedDeliver(job.deliver)}.`;
+        return `Ready. Hand over ${formatWantedDeliver(job.deliver)}.`;
       }
-      return `Still short: ${formatMissingMaterials(this.data.inventory, job.deliver)}.`;
+      return `Still need: ${formatMissingMaterials(this.data.inventory, job.deliver)}.`;
     }
     if (job.kind === "depth" && typeof job.minDeepest === "number") {
       const deepest = this.data.dungeon.deepestFloor;
       if (this.wantedJobReady()) {
-        return `Depth cleared — Floor ${deepest} beats the pin.`;
+        return `Cave depth reached: Floor ${deepest}.`;
       }
       if (deepest >= job.minDeepest) {
-        return `Already past Floor ${job.minDeepest} — dive deeper past Floor ${this.data.wanted.deepestAtAccept} to re-prove it.`;
+        return `You've been past Floor ${job.minDeepest} before. Go deeper than Floor ${this.data.wanted.deepestAtAccept} to complete this job.`;
       }
-      return `Deepest so far: Floor ${deepest}. Need Floor ${job.minDeepest}.`;
+      return `Deepest so far: Floor ${deepest}. Reach Floor ${job.minDeepest}.`;
     }
-    return "Check the pin.";
+    return "Check the job.";
   }
 
   turnInWantedJob():
     | { ok: true; reward: Partial<Inventory>; title: string }
     | { ok: false; message: string } {
     const job = wantedJobById(this.data.wanted.activeId);
-    if (!job) return { ok: false, message: "Nothing pinned on the board." };
+    if (!job) return { ok: false, message: "No job taken from the board." };
     if (!this.wantedJobReady()) {
       return { ok: false, message: this.wantedStatusLine() };
     }
@@ -5385,7 +5385,7 @@ class GameStateStore {
     this.data.wanted.deepestAtAccept = this.data.dungeon.deepestFloor;
     this.data.inventory = addLoot(this.data.inventory, { ore: 2 });
     this.save();
-    return "Wanted: Ore haul pinned + 2 Ore seeded.";
+    return "Job board: Ore haul taken, 2 Ore added.";
   }
 
   /**
@@ -5396,19 +5396,19 @@ class GameStateStore {
     id: ConsumableId,
   ): { ok: true; id: ConsumableId } | { ok: false; message: string } {
     if (!this.isSpecialistSettled(BARKEEPER_LURE.id)) {
-      return { ok: false, message: "Nobody behind the bar yet." };
+      return { ok: false, message: "Nobody is behind the bar yet." };
     }
     const offer = BARKEEPER_OFFERS.find((o) => o.id === id);
-    if (!offer) return { ok: false, message: "Not on the menu." };
+    if (!offer) return { ok: false, message: "That isn't on the menu." };
     if (!canAfford(this.data.inventory, offer.cost)) {
       return {
         ok: false,
-        message: `Short: ${formatMissingMaterials(this.data.inventory, offer.cost)}.`,
+        message: `Still need: ${formatMissingMaterials(this.data.inventory, offer.cost)}.`,
       };
     }
     const room = Math.max(0, this.inventoryCap() - this.totalItems());
     if (room < 1) {
-      return { ok: false, message: "Pack's full — make room first." };
+      return { ok: false, message: "Your pack is full. Make room first." };
     }
     this.data.inventory = payCost(this.data.inventory, offer.cost);
     this.data.consumables[id] = (this.data.consumables[id] ?? 0) + 1;
@@ -5427,7 +5427,7 @@ class GameStateStore {
     | { ok: false; message: string } {
     const have = this.data.consumables[id] ?? 0;
     if (have < 1) {
-      return { ok: false, message: `No ${CONSUMABLES[id].name.toLowerCase()} in the pack.` };
+      return { ok: false, message: `You have no ${CONSUMABLES[id].name.toLowerCase()} in your pack.` };
     }
     const def = CONSUMABLES[id];
     const { hp, maxHp } = this.data;
@@ -5439,7 +5439,7 @@ class GameStateStore {
         healed: 0,
         hp,
         maxHp,
-        toast: `${def.name} · already steady`,
+        toast: `${def.name} · already at full health`,
       };
     }
     const healed = Math.min(def.heal, maxHp - hp);
@@ -5507,29 +5507,29 @@ class GameStateStore {
       }
     | { ok: false; message: string } {
     const deal = regularSoftDealById(id);
-    if (!deal) return { ok: false, message: "Not on the porch." };
+    if (!deal) return { ok: false, message: "That isn't offered." };
 
     if (!this.canSoftTradeWith(deal.who)) {
       return {
         ok: false,
         message:
           deal.who === "rust"
-            ? "Rust needs his own roof first."
-            : "Cal needs a roof first.",
+            ? "Rust needs his cabin built first."
+            : "Cal needs his cabin built first.",
       };
     }
 
     if (!this.canSoftTradeThisPeriod(deal.who)) {
       return {
         ok: false,
-        message: "Already swapped this period — try next beat.",
+        message: "Already traded this time of day. Try again later.",
       };
     }
 
     if (!canAfford(this.data.inventory, deal.pay)) {
       return {
         ok: false,
-        message: `Short: ${formatMissingMaterials(this.data.inventory, deal.pay)}.`,
+        message: `Still need: ${formatMissingMaterials(this.data.inventory, deal.pay)}.`,
       };
     }
 
@@ -5537,7 +5537,7 @@ class GameStateStore {
     const getUnits = matUnitCount(deal.get);
     const room = Math.max(0, this.inventoryCap() - this.totalItems());
     if (room + payUnits < getUnits) {
-      return { ok: false, message: "Pack's full — make room first." };
+      return { ok: false, message: "Your pack is full. Make room first." };
     }
 
     this.data.inventory = payCost(this.data.inventory, deal.pay);
@@ -5639,7 +5639,7 @@ class GameStateStore {
     | { ok: true; id: CraftRecipeId; toast: string; paid: Partial<Inventory> }
     | { ok: false; message: string } {
     if (!this.canOpenCraftBench()) {
-      return { ok: false, message: "Smith's away — come back when the forge is open." };
+      return { ok: false, message: "The smith is away. Come back when the Workshop is open." };
     }
     const result = this.craftRecipe(id);
     // The Smith shows you how the first time you forge something together.
@@ -5682,16 +5682,16 @@ class GameStateStore {
     | { ok: true; id: CraftRecipeId; toast: string; paid: Partial<Inventory> }
     | { ok: false; message: string } {
     const recipe = craftRecipeById(id);
-    if (!recipe) return { ok: false, message: "Not on the anvil." };
+    if (!recipe) return { ok: false, message: "That isn't offered." };
 
     if (recipe.effect === "pocketWatch" && this.data.craft.hasPocketWatch) {
-      return { ok: false, message: "You already carry a watch." };
+      return { ok: false, message: "You already own a pocket watch." };
     }
 
     if (!canAfford(this.data.inventory, recipe.cost)) {
       return {
         ok: false,
-        message: `Short: ${formatMissingMaterials(this.data.inventory, recipe.cost)}.`,
+        message: `Still need: ${formatMissingMaterials(this.data.inventory, recipe.cost)}.`,
       };
     }
 
@@ -5752,10 +5752,10 @@ class GameStateStore {
     gy: number,
   ): { ok: true; toast: string } | { ok: false; message: string } {
     if (this.data.craft.wallLanternKits < 1) {
-      return { ok: false, message: "No wall lantern kit — craft one at the Smith." };
+      return { ok: false, message: "You need a wall lantern kit. Craft one at the Workshop." };
     }
     if (this.data.craft.wallLanterns.length >= WALL_LANTERN_CAP) {
-      return { ok: false, message: "Enough lanterns for now." };
+      return { ok: false, message: "You can't hang more lanterns right now." };
     }
     const seed = this.data.dungeon.seed;
     const taken = this.data.craft.wallLanterns.some(
@@ -5766,7 +5766,7 @@ class GameStateStore {
         m.gy === gy,
     );
     if (taken) {
-      return { ok: false, message: "Already a lantern here." };
+      return { ok: false, message: "There's already a lantern here." };
     }
     this.data.craft.wallLanternKits -= 1;
     this.data.craft.wallLanterns.push({
@@ -5796,12 +5796,12 @@ class GameStateStore {
         m.gx === gx &&
         m.gy === gy,
     );
-    if (!mount) return { ok: false, message: "No lantern here." };
+    if (!mount) return { ok: false, message: "There's no lantern here." };
     if (mount.fuelFloors > 0) {
-      return { ok: false, message: "Still burning." };
+      return { ok: false, message: "It's still burning." };
     }
     if ((this.data.inventory.scrap ?? 0) < 1) {
-      return { ok: false, message: "Need 1 Scrap to refill." };
+      return { ok: false, message: "You need 1 scrap metal to refill it." };
     }
     this.data.inventory = payCost(this.data.inventory, { scrap: 1 });
     mount.fuelFloors = WALL_LANTERN_FULL_FUEL;
@@ -5832,7 +5832,7 @@ class GameStateStore {
     let darkToast: string | null = null;
     if (!lit && !wallLit && !this.data.craft.darkCaveToastShown) {
       this.data.craft.darkCaveToastShown = true;
-      darkToast = "Too dark · craft a torch from your pack";
+      darkToast = "Too dark to see · craft a torch from your pack";
       this.save();
     }
     return { lit, darkToast };
@@ -5863,7 +5863,7 @@ class GameStateStore {
     if (!this.isSpecialistSettled(SMITH_LURE.id)) return null;
     this.data.craft.maeCanyonTipShown = true;
     this.save();
-    return "Smith needs canyon ore — Forest won't cut it.";
+    return "The smith needs ore from the Cave. The Forest has none.";
   }
 
   /** DEBUG / Try Live — grant pocket watch without mats. */
@@ -5973,16 +5973,16 @@ class GameStateStore {
       }
     | { ok: false; message: string } {
     if (!this.canOpenTraderShop()) {
-      return { ok: false, message: "Trader's away — come back when the Post is open." };
+      return { ok: false, message: "The trader is away. Come back when the Trading Post is open." };
     }
     const deal = traderDealById(id);
-    if (!deal) return { ok: false, message: "Not on the counter." };
+    if (!deal) return { ok: false, message: "That isn't offered." };
 
     const pay = discountedShopPay(deal.pay, this.tradeDiscountSteps());
     if (!canAfford(this.data.inventory, pay)) {
       return {
         ok: false,
-        message: `Short: ${formatMissingMaterials(this.data.inventory, pay)}.`,
+        message: `Still need: ${formatMissingMaterials(this.data.inventory, pay)}.`,
       };
     }
 
@@ -5991,7 +5991,7 @@ class GameStateStore {
     const room = Math.max(0, this.inventoryCap() - this.totalItems());
     // Paying frees slots first; require room for the full receive.
     if (room + payUnits < getUnits) {
-      return { ok: false, message: "Pack's full — make room first." };
+      return { ok: false, message: "Your pack is full. Make room first." };
     }
 
     this.data.inventory = payCost(this.data.inventory, pay);
@@ -6057,7 +6057,7 @@ class GameStateStore {
     const ready = this.debugForceLureReady();
     void ready;
     const saloon = this.data.placements.find((p) => p.buildingId === "saloon");
-    if (!saloon) return "No Saloon tile to settle.";
+    if (!saloon) return "No free space to settle in the Saloon.";
     if ((saloon.phase ?? "complete") !== "complete") {
       const err = this.beginLureConstruction(BARKEEPER_LURE);
       if (!err) {

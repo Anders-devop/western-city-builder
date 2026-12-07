@@ -19,10 +19,10 @@ export const ROADS_COMFORT_HEAL = 5;
 
 /** Outdoor / Board tip when a linked pair exists. */
 export const ROADS_TIP_DEFAULT =
-  "Roads tying the fire to the Saloon — town breathes easier.";
+  "Roads now connect the campfire to the Saloon. The town is better for it.";
 
 /** Toast when the once-per-period comfort heal lands. */
-export const ROADS_HEAL_TOAST = "Road dust settles — feel steadier";
+export const ROADS_HEAL_TOAST = "Roads connected. The town feels more settled.";
 
 /** Landmarks that can join the soft road-network payoff. */
 export const ROADS_MATTER_LANDMARKS: readonly BuildingId[] = [
@@ -93,7 +93,7 @@ function cellKey(gx: number, gy: number): string {
 export function roadsMatterPrettyName(id: BuildingId): string {
   switch (id) {
     case "campfire":
-      return "the fire";
+      return "the campfire";
     case "saloon":
       return "the Saloon";
     case "workshop":
@@ -242,7 +242,7 @@ export function maeLineForPair(a: BuildingId, b: BuildingId): string {
   ) {
     return ROADS_TIP_DEFAULT;
   }
-  return `Road runs from ${left} to ${right} — town breathes easier.`;
+  return `A road now connects ${left} to ${right}. The town is better for it.`;
 }
 
 export interface RoadsPayoffResult {

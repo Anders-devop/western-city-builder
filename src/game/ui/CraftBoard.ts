@@ -233,8 +233,8 @@ export class CraftBoard {
       const hidden = CRAFT_PORTABLE_IDS.some((id) => !GameState.knowsCraftRecipe(id));
       this.body.setText(
         hidden
-          ? "Craft from your pack.\nOther recipes: learn from the Smith or find a blueprint."
-          : "Craft from your pack.\nTap a tile to make it.",
+          ? "Craft from your pack.\nYou can learn other recipes from the Smith or by finding blueprints."
+          : "Craft from your pack.\nTap an item to make it.",
       );
       this.renderTileGrid(this.portableRecipes());
       this.setOptions([
@@ -246,11 +246,11 @@ export class CraftBoard {
       ]);
       return;
     }
-    this.body.setText("Smith: Canyon mats → tools.\nTap a tile to craft.");
+    this.body.setText("Smith: I turn Cave materials into tools.\nTap an item to craft it.");
     this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
     this.setOptions([
       {
-        label: "› Other crafts",
+        label: "› See other items",
         run: () => this.showOther(),
       },
       {
@@ -264,7 +264,7 @@ export class CraftBoard {
   private showOther(): void {
     this.page = "other";
     this.selectedId = null;
-    this.body.setText("More forge work.\nWall lanterns hang in the Cave.");
+    this.body.setText("More items to craft.\nWall lanterns can be hung inside the Cave.");
     this.renderTileGrid(craftRecipesFor(CRAFT_OTHER_IDS));
     this.setOptions([
       {
@@ -352,7 +352,7 @@ export class CraftBoard {
 
     if (this.isBlocked(recipe)) {
       this.body.setText(
-        `${recipe.title}\nAlready own — nothing more to forge.`,
+        `${recipe.title}\nYou already own this.`,
       );
       this.refreshTilesOnly();
       return;
@@ -360,7 +360,7 @@ export class CraftBoard {
 
     if (!canAfford(GameState.data.inventory, recipe.cost)) {
       this.body.setText(
-        `${recipe.title}\nShort — ${formatMissingMaterials(GameState.data.inventory, recipe.cost)}`,
+        `${recipe.title}\nStill need: ${formatMissingMaterials(GameState.data.inventory, recipe.cost)}`,
       );
       this.refreshTilesOnly();
       return;

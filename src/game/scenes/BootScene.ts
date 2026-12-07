@@ -142,7 +142,7 @@ export class BootScene extends Phaser.Scene {
       .text(
         width / 2,
         height / 2 + 8,
-        `Dusty frontier · rebuild your town · v${APP_VERSION}`,
+        `Rebuild a dusty frontier town · v${APP_VERSION}`,
         {
           fontFamily: Fonts.body,
           fontSize: "15px",
@@ -156,7 +156,7 @@ export class BootScene extends Phaser.Scene {
       .text(
         width / 2,
         height / 2 + 50,
-        seeded ? `Tap to ride out · pack seeded ×${matsParam}` : "Tap to ride out",
+        seeded ? `Tap to start · pack seeded ×${matsParam}` : "Tap to start",
         {
           fontFamily: Fonts.body,
           fontSize: "18px",

@@ -117,7 +117,7 @@ export function salvageToastLine(
   const name = demolishShortName(buildingId);
   const dom = dominantMatId(refund) ?? dominantMatId(demolishRecipeBasis(buildingId));
   const matWord = dom ? MATERIALS[dom].name.toLowerCase() : "mats";
-  return `${name}'s down — salvaged some ${matWord}.`;
+  return `${name} torn down. You got back some ${matWord}.`;
 }
 
 export interface DemolishCandidate {
@@ -147,20 +147,20 @@ function dist2To(
 /** Why a finished landmark can't come down right now. */
 export function demolishBlockReason(p: PlacedBuilding): string | null {
   if (!isDemolishableBuildingId(p.buildingId)) {
-    return "That one's not coming down.";
+    return "That can't be torn down.";
   }
   if (p.buildingId === "campfire") {
-    return "Campfire stays — that's the rest ritual.";
+    return "The campfire can't be torn down. You need it to rest.";
   }
   const phase = p.phase ?? "complete";
   if (phase !== "complete") {
-    return "Still mid-build — wait until it's finished, or clear the site.";
+    return "It's still being built. Wait until it's finished, or clear the site.";
   }
   if (GameState.constructionJobFor(p.id)) {
-    return "Neighbors are still working that footprint.";
+    return "Builders are still working there.";
   }
   if (GameState.data.lure.arrival?.placementId === p.id) {
-    return "Caravan's rolling in — wait for them to settle.";
+    return "A wagon is arriving. Wait for it to finish.";
   }
   return null;
 }
@@ -231,16 +231,16 @@ export function demolishConfirmBody(buildingId: BuildingId): string {
     .filter((k) => (refund[k] ?? 0) > 0)
     .map((k) => `${refund[k]} ${MATERIALS[k].name}`);
   const salvage =
-    bits.length > 0 ? bits.join(", ") : "a scrap or two";
+    bits.length > 0 ? bits.join(", ") : "a little scrap metal";
   const dwellingBit = isDwellingLureBuilding(buildingId)
-    ? " That neighbor won't have a roof after."
+    ? " The resident will lose their home."
     : "";
   const lure = lureForBuilding(buildingId);
   const specialistBit =
     lure && !isDwellingLureBuilding(buildingId)
-      ? ` ${lure.specialistName} packs up if the workplace goes.`
+      ? ` The ${lure.specialistName} will leave if the building is torn down.`
       : "";
-  return `Mae: Tear down the ${name}? We'll salvage about half the mats (${salvage}).${dwellingBit}${specialistBit}`;
+  return `Mae: Tear down the ${name}? You'll get back about half the materials (${salvage}).${dwellingBit}${specialistBit}`;
 }
 
 /** Mae line when prosperity tier drops after teardown. */
@@ -249,5 +249,5 @@ export function demolishProsperityDropLine(
   nextTierId: string,
 ): string | null {
   if (prevTierId === nextTierId) return null;
-  return `Mae: Town feels thinner without that roof — score slipped a notch.`;
+  return `Mae: The town feels emptier without that building. Its score dropped.`;
 }

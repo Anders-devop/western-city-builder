@@ -60,7 +60,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   maes_hut: {
     buildingId: "maes_hut",
     title: "Mae's Foreman Hut",
-    blurb: "Spare crates, a coffee pot, and dusty blueprints.",
+    blurb: "Spare crates, a coffee pot and dusty blueprints.",
     floorColor: 0x6a4e32,
     // Keep clear of HUD blurb (top) and south door / spawn row
     // Desk tip only — player sleeps at Homestead bed or campfire.
@@ -75,7 +75,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   saloon: {
     buildingId: "saloon",
     title: "Frontier Saloon",
-    blurb: "A quiet barroom. Stories wait for louder nights.",
+    blurb: "A quiet bar. The stories come out on busier nights.",
     floorColor: 0x5a3828,
     // Sip soft-heal only — full Rest stays campfire / Homestead bed.
     props: [
@@ -87,7 +87,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   workshop: {
     buildingId: "workshop",
     title: "Tinker Workshop",
-    blurb: "Heat, hammers, and canyon ore waiting on the anvil.",
+    blurb: "Heat, hammers and Cave ore waiting on the anvil.",
     floorColor: 0x4a3a28,
     // Props only — Tip/Edge live on smith A Board (WES-116), not prop verbs.
     props: [
@@ -99,7 +99,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   trading_post: {
     buildingId: "trading_post",
     title: "Trading Post",
-    blurb: "Hides on the rail, a scale on the counter, caravan dust in the air.",
+    blurb: "Hides on the rail and a scale on the counter.",
     floorColor: 0x5a4830,
     // Props only — trader shop Board is on the NPC (WES-98), not a counter verb.
     props: [
@@ -111,7 +111,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   stash: {
     buildingId: "stash",
     title: "Stash Shed",
-    blurb: "Dry shelves for wood, scrap, and whatever else you haul.",
+    blurb: "Dry shelves for wood, scrap metal and whatever else you haul.",
     floorColor: 0x5a4a32,
     props: [
       { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820, verb: "browse" },
@@ -121,7 +121,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   rusts_cabin: {
     buildingId: "rusts_cabin",
     title: "Rust's Cabin",
-    blurb: "A cot, a table, and canyon dust on the sill.",
+    blurb: "A cot, a table and dust on the windowsill.",
     floorColor: 0x5a4228,
     // Cot hosts Eve+Night sleeper silhouette (WES-144)
     props: [
@@ -132,7 +132,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   cals_cabin: {
     buildingId: "cals_cabin",
     title: "Cal's Cabin",
-    blurb: "Sparse cot, a stool, and a scarf on the peg.",
+    blurb: "A bare cot, a stool and a scarf on a peg.",
     floorColor: 0x524028,
     // Cot hosts Eve+Night sleeper silhouette (WES-144)
     props: [
@@ -143,7 +143,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   homestead: {
     buildingId: "homestead",
     title: "Homestead",
-    blurb: "Your roof. A bed waits when the trail's done.",
+    blurb: "Your home. A bed is waiting for you.",
     floorColor: 0x5c4630,
     // Bed opens the same Rest picker as the campfire (floating A only).
     props: [

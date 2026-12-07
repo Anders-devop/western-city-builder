@@ -164,7 +164,7 @@ export class WantedBoard {
     const tip = GameState.depthGoalText();
     const scrapTip = GameState.blueprintWantedTip();
     this.body.setText(
-      `Town scrap board — canyon work that pays.\nForest warms you up; Cave funds the rebuild.\n\n${tip}\n${scrapTip}`,
+      `Job board: take a job, finish it in the Cave and get paid.\nThe Forest gives basic materials; the Cave gives what you need to rebuild.\n\n${tip}\n${scrapTip}`,
     );
 
     // Show every unlocked job (MAX_CHOICES=5 fits 4 offers + Walk away).
@@ -185,17 +185,17 @@ export class WantedBoard {
     const need =
       job.kind === "deliver" && job.deliver
         ? `Bring: ${formatWantedDeliver(job.deliver)}`
-        : `Reach: Floor ${job.minDeepest ?? "?"}`;
+        : `Reach: Cave Floor ${job.minDeepest ?? "?"}`;
     const pay = `Pays: ${formatWantedReward(job.reward)}`;
     this.body.setText(`${job.title}\n\n${job.blurb}\n\n${need}\n${pay}`);
 
     this.setOptions([
       {
-        label: "› Pin this job",
+        label: "› Take this job",
         run: () => {
           const ok = GameState.acceptWantedJob(job.id);
           if (!ok) {
-            this.body.setText("Board's already got a scrap pinned.");
+            this.body.setText("You already have a job. Finish it first.");
             this.setOptions([
               {
                 label: "› Back",
@@ -210,7 +210,7 @@ export class WantedBoard {
         emphasize: true,
       },
       {
-        label: "› Other scraps",
+        label: "› See other jobs",
         run: () => this.showOfferList(),
       },
       {
@@ -227,17 +227,17 @@ export class WantedBoard {
     const need =
       job.kind === "deliver" && job.deliver
         ? `Bring: ${formatWantedDeliver(job.deliver)}`
-        : `Reach: Floor ${job.minDeepest ?? "?"}`;
+        : `Reach: Cave Floor ${job.minDeepest ?? "?"}`;
     const pay = `Pays: ${formatWantedReward(job.reward)}`;
 
     this.body.setText(
-      `Pinned: ${job.title}\n\n${job.blurb}\n\n${need}\n${pay}\n\n${status}`,
+      `Current job: ${job.title}\n\n${job.blurb}\n\n${need}\n${pay}\n\n${status}`,
     );
 
     const opts: MenuOption[] = [];
     if (ready) {
       opts.push({
-        label: "› Turn in",
+        label: "› Hand in",
         emphasize: true,
         run: () => {
           const result = GameState.turnInWantedJob();
@@ -253,11 +253,11 @@ export class WantedBoard {
           }
           this.lastResult = "turned_in";
           this.body.setText(
-            `Paid out.\n\n${formatWantedReward(result.reward)}\n\nCave scrap keeps Dustwell standing.`,
+            `Job complete.\n\nReward: ${formatWantedReward(result.reward)}\n\nMaterials from the Cave keep Dustwell going.`,
           );
           this.setOptions([
             {
-              label: "› More work",
+              label: "› More jobs",
               run: () => this.showOfferList(),
             },
             {
@@ -270,7 +270,7 @@ export class WantedBoard {
       });
     }
     opts.push({
-      label: "› Tear down pin",
+      label: "› Abandon job",
       run: () => {
         GameState.abandonWantedJob();
         this.showOfferList();

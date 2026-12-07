@@ -42,12 +42,12 @@ export const SALOON_T2: UpgradeRecipe = {
   specialistName: "Barkeeper",
   requiresSpecialistId: BARKEEPER_LURE.id,
   requiresStashMats: { wood: 10, herbs: 4, scrap: 4, hide: 2 },
-  maeHintLabel: "beef up the Saloon",
-  benefitText: "+35 max HP · stronger sip",
-  raisingToast: "Barkeeper reinforcing the Saloon…",
-  stageWallsToast: "Barkeeper bracing the walls…",
-  stageRoofToast: "Barkeeper hanging a bigger sign…",
-  settledToast: "Saloon's sturdier — constitution up!",
+  maeHintLabel: "upgrade the Saloon",
+  benefitText: "+35 max HP · stronger free Sip",
+  raisingToast: "The barkeeper is upgrading the Saloon…",
+  stageWallsToast: "The barkeeper is reinforcing the walls…",
+  stageRoofToast: "The barkeeper is hanging a bigger sign…",
+  settledToast: "The Saloon is sturdier. Max HP increased!",
 };
 
 export const WORKSHOP_T2: UpgradeRecipe = {
@@ -58,12 +58,12 @@ export const WORKSHOP_T2: UpgradeRecipe = {
   specialistName: "Smith",
   requiresSpecialistId: SMITH_LURE.id,
   requiresStashMats: { wood: 6, ore: 6, scrap: 4 },
-  maeHintLabel: "sharpen the Workshop",
+  maeHintLabel: "upgrade the Workshop",
   benefitText: "+7 melee damage",
-  raisingToast: "Smith upgrading the Workshop…",
-  stageWallsToast: "Smith fitting a better forge…",
-  stageRoofToast: "Smith tempering the tools…",
-  settledToast: "Workshop's hotter — tools bite harder!",
+  raisingToast: "The smith is upgrading the Workshop…",
+  stageWallsToast: "The smith is fitting a better forge…",
+  stageRoofToast: "The smith is tempering the tools…",
+  settledToast: "The Workshop is hotter. Melee damage increased!",
 };
 
 export const TRADING_POST_T2: UpgradeRecipe = {
@@ -74,12 +74,12 @@ export const TRADING_POST_T2: UpgradeRecipe = {
   specialistName: "Trader",
   requiresSpecialistId: TRADER_LURE.id,
   requiresStashMats: { wood: 6, hide: 4, relics: 1 },
-  maeHintLabel: "expand the Trading Post",
-  benefitText: "Cheaper recipes (−2 cheapest mat)",
-  raisingToast: "Trader expanding the Trading Post…",
-  stageWallsToast: "Trader stretching the awning…",
-  stageRoofToast: "Trader sweet-talking caravans…",
-  settledToast: "Trading Post humming — rebuilds cost less!",
+  maeHintLabel: "upgrade the Trading Post",
+  benefitText: "Building costs reduced (−2 of the cheapest material)",
+  raisingToast: "The trader is expanding the Trading Post…",
+  stageWallsToast: "The trader is putting up a bigger awning…",
+  stageRoofToast: "The trader is talking to the caravans…",
+  settledToast: "The Trading Post is humming. Buildings cost less!",
 };
 
 export const WATCHTOWER_T2: UpgradeRecipe = {
@@ -91,12 +91,12 @@ export const WATCHTOWER_T2: UpgradeRecipe = {
   /** Complete tower is enough; recipe itself unlocks via Floor 7 glass scrap. */
   requiresSpecialistId: null,
   requiresStashMats: { wood: 8, ore: 4, hide: 3 },
-  maeHintLabel: "raise the Watchtower",
-  benefitText: "Stronger EXIT scout ping",
-  raisingToast: "Scout raising the Watchtower…",
-  stageWallsToast: "Scout boarding a higher perch…",
-  stageRoofToast: "Scout fixing a sharper glass…",
-  settledToast: "Watchtower taller — canyon trails clearer!",
+  maeHintLabel: "upgrade the Watchtower",
+  benefitText: "Stronger pulse pointing to the Cave exit",
+  raisingToast: "The scout is upgrading the Watchtower…",
+  stageWallsToast: "The scout is building a higher perch…",
+  stageRoofToast: "The scout is fitting a better spyglass…",
+  settledToast: "The Watchtower is taller. Cave exit is easier to find!",
 };
 
 /** Active Tier-2 recipes Mae can coach this ship. */

@@ -213,15 +213,15 @@ export function computeProsperity(
 export function prosperityVibeLine(tier: ProsperityTier): string {
   switch (tier.id) {
     case "dust":
-      return "Yard's still mostly dirt — Dustwell's waiting on roofs and roads.";
+      return "Dustwell is still mostly empty dirt. It needs buildings and roads.";
     case "stirring":
-      return "There's a stir in the dust — neighbors and paths are waking the place.";
+      return "Dustwell is starting to come alive, with neighbors and paths appearing.";
     case "settled":
-      return "Feels settled now — folks have spots to stand and paths to walk.";
+      return "Dustwell feels settled. People have places to go and roads to walk.";
     case "bustling":
-      return "Bustling little yard — Dustwell's starting to hum like a real town.";
+      return "Dustwell is busy and starting to feel like a real town.";
     case "flourishing":
-      return "Flourishing — Dustwell looks lived-in and proud of itself.";
+      return "Dustwell is thriving. It looks lived-in and well cared for.";
   }
 }
 
@@ -259,14 +259,14 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
             : `a ${prettyBuilding(name)}`;
     return {
       kind: "ops",
-      line: `Still missing ${label} — plant the site when you've got mats.`,
+      line: `The town still needs ${label}. Place a site for it when you have the materials.`,
     };
   }
 
   if (snap.roads.length < 6) {
     return {
       kind: "roads",
-      line: "Lay a few more road tiles — neighbors follow packed dirt when it's there.",
+      line: "Lay a few more road tiles. Neighbors like having roads to walk on.",
     };
   }
 
@@ -286,19 +286,19 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
   if (barkeeperActive) {
     return {
       kind: "want",
-      line: "Barkeeper's still waiting on that well near the Saloon.",
+      line: "The barkeeper still wants a well near the Saloon.",
     };
   }
   if (rustActive) {
     return {
       kind: "want",
-      line: "Rust still wants a fire close to his cabin.",
+      line: "Rust still wants a campfire near his cabin.",
     };
   }
   if (calActive) {
     return {
       kind: "want",
-      line: "Cal still wants a well close to his cabin.",
+      line: "Cal still wants a well near his cabin.",
     };
   }
   if (
@@ -308,7 +308,7 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
   ) {
     return {
       kind: "want",
-      line: "Ask the barkeeper if he needs something — neighbors settle faster when you listen.",
+      line: "Ask the barkeeper if he needs anything. Neighbors settle in faster when you help them.",
     };
   }
 
@@ -326,7 +326,7 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
           : "Cal's cabin";
     return {
       kind: "dwelling",
-      line: `Still no ${label} — another roof means another neighbor.`,
+      line: `The town still has no ${label}. Every new home brings a new neighbor.`,
     };
   }
 
@@ -336,13 +336,13 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
   if (painted < 2) {
     return {
       kind: "paint",
-      line: "A splash of paint on a finished landmark makes the yard feel owned.",
+      line: "Painting a finished building makes the town feel more like home.",
     };
   }
 
   return {
     kind: "none",
-    line: "Keep walking the loop — Forest, Cave, talk to me, rebuild.",
+    line: "Keep going: gather in the Forest and Cave, talk to me, and rebuild.",
   };
 }
 
@@ -371,12 +371,12 @@ function prettyBuilding(id: BuildingId): string {
 export function prosperityPraiseLine(tier: ProsperityTier): string | null {
   if (tier.min < 40) return null;
   if (tier.id === "settled") {
-    return "Proud of this yard — keep listening to folks and the dust stays kind.";
+    return "I'm proud of this town. Keep helping the neighbors and it will keep growing.";
   }
   if (tier.id === "bustling") {
-    return "You're building a place people want to stay.";
+    return "You're building a place people want to live.";
   }
-  return "Dustwell's singing — this is the Culture dust dream.";
+  return "Dustwell is thriving. This is what we hoped for.";
 }
 
 /**
@@ -410,15 +410,15 @@ export function formatMaeTownReport(
 export function prosperityTierToast(threshold: number): string {
   switch (threshold) {
     case 20:
-      return "Town's starting to stir.";
+      return "The town is starting to come alive.";
     case 40:
-      return "Town's looking settled.";
+      return "The town is looking settled.";
     case 60:
-      return "Town's getting bustling.";
+      return "The town is getting busy.";
     case 80:
-      return "Town's flourishing.";
+      return "The town is thriving.";
     default:
-      return "Town's looking better.";
+      return "The town is looking better.";
   }
 }
 
@@ -442,5 +442,5 @@ export function newProsperityToastThresholds(
 /** buildAdvisor soft append when score is still Dust (&lt; Stirring). */
 export function prosperityAdvisorNudge(score: number): string | null {
   if (score >= 20) return null;
-  return "Yard's still Dust — a road, a roof, or listening to a neighbor would stir it.";
+  return "The town is still just dust. A road, a building, or helping a neighbor would get it going.";
 }

@@ -63,7 +63,7 @@ export function maeDeskTipToast(): string {
   const tip = advice.suggestText.trim();
   return tip.length > 0
     ? tip
-    : "Blueprints are dusty — talk to Mae when she's around.";
+    : "Nothing to do here. Talk to Mae when she's around.";
 }
 
 export interface SipResult {
@@ -89,7 +89,7 @@ export function trySaloonSip(passersPresent = false): SipResult {
       healed: 0,
       hp,
       maxHp,
-      toast: "Bar's quiet — wait for company.",
+      toast: "The bar is empty. Wait for a customer.",
       period,
     };
   }
@@ -100,7 +100,7 @@ export function trySaloonSip(passersPresent = false): SipResult {
       healed: 0,
       hp,
       maxHp,
-      toast: "Already had a round",
+      toast: "You've already had a drink",
       period,
     };
   }
@@ -112,7 +112,7 @@ export function trySaloonSip(passersPresent = false): SipResult {
       healed: 0,
       hp,
       maxHp,
-      toast: "Already steady",
+      toast: "Already at full health",
       period,
     };
   }
@@ -129,7 +129,7 @@ export function trySaloonSip(passersPresent = false): SipResult {
     healed,
     hp: GameState.data.hp,
     maxHp,
-    toast: `Warm whiskey · +${healed} HP`,
+    toast: `Whiskey · +${healed} HP`,
     period,
   };
 }
