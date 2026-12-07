@@ -230,8 +230,13 @@ export class CraftBoard {
     this.page = "home";
     this.selectedId = null;
     if (this.portable) {
-      this.body.setText("Craft from your pack.\nTap a tile to make it.");
-      this.renderTileGrid(craftRecipesFor(CRAFT_PORTABLE_IDS));
+      const hidden = CRAFT_PORTABLE_IDS.some((id) => !GameState.knowsCraftRecipe(id));
+      this.body.setText(
+        hidden
+          ? "Craft from your pack.\nOther recipes: learn from the Smith or find a blueprint."
+          : "Craft from your pack.\nTap a tile to make it.",
+      );
+      this.renderTileGrid(this.portableRecipes());
       this.setOptions([
         {
           label: "› Close",
@@ -329,6 +334,13 @@ export class CraftBoard {
     slot.hit.on("pointerdown", () => this.onTileTap(recipe));
   }
 
+  /** Pack recipes the player has learned (torch from the start). */
+  private portableRecipes(): CraftRecipe[] {
+    return craftRecipesFor(
+      CRAFT_PORTABLE_IDS.filter((id) => GameState.knowsCraftRecipe(id)),
+    );
+  }
+
   private isBlocked(recipe: CraftRecipe): boolean {
     return (
       recipe.effect === "pocketWatch" && GameState.hasPocketWatch()
@@ -372,11 +384,11 @@ export class CraftBoard {
 
   /** Re-bind current page recipes after a craft / select (keep footer). */
   private refreshTilesOnly(): void {
-    const ids = this.portable
-      ? CRAFT_PORTABLE_IDS
-      : this.page === "other"
-        ? CRAFT_OTHER_IDS
-        : CRAFT_HOME_IDS;
+    if (this.portable) {
+      this.renderTileGrid(this.portableRecipes());
+      return;
+    }
+    const ids = this.page === "other" ? CRAFT_OTHER_IDS : CRAFT_HOME_IDS;
     this.renderTileGrid(craftRecipesFor(ids));
   }
 
