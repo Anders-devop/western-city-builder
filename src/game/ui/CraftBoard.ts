@@ -1,7 +1,8 @@
 /**
  * Smith Craft Board — Canyon mats → tools as a tap-to-craft image tile grid.
  * Same D1 Board chrome as Mae / Barkeeper / Trader / Wanted.
- * Opens from Smith Board › Craft (Day porch or Eve anvil).
+ * Opens from Smith Board › Craft (Day porch or Eve anvil), or from the
+ * backpack header › Craft (simple crafts only, no Smith needed).
  */
 
 import Phaser from "phaser";
@@ -9,6 +10,7 @@ import { canAfford, formatMissingMaterials } from "../data/materials";
 import {
   CRAFT_HOME_IDS,
   CRAFT_OTHER_IDS,
+  CRAFT_PORTABLE_IDS,
   craftIconKey,
   craftRecipesFor,
   formatCraftCostShort,
@@ -60,6 +62,8 @@ export class CraftBoard {
   private lastResult: CraftBoardResult = "close";
   private page: "home" | "other" = "home";
   private selectedId: string | null = null;
+  /** Opened from the pack — no smith, simple crafts on one page. */
+  private portable = false;
 
   private readonly panelW: number;
   private readonly panelH: number;
@@ -163,7 +167,11 @@ export class CraftBoard {
     return this.open;
   }
 
-  show(onDone: (result: CraftBoardResult) => void): void {
+  show(
+    onDone: (result: CraftBoardResult) => void,
+    opts?: { portable?: boolean },
+  ): void {
+    this.portable = !!opts?.portable;
     this.onDone = onDone;
     this.open = true;
     this.lastResult = "close";
@@ -221,6 +229,23 @@ export class CraftBoard {
   private showHome(): void {
     this.page = "home";
     this.selectedId = null;
+    if (this.portable) {
+      const hidden = CRAFT_PORTABLE_IDS.some((id) => !GameState.knowsCraftRecipe(id));
+      this.body.setText(
+        hidden
+          ? "Craft from your pack.\nOther recipes: learn from the Smith or find a blueprint."
+          : "Craft from your pack.\nTap a tile to make it.",
+      );
+      this.renderTileGrid(this.portableRecipes());
+      this.setOptions([
+        {
+          label: "› Close",
+          run: () => this.finish(this.lastResult),
+          muted: true,
+        },
+      ]);
+      return;
+    }
     this.body.setText("Smith: Canyon mats → tools.\nTap a tile to craft.");
     this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
     this.setOptions([
@@ -309,6 +334,13 @@ export class CraftBoard {
     slot.hit.on("pointerdown", () => this.onTileTap(recipe));
   }
 
+  /** Pack recipes the player has learned (torch from the start). */
+  private portableRecipes(): CraftRecipe[] {
+    return craftRecipesFor(
+      CRAFT_PORTABLE_IDS.filter((id) => GameState.knowsCraftRecipe(id)),
+    );
+  }
+
   private isBlocked(recipe: CraftRecipe): boolean {
     return (
       recipe.effect === "pocketWatch" && GameState.hasPocketWatch()
@@ -335,7 +367,9 @@ export class CraftBoard {
     }
 
     // Single tap crafts when affordable + not blocked
-    const result = GameState.craftAtSmith(recipe.id);
+    const result = this.portable
+      ? GameState.craftFromPack(recipe.id)
+      : GameState.craftAtSmith(recipe.id);
     if (!result.ok) {
       this.body.setText(result.message);
       this.refreshTilesOnly();
@@ -350,6 +384,10 @@ export class CraftBoard {
 
   /** Re-bind current page recipes after a craft / select (keep footer). */
   private refreshTilesOnly(): void {
+    if (this.portable) {
+      this.renderTileGrid(this.portableRecipes());
+      return;
+    }
     const ids = this.page === "other" ? CRAFT_OTHER_IDS : CRAFT_HOME_IDS;
     this.renderTileGrid(craftRecipesFor(ids));
   }

@@ -6,6 +6,7 @@
  * teaches *what* to rebuild — not only paying wood from the Forest.
  */
 
+import type { CraftRecipeId } from "./craftBench";
 import type { BuildingPaintId } from "./buildingPaint";
 import type { BuildingId } from "./buildings";
 import type { MilestoneFloor } from "./dungeonDepth";
@@ -38,6 +39,8 @@ export interface BlueprintScrapDef {
   paintIds: readonly BuildingPaintId[];
   /** Tier-2 upgrade recipe ids locked until this scrap. */
   upgradeIds: readonly string[];
+  /** Pack-menu craft recipes this scrap teaches (the Smith can also teach them). */
+  craftIds?: readonly CraftRecipeId[];
 }
 
 /**
@@ -49,7 +52,8 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     id: "tower_plans",
     floor: 3,
     title: "Tower plans",
-    unlockToast: "Blueprint scrap! Watchtower plans — Mae can coach a Scout.",
+    unlockToast:
+      "Blueprint scrap! Watchtower plans — Mae can coach a Scout. Whetstone sketch too: craft it from your pack.",
     maeTip:
       "You pulled tower plans from Floor 3 — plant a Watchtower site and I'll smell a Scout.",
     wantedTip:
@@ -58,12 +62,14 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     lureIds: [SCOUT_LURE.id],
     paintIds: [],
     upgradeIds: [],
+    craftIds: ["whetstone"],
   },
   stain_ledger: {
     id: "stain_ledger",
     floor: 5,
     title: "Slate scrap",
-    unlockToast: "Blueprint scrap! Slate stain — one Canyon accent for the tray.",
+    unlockToast:
+      "Blueprint scrap! Slate stain for the tray. Wall lantern plans too: craft it from your pack.",
     maeTip:
       "Floor 5 left a slate scrap — one cool Canyon accent in the paint tray. Barn and Prairie stay free.",
     wantedTip:
@@ -73,6 +79,7 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     // Soft gate: ≤1 accent from Cave — don't deep-lock Georama paint authorship
     paintIds: ["slate"],
     upgradeIds: [],
+    craftIds: ["wall_lantern"],
   },
   tower_glass: {
     id: "tower_glass",
