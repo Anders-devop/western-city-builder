@@ -54,7 +54,6 @@ import {
   FISHING_CREEK,
   isNearFishingCreek,
   isStreamTile,
-  streamX,
   streamXf,
   footprintTiles,
 } from "../data/townGrid";
@@ -2493,12 +2492,14 @@ export class TownScene extends Phaser.Scene {
     }
     // blocking walls on every stream tile
     for (let gy = 1; gy <= rows - 2; gy++) {
-      const gx = streamX(gy);
-      this.walls
-        .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
-        .setDisplaySize(TILE, TILE)
-        .setVisible(false)
-        .refreshBody();
+      for (let gx = 1; gx < mapW() - 1; gx++) {
+        if (!isStreamTile(gx, gy)) continue;
+        this.walls
+          .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
+          .setDisplaySize(TILE, TILE)
+          .setVisible(false)
+          .refreshBody();
+      }
     }
   }
 

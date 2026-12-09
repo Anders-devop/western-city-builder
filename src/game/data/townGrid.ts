@@ -48,9 +48,16 @@ export function streamXf(gy: number): number {
 export function streamX(gy: number): number {
   return Math.round(streamXf(gy));
 }
-/** A water tile of the stream (never buildable, never walkable). */
+/** Half the painted water width, in tiles (matches drawStream in TownScene). */
+const STREAM_HALF_W = 0.36;
+/**
+ * A water tile of the stream (never buildable, never walkable). A tile counts
+ * when its square overlaps the painted channel, so walls match what you see.
+ */
 export function isStreamTile(gx: number, gy: number): boolean {
-  return gy >= 1 && gy <= mapH() - 2 && gx === streamX(gy);
+  if (gy < 1 || gy > mapH() - 2) return false;
+  const c = streamXf(gy) + 0.5;
+  return gx + 1 > c - STREAM_HALF_W && gx < c + STREAM_HALF_W;
 }
 
 /** Edge tiles and the creek — never buildable, never walkable */
