@@ -12,6 +12,7 @@ import {
 } from "../data/lureRecipes";
 import type { PlacedBuilding, PlacedRoad } from "../GameState";
 import type { ResidentWantsSave } from "./residentWants";
+import { wantById } from "../data/wants";
 
 /** Tune all soft points here — one file for director balance. */
 export const PROSPERITY = {
@@ -186,6 +187,9 @@ export function computeProsperity(
   if (snap.residentWants.cal?.status === "satisfied") {
     wants += PROSPERITY.satisfiedWant;
   }
+  for (const e of Object.values(snap.residentWants.extra ?? {})) {
+    if (e.status === "satisfied") wants += PROSPERITY.satisfiedWant;
+  }
 
   let paintRaw = 0;
   for (const p of snap.placements) {
@@ -300,6 +304,13 @@ export function prosperityNudge(snap: ProsperitySnapshot): ProsperityNudge {
       kind: "want",
       line: "Cal still wants a well near his cabin.",
     };
+  }
+  const activeExtra = Object.entries(snap.residentWants.extra ?? {}).find(
+    ([, e]) => e.status === "active",
+  );
+  if (activeExtra) {
+    const line = wantById(activeExtra[0])?.waiting.replace(/^\w+: /, "");
+    if (line) return { kind: "want", line };
   }
   if (
     barkeeperIdle &&

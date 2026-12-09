@@ -1,0 +1,215 @@
+/**
+ * Resident wants as data (D10).
+ *
+ * A want = who asks, what layout condition must hold, what they give back.
+ * Add a row here and it shows up in that resident's talk menu, the Build
+ * menu glow and prosperity. No code change needed unless you add a new
+ * condition `type` (see systems/residentWants.ts `evaluateWant`).
+ *
+ * The first three rows are the original hardcoded wants. Their `saveKey`
+ * keeps old saves working (they live in dedicated save slots). Every other
+ * row is stored under `residentWants.extra[id]`.
+ */
+
+import type { BuildingId, SceneryId } from "./buildings";
+import type { Inventory } from "./materials";
+import type { BlueprintScrapId } from "./blueprintScraps";
+
+export type WantResident = "barkeeper" | "rust" | "cal";
+
+export type WantCondition =
+  /** Finished `anchor` has a finished one of `targets` within `radius` tiles. */
+  | {
+      type: "civic_near";
+      anchor: BuildingId;
+      targets: readonly BuildingId[];
+      radius: number;
+    }
+  /** Finished `anchor` has a road tile touching it (incl. diagonals). */
+  | { type: "road_adjacent"; anchor: BuildingId }
+  /** Finished `target` stands within `radius` tiles of the Cave gate. */
+  | { type: "near_cave_gate"; target: BuildingId; radius: number }
+  /** Finished `anchor` has a placed `scenery` piece within `radius` tiles. */
+  | {
+      type: "scenery_near";
+      anchor: BuildingId;
+      scenery: SceneryId;
+      radius: number;
+    };
+
+export type WantReward =
+  /** Flavor only (the original porch lantern / stool). */
+  | { type: "cosmetic"; toast: string }
+  /** Unlocks a blueprint scrap (and what it teaches). */
+  | { type: "blueprint"; scrap: BlueprintScrapId; toast: string }
+  /** A small gift of materials (limited by pack space). */
+  | { type: "materials"; loot: Partial<Inventory>; toast: string }
+  /** Small permanent resident perk, read via GameState.hasWantPerk. */
+  | { type: "perk"; perk: WantPerkId; toast: string };
+
+export type WantPerkId = "cal_bonus_swap";
+
+export interface WantDef {
+  id: string;
+  resident: WantResident;
+  /** Legacy dedicated save slot; absent for table-only wants. */
+  saveKey?: "barkeeper" | "rust" | "cal";
+  /** Tint of the Build-menu zone glow. */
+  zoneColor: number;
+  condition: WantCondition;
+  reward: WantReward;
+  /** Talk menu copy. Keep short; shown on the Board body. */
+  ask: string;
+  accepted: string;
+  /** Said when the condition holds and the player confirms. */
+  ready: string;
+  /** Said while the condition does not hold yet. */
+  waiting: string;
+  /** Said after the reward was given. */
+  done: string;
+  /** Menu label for the ask (table-only wants). */
+  menuLabel?: string;
+}
+
+export const BARKEEPER_WANT_ID = "want_barkeeper_well_nearby" as const;
+export const RUST_WANT_ID = "want_rust_fire_nearby" as const;
+export const CAL_WANT_ID = "want_cal_well_nearby" as const;
+export const CAL_ROAD_WANT_ID = "want_cal_road_to_porch" as const;
+export const RUST_GATE_WANT_ID = "want_rust_well_by_gate" as const;
+export const RUST_SHADE_WANT_ID = "want_rust_shade_tree" as const;
+
+export const WANTS: readonly WantDef[] = [
+  {
+    id: BARKEEPER_WANT_ID,
+    resident: "barkeeper",
+    saveKey: "barkeeper",
+    zoneColor: 0x5ad4a0,
+    // Campfire stays the fallback if there is no Well.
+    condition: {
+      type: "civic_near",
+      anchor: "saloon",
+      targets: ["well", "campfire"],
+      radius: 2,
+    },
+    reward: { type: "cosmetic", toast: "A porch lantern now glows at the Saloon." },
+    ask: "",
+    accepted: "",
+    ready: "",
+    waiting: "",
+    done: "",
+  },
+  {
+    id: RUST_WANT_ID,
+    resident: "rust",
+    saveKey: "rust",
+    zoneColor: 0xd4a05a,
+    condition: {
+      type: "civic_near",
+      anchor: "rusts_cabin",
+      targets: ["campfire"],
+      radius: 2,
+    },
+    reward: { type: "cosmetic", toast: "Rust set out a porch stool." },
+    ask: "Rust: Nights get cold out here. Build a campfire near my cabin and I'll set out a porch stool.",
+    accepted:
+      "Rust: Good. Build the campfire near my porch. The area will glow in the Build menu when it's close enough.",
+    ready: "Rust: The fire's right where I wanted it. I'll set up the porch stool.",
+    waiting:
+      "Rust: I still need a campfire near my cabin. It's too far away to warm the porch.",
+    done: "Rust: The porch stool is set up. The fire's close enough, and the cabin feels like home.",
+  },
+  {
+    id: CAL_WANT_ID,
+    resident: "cal",
+    saveKey: "cal",
+    zoneColor: 0x7a9ab0,
+    condition: {
+      type: "civic_near",
+      anchor: "cals_cabin",
+      targets: ["well"],
+      radius: 2,
+    },
+    reward: {
+      type: "cosmetic",
+      toast: "Cal is happy: the well is close to his porch.",
+    },
+    ask: "",
+    accepted: "",
+    ready: "",
+    waiting: "",
+    done: "",
+  },
+  // ── New (D10): road adjacency → resident perk ──
+  {
+    id: CAL_ROAD_WANT_ID,
+    resident: "cal",
+    menuLabel: "› Anything else?",
+    zoneColor: 0xb08a5a,
+    condition: { type: "road_adjacent", anchor: "cals_cabin" },
+    reward: {
+      type: "perk",
+      perk: "cal_bonus_swap",
+      toast: "Cal will throw in an extra material on every swap from now on.",
+    },
+    ask: "Cal: Mud up to my ankles every morning. Lay a road right up to my cabin and I'll sweeten my swaps.",
+    accepted:
+      "Cal: Any road piece touching the cabin will do. The Build menu will glow where it counts.",
+    ready: "Cal: Now that's a proper front step. From now on I'll throw in a little extra on every swap.",
+    waiting: "Cal: No road touching my cabin yet. Even one piece will do.",
+    done: "Cal: The road's perfect. Keep trading with me, I'll keep adding a little extra.",
+  },
+  // ── New (D10): distance from Cave gate → blueprint ──
+  {
+    id: RUST_GATE_WANT_ID,
+    resident: "rust",
+    menuLabel: "› Anything else?",
+    zoneColor: 0x9a7ad4,
+    condition: { type: "near_cave_gate", target: "well", radius: 3 },
+    reward: {
+      type: "blueprint",
+      scrap: "stain_ledger",
+      toast: "Rust handed you a scrap of old plans. Slate paint and the wall lantern are yours.",
+    },
+    ask: "Rust: Folks come out of the Cave dry as bone. Put a well close to the Cave gate and I'll trade you a scrap I found down there.",
+    accepted:
+      "Rust: A well within 3 tiles of the Cave gate. The spot will glow in the Build menu.",
+    ready: "Rust: Good spot for a well. Here's that scrap I promised.",
+    waiting: "Rust: Still no well near the Cave gate. Keep it within 3 tiles.",
+    done: "Rust: The well by the gate is a good call. Cave runners thank you.",
+  },
+  // ── New: scenery near a cabin → small material gift ──
+  {
+    id: RUST_SHADE_WANT_ID,
+    resident: "rust",
+    menuLabel: "› Anything else?",
+    zoneColor: 0x6aa85a,
+    condition: {
+      type: "scenery_near",
+      anchor: "rusts_cabin",
+      scenery: "scenery_tree",
+      radius: 2,
+    },
+    reward: {
+      type: "materials",
+      loot: { wood: 3, herbs: 2 },
+      toast: "Rust shared some firewood and herbs from under his new shade tree.",
+    },
+    ask: "Rust: The sun beats down on this porch all afternoon. Plant a tree near my cabin and I'll share what I've got.",
+    accepted:
+      "Rust: A tree within 2 tiles of the cabin. Find it under Scenery in the Build menu. The spot will glow.",
+    ready: "Rust: Now that's some shade. Here, take these.",
+    waiting: "Rust: No tree near my cabin yet. Keep it within 2 tiles.",
+    done: "Rust: Best seat in town, right under that tree.",
+  },
+];
+
+export function wantById(id: string): WantDef | undefined {
+  return WANTS.find((w) => w.id === id);
+}
+
+/** Wants stored under `residentWants.extra` (no legacy slot). */
+export const TABLE_WANTS: readonly WantDef[] = WANTS.filter((w) => !w.saveKey);
+
+export function tableWantsFor(resident: WantResident): WantDef[] {
+  return TABLE_WANTS.filter((w) => w.resident === resident);
+}

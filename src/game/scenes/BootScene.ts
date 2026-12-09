@@ -484,6 +484,7 @@ export class BootScene extends Phaser.Scene {
     mk("tile-wall", 0x3d2a1a);
     mk("tile-plot", 0x5a4632);
     this.makeRoadTextures();
+    this.makeSceneryTextures();
     mk("tile-forage", 0x9aaf6a);
     mk("pickup", 0xd4c4a0, 16);
     mk("chest", 0xd4a017, 24);
@@ -766,6 +767,66 @@ export class BootScene extends Phaser.Scene {
     g.fillTriangle(38, 10, 32, 2, 30, 12);
     g.generateTexture("enemy-boss", 48, 48);
     g.destroy();
+  }
+
+  /** Placeholder scenery art, 32px, transparent so the dirt shows through. */
+  private makeSceneryTextures(): void {
+    const make = (key: string, draw: (g: Phaser.GameObjects.Graphics) => void) => {
+      if (this.textures.exists(key)) return;
+      const g = this.make.graphics({ x: 0, y: 0 });
+      draw(g);
+      g.generateTexture(key, 32, 32);
+      g.destroy();
+    };
+    make("scenery-tree", (g) => {
+      g.fillStyle(0x000000, 0.18);
+      g.fillEllipse(16, 28, 20, 6);
+      g.fillStyle(0x6b4a2a, 1);
+      g.fillRect(14, 18, 5, 11);
+      g.fillStyle(0x3f6b34, 1);
+      g.fillCircle(16, 12, 10);
+      g.fillStyle(0x56874a, 1);
+      g.fillCircle(12, 9, 5);
+    });
+    make("scenery-cactus", (g) => {
+      g.fillStyle(0x000000, 0.18);
+      g.fillEllipse(16, 29, 16, 5);
+      g.fillStyle(0x4f8a4a, 1);
+      g.fillRoundedRect(13, 4, 7, 25, 3);
+      g.fillRoundedRect(5, 12, 5, 9, 2);
+      g.fillRect(5, 18, 9, 4);
+      g.fillRoundedRect(23, 8, 5, 9, 2);
+      g.fillRect(19, 14, 9, 4);
+    });
+    make("scenery-boulder", (g) => {
+      g.fillStyle(0x000000, 0.18);
+      g.fillEllipse(16, 27, 24, 6);
+      g.fillStyle(0x7d746a, 1);
+      g.fillEllipse(16, 19, 26, 18);
+      g.fillStyle(0x978d82, 1);
+      g.fillEllipse(12, 15, 12, 8);
+    });
+    make("scenery-pond", (g) => {
+      g.fillStyle(0x2d6288, 1);
+      g.fillEllipse(16, 17, 30, 22);
+      g.fillStyle(0x3a7ca8, 1);
+      g.fillEllipse(16, 16, 26, 18);
+      g.fillStyle(0x8fc4e0, 0.8);
+      g.fillRect(9, 13, 8, 2);
+      g.fillRect(16, 19, 7, 2);
+    });
+    make("scenery-flowers", (g) => {
+      g.fillStyle(0x3f6b34, 1);
+      g.fillRect(9, 16, 2, 8);
+      g.fillRect(17, 12, 2, 12);
+      g.fillRect(24, 18, 2, 6);
+      g.fillStyle(0xd96a8a, 1);
+      g.fillCircle(10, 14, 4);
+      g.fillStyle(0xf2d25a, 1);
+      g.fillCircle(18, 10, 4);
+      g.fillStyle(0x8f7ae0, 1);
+      g.fillCircle(25, 16, 3);
+    });
   }
 
   /** Packed-dirt roads with a clear mark so Straight vs Corner read at a glance. */

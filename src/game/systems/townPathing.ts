@@ -9,6 +9,7 @@
 
 import type { DoorSide } from "../data/doorFacing";
 import { doorSideForRotation } from "../data/doorFacing";
+import { isBlockingScenery, isSceneryId } from "../data/buildings";
 import {
   MAP_H,
   MAP_W,
@@ -40,6 +41,8 @@ export interface TownPathingPlacement {
 export interface TownPathingRoad {
   gx: number;
   gy: number;
+  /** Set for placed pieces; scenery ids block or are ignored instead of acting as road. */
+  roadId?: string;
 }
 
 /** Dirt cost vs road cost — roads win when present. */
@@ -91,6 +94,10 @@ export function buildTownWalkGrid(
   let hasAnyRoad = false;
   for (const r of roads) {
     if (!inBounds(r.gx, r.gy)) continue;
+    if (r.roadId && isSceneryId(r.roadId)) {
+      if (isBlockingScenery(r.roadId)) blocked[r.gy]![r.gx] = true;
+      continue;
+    }
     road[r.gy]![r.gx] = true;
     hasAnyRoad = true;
   }

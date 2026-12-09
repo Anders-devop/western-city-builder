@@ -3,12 +3,25 @@
  * DC2 Georama: Ask → Well near Saloon → porch lantern payoff.
  */
 
-import { BUILDINGS, type BuildingId } from "../data/buildings";
-import { TILE, footprintTiles } from "../data/townGrid";
+import { BUILDINGS, SCENERY, type BuildingId } from "../data/buildings";
+import { RESERVED_PORTALS, TILE, footprintTiles } from "../data/townGrid";
+import {
+  BARKEEPER_WANT_ID,
+  CAL_WANT_ID,
+  RUST_WANT_ID,
+  wantById,
+  type WantDef,
+} from "../data/wants";
 import type { Inventory } from "../data/materials";
 import type { PlacedBuilding } from "../GameState";
 
-export const BARKEEPER_WANT_ID = "want_barkeeper_well_nearby" as const;
+export { BARKEEPER_WANT_ID, CAL_WANT_ID, RUST_WANT_ID };
+
+/** Road tiles are just positions for want checks. */
+export interface WantRoadTile {
+  gx: number;
+  gy: number;
+}
 
 export type ResidentWantStatus =
   | "idle"
@@ -42,7 +55,14 @@ export type ResidentWantsSave = {
   rust?: RustWantState;
   /** Soft multi-want expand — Cal Well near cabin (Neighbors deepen). */
   cal?: CalWantState;
+  /** Table-only wants (data/wants.ts), keyed by want id. */
+  extra?: Record<string, ExtraWantState>;
 };
+
+export interface ExtraWantState {
+  status: ResidentWantStatus;
+  rewarded?: boolean;
+}
 
 /** Path B mat tax — small porch lantern kit. */
 export const PORCH_LANTERN_TAX: Partial<Inventory> = {
@@ -66,12 +86,10 @@ export const WANT_LAYOUT_BUILDING: BuildingId = "well";
 export const WANT_LAYOUT_FALLBACK: BuildingId = "campfire";
 
 /** Rust second want — Campfire within 2 of cabin (cabin home fantasy). */
-export const RUST_WANT_ID = "want_rust_fire_nearby" as const;
 export const RUST_WANT_LAYOUT_BUILDING: BuildingId = "campfire";
 export const RUST_WANT_LAYOUT_RADIUS = 2;
 
 /** Cal soft multi-want — Well within 2 of Cal cabin (Neighbors deepen). */
-export const CAL_WANT_ID = "want_cal_well_nearby" as const;
 export const CAL_WANT_LAYOUT_BUILDING: BuildingId = "well";
 export const CAL_WANT_LAYOUT_RADIUS = 2;
 
@@ -125,6 +143,19 @@ export function normalizeResidentWants(raw: unknown): ResidentWantsSave {
       out.cal = next;
     }
   }
+  const ex = bag.extra;
+  if (ex && typeof ex === "object") {
+    const extra: Record<string, ExtraWantState> = {};
+    for (const [id, v] of Object.entries(ex)) {
+      // Unknown ids (removed from the table) are dropped.
+      if (!wantById(id) || !v || typeof v !== "object") continue;
+      const status = normalizeStatus((v as ExtraWantState).status);
+      if (!status) continue;
+      extra[id] = { status };
+      if ((v as ExtraWantState).rewarded) extra[id]!.rewarded = true;
+    }
+    if (Object.keys(extra).length) out.extra = extra;
+  }
   return out;
 }
 
@@ -143,36 +174,24 @@ export function wantZoneTiles(
 
 /** Rust want: Campfire within radius of finished cabin. */
 export function isRustFireLayoutMet(placements: PlacedBuilding[]): boolean {
-  const cabin = placements.find((p) => p.buildingId === "rusts_cabin");
-  if (!isCompleteLandmark(cabin)) return false;
-  const fire = placements.find((p) => p.buildingId === RUST_WANT_LAYOUT_BUILDING);
-  if (!isCompleteLandmark(fire)) return false;
-  return footprintChebyshev(cabin!, fire!) <= RUST_WANT_LAYOUT_RADIUS;
+  return isWantMet(wantById(RUST_WANT_ID)!, { placements, roads: [] });
 }
 
 export function rustWantZoneTiles(
   placements: PlacedBuilding[],
 ): Array<{ gx: number; gy: number }> {
-  const cabin = placements.find((p) => p.buildingId === "rusts_cabin");
-  if (!isCompleteLandmark(cabin)) return [];
-  return layoutWantRingTiles(cabin!, RUST_WANT_LAYOUT_RADIUS);
+  return wantZoneTilesFor(wantById(RUST_WANT_ID)!, { placements, roads: [] });
 }
 
 /** Cal want: Well within radius of finished Cal cabin. */
 export function isCalWellLayoutMet(placements: PlacedBuilding[]): boolean {
-  const cabin = placements.find((p) => p.buildingId === "cals_cabin");
-  if (!isCompleteLandmark(cabin)) return false;
-  const well = placements.find((p) => p.buildingId === CAL_WANT_LAYOUT_BUILDING);
-  if (!isCompleteLandmark(well)) return false;
-  return footprintChebyshev(cabin!, well!) <= CAL_WANT_LAYOUT_RADIUS;
+  return isWantMet(wantById(CAL_WANT_ID)!, { placements, roads: [] });
 }
 
 export function calWantZoneTiles(
   placements: PlacedBuilding[],
 ): Array<{ gx: number; gy: number }> {
-  const cabin = placements.find((p) => p.buildingId === "cals_cabin");
-  if (!isCompleteLandmark(cabin)) return [];
-  return layoutWantRingTiles(cabin!, CAL_WANT_LAYOUT_RADIUS);
+  return wantZoneTilesFor(wantById(CAL_WANT_ID)!, { placements, roads: [] });
 }
 
 /** Human-readable shortage for Cal Ask Board. */
@@ -181,15 +200,160 @@ export function calLayoutShortage(placements: PlacedBuilding[]): string {
   if (!isCompleteLandmark(cabin)) {
     return "Cal's cabin isn't finished yet.";
   }
-  const well = placements.find((p) => p.buildingId === CAL_WANT_LAYOUT_BUILDING);
+  const well = placements.find((p) => p.buildingId === "well");
   if (!isCompleteLandmark(well)) {
     return "There's no well yet. Build a Town Well near Cal's porch.";
   }
   const dist = footprintChebyshev(cabin!, well!);
-  if (dist > CAL_WANT_LAYOUT_RADIUS) {
-    return `The well is too far away (${dist} tiles; it must be within ${CAL_WANT_LAYOUT_RADIUS}).`;
+  const radius = 2;
+  if (dist > radius) {
+    return `The well is too far away (${dist} tiles; it must be within ${radius}).`;
   }
   return "";
+}
+
+// ── Data-driven evaluation (D10) ─────────────────────────────────────
+
+export interface WantSceneryTile extends WantRoadTile {
+  /** Scenery id, e.g. "scenery_tree". */
+  id: string;
+}
+
+export interface WantWorld {
+  placements: PlacedBuilding[];
+  /** Real road tiles only (never scenery). */
+  roads: readonly WantRoadTile[];
+  scenery?: readonly WantSceneryTile[];
+}
+
+function firstComplete(
+  placements: PlacedBuilding[],
+  id: BuildingId,
+): PlacedBuilding | undefined {
+  const p = placements.find((x) => x.buildingId === id);
+  return isCompleteLandmark(p) ? p : undefined;
+}
+
+function tilesOf(p: PlacedBuilding): Array<{ gx: number; gy: number }> {
+  const { w, h } = rotatedSize(p);
+  return footprintTiles(p.gx, p.gy, w, h);
+}
+
+/** Nearest finished building among `ids` to the anchor, or null. */
+function nearestComplete(
+  placements: PlacedBuilding[],
+  anchor: PlacedBuilding,
+  ids: readonly BuildingId[],
+): { b: PlacedBuilding; dist: number } | null {
+  let best: { b: PlacedBuilding; dist: number } | null = null;
+  for (const id of ids) {
+    for (const p of placements) {
+      if (p.buildingId !== id || !isCompleteLandmark(p)) continue;
+      const dist = footprintChebyshev(anchor, p);
+      if (!best || dist < best.dist) best = { b: p, dist };
+    }
+  }
+  return best;
+}
+
+function gateDistance(p: PlacedBuilding): number {
+  const gate = RESERVED_PORTALS[1]!; // Cave
+  let best = Infinity;
+  for (const t of tilesOf(p)) {
+    best = Math.min(best, chebyshev(t.gx, t.gy, gate.gx, gate.gy));
+  }
+  return best;
+}
+
+/** Empty string = condition met; otherwise a short human reason. */
+export function wantShortage(def: WantDef, world: WantWorld): string {
+  const c = def.condition;
+  const name = (id: BuildingId): string => BUILDINGS[id].name;
+  switch (c.type) {
+    case "civic_near": {
+      const anchor = firstComplete(world.placements, c.anchor);
+      if (!anchor) return `${name(c.anchor)} isn't finished yet.`;
+      const near = nearestComplete(world.placements, anchor, c.targets);
+      if (!near) return `There's no ${name(c.targets[0]!)} yet.`;
+      if (near.dist > c.radius) {
+        return `It's too far away (${near.dist} tiles; it must be within ${c.radius}).`;
+      }
+      return "";
+    }
+    case "road_adjacent": {
+      const anchor = firstComplete(world.placements, c.anchor);
+      if (!anchor) return `${name(c.anchor)} isn't finished yet.`;
+      const mine = tilesOf(anchor);
+      const touching = world.roads.some((r) =>
+        mine.some((t) => chebyshev(t.gx, t.gy, r.gx, r.gy) <= 1),
+      );
+      return touching ? "" : "No road touches it yet.";
+    }
+    case "scenery_near": {
+      const anchor = firstComplete(world.placements, c.anchor);
+      if (!anchor) return `${name(c.anchor)} isn't finished yet.`;
+      const mine = tilesOf(anchor);
+      const label = SCENERY[c.scenery].name.toLowerCase();
+      const dists = (world.scenery ?? [])
+        .filter((s) => s.id === c.scenery)
+        .map((s) =>
+          Math.min(...mine.map((t) => chebyshev(t.gx, t.gy, s.gx, s.gy))),
+        );
+      if (dists.length === 0) return `There's no ${label} yet.`;
+      const best = Math.min(...dists);
+      return best <= c.radius
+        ? ""
+        : `The ${label} is too far away (${best} tiles; it must be within ${c.radius}).`;
+    }
+    case "near_cave_gate": {
+      const target = firstComplete(world.placements, c.target);
+      if (!target) return `There's no ${name(c.target)} yet.`;
+      const d = gateDistance(target);
+      return d <= c.radius
+        ? ""
+        : `It's too far from the Cave gate (${d} tiles; it must be within ${c.radius}).`;
+    }
+  }
+}
+
+export function isWantMet(def: WantDef, world: WantWorld): boolean {
+  return wantShortage(def, world) === "";
+}
+
+/** Whether the resident's anchor exists, i.e. the want can be shown at all. */
+export function wantAnchorReady(def: WantDef, world: WantWorld): boolean {
+  const c = def.condition;
+  if (c.type === "near_cave_gate") return true;
+  return !!firstComplete(world.placements, c.anchor);
+}
+
+/**
+ * Soft ring of tiles to glow in Build mode (outline only, no text).
+ * civic_near / road_adjacent: ring around the anchor.
+ * near_cave_gate: ring around the Cave gate tile.
+ */
+export function wantZoneTilesFor(
+  def: WantDef,
+  world: WantWorld,
+): Array<{ gx: number; gy: number }> {
+  const c = def.condition;
+  if (c.type === "near_cave_gate") {
+    const gate = RESERVED_PORTALS[1]!;
+    const out: Array<{ gx: number; gy: number }> = [];
+    for (let dy = -c.radius; dy <= c.radius; dy++) {
+      for (let dx = -c.radius; dx <= c.radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== c.radius) continue;
+        out.push({ gx: gate.gx + dx, gy: gate.gy + dy });
+      }
+    }
+    return out;
+  }
+  const anchor = firstComplete(world.placements, c.anchor);
+  if (!anchor) return [];
+  return layoutWantRingTiles(
+    anchor,
+    c.type === "civic_near" || c.type === "scenery_near" ? c.radius : 1,
+  );
 }
 
 /**

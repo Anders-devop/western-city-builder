@@ -1381,6 +1381,14 @@ export class DungeonScene extends Phaser.Scene {
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
     this.flashHeld(parts || "Nothing taken. Is your pack full?");
+    // D11: rare discovery scrap inside the chest
+    const scrap = GameState.rollChestDiscoveryScrap(this.floor);
+    if (scrap) {
+      this.time.delayedCall(900, () => {
+        GameAudio.lootSfx();
+        this.flashHeld(scrap.toast, 4200);
+      });
+    }
   }
 
   private clearFloor(): void {

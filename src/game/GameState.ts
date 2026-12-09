@@ -16,6 +16,11 @@ import {
   type BenefitId,
   type PlaceableId,
   type RoadId,
+  type SceneryId,
+  ROADS,
+  SCENERY,
+  isBlockingScenery,
+  isSceneryId,
   type Rotation,
 } from "./data/buildings";
 import {
@@ -96,6 +101,14 @@ import {
 } from "./data/craftBench";
 import type { FishCatch } from "./systems/fishing";
 import {
+  DISCOVERY_SCRAPS,
+  DISCOVERY_SCRAP_ORDER,
+  isDiscoveryScrapId,
+  rollChestDiscovery,
+  type DiscoveryScrapDef,
+  type DiscoveryScrapId,
+} from "./data/discoveryScraps";
+import {
   clampRevolverTier,
   revolverStats,
   type RevolverTier,
@@ -163,11 +176,17 @@ import {
   normalizeResidentWants,
   porchLanternWorldPos,
   type CalWantState,
+  type ExtraWantState,
+  isWantMet,
+  wantAnchorReady,
+  wantShortage,
+  wantZoneTilesFor,
   type ResidentWantState,
   type ResidentWantStatus,
   type ResidentWantsSave,
   type RustWantState,
 } from "./systems/residentWants";
+import { wantById, type WantDef, type WantPerkId } from "./data/wants";
 import {
   computeProsperity,
   defaultProsperity,
@@ -288,9 +307,13 @@ export interface NpcFlags {
   sawCalToast: boolean;
 }
 
+/**
+ * A placed road tile, or a scenery piece (trees, pond…) that shares this list so
+ * move / undo / relocate work the same. Use `roadOnlyTiles()` for road logic.
+ */
 export interface PlacedRoad {
   id: number;
-  roadId: RoadId;
+  roadId: RoadId | SceneryId;
   gx: number;
   gy: number;
   rotation: Rotation;
@@ -442,6 +465,8 @@ export interface CraftBuffSave {
 /** Claimed Canyon blueprint scraps — unlock catalog / lure / paint / improve. */
 export interface BlueprintSave {
   unlocked: BlueprintScrapId[];
+  /** D11 discovery scraps found in Cave chests. */
+  found: DiscoveryScrapId[];
 }
 
 /** Soft Cave jobs pinned on the town Wanted board. */
@@ -885,7 +910,7 @@ function defaultWanted(): WantedSave {
 }
 
 function defaultBlueprints(): BlueprintSave {
-  return { unlocked: [] };
+  return { unlocked: [], found: [] };
 }
 
 function normalizeBlueprints(raw: unknown): BlueprintSave {
@@ -898,7 +923,13 @@ function normalizeBlueprints(raw: unknown): BlueprintSave {
       if (isBlueprintScrapId(id) && !unlocked.includes(id)) unlocked.push(id);
     }
   }
-  return { unlocked };
+  const found: DiscoveryScrapId[] = [];
+  if (Array.isArray(b.found)) {
+    for (const id of b.found) {
+      if (isDiscoveryScrapId(id) && !found.includes(id)) found.push(id);
+    }
+  }
+  return { unlocked, found };
 }
 
 function defaultConsumables(): ConsumableBag {
@@ -1035,7 +1066,12 @@ function normalizePlacements(
 function normalizeRoads(raw: PlacedRoad[] | undefined): PlacedRoad[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((p) => p && typeof p.roadId === "string")
+    .filter(
+      (p) =>
+        p &&
+        typeof p.roadId === "string" &&
+        (p.roadId in ROADS || isSceneryId(p.roadId)),
+    )
     .map((p) => ({
       id: p.id,
       roadId: p.roadId,
@@ -1450,7 +1486,7 @@ class GameStateStore {
   prosperitySnapshot(): ProsperitySnapshot {
     return {
       placements: this.data.placements,
-      roads: this.data.roads,
+      roads: this.roadOnlyTiles(),
       settledSpecialists: this.data.lure.settledSpecialists,
       residentWants: this.data.residentWants,
     };
@@ -1743,7 +1779,7 @@ class GameStateStore {
 
   /** Finished landmarks sharing a road-only network component? */
   roadsLinkSnapshot(): RoadsLinkResult {
-    return roadsLinkLandmarks(this.data.placements, this.data.roads);
+    return roadsLinkLandmarks(this.data.placements, this.roadOnlyTiles());
   }
 
   roadsLinked(): boolean {
@@ -2095,6 +2131,9 @@ class GameStateStore {
     if (r && (r.status === "active" || r.status === "building")) n += 1;
     const c = this.data.residentWants.cal;
     if (c && (c.status === "active" || c.status === "building")) n += 1;
+    for (const e of Object.values(this.data.residentWants.extra ?? {})) {
+      if (e.status === "active") n += 1;
+    }
     return n;
   }
 
@@ -2220,6 +2259,99 @@ class GameStateStore {
     this.recomputeProsperity({ persist: false });
     this.save();
     return "Cal is happy: the well is close to his porch.";
+  }
+
+  // ── Table-driven wants (D10, data/wants.ts) ────────────────────────
+
+  private wantWorld() {
+    return {
+      placements: this.data.placements,
+      roads: this.roadOnlyTiles(),
+      scenery: this.sceneryPieces().map((r) => ({
+        gx: r.gx,
+        gy: r.gy,
+        id: r.roadId,
+      })),
+    };
+  }
+
+  /**
+   * Next table want worth showing for a resident: first one not yet
+   * rewarded and askable, else the first askable (so finished ones still talk).
+   */
+  nextTableWant(list: readonly WantDef[]): WantDef | undefined {
+    const askable = list.filter((d) => this.canAskTableWant(d));
+    return (
+      askable.find((d) => !this.tableWantState(d.id).rewarded) ?? askable[0]
+    );
+  }
+
+  tableWantState(id: string): ExtraWantState {
+    return this.data.residentWants.extra?.[id] ?? { status: "idle" };
+  }
+
+  /** Asking is allowed once the resident's anchor building is finished. */
+  canAskTableWant(def: WantDef): boolean {
+    if (def.resident === "rust" && !this.isRustSettled()) return false;
+    if (def.resident === "cal" && !this.isCalSettled()) return false;
+    return wantAnchorReady(def, this.wantWorld());
+  }
+
+  isTableWantMet(def: WantDef): boolean {
+    return isWantMet(def, this.wantWorld());
+  }
+
+  tableWantShortage(def: WantDef): string {
+    return wantShortage(def, this.wantWorld());
+  }
+
+  tableWantZoneTiles(def: WantDef): Array<{ gx: number; gy: number }> {
+    return wantZoneTilesFor(def, this.wantWorld());
+  }
+
+  acceptTableWant(id: string): "accepted" | "busy" | "noop" {
+    const def = wantById(id);
+    if (!def || def.saveKey || !this.canAskTableWant(def)) return "noop";
+    if (this.tableWantState(id).status !== "idle") return "noop";
+    if (this.activeResidentWantCount() >= MAX_ACTIVE_RESIDENT_WANTS) {
+      return "busy";
+    }
+    this.data.residentWants.extra = {
+      ...this.data.residentWants.extra,
+      [id]: { status: "active" },
+    };
+    this.save();
+    return "accepted";
+  }
+
+  /** Gives the reward once the condition holds. Returns the toast. */
+  completeTableWant(id: string): string {
+    const def = wantById(id);
+    if (!def || def.saveKey) return "";
+    const cur = this.tableWantState(id);
+    if (cur.status === "satisfied" && cur.rewarded) return def.done;
+    if (cur.status !== "active") return "They haven't asked for this yet.";
+    if (!this.isTableWantMet(def)) return this.tableWantShortage(def);
+    this.data.residentWants.extra = {
+      ...this.data.residentWants.extra,
+      [id]: { status: "satisfied", rewarded: true },
+    };
+    if (def.reward.type === "blueprint") {
+      this.unlockBlueprintScrap(def.reward.scrap);
+    } else if (def.reward.type === "materials") {
+      this.gainMaterials(def.reward.loot);
+    }
+    this.recomputeProsperity({ persist: false });
+    this.save();
+    return def.reward.toast;
+  }
+
+  /** True when a satisfied table want granted this perk. */
+  hasWantPerk(perk: WantPerkId): boolean {
+    return Object.entries(this.data.residentWants.extra ?? {}).some(([id, e]) => {
+      const r = wantById(id)?.reward;
+      return !!e.rewarded && r?.type === "perk" && r.perk === perk;
+    });
   }
 
   /** Path A — layout met → instant porch lantern. */
@@ -3146,6 +3278,12 @@ class GameStateStore {
           return "That overlaps another building.";
         }
       }
+      for (const sc of this.data.roads) {
+        if (!isSceneryId(sc.roadId)) continue;
+        if (rectsOverlap(gx, gy, w, h, sc.gx, sc.gy, 1, 1)) {
+          return `The ${SCENERY[sc.roadId].name.toLowerCase()} is in the way. Remove it first.`;
+        }
+      }
       // Buildings may sit on roads (cover them) — roads stay under for look
     } else {
       // Roads: one per tile, no stacking on buildings
@@ -3158,7 +3296,7 @@ class GameStateStore {
               r.id !== options.ignoreRoadId,
           )
         ) {
-          return "There's already a road there.";
+          return "There's already a road or decoration there.";
         }
         for (const other of this.data.placements) {
           if (other.id === options.ignorePlacementId) continue;
@@ -5033,6 +5171,38 @@ class GameStateStore {
     return null;
   }
 
+  /** Road tiles only (scenery shares the list but never counts as road). */
+  roadOnlyTiles(): PlacedRoad[] {
+    return this.data.roads.filter((r) => r.roadId in ROADS);
+  }
+
+  /** Placed scenery pieces. */
+  sceneryPieces(): PlacedRoad[] {
+    return this.data.roads.filter((r) => isSceneryId(r.roadId));
+  }
+
+  /** Scenery that blocks walking (trees, pond…). */
+  blockingSceneryTiles(): PlacedRoad[] {
+    return this.data.roads.filter((r) => isBlockingScenery(r.roadId));
+  }
+
+  /**
+   * True if scenery `id` sits within `radius` tiles (Chebyshev) of a tile.
+   * Hook for wants like "wants a view of a pond".
+   */
+  hasSceneryNear(
+    id: SceneryId,
+    gx: number,
+    gy: number,
+    radius = 2,
+  ): boolean {
+    return this.data.roads.some(
+      (r) =>
+        r.roadId === id &&
+        Math.max(Math.abs(r.gx - gx), Math.abs(r.gy - gy)) <= radius,
+    );
+  }
+
   /** Hit-test a grid cell → road placement, if any (buildings win visually above). */
   roadAt(gx: number, gy: number): PlacedRoad | null {
     return this.data.roads.find((r) => r.gx === gx && r.gy === gy) ?? null;
@@ -5175,6 +5345,27 @@ class GameStateStore {
     return scrap;
   }
 
+  // --- D11 Discovery scraps (rare chest finds) ------------------------------
+
+  isDiscoveryFound(id: DiscoveryScrapId): boolean {
+    return this.data.blueprints.found.includes(id);
+  }
+
+  /** Roll an opened Cave chest; claims and returns the scrap if one turns up. */
+  rollChestDiscoveryScrap(floor: number): DiscoveryScrapDef | null {
+    const id = rollChestDiscovery(floor, this.data.blueprints.found);
+    return id ? this.claimDiscoveryScrap(id) : null;
+  }
+
+  claimDiscoveryScrap(id: DiscoveryScrapId): DiscoveryScrapDef | null {
+    const def = DISCOVERY_SCRAPS[id];
+    if (!def || this.isDiscoveryFound(id)) return null;
+    this.data.blueprints.found = [...this.data.blueprints.found, id];
+    for (const cid of def.craftIds ?? []) this.learnCraftRecipe(cid);
+    this.save();
+    return def;
+  }
+
   /** Force-unlock one scrap (DEBUG / Try Live). */
   unlockBlueprintScrap(id: BlueprintScrapId): BlueprintScrapDef | null {
     const scrap = BLUEPRINT_SCRAPS[id];
@@ -5193,6 +5384,7 @@ class GameStateStore {
       for (const scrap of BLUEPRINT_SCRAP_LIST) {
         this.unlockBlueprintScrap(scrap.id);
       }
+      for (const id of DISCOVERY_SCRAP_ORDER) this.claimDiscoveryScrap(id);
       return "All blueprint scraps unlocked.";
     }
     const scrap = this.unlockBlueprintScrap("tower_plans");
@@ -5565,6 +5757,13 @@ class GameStateStore {
 
     this.data.inventory = payCost(this.data.inventory, deal.pay);
     this.data.inventory = addLoot(this.data.inventory, deal.get);
+    // Cal perk (D10): one extra unit of the first material, if it fits.
+    if (deal.who === "cal" && this.hasWantPerk("cal_bonus_swap")) {
+      const first = Object.keys(deal.get)[0] as keyof Inventory | undefined;
+      if (first && this.totalItems() < this.inventoryCap()) {
+        this.data.inventory = addLoot(this.data.inventory, { [first]: 1 });
+      }
+    }
     if (deal.who === "rust") {
       this.data.interiorVerbs.lastRustTradeStamp = this.currentSoftTradeStamp();
     } else {
@@ -5647,7 +5846,9 @@ class GameStateStore {
   /** Whether a revolver tune-up recipe is the next one in line. */
   revolverRecipeAvailable(id: CraftRecipeId): boolean {
     const target = REVOLVER_RECIPE_TIER[id];
-    return target !== undefined && this.data.craft.revolverTier === target - 1;
+    if (target === undefined || this.data.craft.revolverTier !== target - 1) return false;
+    // Rifled barrel waits on the barrel sketch (rare Cave chest find).
+    return target !== 2 || this.isDiscoveryFound("barrel_sketch");
   }
 
   wallLanternKitCount(): number {
@@ -5729,6 +5930,9 @@ class GameStateStore {
       }
       if (this.data.craft.revolverTier < target - 1) {
         return { ok: false, message: "Do the rifled barrel first." };
+      }
+      if (target === 2 && !this.isDiscoveryFound("barrel_sketch")) {
+        return { ok: false, message: "You need a barrel sketch from a Cave chest first." };
       }
     }
 
