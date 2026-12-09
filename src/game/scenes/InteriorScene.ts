@@ -18,6 +18,8 @@ import {
   BED_GX,
   BED_GY,
   getInterior,
+  INTERIORS,
+  type EnterableBuildingId,
   type BackRoomDef,
   type BackRoomOwner,
   type InteriorDef,
@@ -901,7 +903,15 @@ export class InteriorScene extends Phaser.Scene {
           y: this.backDoor.y,
           lift: 34,
           kind: "enter",
-          act: () => this.goToRoom("back"),
+          act: () => {
+            // Never walk in on a sleeping owner
+            const owner = INTERIORS[this.buildingId as EnterableBuildingId]?.back;
+            if (owner && owner.owner !== "player" && this.ownerAsleep(owner.owner)) {
+              this.hud.flash(`${owner.ownerName} is asleep`);
+              return;
+            }
+            this.goToRoom("back");
+          },
         });
       }
 

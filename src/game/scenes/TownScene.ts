@@ -80,6 +80,7 @@ import {
   dayJobToast,
   homeBuildingForRecipe,
   jobIdForRecipe,
+  ownerSleepsAtHome,
 } from "../systems/npcRoutines";
 import { nearestTownWalkableTile } from "../systems/townWalkability";
 import {
@@ -2373,7 +2374,13 @@ export class TownScene extends Phaser.Scene {
           lift: -28,
           kind: "enter",
           act: () => {
-            if (actionReady) this.enterBuilding(enterable.buildingId);
+            if (!actionReady) return;
+            // Barkeeper asleep: the Saloon is closed, nobody goes in
+            if (enterable.buildingId === "saloon" && this.saloonClosed()) {
+              this.hud.flash("The saloon is closed for the night");
+              return;
+            }
+            this.enterBuilding(enterable.buildingId);
           },
         });
       }
@@ -2639,6 +2646,15 @@ export class TownScene extends Phaser.Scene {
     const { w, h } = GameState.footprintFor(placed.buildingId, placed.rotation);
     const door = doorWorldMark(placed.gx, placed.gy, w, h, placed.rotation);
     return { x: door.x, y: door.y };
+  }
+
+  /** Saloon is shut while its barkeeper sleeps in the back room. */
+  private saloonClosed(): boolean {
+    return (
+      GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
+      !GameState.isSpecialistBusyOnJob(BARKEEPER_LURE.id) &&
+      ownerSleepsAtHome("barkeeper", true)
+    );
   }
 
   private enterBuilding(buildingId: BuildingId): void {
