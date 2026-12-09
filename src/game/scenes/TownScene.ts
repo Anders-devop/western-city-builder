@@ -18,6 +18,7 @@ import { runInteraction, type InteractCand } from "../systems/interactPick";
 import {
   makeBuildingTextures,
   makeConstructionTexture,
+  charFrameKey,
   attachWalkAnim,
   makeCaravanPadTexture,
   makeCreekTexture,
@@ -200,8 +201,6 @@ export class TownScene extends Phaser.Scene {
   private arrivalWagon: Phaser.GameObjects.Container | null = null;
   private arrivalCitizen: Phaser.GameObjects.Image | null = null;
   private arrivalHorse: Phaser.GameObjects.Image | null = null;
-  /** Driver on the wagon seat while the caravan rolls in. */
-  private arrivalDriver: Phaser.GameObjects.Image | null = null;
   /**
    * Temporary name floats (Anders clarity) — follow sprites in update.
    * Delete with TempNameLabel.ts when permanent identity ships.
@@ -825,14 +824,42 @@ export class TownScene extends Phaser.Scene {
         .setDisplaySize(40, 52)
         .setDepth(12)
         .setTint(tint);
-      attachWalkAnim(this, worker, tex);
-      this.tweens.add({
-        targets: worker,
-        x: cx + 8,
-        duration: 700,
+      // Face the building and hammer: the hammer swings from the shoulder in
+      // short beats, the body dips on each strike, with a small dust puff.
+      worker.setTexture(charFrameKey(tex, "up", 0));
+      const hammer = this.add
+        .image(cx + 11, cy - 4, "jrpg-hammer")
+        .setOrigin(0.5, 1)
+        .setDepth(13)
+        .setAngle(-70);
+      const swing = this.tweens.add({
+        targets: hammer,
+        angle: 25,
+        duration: 220,
+        ease: "Cubic.easeIn",
         yoyo: true,
+        hold: 60,
         repeat: -1,
-        ease: "Sine.easeInOut",
+        repeatDelay: 420,
+        onYoyo: () => {
+          if (!worker.active) return;
+          worker.setY(cy + 1);
+          const puff = this.add
+            .circle(cx + 14, cy - 14, 2, 0xdcbb7c, 0.8)
+            .setDepth(13);
+          this.tweens.add({
+            targets: puff,
+            y: puff.y - 8,
+            alpha: 0,
+            duration: 380,
+            onComplete: () => puff.destroy(),
+          });
+        },
+        onRepeat: () => worker.active && worker.setY(cy),
+      });
+      worker.once("destroy", () => {
+        swing.stop();
+        hammer.destroy();
       });
       this.builders.push(worker);
       this.attachTempFollowLabel(worker, specialist, -38);
@@ -1302,7 +1329,7 @@ export class TownScene extends Phaser.Scene {
     // Porch / south-edge stand — never footprint center (Anders outdoor mini critique)
     const porch = siteWorkerWorld(site.gx, site.gy, sw, sh);
 
-    const wagon = this.makeWagonContainer(entry.x, entry.y);
+    const wagon = this.makeWagonContainer(entry.x, entry.y, true);
     this.arrivalWagon = wagon;
 
     const horse = this.add
@@ -1333,13 +1360,6 @@ export class TownScene extends Phaser.Scene {
       .setVisible(false);
     this.arrivalCitizen = citizen;
     attachWalkAnim(this, citizen, tex);
-    const driver = this.add
-      .image(entry.x, entry.y, "npc-trader")
-      .setDisplaySize(36, 47)
-      .setDepth(16)
-      .setTint(0x7a6a58)
-      .setVisible(false);
-    this.arrivalDriver = driver;
     this.attachTempFollowLabel(citizen, recipe.specialistName, -38);
 
     wagon.setData("entry", entry);
@@ -1355,10 +1375,16 @@ export class TownScene extends Phaser.Scene {
    * Oregon Trail–ish covered wagon — wood bed, canvas hoop roof, four wheels.
    * Top-down / phone readable (WES-122). No coach banners.
    */
-  private makeWagonContainer(x: number, y: number): Phaser.GameObjects.Container {
+  private makeWagonContainer(
+    x: number,
+    y: number,
+    withDriver = false,
+  ): Phaser.GameObjects.Container {
     const wagon = this.add.container(x, y).setDepth(14);
 
-    wagon.add(this.add.image(0, 0, "jrpg-wagon"));
+    wagon.add(
+      this.add.image(0, 0, withDriver ? "jrpg-wagon-driver" : "jrpg-wagon"),
+    );
     return wagon;
   }
 
@@ -1379,8 +1405,6 @@ export class TownScene extends Phaser.Scene {
     this.arrivalHorse = null;
     this.arrivalCitizen?.destroy();
     this.arrivalCitizen = null;
-    this.arrivalDriver?.destroy();
-    this.arrivalDriver = null;
   }
 
   /** Drive caravan along road-prefer path from persisted wall-clock progress. */
@@ -1403,12 +1427,10 @@ export class TownScene extends Phaser.Scene {
       const pos = pointAlongPolyline(poly, t);
       this.arrivalWagon.setPosition(pos.x, pos.y).setVisible(true);
       this.arrivalHorse?.setVisible(false);
-      // Only the driver is visible; the family rides inside the wagon.
-      this.arrivalDriver?.setPosition(pos.x, pos.y - 14).setVisible(true);
+      // One sprite: wagon with the driver seated in front; family rides inside.
       this.arrivalCitizen?.setVisible(false);
       return;
     }
-    this.arrivalDriver?.setVisible(false);
 
     // Wagon parked on the building lot; citizen stands on porch — never footprint center
     this.arrivalWagon.setPosition(park.x, park.y).setVisible(true);
