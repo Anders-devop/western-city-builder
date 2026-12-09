@@ -1278,6 +1278,17 @@ export class BuildScene extends Phaser.Scene {
           this.add.rectangle(cx + ox, cy + oy, 4, 4, 0xe8a050, 0.95);
         }
       }
+      // Door arrow follows rotation (sites too), so turning is always visible
+      if (isEnterable(p.buildingId)) {
+        const a = this.doorArrowPts(p.gx, p.gy, w, h, p.rotation);
+        const tg = this.add.graphics();
+        tg.fillStyle(0xffe08a, selected ? 1 : 0.8);
+        tg.fillTriangle(
+          a.x + a.pts[0], a.y + a.pts[1],
+          a.x + a.pts[2], a.y + a.pts[3],
+          a.x + a.pts[4], a.y + a.pts[5],
+        );
+      }
       // Door notch follows rotation so ROTATE preview matches town entrance
       if (!site && isEnterable(p.buildingId)) {
         const door = doorWorldMark(p.gx, p.gy, w, h, p.rotation, GRID);
@@ -1948,6 +1959,37 @@ export class BuildScene extends Phaser.Scene {
   }
 
   /** Door notch on the ghost — turns with ROTATE so entrance side is obvious. */
+  /** Bright arrow just outside the door face: the one thing that shows which way a piece faces. */
+  private doorArrowPts(
+    gx: number,
+    gy: number,
+    w: number,
+    h: number,
+    rotation: Rotation,
+  ): { x: number; y: number; pts: [number, number, number, number, number, number] } {
+    const door = doorWorldMark(gx, gy, w, h, rotation, GRID);
+    const cx = (gx + w / 2) * GRID;
+    const cy = (gy + h / 2) * GRID;
+    const dx = door.x - cx;
+    const dy = door.y - cy;
+    let ux = 0;
+    let uy = 0;
+    if (Math.abs(dx) > Math.abs(dy)) ux = dx > 0 ? 1 : -1;
+    else uy = dy > 0 ? 1 : -1;
+    const bx = GRID_OX + door.x + ux * 9;
+    const by = GRID_OY + door.y + uy * 9;
+    // Tip points away from the building; base sits on the wall
+    const tipX = ux * 6;
+    const tipY = uy * 6;
+    const px = -uy * 5;
+    const py = ux * 5;
+    return {
+      x: bx,
+      y: by,
+      pts: [tipX, tipY, -tipX * 0.6 + px, -tipY * 0.6 + py, -tipX * 0.6 - px, -tipY * 0.6 - py],
+    };
+  }
+
   private drawGhostDoor(gx: number, gy: number, w: number, h: number): void {
     const door = doorWorldMark(gx, gy, w, h, this.ghostRotation, GRID);
     this.ghostGfx.fillStyle(0x1a1410, 0.85);
@@ -1956,6 +1998,14 @@ export class BuildScene extends Phaser.Scene {
       GRID_OY + door.y - door.slabH / 2,
       Math.max(4, door.slabW * 0.85),
       Math.max(4, door.slabH * 0.85),
+    );
+    const a = this.doorArrowPts(gx, gy, w, h, this.ghostRotation);
+    this.ghostGfx.fillStyle(0xffe08a, 1);
+    this.ghostGfx.lineStyle(1, 0x1a1410, 0.9);
+    this.ghostGfx.fillTriangle(
+      a.x + a.pts[0], a.y + a.pts[1],
+      a.x + a.pts[2], a.y + a.pts[3],
+      a.x + a.pts[4], a.y + a.pts[5],
     );
   }
 
@@ -1969,6 +2019,14 @@ export class BuildScene extends Phaser.Scene {
     if (this.selected || this.relocating) {
       this.ghostRotation = ((this.ghostRotation + step) % 360) as Rotation;
       this.refreshGhost();
+      // Quick spin so you see the piece turn, then it settles upright
+      this.ghostImg.setAngle(step === 90 ? -90 : 90);
+      this.tweens.add({
+        targets: this.ghostImg,
+        angle: 0,
+        duration: 180,
+        ease: "Sine.easeOut",
+      });
       return;
     }
 
