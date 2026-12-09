@@ -67,6 +67,8 @@ const CHEST_REACH = 40;
 /** How far enemies start chasing (bosses use a wider ring). */
 const AGGRO_NORMAL = 220;
 const AGGRO_BOSS = 300;
+/** From this floor down, fewer but tougher enemies. */
+const DEEP_FLOOR = 8;
 
 export class DungeonScene extends Phaser.Scene {
   private player!: Player;
@@ -202,7 +204,10 @@ export class DungeonScene extends Phaser.Scene {
       chest.setData("opened", false);
     }
 
-    for (const e of map.enemies) {
+    // Floor 8+: fewer enemies, each tougher (playtest: too many on the way down).
+    const deep = this.floor >= DEEP_FLOOR;
+    map.enemies.forEach((e, i) => {
+      if (deep && i % 2 === 1) return;
       const isBandit = (e.x + e.y + this.floor) % 3 === 0;
       const key = isBandit ? "enemy-bandit" : "enemy-coyote";
       const enemy = this.enemies.create(
@@ -212,15 +217,16 @@ export class DungeonScene extends Phaser.Scene {
       ) as Phaser.Physics.Arcade.Sprite;
       enemy.setDisplaySize(26, 26);
       attachStepAnim(this, enemy, key, !isBandit);
-      enemy.setData("hp", isBandit ? 20 + this.floor * 3 : 12 + this.floor * 2);
-      enemy.setData(
-        "dmg",
-        isBandit ? 8 + Math.floor(this.floor / 2) : 5 + Math.floor(this.floor / 3),
-      );
+      const baseHp = isBandit ? 20 + this.floor * 3 : 12 + this.floor * 2;
+      enemy.setData("hp", deep ? Math.round(baseHp * 1.6) : baseHp);
+      const baseDmg = isBandit
+        ? 8 + Math.floor(this.floor / 2)
+        : 5 + Math.floor(this.floor / 3);
+      enemy.setData("dmg", deep ? baseDmg + 2 : baseDmg);
       enemy.setData("kind", isBandit ? "bandit" : "coyote");
       enemy.setData("isBoss", false);
       enemy.setCollideWorldBounds(true);
-    }
+    });
 
     if (this.milestone && map.boss) {
       this.spawnBoss(map.boss.x, map.boss.y, this.milestone);
@@ -1155,7 +1161,11 @@ export class DungeonScene extends Phaser.Scene {
       );
       const isBoss = Boolean(e.getData("isBoss"));
       const aggro = isBoss ? AGGRO_BOSS : AGGRO_NORMAL;
-      if (dist >= aggro) {
+      // Walls block sight: no chase through rock, even inside aggro range.
+      const sees =
+        dist < aggro &&
+        hasLineOfSight(this.mapTiles, TILE, e.x, e.y, this.player.x, this.player.y);
+      if (!sees) {
         e.setVelocity(0, 0);
         e.setData("stuckMs", 0);
         e.setData("stuckSampleMs", 0);
@@ -1413,14 +1423,19 @@ export class DungeonScene extends Phaser.Scene {
       return;
     }
 
+    // Ore is the bottleneck: bandits give 2, coyotes sometimes give 1.
     const loot =
       kind === "bandit"
-        ? ({ ore: 1, scrap: 1, relics: Math.random() < 0.15 ? 1 : 0 } as Partial<
-            Record<MaterialId, number>
-          >)
-        : ({ hide: 1, herbs: Math.random() < 0.4 ? 1 : 0 } as Partial<
-            Record<MaterialId, number>
-          >);
+        ? ({
+            ore: 2,
+            scrap: 1,
+            relics: Math.random() < 0.15 ? 1 : 0,
+          } as Partial<Record<MaterialId, number>>)
+        : ({
+            hide: 1,
+            herbs: Math.random() < 0.4 ? 1 : 0,
+            ore: Math.random() < 0.4 ? 1 : 0,
+          } as Partial<Record<MaterialId, number>>);
     const gained = GameState.gainDungeonLoot(loot);
     if (Object.keys(gained).length > 0) GameAudio.lootSfx();
     const parts = (Object.keys(gained) as MaterialId[])
@@ -1435,8 +1450,8 @@ export class DungeonScene extends Phaser.Scene {
     chest.setTint(0x555555);
     GameAudio.play("chestOpen");
     const loot: Partial<Record<MaterialId, number>> = {
-      wood: 1 + Math.floor(Math.random() * 2),
-      ore: 1 + Math.floor(Math.random() * 2),
+      wood: 1,
+      ore: 2 + Math.floor(Math.random() * 2),
       scrap: Math.random() < 0.5 ? 2 : 1,
     };
     if (Math.random() < 0.25 + this.floor * 0.05) loot.relics = 1;
