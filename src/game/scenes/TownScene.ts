@@ -14,6 +14,7 @@
  * D6 Wanted scrap board (near Cave) pins soft canyon jobs.
  */
 
+import { runInteraction, type InteractCand } from "../systems/interactPick";
 import {
   makeBuildingTextures,
   attachWalkAnim,
@@ -2314,13 +2315,6 @@ export class TownScene extends Phaser.Scene {
     // Gather everything in reach. List order is the old fixed priority and is
     // the fallback; when several are in reach the one the player FACES wins,
     // and tapping a specific target beats both.
-    type Cand = {
-      x: number;
-      y: number;
-      lift: number;
-      kind?: "talk" | "read" | "enter";
-      act: () => void;
-    };
     const isRegular = (id: string) =>
       id === RUST_LURE.id || id === CAL_LURE.id;
     const nearWorker = this.residents.find(
@@ -2336,7 +2330,7 @@ export class TownScene extends Phaser.Scene {
     );
     const nearBoard = this.nearWantedBoard();
 
-    const cands: Cand[] = [];
+    const cands: InteractCand[] = [];
     const addTalk = (
       sprite: { x: number; y: number },
       lift: number,
@@ -2431,33 +2425,7 @@ export class TownScene extends Phaser.Scene {
       }
     }
 
-    if (cands.length === 0) {
-      this.prompt.hide();
-      this.controls.consumeAction();
-      return;
-    }
-
-    const shown = pickByFacing(cands, this.player);
-    this.prompt.showAt(shown.x, shown.y, shown.lift, shown.kind ?? "interact");
-    this.prompt.setAlternates(cands.map((c) => ({ x: c.x, y: c.y + c.lift })));
-    if (this.controls.consumeAction()) {
-      const tap = this.controls.takeTapWorld();
-      let acting = shown;
-      if (tap) {
-        let bestD = 56;
-        for (const c of cands) {
-          const d = Math.min(
-            Math.hypot(tap.x - c.x, tap.y - c.y),
-            Math.hypot(tap.x - c.x, tap.y - (c.y + c.lift)),
-          );
-          if (d < bestD) {
-            bestD = d;
-            acting = c;
-          }
-        }
-      }
-      acting.act();
-    }
+    runInteraction(this.controls, this.prompt, this.player, cands);
   }
 
   private openWantedBoard(): void {
@@ -2738,30 +2706,4 @@ export class TownScene extends Phaser.Scene {
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
   }
-}
-
-/**
- * Of several things in reach, prefer the one the player faces (best alignment
- * with the facing vector, must be clearly ahead); otherwise keep list order.
- */
-function pickByFacing<T extends { x: number; y: number }>(
-  cands: T[],
-  player: { x: number; y: number; facing: Phaser.Math.Vector2 },
-): T {
-  const first = cands[0]!;
-  if (cands.length === 1) return first;
-  let best = first;
-  let bestDot = 0.35;
-  for (const c of cands) {
-    const dx = c.x - player.x;
-    const dy = c.y - player.y;
-    const len = Math.hypot(dx, dy);
-    if (len < 1) continue;
-    const dot = (dx * player.facing.x + dy * player.facing.y) / len;
-    if (dot > bestDot) {
-      bestDot = dot;
-      best = c;
-    }
-  }
-  return best;
 }

@@ -10,6 +10,7 @@
  * boots you to Town — it reloads the next floor inside this dungeon scene.
  */
 
+import { runInteraction, type InteractCand } from "../systems/interactPick";
 import { attachStepAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
@@ -652,36 +653,51 @@ export class DungeonScene extends Phaser.Scene {
     const scrapInRange = this.blueprintScrapInReach(CHEST_REACH);
     const lanternTarget = !foeInRange ? this.nearestWallLanternTarget() : null;
 
-    if (canShowPrompt) {
-      if (foeInRange) {
-        this.prompt.showAt(foeInRange.x, foeInRange.y, -32, "attack");
-      } else if (scrapInRange) {
-        this.prompt.showAt(scrapInRange.x, scrapInRange.y, -30);
-      } else if (lanternTarget) {
-        this.prompt.showAt(lanternTarget.wx, lanternTarget.wy, -30);
-      } else if (chestInRange) {
-        this.prompt.showAt(chestInRange.x, chestInRange.y, -30);
-      } else {
-        this.prompt.hide();
-      }
+    // A foe in melee beats everything; otherwise scrap / lantern / chest are
+    // listed in the old priority order and the one you face wins.
+    const swing = () => {
+      if (this.attackCooldown <= 0) this.swingAttack();
+    };
+    const cands: InteractCand[] = [];
+    if (foeInRange) {
+      cands.push({
+        x: foeInRange.x,
+        y: foeInRange.y,
+        lift: -32,
+        kind: "attack",
+        act: swing,
+      });
     } else {
+      if (scrapInRange)
+        cands.push({
+          x: scrapInRange.x,
+          y: scrapInRange.y,
+          lift: -30,
+          act: () => this.collectBlueprintScrap(),
+        });
+      if (lanternTarget)
+        cands.push({
+          x: lanternTarget.wx,
+          y: lanternTarget.wy,
+          lift: -30,
+          act: () => this.handleWallLanternA(lanternTarget),
+        });
+      if (chestInRange)
+        cands.push({
+          x: chestInRange.x,
+          y: chestInRange.y,
+          lift: -30,
+          act: () => this.openChest(chestInRange),
+        });
+    }
+
+    if (cands.length === 0) {
       this.prompt.hide();
+      if (pressedA) swing();
+      return;
     }
-
-    if (!pressedA) return;
-
-    // A-button priority: melee → scrap → wall lantern → chests → swing air
-    if (foeInRange && this.attackCooldown <= 0) {
-      this.swingAttack();
-    } else if (scrapInRange && !foeInRange) {
-      this.collectBlueprintScrap();
-    } else if (lanternTarget) {
-      this.handleWallLanternA(lanternTarget);
-    } else if (chestInRange && !foeInRange) {
-      this.openChest(chestInRange);
-    } else if (this.attackCooldown <= 0) {
-      this.swingAttack();
-    }
+    runInteraction(this.controls, this.prompt, this.player, cands, pressedA);
+    if (!canShowPrompt) this.prompt.hide();
   }
 
   private nearestEnemyInReach(
