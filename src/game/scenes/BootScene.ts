@@ -639,6 +639,21 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
+    // Tailor outfit — folded coat with a hide patch
+    if (!this.textures.exists("icon-craft-outfit")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x6a4a2e, 1);
+      g.fillRoundedRect(10, 8, 20, 26, 3);
+      g.fillStyle(0x8a6a48, 1);
+      g.fillRoundedRect(12, 10, 16, 22, 2);
+      g.fillStyle(0x3a2a1a, 1);
+      g.fillRect(18, 10, 4, 22);
+      g.fillStyle(0xd4a05a, 1);
+      g.fillRect(14, 20, 5, 4);
+      g.generateTexture("icon-craft-outfit", 40, 40);
+      g.destroy();
+    }
+
     // Revolver — barrel + grip + cylinder
     if (!this.textures.exists("icon-craft-revolver")) {
       const g = this.make.graphics({ x: 0, y: 0 });
