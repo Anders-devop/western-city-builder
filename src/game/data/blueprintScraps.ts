@@ -131,15 +131,13 @@ export const BLUEPRINT_SCRAP_IDS = Object.keys(
   BLUEPRINT_SCRAPS,
 ) as BlueprintScrapId[];
 
-export const BLUEPRINT_SCRAP_LIST: BlueprintScrapDef[] = MILESTONE_FLOORS.map(
+// Floors without a plan scrap (e.g. 10, the second mine floor) are skipped.
+export const BLUEPRINT_SCRAP_LIST: BlueprintScrapDef[] = MILESTONE_FLOORS.flatMap(
   (floor) => {
     const scrap = BLUEPRINT_SCRAP_IDS.map((id) => BLUEPRINT_SCRAPS[id]).find(
       (s) => s.floor === floor,
     );
-    if (!scrap) {
-      throw new Error(`Missing the blueprint scrap from Cave Floor ${floor}`);
-    }
-    return scrap;
+    return scrap ? [scrap] : [];
   },
 );
 
