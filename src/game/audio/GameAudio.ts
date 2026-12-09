@@ -79,13 +79,81 @@ class GameAudioController {
 
   /** Call from first user gesture (Boot tap) so mobile browsers allow sound. */
   unlock(): void {
+    // iOS: use the "playback" session so the ring/silent switch doesn't mute
+    // Web Audio (it otherwise does), and keep a silent <audio> element alive.
+    try {
+      const nav = navigator as unknown as { audioSession?: { type: string } };
+      if (nav.audioSession) nav.audioSession.type = "playback";
+    } catch {
+      /* unsupported */
+    }
+    this.startSilentElement();
     const ctx = this.ensureContext();
     if (!ctx) return;
-    if (ctx.state === "suspended") {
+    this.unlocked = true;
+    const state = ctx.state as string;
+    if (state === "suspended" || state === "interrupted") {
       void ctx.resume();
     }
-    this.unlocked = true;
+    // Playing one silent sample inside the gesture fully unlocks old WebKit.
+    const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.connect(ctx.destination);
+    src.start(0);
     this.applyMuteGain();
+    this.syncMusic();
+  }
+
+  /** Any tap keeps retrying the unlock until the context is really running. */
+  constructor() {
+    if (typeof window === "undefined") return;
+    const retry = () => {
+      this.unlock();
+      if (this.ctx?.state === "running") {
+        for (const ev of ["pointerdown", "touchend", "click", "keydown"]) {
+          window.removeEventListener(ev, retry, true);
+        }
+      }
+    };
+    for (const ev of ["pointerdown", "touchend", "click", "keydown"]) {
+      window.addEventListener(ev, retry, true);
+    }
+  }
+
+  private silentEl: HTMLAudioElement | null = null;
+  private startSilentElement(): void {
+    if (this.silentEl) return;
+    try {
+      // 0.1s of silence as a WAV data URI, looped.
+      const n = 800;
+      const buf = new ArrayBuffer(44 + n * 2);
+      const v = new DataView(buf);
+      const w = (o: number, t: string) => {
+        for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i));
+      };
+      w(0, "RIFF");
+      v.setUint32(4, 36 + n * 2, true);
+      w(8, "WAVEfmt ");
+      v.setUint32(16, 16, true);
+      v.setUint16(20, 1, true);
+      v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true);
+      v.setUint32(28, 16000, true);
+      v.setUint16(32, 2, true);
+      v.setUint16(34, 16, true);
+      w(36, "data");
+      v.setUint32(40, n * 2, true);
+      const el = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+      el.loop = true;
+      el.volume = 0.01;
+      this.silentEl = el;
+      void el.play().catch(() => {
+        this.silentEl = null;
+      });
+    } catch {
+      /* ignore */
+    }
   }
 
   isMuted(): boolean {
