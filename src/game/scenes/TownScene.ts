@@ -185,6 +185,10 @@ export class TownScene extends Phaser.Scene {
   /** D9 fishing */
   private fishing = new FishingSession();
   private creekPos = { x: 0, y: 0 };
+  private creekImage?: Phaser.GameObjects.Image;
+  /** True while the creek shows its dry bed (until the water tower stands). */
+  private creekDrained = true;
+  private nextDroughtCheck = 0;
   private bobber?: Phaser.GameObjects.Arc;
   private fishBang?: Phaser.GameObjects.Text;
   private mae!: TownNpc;
@@ -1736,6 +1740,7 @@ export class TownScene extends Phaser.Scene {
         GameState.data.maxHp,
         gained,
         heal.clearedStatus,
+        heal.dry === true,
       ),
       2800,
     );
@@ -2318,8 +2323,13 @@ export class TownScene extends Phaser.Scene {
     const rows = FISHING_CREEK.gyMax - FISHING_CREEK.gyMin + 1;
     const y = (FISHING_CREEK.gyMin + rows / 2) * TILE;
     this.creekPos = { x, y };
-    this.add
-      .image(x, y, makeCreekTexture(this, TILE - 6, rows * TILE - 6))
+    this.creekDrained = !GameState.droughtFixed();
+    this.creekImage = this.add
+      .image(
+        x,
+        y,
+        makeCreekTexture(this, TILE - 6, rows * TILE - 6, this.creekDrained),
+      )
       .setDepth(5);
     this.bobber = this.add.circle(x - 22, y, 5, 0xd9503a, 1).setDepth(7).setVisible(false);
     this.fishBang = this.add
@@ -2393,7 +2403,23 @@ export class TownScene extends Phaser.Scene {
     return true;
   }
 
+  /** Swap the creek between dry bed and water when the drought state changes. */
+  private syncCreekWater(): void {
+    const drained = !GameState.droughtFixed();
+    if (!this.creekImage || drained === this.creekDrained) return;
+    this.creekDrained = drained;
+    const rows = FISHING_CREEK.gyMax - FISHING_CREEK.gyMin + 1;
+    this.creekImage.setTexture(
+      makeCreekTexture(this, TILE - 6, rows * TILE - 6, drained),
+    );
+    if (!drained) this.hud.flash("Water is back in the creek.");
+  }
+
   private startFishing(): void {
+    if (this.creekDrained) {
+      this.hud.flash("The creek is dry. Fix the drought first.");
+      return;
+    }
     this.fishing.cast();
     GameAudio.play("fishCast");
     this.bobber?.setPosition(this.creekPos.x - 22, this.creekPos.y).setVisible(true);
@@ -2427,6 +2453,10 @@ export class TownScene extends Phaser.Scene {
     // Temp name floats track Mae / residents / site workers / you
     syncTempNameFollowers(this.tempNameFollowers);
     this.refreshPeriodChrome();
+    if (this.time.now > this.nextDroughtCheck) {
+      this.nextDroughtCheck = this.time.now + 1000;
+      this.syncCreekWater();
+    }
     // Apply deferred Day↔Night camp swap after Boards close
     if (this.pendingNightCampResync && !menuOpen) {
       this.resyncNightCampVisuals();

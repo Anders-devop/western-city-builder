@@ -1193,12 +1193,32 @@ export function makeCaravanPadTexture(scene: Phaser.Scene, wPx: number, hPx: num
 }
 
 /** Creek strip along the east fence: water with ripples and sandy banks. */
-export function makeCreekTexture(scene: Phaser.Scene, wPx: number, hPx: number): string {
+export function makeCreekTexture(
+  scene: Phaser.Scene,
+  wPx: number,
+  hPx: number,
+  drained = false,
+): string {
   const gw = Math.ceil(wPx / U);
   const gh = Math.ceil(hPx / U);
-  return bake(scene, `jrpg-creek-${gw}x${gh}`, gw * U, gh * U, (g) => {
+  const name = `jrpg-creek-${drained ? "dry-" : ""}${gw}x${gh}`;
+  return bake(scene, name, gw * U, gh * U, (g) => {
     const rand = rng(77);
     r(g, 0, 0, gw, gh, PAL.outline);
+    if (drained) {
+      // Drought: cracked dry bed instead of water
+      r(g, 1, 1, gw - 2, gh - 2, 0x8a7050);
+      r(g, 1, 1, 2, gh - 2, 0x6e5a40);
+      for (let k = 0; k < 14; k++) {
+        const x = 3 + Math.floor(rand() * (gw - 9));
+        const y = 2 + Math.floor(rand() * (gh - 4));
+        r(g, x, y, 4, 1, 0x5a4632);
+        r(g, x + 1, y + 1, 1, 2, 0x5a4632);
+      }
+      r(g, 1, 6, 2, 2, PAL.stone);
+      r(g, 1, gh - 9, 3, 2, PAL.stoneLo);
+      return;
+    }
     r(g, 1, 1, gw - 2, gh - 2, PAL.water);
     r(g, 1, 1, 2, gh - 2, 0x2d6288); // shaded west bank edge
     for (let k = 0; k < 14; k++) {
