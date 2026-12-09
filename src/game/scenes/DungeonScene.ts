@@ -91,6 +91,7 @@ export class DungeonScene extends Phaser.Scene {
   private bossAlive = false;
   private leaving = false;
   private choosing = false;
+  private lowHpVeil?: Phaser.GameObjects.Rectangle;
   /** Suppress floating-A overwrite while a toast is held after clear/leave. */
   private hintHoldUntil = 0;
   private hintArrow?: Phaser.GameObjects.Triangle;
@@ -149,6 +150,8 @@ export class DungeonScene extends Phaser.Scene {
     this.leaving = false;
     this.choosing = false;
     this.minimapFull = false;
+    this.showFloorBanner();
+    this.lowHpVeil = this.makeLowHpVeil();
     this.scoutPingUntil = 0;
     this.scoutNextPulseAt = 0;
     this.scoutPulsesLeft = 0;
@@ -587,7 +590,67 @@ export class DungeonScene extends Phaser.Scene {
     // No floating boss nameplate — HUD / toast names them
   }
 
+  /** Floor number in the middle of the screen at the start of a level. */
+  private showFloorBanner(): void {
+    const cx = this.scale.width / 2;
+    const cy = this.scale.height / 2 - 60;
+    const label = this.add
+      .text(cx, cy, `Floor ${this.floor}`, {
+        fontFamily: "monospace",
+        fontSize: "26px",
+        color: "#ffe9a8",
+        fontStyle: "bold",
+        stroke: "#2a1a0a",
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH + 5);
+    this.tweens.add({
+      targets: label,
+      alpha: 0,
+      delay: 1400,
+      duration: 700,
+      onComplete: () => label.destroy(),
+    });
+  }
+
+  /** Red pulsing frame at the screen edges while HP is low. Hidden otherwise. */
+  private makeLowHpVeil(): Phaser.GameObjects.Rectangle {
+    const veil = this.add
+      .rectangle(
+        this.scale.width / 2,
+        this.scale.height / 2,
+        this.scale.width,
+        this.scale.height,
+      )
+      .setStrokeStyle(34, 0xb0202a, 0.85)
+      .setFillStyle(0x000000, 0)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH - 1)
+      .setVisible(false);
+    this.tweens.add({
+      targets: veil,
+      alpha: 0.25,
+      duration: 650,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    return veil;
+  }
+
+  /** Low HP = under 30% of max. */
+  private updateLowHpVeil(): void {
+    if (!this.lowHpVeil) return;
+    const low =
+      GameState.data.hp > 0 &&
+      GameState.data.hp < GameState.data.maxHp * 0.3;
+    this.lowHpVeil.setVisible(low);
+  }
+
   update(_t: number, dt: number): void {
+    this.updateLowHpVeil();
     if (!this.player?.active || this.leaving) return;
 
     // While a modal is up: A confirms OUT leave; otherwise ignore A (no combat)
@@ -1764,6 +1827,23 @@ export class DungeonScene extends Phaser.Scene {
     root.add(contHint);
 
     leaveBtn.on("pointerdown", () => this.leaveDungeonToTown());
+
+    // Back: close the window and keep exploring this floor (exit stays open)
+    const backBtn = this.add
+      .text(cx + w / 2 - 14, cy - h / 2 + 14, "Back", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "13px",
+        color: "#ffe6b0",
+      })
+      .setOrigin(1, 0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    root.add(backBtn);
+    backBtn.on("pointerdown", () => {
+      this.choiceRoot?.destroy(true);
+      this.choiceRoot = undefined;
+      this.choosing = false;
+    });
 
     contBtn.on("pointerdown", () => {
       // Stay in the active dungeon run — next floor, same HP, no Town hop
