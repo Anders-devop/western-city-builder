@@ -1576,8 +1576,8 @@ class GameStateStore {
     const roadsLine = this.maeRoadsLine();
     const body = formatMaeTownReport(snap, { stainTeaseLine });
     const extras: string[] = [];
-    if (roadsLine) extras.push(`Mae: ${roadsLine}`);
-    if (craftWantLine) extras.push(`Mae: ${craftWantLine}`);
+    if (roadsLine) extras.push(`${roadsLine}`);
+    if (craftWantLine) extras.push(`${craftWantLine}`);
     if (extras.length === 0) return body;
     return `${body}\n\n${extras.join("\n\n")}`;
   }

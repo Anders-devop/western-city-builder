@@ -168,7 +168,7 @@ export class BarkeeperBoard {
     }).join("\n");
 
     this.body.setText(
-      `Barkeeper: What'll it be?\nFood and drinks cost materials, not coins. A free Sip at the bar is always on the house.\n\n${lines}`,
+      `What'll it be?\nFood and drinks cost materials, not coins. A free Sip at the bar is always on the house.\n\n${lines}`,
     );
 
     const opts: MenuOption[] = [];
@@ -197,7 +197,7 @@ export class BarkeeperBoard {
 
     if (status === "satisfied") {
       this.body.setText(
-        "Barkeeper: The porch is done. The lantern makes evenings nicer. Thank you.",
+        "The porch is done. The lantern makes evenings nicer. Thank you.",
       );
       this.setOptions([
         {
@@ -215,7 +215,7 @@ export class BarkeeperBoard {
 
     if (status === "building") {
       this.body.setText(
-        "Barkeeper: Hold on, I'm hanging the porch lantern now.",
+        "Hold on, I'm hanging the porch lantern now.",
       );
       this.setOptions([
         {
@@ -229,7 +229,7 @@ export class BarkeeperBoard {
 
     if (status === "idle") {
       this.body.setText(
-        "Barkeeper: I'd like a well near the Saloon. Build one nearby and I'll hang a lantern on the porch.",
+        "I'd like a well near the Saloon. Build one nearby and I'll hang a lantern on the porch.",
       );
       this.setOptions([
         {
@@ -238,7 +238,7 @@ export class BarkeeperBoard {
           run: () => {
             GameState.acceptBarkeeperWant();
             this.body.setText(
-              "Barkeeper: Thanks. Build the well within two tiles of the Saloon.",
+              "Thanks. Build the well within two tiles of the Saloon.",
             );
             this.setOptions([
               {
@@ -269,8 +269,8 @@ export class BarkeeperBoard {
       const nudge = GameState.craftWantNailNudge();
       this.body.setText(
         nudge
-          ? `Barkeeper: You still need:\n\n${shortage}\n\n${nudge}`
-          : `Barkeeper: You still need:\n\n${shortage}`,
+          ? `You still need:\n\n${shortage}\n\n${nudge}`
+          : `You still need:\n\n${shortage}`,
       );
       this.setOptions([
         {
@@ -289,8 +289,8 @@ export class BarkeeperBoard {
     const canNail = GameState.canUseNailKitOnBarkeeperWant();
     this.body.setText(
       canNail
-        ? "Barkeeper: The well is in the right place. Your nail kit will let me hang the porch lantern right away, or I can do it myself if you give me materials."
-        : "Barkeeper: The well is in the right place. I can hang the porch lantern if you leave me the materials.",
+        ? "The well is in the right place. Your nail kit will let me hang the porch lantern right away, or I can do it myself if you give me materials."
+        : "The well is in the right place. I can hang the porch lantern if you leave me the materials.",
     );
     const opts: MenuOption[] = [];
     if (canNail) {
@@ -300,7 +300,7 @@ export class BarkeeperBoard {
         run: () => {
           const msg = GameState.completeBarkeeperWantWithNailKit();
           this.lastResult = "rewarded";
-          this.body.setText(`Barkeeper: ${msg}.`);
+          this.body.setText(`${msg}.`);
           this.setOptions([
             {
               label: "› Walk away",
@@ -317,7 +317,7 @@ export class BarkeeperBoard {
       run: () => {
         const msg = GameState.completeBarkeeperWantPathA();
         this.lastResult = "rewarded";
-        this.body.setText(`Barkeeper: ${msg}.`);
+        this.body.setText(`${msg}.`);
         this.setOptions([
           {
             label: "› Walk away",
@@ -332,7 +332,7 @@ export class BarkeeperBoard {
         label: "› Leave the materials",
         run: () => {
           const msg = GameState.startBarkeeperWantPathB();
-          this.body.setText(`Barkeeper: ${msg}`);
+          this.body.setText(`${msg}`);
           this.setOptions([
             {
               label: "› Walk away",
@@ -347,7 +347,7 @@ export class BarkeeperBoard {
         label: "› Leave the materials",
         run: () => {
           this.body.setText(
-            `Barkeeper: The well is fine, but I still need scrap for the lantern.\n\n${formatMissingMaterials(GameState.data.inventory, PORCH_LANTERN_TAX)}`,
+            `The well is fine, but I still need scrap for the lantern.\n\n${formatMissingMaterials(GameState.data.inventory, PORCH_LANTERN_TAX)}`,
           );
           const shortOpts: MenuOption[] = [];
           if (GameState.canUseNailKitOnBarkeeperWant()) {
@@ -357,7 +357,7 @@ export class BarkeeperBoard {
               run: () => {
                 const msg = GameState.completeBarkeeperWantWithNailKit();
                 this.lastResult = "rewarded";
-                this.body.setText(`Barkeeper: ${msg}.`);
+                this.body.setText(`${msg}.`);
                 this.setOptions([
                   {
                     label: "› Walk away",
@@ -375,7 +375,7 @@ export class BarkeeperBoard {
               run: () => {
                 const msg = GameState.completeBarkeeperWantPathA();
                 this.lastResult = "rewarded";
-                this.body.setText(`Barkeeper: ${msg}.`);
+                this.body.setText(`${msg}.`);
                 this.setOptions([
                   {
                     label: "› Walk away",

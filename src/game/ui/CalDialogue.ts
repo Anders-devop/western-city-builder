@@ -30,7 +30,7 @@ interface MenuOption {
   emphasize?: boolean;
 }
 
-const MAX_CHOICES = 5;
+const MAX_CHOICES = 6;
 
 export class CalDialogue {
   private panel: JrpgPanel;
@@ -74,8 +74,8 @@ export class CalDialogue {
     const period = getTownPeriod();
     const body =
       period === "day"
-        ? "Cal: Nice day for the porch. Got a minute?"
-        : "Cal: Pull up a seat. Cave gossip is cheaper than a drink.";
+        ? "Nice day for the porch. Got a minute?"
+        : "Pull up a seat. Cave gossip is cheaper than a drink.";
 
     this.body.setText(body);
     const canAsk = GameState.canAskCalWant();
@@ -103,13 +103,10 @@ export class CalDialogue {
         run: () => this.showWork(),
       },
     );
-    // Keep ≤5 choices: drop Who when Ask + Trade both claim slots.
-    if (!canAsk || !canTrade) {
-      opts.push({
-        label: "› Who are you?",
-        run: () => this.showWho(),
-      });
-    }
+    opts.push({
+      label: "› Who are you?",
+      run: () => this.showWho(),
+    });
     opts.push({
       label: "› Goodbye",
       run: () => this.finish(this.lastResult),
@@ -120,10 +117,10 @@ export class CalDialogue {
   /** Thin porch stock — 2 buys + 1 sell; once-per-period soft cap. */
   private showTradeHome(): void {
     if (!GameState.canSoftTradeWith("cal")) {
-      this.body.setText("Cal: I need my own cabin before I can trade with you.");
+      this.body.setText("I need my own cabin before I can trade with you.");
       this.setOptions([
         {
-          label: "› Ask something else",
+          label: "› Back",
           run: () => this.showGreeting(),
         },
         {
@@ -136,11 +133,11 @@ export class CalDialogue {
 
     if (!GameState.canSoftTradeThisPeriod("cal")) {
       this.body.setText(
-        "Cal: We've already traded this time of day. Try me later.",
+        "We've already traded this time of day. Try me later.",
       );
       this.setOptions([
         {
-          label: "› Ask something else",
+          label: "› Back",
           run: () => this.showGreeting(),
         },
         {
@@ -164,7 +161,7 @@ export class CalDialogue {
       .join("\n");
 
     this.body.setText(
-      `Cal: I'll trade herbs, scrap metal and hide. Small deals, fair prices.\n\n${lines}`,
+      `I'll trade herbs, scrap metal and hide. Small deals, fair prices.\n\n${lines}`,
     );
 
     const opts: MenuOption[] = deals.map((deal) => ({
@@ -172,7 +169,7 @@ export class CalDialogue {
       run: () => this.showTradeDeal(deal),
     }));
     opts.push({
-      label: "› Ask something else",
+      label: "› Back",
       run: () => this.showGreeting(),
       muted: true,
     });
@@ -214,7 +211,7 @@ export class CalDialogue {
           );
           this.setOptions([
             {
-              label: "› Ask something else",
+              label: "› Back",
               run: () => this.showGreeting(),
             },
             {
@@ -260,7 +257,7 @@ export class CalDialogue {
   private showTableWant(def: WantDef): void {
     const st = GameState.tableWantState(def.id);
     const back: MenuOption = {
-      label: "› Ask something else",
+      label: "› Back",
       run: () => this.showGreeting(),
     };
     const bye: MenuOption = {
@@ -321,20 +318,20 @@ export class CalDialogue {
     const want = GameState.calWant();
     if (want.status === "satisfied" && want.rewarded) {
       this.body.setText(
-        "Cal: The well's close enough. Thank you.",
+        "The well's close enough. Thank you.",
       );
       const more = GameState.nextTableWant(tableWantsFor("cal"));
       this.setOptions([
         ...(more
           ? [
               {
-                label: more.menuLabel ?? "› Anything else?",
+                label: more.menuLabel ?? "› Another favor?",
                 run: () => this.showTableWant(more),
               },
             ]
           : []),
         {
-          label: "› Ask something else",
+          label: "› Back",
           run: () => this.showGreeting(),
         },
         {
@@ -346,7 +343,7 @@ export class CalDialogue {
     }
     if (want.status === "idle") {
       this.body.setText(
-        "Cal: Porch life is thirsty work. Build a well near my cabin and this place will feel like home.",
+        "Porch life is thirsty work. Build a well near my cabin and this place will feel like home.",
       );
       this.setOptions([
         {
@@ -355,11 +352,11 @@ export class CalDialogue {
             const result = GameState.acceptCalWant();
             if (result === "busy") {
               this.body.setText(
-                "Cal: The town is busy with another request. Try again once that one is done.",
+                "The town is busy with another request. Try again once that one is done.",
               );
               this.setOptions([
                 {
-                  label: "› Ask something else",
+                  label: "› Back",
                   run: () => this.showGreeting(),
                 },
                 {
@@ -374,7 +371,7 @@ export class CalDialogue {
               return;
             }
             this.body.setText(
-              "Cal: Good. Build the well near my porch. The area will glow in the Build menu when it's close enough.",
+              "Good. Build the well near my porch. The area will glow in the Build menu when it's close enough.",
             );
             this.setOptions([
               {
@@ -394,14 +391,14 @@ export class CalDialogue {
     // active
     if (GameState.isCalWantLayoutMet()) {
       this.body.setText(
-        "Cal: The well's right where I wanted it. Thank you.",
+        "The well's right where I wanted it. Thank you.",
       );
       this.setOptions([
         {
           label: "› That's done",
           run: () => {
             const toast = GameState.completeCalWant();
-            this.body.setText(`Cal: ${toast}`);
+            this.body.setText(`${toast}`);
             this.setOptions([
               {
                 label: "› Goodbye",
@@ -422,12 +419,12 @@ export class CalDialogue {
     const nudge = GameState.craftWantNailNudge();
     this.body.setText(
       nudge
-        ? `Cal: I still need a well near my cabin.\n\n${shortage}\n\n${nudge}`
-        : `Cal: I still need a well near my cabin.\n\n${shortage}`,
+        ? `I still need a well near my cabin.\n\n${shortage}\n\n${nudge}`
+        : `I still need a well near my cabin.\n\n${shortage}`,
     );
     this.setOptions([
       {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -440,19 +437,11 @@ export class CalDialogue {
   private showCanyon(): void {
     const tip = GameState.depthGoalText();
     this.body.setText(
-      `Cal: Different story than Rust's, same dark Cave.\n\n${tip}`,
+      `Different story than Rust's, same dark Cave.\n\n${tip}`,
     );
     this.setOptions([
       {
-        label: "› Any work around town?",
-        run: () => this.showWork(),
-      },
-      {
-        label: "› Who are you?",
-        run: () => this.showWho(),
-      },
-      {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -464,19 +453,11 @@ export class CalDialogue {
 
   private showWork(): void {
     this.body.setText(
-      "Cal: There's a job board by the Cave gate. Take a job, bring back materials, get paid. I drink, you run the Cave.",
+      "There's a job board by the Cave gate. Take a job, bring back materials, get paid. I drink, you run the Cave.",
     );
     this.setOptions([
       {
-        label: "› Heard anything about the Cave?",
-        run: () => this.showCanyon(),
-      },
-      {
-        label: "› Who are you?",
-        run: () => this.showWho(),
-      },
-      {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -488,19 +469,11 @@ export class CalDialogue {
 
   private showWho(): void {
     this.body.setText(
-      "Cal: Just another regular customer. Mae builds, Rust drinks, I listen.\n\nI've got my own cabin now. The Saloon's for stories, the cabin's for sleep.",
+      "Just another regular customer. Mae builds, Rust drinks, I listen.\n\nI've got my own cabin now. The Saloon's for stories, the cabin's for sleep.",
     );
     this.setOptions([
       {
-        label: "› Heard anything about the Cave?",
-        run: () => this.showCanyon(),
-      },
-      {
-        label: "› Any work around town?",
-        run: () => this.showWork(),
-      },
-      {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {

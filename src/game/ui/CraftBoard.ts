@@ -246,7 +246,7 @@ export class CraftBoard {
       ]);
       return;
     }
-    this.body.setText("Smith: I turn Cave materials into tools.\nTap an item to craft it.");
+    this.body.setText("I turn Cave materials into tools.\nTap an item to craft it.");
     this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
     this.setOptions([
       {

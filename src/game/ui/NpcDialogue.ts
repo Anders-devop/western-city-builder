@@ -47,14 +47,14 @@ export interface MaeTalkContext {
 }
 
 /** Greeting needs lure + yard + goodbye — keep at least 5 slots. */
-const MAX_CHOICES = 5;
+const MAX_CHOICES = 6;
 
 function isExitChoice(label: string): boolean {
   return label.includes("Goodbye") || label.includes("Never mind");
 }
 
 function isAskElseChoice(label: string): boolean {
-  return label.includes("Ask something else");
+  return label === "› Back";
 }
 
 /**
@@ -169,13 +169,13 @@ export class NpcDialogue {
     let body: string;
     if (state === "A") {
       body =
-        "Mae: Dustwell is just dirt and hope right now. Gather wood and scrap metal at the Forest gate, then come back and talk to me. We'll build a campfire so you have somewhere to rest.";
+        "Dustwell is just dirt and hope right now. Gather wood and scrap metal at the Forest gate, then come back and talk to me. We'll build a campfire so you have somewhere to rest.";
     } else if (state === "B") {
       body =
-        "Mae: You've got enough materials for a campfire. Open the Build menu and place it somewhere central. Sleeping there heals you and lets you skip ahead to morning, evening or night.";
+        "You've got enough materials for a campfire. Open the Build menu and place it somewhere central. Sleeping there heals you and lets you skip ahead to morning, evening or night.";
     } else {
       body =
-        "Mae: Well, look who rode in. Dustwell won't rebuild itself. What do you need?";
+        "Well, look who rode in. Dustwell won't rebuild itself. What do you need?";
     }
 
     this.body.setText(body);
@@ -255,7 +255,7 @@ export class NpcDialogue {
   }
 
   private showMore(extras: MenuOption[]): void {
-    this.body.setText("Mae: Anything else on your mind?");
+    this.body.setText("What else do you need?");
     this.setOptions([
       ...extras,
       { label: "› Back", run: () => this.showGreeting() },
@@ -275,11 +275,11 @@ export class NpcDialogue {
 
     if (candidates.length === 0) {
       this.body.setText(
-        "Mae: There's nothing finished to tear down yet. Build something first.",
+        "There's nothing finished to tear down yet. Build something first.",
       );
       this.setOptions([
         {
-          label: "› Ask something else",
+          label: "› Back",
           run: () => this.showGreeting(),
         },
         {
@@ -291,7 +291,7 @@ export class NpcDialogue {
     }
 
     this.body.setText(
-      "Mae: Which building should come down? You get back about half of its materials. The campfire can't be torn down.",
+      "Which building should come down? You get back about half of its materials. The campfire can't be torn down.",
     );
     const opts: MenuOption[] = candidates.map((c) => ({
       label: `› ${c.label}`,
@@ -299,7 +299,7 @@ export class NpcDialogue {
       run: () => {
         if (c.blocked) {
           this.body.setText(
-            `Mae: ${c.blockReason ?? "We can't tear that down right now."}`,
+            `${c.blockReason ?? "We can't tear that down right now."}`,
           );
           this.setOptions([
             {
@@ -307,7 +307,7 @@ export class NpcDialogue {
               run: () => this.showDemolishList(),
             },
             {
-              label: "› Ask something else",
+              label: "› Back",
               run: () => this.showGreeting(),
             },
             {
@@ -321,7 +321,7 @@ export class NpcDialogue {
       },
     }));
     opts.push({
-      label: "› Ask something else",
+      label: "› Back",
       run: () => this.showGreeting(),
     });
     opts.push({
@@ -353,14 +353,14 @@ export class NpcDialogue {
   private runDemolish(placementId: number): void {
     const result = GameState.demolishBuilding(placementId);
     if (!result.ok) {
-      this.body.setText(`Mae: ${result.error ?? "We can't tear that down."}`);
+      this.body.setText(`${result.error ?? "We can't tear that down."}`);
       this.setOptions([
         {
           label: "› Pick another",
           run: () => this.showDemolishList(),
         },
         {
-          label: "› Ask something else",
+          label: "› Back",
           run: () => this.showGreeting(),
         },
         {
@@ -374,7 +374,7 @@ export class NpcDialogue {
     this.pendingDemolishToast = result.toast;
     this.demolishNeedsReload = true;
     const lines = [
-      result.toast ? `Mae: ${result.toast}` : "Mae: Done. It's down.",
+      result.toast ? `${result.toast}` : "Done. It's down.",
       result.prosperityDropLine ? `\n\n${result.prosperityDropLine}` : "",
     ];
     this.body.setText(lines.join(""));
@@ -408,11 +408,7 @@ export class NpcDialogue {
     this.body.setText(GameState.maeTownReportText());
     this.setOptions([
       {
-        label: "› What should I build next?",
-        run: () => this.showSuggestion(),
-      },
-      {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -427,23 +423,19 @@ export class NpcDialogue {
     const forage = this.advice?.forageNudge;
     const craftWant = GameState.craftWantNailNudge();
     const lines = [
-      `Mae: ${tip}`,
-      forage ? `\n\nMae: ${forage}` : "",
-      craftWant ? `\n\nMae: ${craftWant}` : "",
+      `${tip}`,
+      forage ? `\n\n${forage}` : "",
+      craftWant ? `\n\n${craftWant}` : "",
     ];
     this.body.setText(lines.join(""));
     this.setOptions([
-      {
-        label: "› What should I build next?",
-        run: () => this.showSuggestion(),
-      },
       {
         label: "› Open the Build menu",
         run: () => this.finish("build"),
         emphasize: this.greetingState() === "B",
       },
       {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -459,33 +451,12 @@ export class NpcDialogue {
     const forage = this.advice?.forageNudge;
     const craftWant = GameState.craftWantNailNudge();
     const lines = [
-      `Mae: ${suggest}`,
-      forage ? `\n\nMae: ${forage}` : "",
-      craftWant ? `\n\nMae: ${craftWant}` : "",
+      `${suggest}`,
+      forage ? `\n\n${forage}` : "",
+      craftWant ? `\n\n${craftWant}` : "",
     ];
     this.body.setText(lines.join(""));
-    const opts: MenuOption[] = [
-      {
-        label: "› How is the town doing?",
-        run: () => this.showTownReport(),
-      },
-      {
-        label: "› How do I play?",
-        run: () => this.showHowToPlay(),
-      },
-    ];
-    if (lureTalkUnlocked()) {
-      opts.push({
-        label: "› Who might move in?",
-        run: () => this.showLureBoard(),
-      });
-    }
-    if (upgradeTalkUnlocked()) {
-      opts.push({
-        label: "› Upgrade a building",
-        run: () => this.showUpgradeBoard(),
-      });
-    }
+    const opts: MenuOption[] = [];
     opts.push(
       {
         label: "› Open the Build menu",
@@ -493,7 +464,7 @@ export class NpcDialogue {
         emphasize: this.greetingState() === "B",
       },
       {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -527,7 +498,7 @@ export class NpcDialogue {
         run: () => this.finish("build"),
       },
       {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -557,14 +528,14 @@ export class NpcDialogue {
           run: () => {
             const err = GameState.beginUpgradeConstruction(recipe);
             if (err) {
-              this.body.setText(`Mae: ${err}`);
+              this.body.setText(`${err}`);
               this.setOptions([
                 {
                   label: "› Back to the upgrade list",
                   run: () => this.showUpgradeBoard(page.pageIndex),
                 },
                 {
-                  label: "› Ask something else",
+                  label: "› Back",
                   run: () => this.showGreeting(),
                 },
                 {
@@ -588,7 +559,7 @@ export class NpcDialogue {
     }
     opts.push(
       {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {

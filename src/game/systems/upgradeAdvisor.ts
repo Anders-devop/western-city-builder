@@ -164,7 +164,7 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
   const recipe = upgrades[i];
   if (!recipe) {
     return {
-      text: "Mae: There's nothing ready to upgrade yet.",
+      text: "There's nothing ready to upgrade yet.",
       pageIndex: 0,
       pageCount: 0,
       specialistName: "",
@@ -179,7 +179,7 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
   const status = evaluateUpgrade(recipe);
   const bName = BUILDINGS[recipe.buildingId].name;
   const lines = [
-    "Mae: Available upgrades:",
+    "Available upgrades:",
     `${recipe.specialistName} → ${bName}`,
     `Goal: ${recipe.benefitText}`,
   ];

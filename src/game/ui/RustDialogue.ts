@@ -29,7 +29,7 @@ interface MenuOption {
   emphasize?: boolean;
 }
 
-const MAX_CHOICES = 5;
+const MAX_CHOICES = 6;
 
 export class RustDialogue {
   private panel: JrpgPanel;
@@ -73,8 +73,8 @@ export class RustDialogue {
     const period = getTownPeriod();
     const body =
       period === "day"
-        ? "Rust: Evening's better for stories, but I'll talk. What's on your mind?"
-        : "Rust: Pull up a stool. The Cave's been noisy lately. Or are you just after news?";
+        ? "Evening's better for stories, but I'll talk. What's on your mind?"
+        : "Pull up a stool. The Cave's been noisy lately. Or are you just after news?";
 
     this.body.setText(body);
     const canAsk = GameState.canAskRustWant();
@@ -102,13 +102,10 @@ export class RustDialogue {
         run: () => this.showWork(),
       },
     );
-    // Keep ≤5 choices: drop Who when Ask + Trade both claim slots.
-    if (!canAsk || !canTrade) {
-      opts.push({
-        label: "› Who are you?",
-        run: () => this.showWho(),
-      });
-    }
+    opts.push({
+      label: "› Who are you?",
+      run: () => this.showWho(),
+    });
     opts.push({
       label: "› Goodbye",
       run: () => this.finish(this.lastResult),
@@ -119,10 +116,10 @@ export class RustDialogue {
   /** Thin porch stock — 2 buys + 1 sell; once-per-period soft cap. */
   private showTradeHome(): void {
     if (!GameState.canSoftTradeWith("rust")) {
-      this.body.setText("Rust: I need my own cabin before I can trade with you.");
+      this.body.setText("I need my own cabin before I can trade with you.");
       this.setOptions([
         {
-          label: "› Ask something else",
+          label: "› Back",
           run: () => this.showGreeting(),
         },
         {
@@ -135,11 +132,11 @@ export class RustDialogue {
 
     if (!GameState.canSoftTradeThisPeriod("rust")) {
       this.body.setText(
-        "Rust: We've already traded this time of day. Come back later.",
+        "We've already traded this time of day. Come back later.",
       );
       this.setOptions([
         {
-          label: "› Ask something else",
+          label: "› Back",
           run: () => this.showGreeting(),
         },
         {
@@ -163,7 +160,7 @@ export class RustDialogue {
       .join("\n");
 
     this.body.setText(
-      `Rust: I'll trade herbs, hide and scrap metal. Small deals, fair prices.\n\n${lines}`,
+      `I'll trade herbs, hide and scrap metal. Small deals, fair prices.\n\n${lines}`,
     );
 
     const opts: MenuOption[] = deals.map((deal) => ({
@@ -171,7 +168,7 @@ export class RustDialogue {
       run: () => this.showTradeDeal(deal),
     }));
     opts.push({
-      label: "› Ask something else",
+      label: "› Back",
       run: () => this.showGreeting(),
       muted: true,
     });
@@ -213,7 +210,7 @@ export class RustDialogue {
           );
           this.setOptions([
             {
-              label: "› Ask something else",
+              label: "› Back",
               run: () => this.showGreeting(),
             },
             {
@@ -259,7 +256,7 @@ export class RustDialogue {
   private showTableWant(def: WantDef): void {
     const st = GameState.tableWantState(def.id);
     const back: MenuOption = {
-      label: "› Ask something else",
+      label: "› Back",
       run: () => this.showGreeting(),
     };
     const bye: MenuOption = {
@@ -320,20 +317,20 @@ export class RustDialogue {
     const want = GameState.rustWant();
     if (want.status === "satisfied" && want.rewarded) {
       this.body.setText(
-        "Rust: The porch stool is set up. The fire's close enough, and the cabin feels like home.",
+        "The porch stool is set up. The fire's close enough, and the cabin feels like home.",
       );
       const more = GameState.nextTableWant(tableWantsFor("rust"));
       this.setOptions([
         ...(more
           ? [
               {
-                label: more.menuLabel ?? "› Anything else?",
+                label: more.menuLabel ?? "› Another favor?",
                 run: () => this.showTableWant(more),
               },
             ]
           : []),
         {
-          label: "› Ask something else",
+          label: "› Back",
           run: () => this.showGreeting(),
         },
         {
@@ -345,7 +342,7 @@ export class RustDialogue {
     }
     if (want.status === "idle") {
       this.body.setText(
-        "Rust: Nights get cold out here. Build a campfire near my cabin and I'll set out a porch stool.",
+        "Nights get cold out here. Build a campfire near my cabin and I'll set out a porch stool.",
       );
       this.setOptions([
         {
@@ -353,7 +350,7 @@ export class RustDialogue {
           run: () => {
             GameState.acceptRustWant();
             this.body.setText(
-              "Rust: Good. Build the campfire near my porch. The area will glow in the Build menu when it's close enough.",
+              "Good. Build the campfire near my porch. The area will glow in the Build menu when it's close enough.",
             );
             this.setOptions([
               {
@@ -373,14 +370,14 @@ export class RustDialogue {
     // active
     if (GameState.isRustWantLayoutMet()) {
       this.body.setText(
-        "Rust: The fire's right where I wanted it. I'll set up the porch stool.",
+        "The fire's right where I wanted it. I'll set up the porch stool.",
       );
       this.setOptions([
         {
           label: "› That's done",
           run: () => {
             const toast = GameState.completeRustWant();
-            this.body.setText(`Rust: ${toast}`);
+            this.body.setText(`${toast}`);
             this.setOptions([
               {
                 label: "› Goodbye",
@@ -399,12 +396,12 @@ export class RustDialogue {
     const nudge = GameState.craftWantNailNudge();
     this.body.setText(
       nudge
-        ? `Rust: I still need a campfire near my cabin. It's too far away to warm the porch.\n\n${nudge}`
-        : "Rust: I still need a campfire near my cabin. It's too far away to warm the porch.",
+        ? `I still need a campfire near my cabin. It's too far away to warm the porch.\n\n${nudge}`
+        : "I still need a campfire near my cabin. It's too far away to warm the porch.",
     );
     this.setOptions([
       {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -417,19 +414,11 @@ export class RustDialogue {
   private showCanyon(): void {
     const tip = GameState.depthGoalText();
     this.body.setText(
-      `Rust: The Cave is dangerous, but it's where the useful scrap metal is.\n\n${tip}`,
+      `The Cave is dangerous, but it's where the useful scrap metal is.\n\n${tip}`,
     );
     this.setOptions([
       {
-        label: "› Any work around town?",
-        run: () => this.showWork(),
-      },
-      {
-        label: "› Who are you?",
-        run: () => this.showWho(),
-      },
-      {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -441,19 +430,11 @@ export class RustDialogue {
 
   private showWork(): void {
     this.body.setText(
-      "Rust: There's a job board by the Cave gate. Take a job, bring back materials from the Cave, and get paid. Mae builds, I drink, and you run the Cave.",
+      "There's a job board by the Cave gate. Take a job, bring back materials from the Cave, and get paid. Mae builds, I drink, and you run the Cave.",
     );
     this.setOptions([
       {
-        label: "› Heard anything about the Cave?",
-        run: () => this.showCanyon(),
-      },
-      {
-        label: "› Who are you?",
-        run: () => this.showWho(),
-      },
-      {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {
@@ -465,19 +446,11 @@ export class RustDialogue {
 
   private showWho(): void {
     this.body.setText(
-      "Rust: Just a regular customer. Mae builds, I drink, and you haul the scrap metal.\n\nI've got my own cabin now. The Saloon's for stories, the cabin's for sleep.",
+      "Just a regular customer. Mae builds, I drink, and you haul the scrap metal.\n\nI've got my own cabin now. The Saloon's for stories, the cabin's for sleep.",
     );
     this.setOptions([
       {
-        label: "› Heard anything about the Cave?",
-        run: () => this.showCanyon(),
-      },
-      {
-        label: "› Any work around town?",
-        run: () => this.showWork(),
-      },
-      {
-        label: "› Ask something else",
+        label: "› Back",
         run: () => this.showGreeting(),
       },
       {

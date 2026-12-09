@@ -166,7 +166,7 @@ export class SmithBoard {
     const edgeLine = edgeReady ? "Sharpen: available" : "Sharpen: used";
 
     this.body.setText(
-      `Smith: The forge is hot.\nI can craft tools, or give you a tip or sharpen your gear.\n\n· ${tipLine}\n· ${edgeLine}`,
+      `The forge is hot.\nI can craft tools, or give you a tip or sharpen your gear.\n\n· ${tipLine}\n· ${edgeLine}`,
     );
 
     const opts: MenuOption[] = [
