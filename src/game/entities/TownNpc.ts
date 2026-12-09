@@ -1,7 +1,7 @@
 /**
- * Foreman Mae — outdoor wanderer by day; inside her hut evenings/nights.
- * When indoors she is hidden in the town view (visible only in Interior).
- * Schedule matches NPC_JOB_ROUTINES.mae (WES-89) — keep Day out / Eve+Night hut.
+ * Foreman Mae — outdoor wanderer by day; out of sight evenings/nights.
+ * At night she sleeps by the campfire (TownScene draws her as a sleeper there).
+ * Schedule matches NPC_JOB_ROUTINES.mae (WES-89) — keep Day out / Eve+Night hidden.
  * Talk range uses her live outdoor tile (Chebyshev ≤ 1).
  * Outdoor move: tile-to-tile via shared town walkability (WES-129) — no footprint clip.
  * No permanent name tag — floating A marks talk when nearby.

@@ -252,6 +252,8 @@ export interface SleepAdvanceReport {
 export interface PlacedBuilding {
   id: number;
   buildingId: BuildingId;
+  /** Who raised it. Missing = the player. "mae" = Mae built it herself at dusk. */
+  builtBy?: "player" | "mae";
   /** Top-left tile of the footprint */
   gx: number;
   gy: number;
@@ -3028,6 +3030,43 @@ class GameStateStore {
   /** Placement of the unique campfire, if built. */
   campfirePlacement(): PlacedBuilding | null {
     return this.data.placements.find((p) => p.buildingId === "campfire") ?? null;
+  }
+
+  /**
+   * Evening / night with no campfire yet: Mae lights one herself, a few tiles
+   * from her hut (or from the plaza if she has none). Free, finished at once,
+   * and counts as built for every campfire rule. Flagged builtBy "mae".
+   * Returns the new placement, or null if one already exists or no spot is open.
+   */
+  ensureMaeCampfire(): PlacedBuilding | null {
+    if (this.campfirePlacement()) return null;
+    const hut = this.data.placements.find((p) => p.buildingId === "maes_hut");
+    const hx = hut?.gx ?? 5;
+    const hy = hut?.gy ?? 5;
+    for (let r = 2; r <= 5; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const gx = hx + dx;
+          const gy = hy + dy;
+          if (!inBounds(gx, gy) || isBorder(gx, gy) || isReservedTownProp(gx, gy)) continue;
+          if (this.canPlace("campfire", gx, gy) !== null) continue;
+          const placed: PlacedBuilding = {
+            id: this.data.nextPlacementId++,
+            buildingId: "campfire",
+            gx,
+            gy,
+            rotation: 0,
+            phase: "complete",
+            builtBy: "mae",
+          };
+          this.data.placements.push(placed);
+          this.save();
+          return placed;
+        }
+      }
+    }
+    return null;
   }
 
   /** Finished Caravan Pad, if built. */

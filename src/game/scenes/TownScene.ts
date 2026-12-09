@@ -82,6 +82,7 @@ import { firstReadyLure } from "../systems/lureAdvisor";
 import {
   dayJobToast,
   homeBuildingForRecipe,
+  isBedSleepPeriod,
   jobIdForRecipe,
   ownerSleepsAtHome,
 } from "../systems/npcRoutines";
@@ -489,12 +490,13 @@ export class TownScene extends Phaser.Scene {
     this.placeRustPorchStool();
     // Want-zone glow: BuildScene only (kickoff / Anders 2026-12-04) — not Town walk
 
-    // Mae: outdoors by day; hidden evenings/nights when her hut exists
+    // Mae: outdoors by day; evenings/nights she sleeps by the campfire
     this.mae = new TownNpc(this);
     this.attachTempFollowLabel(this.mae.sprite, "Mae", -40);
     this.spawnSettledResidents();
     this.spawnFamilies();
     this.spawnConstructionWorkers();
+    if (isBedSleepPeriod(getTownPeriod())) this.ensureMaeCampfireAtDusk();
     this.spawnNightCampSleepers();
     this.spawnArrivalActors();
     this.spawnParkedCaravans();
@@ -910,6 +912,9 @@ export class TownScene extends Phaser.Scene {
       seen.add(id);
       sleepers.push({ name, tex, tint });
     };
+
+    // Mae sleeps by the fire (her hut bed is no longer used at night)
+    push("Mae", "npc-builder", undefined, "mae");
 
     /** Residents with a finished home building sleep in its back room, not here. */
     const skipsHomeBed = (recipeId: string): boolean => {
@@ -1918,6 +1923,21 @@ export class TownScene extends Phaser.Scene {
    * Apply strip + wash (+ chip). Instant on first paint; dual-layer cross-fade
    * when the period changes (auto clock or DEBUG pin) — no color-snap flash.
    */
+  /**
+   * Mae makes the campfire herself if none exists yet at dusk. Draws it live
+   * (create() only draws placements that existed at scene start).
+   */
+  private ensureMaeCampfireAtDusk(): void {
+    const had = !!GameState.campfirePlacement();
+    const fire = GameState.ensureMaeCampfire();
+    if (had || !fire) return;
+    const { w, h } = GameState.footprintFor(fire.buildingId, fire.rotation);
+    const cx = (fire.gx + w / 2) * TILE;
+    const cy = (fire.gy + h / 2) * TILE;
+    this.drawCampfireAt(cx, cy);
+    placeTempNameLabel(this, cx, cy, TEMP_BUILDING_LABEL.campfire, -28);
+  }
+
   private refreshPeriodChrome(instant = false): void {
     const look = getTownPeriodLook();
     if (this.appliedPeriod === look.period && this.appliedMoon === look.moon) {
@@ -1936,6 +1956,11 @@ export class TownScene extends Phaser.Scene {
     // Period rolled — roads comfort resets with the stamp; try soft payoff
     if (prev != null && prev !== look.period) {
       this.queueRoadsMatterPayoff(400);
+    }
+
+    // Dusk with no campfire: Mae lights one herself before the camp swap.
+    if (prev !== look.period && isBedSleepPeriod(look.period)) {
+      this.ensureMaeCampfireAtDusk();
     }
 
     // Day↔Night swaps scaffold workers ↔ campfire sleep mats (in-place).
