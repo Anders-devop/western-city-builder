@@ -17,7 +17,9 @@ import { WATCHTOWER_T2 } from "./upgradeRecipes";
 export type BlueprintScrapId =
   | "tower_plans"
   | "stain_ledger"
-  | "tower_glass";
+  | "tower_glass"
+  | "cylinder_plans"
+  | "marshal_plans";
 
 export interface BlueprintScrapDef {
   id: BlueprintScrapId;
@@ -94,6 +96,34 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     lureIds: [],
     paintIds: [],
     upgradeIds: [WATCHTOWER_T2.id],
+  },
+  cylinder_plans: {
+    id: "cylinder_plans",
+    floor: 9,
+    title: "Cylinder plans",
+    unlockToast:
+      "Blueprint found! Cylinder plans. The Smith can now build a long cylinder for your revolver.",
+    maeTip:
+      "You found cylinder plans on Floor 9. The Smith can build a long cylinder for your revolver.",
+    wantedTip: "Tip: Cave Floor 9 has the plans for a long revolver cylinder.",
+    catalogBuildings: [],
+    lureIds: [],
+    paintIds: [],
+    upgradeIds: [],
+  },
+  marshal_plans: {
+    id: "marshal_plans",
+    floor: 11,
+    title: "Marshal's plans",
+    unlockToast:
+      "Blueprint found! Marshal's plans. The Smith can now rebuild your revolver as a Marshal's Colt.",
+    maeTip:
+      "You found the Marshal's plans on Floor 11. The Smith can rebuild your revolver from them.",
+    wantedTip: "Tip: Cave Floor 11 has the Marshal's plans for the best revolver.",
+    catalogBuildings: [],
+    lureIds: [],
+    paintIds: [],
+    upgradeIds: [],
   },
 };
 

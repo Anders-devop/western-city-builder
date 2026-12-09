@@ -1,5 +1,5 @@
 /**
- * A3 dungeon depth goals — floors 3 / 5 / 7 are milestones with boss-lite fights
+ * A3 dungeon depth goals — floors 3 / 5 / 7 / 9 / 11 are milestones with boss-lite fights
  * and first-clear relic caches so going deeper feels purposeful.
  *
  * A3b continue-or-leave: after clearing a floor you can push deeper without
@@ -22,7 +22,7 @@ export const CONTINUE_LOOT_BONUS_PER_FLOOR = 0.2;
 /** A3c: how far (in tiles) the main camera reveals around the player. */
 export const DUNGEON_VISION_TILES = 3.25;
 
-export const MILESTONE_FLOORS = [3, 5, 7] as const;
+export const MILESTONE_FLOORS = [3, 5, 7, 9, 11] as const;
 
 export type MilestoneFloor = (typeof MILESTONE_FLOORS)[number];
 
@@ -94,6 +94,34 @@ export const MILESTONES: Record<MilestoneFloor, MilestoneDef> = {
       hp: 90,
       dmg: 14,
       speed: 66,
+      size: 36,
+    },
+  },
+  9: {
+    floor: 9,
+    title: "Floor 9 · Rimrock Widow",
+    firstClearLoot: { relics: 6, ore: 5, scrap: 4, hide: 3 },
+    repeatClearLoot: { relics: 2, ore: 2, scrap: 1 },
+    boss: {
+      texture: "enemy-boss",
+      name: "Rimrock Widow",
+      hp: 100,
+      dmg: 15,
+      speed: 68,
+      size: 36,
+    },
+  },
+  11: {
+    floor: 11,
+    title: "Floor 11 · Deadwood Marshal",
+    firstClearLoot: { relics: 8, ore: 6, scrap: 5, hide: 4 },
+    repeatClearLoot: { relics: 3, ore: 2, scrap: 2 },
+    boss: {
+      texture: "enemy-boss",
+      name: "Deadwood Marshal",
+      hp: 120,
+      dmg: 16,
+      speed: 70,
       size: 36,
     },
   },
