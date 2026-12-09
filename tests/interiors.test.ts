@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  BACK_DOOR_GX,
-  BED_GX,
-  BED_GY,
+  bedTile,
   ENTERABLE_BUILDINGS,
+  interiorDoorGx,
+  interiorRoomSize,
   INTERIORS,
 } from "../src/game/data/interiors";
 import {
@@ -29,37 +29,33 @@ describe("interiors", () => {
       }
       expect(def.back, id).toBeDefined();
       const bed = def.back!.props.find((p) => p.label === "Bed");
-      expect(bed, id).toMatchObject({ gx: BED_GX, gy: BED_GY });
+      expect(bed, id).toMatchObject(bedTile(id));
     }
   });
 
-  it("props never block the doors or their lanes", () => {
-    for (const id of ENTERABLE_BUILDINGS) {
-      const def = INTERIORS[id];
-      for (const p of def.props.filter((q) => !q.walk)) {
-        // north door lane and spawn tile in the main room
-        expect(!(p.gx === BACK_DOOR_GX && p.gy <= 3), `${id} ${p.label}`).toBe(true);
-        expect(!(p.gx === BACK_DOOR_GX && p.gy >= 8), `${id} ${p.label}`).toBe(true);
-      }
-      for (const p of (def.back?.props ?? []).filter((q) => !q.walk)) {
-        // south door of the 9x8 bedroom is column 4, row 7; spawn at row 5
-        expect(!(p.gx === BACK_DOOR_GX && p.gy >= 4), `${id} ${p.label}`).toBe(true);
-      }
-    }
+  it("room size follows the footprint", () => {
+    expect(interiorRoomSize("rusts_cabin", "front")).toEqual({ w: 7, h: 6 });
+    expect(interiorRoomSize("workshop", "front")).toEqual({ w: 9, h: 6 });
+    expect(interiorRoomSize("watchtower", "front")).toEqual({ w: 7, h: 9 });
+    expect(interiorRoomSize("saloon", "front")).toEqual({ w: 9, h: 9 });
   });
 
-  it("solid props sit inside the walls and never share a tile", () => {
+  it("solid props stay on the floor, off the door lanes, and never share a tile", () => {
     for (const id of ENTERABLE_BUILDINGS) {
-      const rooms = [
-        { props: INTERIORS[id].props, maxY: 9 },
-        { props: INTERIORS[id].back?.props ?? [], maxY: 6 },
-      ];
-      for (const { props, maxY } of rooms) {
+      for (const room of ["front", "back"] as const) {
+        const props = room === "front" ? INTERIORS[id].props : INTERIORS[id].back?.props ?? [];
+        const { w, h } = interiorRoomSize(id, room);
+        const door = interiorDoorGx(w);
         const seen = new Set<string>();
         for (const q of props.filter((x) => !x.walk)) {
-          expect(q.gx >= 1 && q.gx <= 7 && q.gy >= 1 && q.gy <= maxY, `${id} ${q.label}`).toBe(true);
+          const tag = `${id}/${room} ${q.label}`;
+          expect(q.gx >= 1 && q.gx <= w - 2 && q.gy >= 1 && q.gy <= h - 2, tag).toBe(true);
+          if (q.gx === door) {
+            // north door lane (rows 1-2) and the south arrival lane (last 2 floor rows)
+            expect(q.gy > 2 && q.gy < h - 3, tag + " blocks a door lane").toBe(true);
+          }
           const k = `${q.gx},${q.gy}`;
-          expect(seen.has(k), `${id} ${q.label} overlaps`).toBe(false);
+          expect(seen.has(k), `${tag} overlaps`).toBe(false);
           seen.add(k);
         }
       }
