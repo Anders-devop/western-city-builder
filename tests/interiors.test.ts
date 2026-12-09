@@ -36,14 +36,32 @@ describe("interiors", () => {
   it("props never block the doors or their lanes", () => {
     for (const id of ENTERABLE_BUILDINGS) {
       const def = INTERIORS[id];
-      for (const p of def.props) {
+      for (const p of def.props.filter((q) => !q.walk)) {
         // north door lane and spawn tile in the main room
         expect(!(p.gx === BACK_DOOR_GX && p.gy <= 3), `${id} ${p.label}`).toBe(true);
         expect(!(p.gx === BACK_DOOR_GX && p.gy >= 8), `${id} ${p.label}`).toBe(true);
       }
-      for (const p of def.back?.props ?? []) {
+      for (const p of (def.back?.props ?? []).filter((q) => !q.walk)) {
         // south door of the 9x8 bedroom is column 4, row 7; spawn at row 5
         expect(!(p.gx === BACK_DOOR_GX && p.gy >= 4), `${id} ${p.label}`).toBe(true);
+      }
+    }
+  });
+
+  it("solid props sit inside the walls and never share a tile", () => {
+    for (const id of ENTERABLE_BUILDINGS) {
+      const rooms = [
+        { props: INTERIORS[id].props, maxY: 9 },
+        { props: INTERIORS[id].back?.props ?? [], maxY: 6 },
+      ];
+      for (const { props, maxY } of rooms) {
+        const seen = new Set<string>();
+        for (const q of props.filter((x) => !x.walk)) {
+          expect(q.gx >= 1 && q.gx <= 7 && q.gy >= 1 && q.gy <= maxY, `${id} ${q.label}`).toBe(true);
+          const k = `${q.gx},${q.gy}`;
+          expect(seen.has(k), `${id} ${q.label} overlaps`).toBe(false);
+          seen.add(k);
+        }
       }
     }
   });

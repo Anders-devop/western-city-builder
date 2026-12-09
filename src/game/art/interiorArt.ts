@@ -241,6 +241,117 @@ const PROPS: Record<string, Draw> = {
     r(g, 3, 16, 8, 2, PAL.outline);
     r(g, 11, 16, 8, 2, PAL.outline);
   },
+  "Bottle shelf": (g) => {
+    box(g, 0, 2, 20, 16, 0x4a3820);
+    for (const y of [8, 14]) r(g, 1, y, 18, 1, woodHi);
+    for (const [x, c] of [[2, 0x6aa8a0], [6, PAL.red], [10, 0xd8b04a], [14, 0x6aa8a0]] as const) {
+      box(g, x, 4, 3, 4, c);
+      box(g, x + 1, 10, 3, 4, c === PAL.red ? 0x6aa8a0 : PAL.red);
+    }
+    r(g, 3, 16, 14, 1, PAL.outline);
+  },
+  "Table set": (g) => {
+    box(g, 4, 6, 12, 8, wood);
+    r(g, 5, 7, 10, 1, woodHi);
+    r(g, 6, 14, 2, 4, PAL.outline);
+    r(g, 12, 14, 2, 4, PAL.outline);
+    box(g, 0, 8, 3, 5, 0x8a5a3a); // chairs
+    box(g, 17, 8, 3, 5, 0x8a5a3a);
+    box(g, 8, 4, 4, 3, PAL.cream); // plate
+    r(g, 9, 5, 2, 1, PAL.red);
+  },
+  Stage: (g) => {
+    r(g, 0, 2, 20, 18, 0x7a4e2a);
+    r(g, 0, 2, 20, 2, woodHi);
+    r(g, 0, 18, 20, 2, woodLo);
+    for (const x of [4, 9, 14]) r(g, x, 4, 1, 14, woodLo);
+  },
+  Rug: (g) => {
+    box(g, 1, 3, 18, 14, 0x8a3a2a);
+    r(g, 3, 5, 14, 10, 0xc89a4a);
+    r(g, 5, 7, 10, 6, 0x8a3a2a);
+    r(g, 9, 9, 2, 2, 0xc89a4a);
+  },
+  Window: (g) => {
+    box(g, 3, 2, 14, 12, woodLo);
+    r(g, 4, 3, 12, 10, 0x8fc4e0);
+    r(g, 4, 3, 12, 3, 0xbfe0f0);
+    r(g, 9, 3, 2, 10, woodLo);
+    r(g, 4, 8, 12, 1, woodLo);
+    r(g, 2, 14, 16, 2, woodHi);
+  },
+  Blueprints: (g) => {
+    box(g, 2, 2, 16, 12, 0xcfc6a0);
+    r(g, 4, 4, 12, 1, 0x3a7ca8);
+    r(g, 4, 7, 8, 1, 0x3a7ca8);
+    r(g, 4, 10, 10, 1, 0x3a7ca8);
+    r(g, 12, 6, 3, 4, 0x3a7ca8);
+  },
+  "Tool rack": (g) => {
+    box(g, 0, 2, 20, 16, 0x4a3820);
+    r(g, 2, 5, 16, 1, woodHi);
+    for (const x of [3, 8, 13]) {
+      r(g, x, 6, 2, 9, PAL.stoneHi);
+      r(g, x - 1, 6, 4, 2, PAL.stoneLo);
+    }
+    r(g, 17, 6, 1, 10, wood);
+  },
+  "Coal sacks": (g) => {
+    box(g, 1, 8, 10, 10, 0x6a5a48);
+    r(g, 3, 11, 6, 4, 0x2a2a2e);
+    box(g, 9, 5, 10, 13, 0x5a4a38);
+    r(g, 11, 9, 6, 6, 0x2a2a2e);
+  },
+  "Water trough": (g) => {
+    box(g, 1, 6, 18, 11, wood);
+    r(g, 3, 8, 14, 6, PAL.water);
+    r(g, 4, 9, 6, 1, PAL.waterHi);
+  },
+  Workbench: (g) => {
+    table(g, 0x7a5a38);
+    box(g, 4, 5, 6, 3, PAL.stoneLo);
+    r(g, 12, 5, 3, 6, PAL.stoneHi);
+  },
+  Cupboard: (g) => {
+    box(g, 1, 1, 18, 18, 0x6a4a2c);
+    r(g, 2, 2, 16, 1, woodHi);
+    r(g, 9, 2, 2, 16, PAL.outline);
+    box(g, 3, 4, 5, 6, 0x4a3420);
+    box(g, 12, 4, 5, 6, 0x4a3420);
+    r(g, 8, 12, 1, 3, PAL.gold);
+    r(g, 11, 12, 1, 3, PAL.gold);
+  },
+  Armchair: (g) => {
+    box(g, 3, 3, 14, 15, 0x8a3a2a);
+    r(g, 4, 4, 12, 3, 0xb8584a);
+    r(g, 5, 9, 10, 7, 0xa04838);
+    box(g, 1, 8, 3, 9, 0x6a2a20);
+    box(g, 16, 8, 3, 9, 0x6a2a20);
+  },
+  "Rifle rack": (g) => {
+    box(g, 1, 2, 18, 16, 0x4a3820);
+    r(g, 3, 5, 14, 1, PAL.stoneLo);
+    r(g, 3, 5, 14, 1, 0x1a1a1e);
+    r(g, 3, 4, 14, 2, PAL.stoneLo);
+    r(g, 3, 10, 14, 2, PAL.stoneLo);
+    r(g, 3, 6, 4, 2, wood);
+    r(g, 3, 12, 4, 2, wood);
+  },
+  Spyglass: (g) => {
+    box(g, 2, 2, 16, 16, 0x4a3820);
+    r(g, 4, 8, 12, 3, PAL.gold);
+    r(g, 3, 7, 3, 5, PAL.stoneHi);
+    r(g, 14, 7, 3, 5, PAL.stoneLo);
+    r(g, 4, 14, 12, 2, woodHi);
+  },
+  Nightstand: (g) => {
+    box(g, 4, 5, 12, 12, wood);
+    r(g, 5, 6, 10, 1, woodHi);
+    r(g, 5, 10, 10, 1, woodLo);
+    r(g, 9, 12, 2, 1, PAL.gold);
+    box(g, 7, 1, 6, 5, PAL.gold);
+    r(g, 8, 2, 2, 2, 0xffffff, 0.6);
+  },
   "Peg rack": (g) => {
     r(g, 1, 4, 18, 3, woodLo);
     for (const x of [3, 8, 13]) r(g, x, 7, 2, 3, PAL.outline);
