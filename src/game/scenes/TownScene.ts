@@ -512,8 +512,8 @@ export class TownScene extends Phaser.Scene {
     // Lure C: tick day-aware construction + start ready jobs
     this.time.delayedCall(400, () => this.syncLureConstruction(true));
 
-    // B4: Dustwell wind bed (day/evening/night retune in refreshPeriodChrome)
-    GameAudio.playTownAmbience(getTownPeriod());
+    // No wind bed in town: the filtered-noise gusts read as ocean waves under the music.
+    GameAudio.stopAmbience();
     GameAudio.playMusic("town");
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       GameAudio.stopAmbience();

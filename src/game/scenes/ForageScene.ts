@@ -117,7 +117,7 @@ export class ForageScene extends Phaser.Scene {
   }
 
   create(): void {
-    GameAudio.playMusic("town");
+    GameAudio.playMusic("forest");
     this.denWarned = false;
     this.bonusToasted = false;
     this.attackCooldown = 0;
@@ -707,6 +707,13 @@ export class ForageScene extends Phaser.Scene {
     this.updateDensThreat();
     this.updateDenSpawns();
     this.updateCoyotes();
+    this.coyotes.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (e.active && Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 170) {
+        GameAudio.noteCombat(true);
+      }
+      return true;
+    });
 
     const distHome = Phaser.Math.Distance.Between(
       this.player.x,

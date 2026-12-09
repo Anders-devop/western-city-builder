@@ -71,6 +71,8 @@ class GameAudioController {
   private noise: AudioBuffer | null = null;
   private music: MusicPlayer | null = null;
   private wantedMusic: MusicKind | null = null;
+  private inCombat = false;
+  private combatUntil = 0;
   private lastPlayed = new Map<SfxName, number>();
   private ambience: AmbienceHandles | null = null;
   private ambienceKind: AmbienceKind = "none";
@@ -193,6 +195,31 @@ class GameAudioController {
     this.syncMusic();
   }
 
+  /**
+   * Scenes call this each frame with "is an enemy close?". Fight music starts at
+   * once and lingers a few seconds after the last threat so it doesn't flap.
+   */
+  noteCombat(near: boolean): void {
+    if (!near) return;
+    this.combatUntil = performance.now() + 3500;
+    if (!this.inCombat) {
+      this.inCombat = true;
+      this.syncMusic();
+      this.watchCombat();
+    }
+  }
+
+  private watchCombat(): void {
+    window.setTimeout(() => {
+      if (performance.now() >= this.combatUntil) {
+        this.inCombat = false;
+        this.syncMusic();
+      } else {
+        this.watchCombat();
+      }
+    }, 500);
+  }
+
   stopMusic(): void {
     this.wantedMusic = null;
     this.syncMusic();
@@ -211,14 +238,15 @@ class GameAudioController {
   }
 
   private syncMusic(): void {
-    const want = this.mode === "full" ? this.wantedMusic : null;
+    const base = this.inCombat && this.wantedMusic ? "fight" : this.wantedMusic;
+    const want = this.mode === "full" ? base : null;
     if (this.music?.kind === want) return;
     this.music?.stop();
     this.music = null;
     if (!want) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.musicBus) return;
-    this.music = new MusicPlayer(ctx, this.musicBus, want);
+    this.music = new MusicPlayer(ctx, this.musicBus, want, this.noise!);
     this.music.start();
   }
 
