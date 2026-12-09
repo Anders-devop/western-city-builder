@@ -1533,8 +1533,9 @@ export function makeCreekTexture(
     }
     // Sandy banks, then a channel that winds left and right down the strip.
     r(g, 1, 1, gw - 2, gh - 2, 0xc8b07a);
-    const mid = (y: number) => Math.floor((gw - 2) / 2 + Math.sin(y * 0.55) * 2.2);
-    const half = (y: number) => 4 + (Math.sin(y * 0.9 + 1.3) > 0.35 ? 1 : 0);
+    // Wider bends: the channel swings about 4 art px either side of centre.
+    const mid = (y: number) => Math.floor((gw - 2) / 2 + Math.sin(y * 0.8) * 4);
+    const half = (y: number) => 3 + (Math.sin(y * 0.9 + 1.3) > 0.35 ? 1 : 0);
     for (let y = 1; y < gh - 1; y++) {
       const c = mid(y);
       const h = half(y);
