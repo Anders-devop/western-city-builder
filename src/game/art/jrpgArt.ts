@@ -996,3 +996,58 @@ export function makeBuildingMenuIcons(
     canvas.refresh();
   }
 }
+
+// ───────────────────────── Caravan ─────────────────────────
+
+/** Covered wagon (top-down 3/4, 52×44) and draft horse (30×26). */
+export function makeCaravanTextures(scene: Phaser.Scene): void {
+  bake(scene, "jrpg-wagon", 52, 44, (g) => {
+    // shadow
+    r(g, 3, 20, 20, 2, 0x000000, 0.22);
+    // back wheels
+    for (const x of [2, 20]) {
+      r(g, x, 11, 4, 9, PAL.outline);
+      r(g, x + 1, 12, 2, 7, PAL.woodLo);
+      r(g, x + 1, 15, 2, 1, PAL.stoneHi);
+    }
+    // wooden bed
+    r(g, 3, 11, 20, 8, PAL.outline);
+    r(g, 4, 12, 18, 6, PAL.wood);
+    r(g, 4, 12, 18, 1, PAL.woodHi);
+    r(g, 4, 16, 18, 1, PAL.woodLo);
+    // canvas bonnet with ribs
+    r(g, 3, 1, 20, 12, PAL.outline);
+    r(g, 4, 2, 18, 10, 0xe6d8b4);
+    r(g, 5, 2, 16, 2, 0xf5ecd0);
+    for (const x of [8, 13, 18]) r(g, x, 2, 1, 10, 0xb8a47c);
+    r(g, 4, 10, 18, 2, 0xcbb98f);
+    // front wheels
+    for (const x of [2, 20]) {
+      r(g, x, 14, 4, 7, PAL.outline);
+      r(g, x + 1, 15, 2, 5, PAL.woodLo);
+      r(g, x + 1, 17, 2, 1, PAL.stoneHi);
+    }
+    // tongue / hitch toward the horse
+    r(g, 23, 15, 3, 2, PAL.outline);
+    r(g, 23, 15, 3, 1, PAL.woodHi);
+  });
+  bake(scene, "jrpg-horse", 30, 26, (g) => {
+    r(g, 1, 11, 13, 2, 0x000000, 0.22);
+    // tail
+    r(g, 0, 3, 2, 5, PAL.outline);
+    r(g, 0, 4, 1, 3, 0x3a2a22);
+    // body
+    r(g, 1, 3, 9, 6, PAL.outline);
+    r(g, 2, 4, 7, 4, 0x8a5a38);
+    r(g, 2, 4, 7, 1, 0xa87048);
+    // legs
+    for (const x of [2, 4, 7, 9]) r(g, x, 8, 1, 4, PAL.outline);
+    // neck + head
+    r(g, 9, 1, 3, 5, PAL.outline);
+    r(g, 10, 2, 1, 3, 0x8a5a38);
+    r(g, 11, 2, 4, 4, PAL.outline);
+    r(g, 12, 3, 2, 2, 0x9a6a42);
+    r(g, 13, 4, 1, 1, PAL.outline);
+    r(g, 10, 0, 2, 3, 0x3a2a22); // mane
+  });
+}

@@ -174,7 +174,7 @@ export class TownScene extends Phaser.Scene {
   /** Wagon + hitch + citizen during an active caravan arrival. */
   private arrivalWagon: Phaser.GameObjects.Container | null = null;
   private arrivalCitizen: Phaser.GameObjects.Image | null = null;
-  private arrivalHorse: Phaser.GameObjects.Rectangle | null = null;
+  private arrivalHorse: Phaser.GameObjects.Image | null = null;
   /**
    * Temporary name floats (Anders clarity) — follow sprites in update.
    * Delete with TempNameLabel.ts when permanent identity ships.
@@ -191,7 +191,9 @@ export class TownScene extends Phaser.Scene {
   private parkedCaravans: Array<{
     placementId: number;
     wagon: Phaser.GameObjects.Container;
-    horse: Phaser.GameObjects.Rectangle;
+    horse: Phaser.GameObjects.Image;
+    /** Invisible player collider covering wagon + horse. */
+    body: Phaser.Physics.Arcade.Sprite;
   }> = [];
   /**
    * Soft-reload generation — bump to cancel pending reloadTownPreservePos
@@ -1160,6 +1162,7 @@ export class TownScene extends Phaser.Scene {
     const pos = GameState.porchLanternPos();
     if (!pos) return;
     this.add.circle(pos.x, pos.y - 4, 16, 0xffa050, 0.28).setDepth(4);
+    this.addPropBody(pos.x, pos.y + 4, 14, 14);
     if (this.textures.exists("prop-porch-lantern")) {
       this.add
         .image(pos.x, pos.y, "prop-porch-lantern")
@@ -1184,6 +1187,7 @@ export class TownScene extends Phaser.Scene {
     const { w, h } = GameState.footprintFor(cabin.buildingId, cabin.rotation);
     const x = (cabin.gx + w / 2) * TILE + 14;
     const y = (cabin.gy + h) * TILE + 4;
+    this.addPropBody(x, y + 2, 16, 14);
     this.add
       .rectangle(x, y, 14, 10, 0x6b4f2a, 0.95)
       .setStrokeStyle(1, 0x3d2a1a, 0.8)
@@ -1268,8 +1272,7 @@ export class TownScene extends Phaser.Scene {
     this.arrivalWagon = wagon;
 
     const horse = this.add
-      .rectangle(park.x + 22, park.y + 10, 18, 12, 0x5a4a38, 1)
-      .setStrokeStyle(1, 0x1a1410, 0.6)
+      .image(park.x + 34, park.y + 4, "jrpg-horse")
       .setDepth(13)
       .setVisible(false);
     this.arrivalHorse = horse;
@@ -1313,57 +1316,7 @@ export class TownScene extends Phaser.Scene {
   private makeWagonContainer(x: number, y: number): Phaser.GameObjects.Container {
     const wagon = this.add.container(x, y).setDepth(14);
 
-    // Wood cart bed
-    const bed = this.add
-      .rectangle(0, 4, 40, 16, 0x6a4a28, 1)
-      .setStrokeStyle(2, 0x3d2a1a, 0.95);
-    // Side rails
-    const railN = this.add.rectangle(0, -2, 38, 3, 0x8a6a40, 1);
-    const railS = this.add.rectangle(0, 10, 38, 2, 0x5a3a20, 0.9);
-
-    // Canvas bonnet (hoop roof) — cream fill + ribs
-    const canvas = this.add
-      .ellipse(0, -6, 36, 18, 0xd8c8a8, 0.95)
-      .setStrokeStyle(1, 0xc4b090, 0.85);
-    const ribL = this.add
-      .ellipse(-8, -6, 10, 16, 0xc4b090, 0)
-      .setStrokeStyle(1.5, 0x5a4a38, 0.75);
-    const ribC = this.add
-      .ellipse(0, -6, 10, 17, 0xc4b090, 0)
-      .setStrokeStyle(1.5, 0x5a4a38, 0.85);
-    const ribR = this.add
-      .ellipse(8, -6, 10, 16, 0xc4b090, 0)
-      .setStrokeStyle(1.5, 0x5a4a38, 0.75);
-
-    // Four wheels (L/R pairs) + light hubs
-    const wheelFL = this.add.circle(-15, 12, 5.5, 0x2a2018, 1);
-    const wheelBL = this.add.circle(-15, 10, 5, 0x2a2018, 1);
-    const wheelFR = this.add.circle(15, 12, 5.5, 0x2a2018, 1);
-    const wheelBR = this.add.circle(15, 10, 5, 0x2a2018, 1);
-    const hubFL = this.add.circle(-15, 12, 1.5, 0x8a7a60, 0.9);
-    const hubFR = this.add.circle(15, 12, 1.5, 0x8a7a60, 0.9);
-
-    // Short tongue / hitch forward (readable stub, no text)
-    const tongue = this.add
-      .rectangle(0, -16, 4, 10, 0x5a4030, 1)
-      .setStrokeStyle(1, 0x3d2a1a, 0.7);
-
-    wagon.add([
-      wheelBL,
-      wheelBR,
-      bed,
-      railS,
-      railN,
-      canvas,
-      ribL,
-      ribC,
-      ribR,
-      tongue,
-      wheelFL,
-      wheelFR,
-      hubFL,
-      hubFR,
-    ]);
+    wagon.add(this.add.image(0, 0, "jrpg-wagon"));
     return wagon;
   }
 
@@ -1414,7 +1367,7 @@ export class TownScene extends Phaser.Scene {
     // Wagon parked on the building lot; citizen stands on porch — never footprint center
     this.arrivalWagon.setPosition(park.x, park.y).setVisible(true);
     this.arrivalHorse
-      ?.setPosition(park.x + 22, park.y + 10)
+      ?.setPosition(park.x + 34, park.y + 4)
       .setVisible(true);
 
     if (beat === "park_site" || beat === "hold_night") {
@@ -1434,10 +1387,25 @@ export class TownScene extends Phaser.Scene {
   }
 
   /** Wagons parked on site during construct, or rolling/idle behind after OPEN. */
+  /** Invisible solid for props the player must not walk through. */
+  private addPropBody(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): Phaser.Physics.Arcade.Sprite {
+    return this.walls
+      .create(x, y, "tile-wall")
+      .setDisplaySize(w, h)
+      .setVisible(false)
+      .refreshBody() as Phaser.Physics.Arcade.Sprite;
+  }
+
   private spawnParkedCaravans(): void {
     for (const c of this.parkedCaravans) {
       c.wagon.destroy(true);
       c.horse.destroy();
+      c.body.destroy();
     }
     this.parkedCaravans = [];
     // Active arrival owns the rolling wagon — don't double-draw
@@ -1446,13 +1414,14 @@ export class TownScene extends Phaser.Scene {
       const pos = caravanParkWorld(park);
       const wagon = this.makeWagonContainer(pos.x, pos.y);
       const horse = this.add
-        .rectangle(pos.x + 22, pos.y + 10, 18, 12, 0x5a4a38, 1)
-        .setStrokeStyle(1, 0x1a1410, 0.6)
+        .image(pos.x + 34, pos.y + 4, "jrpg-horse")
         .setDepth(13);
+      const body = this.addPropBody(pos.x + 14, pos.y + 6, 80, 28);
       this.parkedCaravans.push({
         placementId: park.placementId,
         wagon,
         horse,
+        body,
       });
     }
     // Mid-visit respawn (syncParkedCaravanVisuals) — keep carts off the UI cam
@@ -1471,7 +1440,8 @@ export class TownScene extends Phaser.Scene {
       if (!row) continue;
       const pos = caravanParkWorld(park);
       row.wagon.setPosition(pos.x, pos.y);
-      row.horse.setPosition(pos.x + 22, pos.y + 10);
+      row.horse.setPosition(pos.x + 34, pos.y + 4);
+      row.body.setPosition(pos.x + 14, pos.y + 6).refreshBody();
     }
   }
 
@@ -2096,6 +2066,8 @@ export class TownScene extends Phaser.Scene {
     const y = gy * TILE + TILE / 2;
     this.wantedBoardPos = { x, y };
     this.add.image(x, y, "prop-wanted").setDisplaySize(40, 44).setDepth(4);
+    // Solid board: block the posts and board face, keep the tile edge walkable
+    this.addPropBody(x, y + 2, 34, 28);
   }
 
   /** Water strip over the east fence + a bobber used while casting. */
