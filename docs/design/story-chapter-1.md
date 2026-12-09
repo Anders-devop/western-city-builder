@@ -42,7 +42,7 @@ The spring runs. Lanterns go up on every porch. The saloon plays the music at fu
 
 Each resident gets 2 to 3 wishes that follow the chapter:
 
-- **Water crew lead**: wants a well house (beat 4), then a pump tool.
+- **Water crew lead**: wants a well house (beat 4), then a water tower as the reward for their last wish.
 - **The rider's sister**: wants her brother's map copied (beat 3), then a grave marker.
 - **The schoolteacher**: wants a bell (beat 2), then a room for the children (beat 5).
 
@@ -52,7 +52,8 @@ Wishes stay data-driven (`src/game/data/wants.ts`). This phase adds content, not
 
 1. **Villain: Lars Larsen.** Replaces the working name everywhere in this doc.
 2. **Chapter length: 3 to 4 hours total.** This is longer than the roadmap's 2 to 3 hour gate. The outline above is about 90 minutes, so it needs more beats, more wishes, and more Cave floors before the gate can pass. Next revision: add beats between 2 and 4, and split beat 5 into two (the rider trail, then the mine).
-3. **Water length (what "beat 4" asked):** how long the well runs after beat 4. Working default: one hour a day, which keeps the player building until beat 5. Anders can change this in a later pass.
+3. **Water length (what "beat 4" asked):** after beat 4 the well runs by day only. The day-to-night loop is 12 real minutes (`townTime.ts`), so daytime is about 6.6 minutes per cycle. At night the town goes dry unless the water tower is built.
+4. **Water tower:** a reward from the water crew's wish arc (decided by Anders). It stores water and keeps the town running at night. It stays as a landmark after beat 5, when the spring runs all day and night.
 
 ## Gate (from roadmap)
 
