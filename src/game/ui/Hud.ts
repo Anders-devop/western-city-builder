@@ -14,6 +14,7 @@
 
 import Phaser from "phaser";
 import { mountDebugPanel } from "../debug/DebugPanel";
+import { GameAudio } from "../audio/GameAudio";
 import { GameState } from "../GameState";
 import {
   CONSUMABLE_IDS,
@@ -95,6 +96,7 @@ export class Hud {
       .setDepth(this.depth);
 
     this.makePackButton(pad + 22, pad + 48);
+    this.makeSoundButton();
     this.makeInventoryPanel(pad, pad + 72);
 
     // Toast-only line (right of pack). Starts empty — never a permanent banner.
@@ -152,7 +154,43 @@ export class Hud {
       .setScrollFactor(0)
       .setDepth(this.depth + 4);
 
-    bg.on("pointerdown", () => this.togglePanel());
+    bg.on("pointerdown", () => {
+      GameAudio.play("uiTap");
+      this.togglePanel();
+    });
+  }
+
+  /** Top-right speaker: music + effects → effects only → silent. */
+  private makeSoundButton(): void {
+    const cx = this.scene.scale.width - SCREEN_MARGIN - 20;
+    const cy = SCREEN_MARGIN + 70;
+    const bg = this.scene.add
+      .rectangle(cx, cy, 40, 40, Theme.panelRaised, 0.85)
+      .setStrokeStyle(2, Theme.accent, 0.8)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 2)
+      .setInteractive({ useHandCursor: true });
+    const icon = this.scene.add
+      .text(cx, cy, "", { fontFamily: Fonts.body, fontSize: "18px", color: Theme.ink })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(this.depth + 3);
+    const draw = () => {
+      const m = GameAudio.getMode();
+      icon.setText(m === "full" ? "♫" : m === "sfx" ? "FX" : "✕");
+      icon.setAlpha(m === "off" ? 0.6 : 1);
+    };
+    draw();
+    bg.on("pointerdown", () => {
+      const m = GameAudio.cycleMode();
+      draw();
+      GameAudio.play("uiTap");
+      this.flash(
+        m === "full" ? "Music and sound on" : m === "sfx" ? "Sound effects only" : "Sound off",
+        1400,
+        { keepPanel: true },
+      );
+    });
   }
 
   private makeInventoryPanel(x: number, y: number): void {

@@ -9,8 +9,15 @@
  */
 
 import type { TownPeriod } from "../systems/townTime";
+import { MusicPlayer, type MusicKind } from "./music";
+import { SFX, SFX_GAP_MS, type SfxName } from "./sfx";
 
 const MUTE_KEY = "western-city-builder-mute";
+const MODE_KEY = "western-city-builder-audio";
+
+/** full = music + effects, sfx = effects only, off = silent. */
+export type AudioMode = "full" | "sfx" | "off";
+const MODE_ORDER: AudioMode[] = ["full", "sfx", "off"];
 
 type AmbienceKind = "none" | "town" | "dungeon";
 
@@ -20,17 +27,21 @@ interface AmbienceHandles {
   gain?: GainNode;
 }
 
-function readMuted(): boolean {
+function readMode(): AudioMode {
   try {
-    return window.localStorage.getItem(MUTE_KEY) === "1";
+    const m = window.localStorage.getItem(MODE_KEY);
+    if (m === "full" || m === "sfx" || m === "off") return m;
+    // Older saves only stored a mute flag.
+    return window.localStorage.getItem(MUTE_KEY) === "1" ? "off" : "full";
   } catch {
-    return false;
+    return "full";
   }
 }
 
-function writeMuted(muted: boolean): void {
+function writeMode(mode: AudioMode): void {
   try {
-    window.localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
+    window.localStorage.setItem(MODE_KEY, mode);
+    window.localStorage.setItem(MUTE_KEY, mode === "off" ? "1" : "0");
   } catch {
     /* private mode / quota — ignore */
   }
@@ -55,13 +66,16 @@ class GameAudioController {
   private master: GainNode | null = null;
   private ambienceBus: GainNode | null = null;
   private sfxBus: GainNode | null = null;
-  private muted = readMuted();
+  private mode: AudioMode = readMode();
+  private musicBus: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private music: MusicPlayer | null = null;
+  private wantedMusic: MusicKind | null = null;
+  private lastPlayed = new Map<SfxName, number>();
   private ambience: AmbienceHandles | null = null;
   private ambienceKind: AmbienceKind = "none";
   private townPeriod: TownPeriod = "day";
   private unlocked = false;
-  /** Throttle rapid SFX so phone CPU / ears stay calm. */
-  private lastSfxAt = 0;
 
   /** Call from first user gesture (Boot tap) so mobile browsers allow sound. */
   unlock(): void {
@@ -75,18 +89,69 @@ class GameAudioController {
   }
 
   isMuted(): boolean {
-    return this.muted;
+    return this.mode === "off";
+  }
+
+  getMode(): AudioMode {
+    return this.mode;
+  }
+
+  setMode(mode: AudioMode): void {
+    this.mode = mode;
+    writeMode(mode);
+    this.applyMuteGain();
+    this.syncMusic();
+  }
+
+  /** HUD speaker: music + effects → effects only → silent → … */
+  cycleMode(): AudioMode {
+    const next = MODE_ORDER[(MODE_ORDER.indexOf(this.mode) + 1) % MODE_ORDER.length]!;
+    this.setMode(next);
+    return next;
   }
 
   setMuted(muted: boolean): void {
-    this.muted = muted;
-    writeMuted(muted);
-    this.applyMuteGain();
+    this.setMode(muted ? "off" : "full");
   }
 
   toggleMute(): boolean {
-    this.setMuted(!this.muted);
-    return this.muted;
+    this.setMuted(!this.isMuted());
+    return this.isMuted();
+  }
+
+  /** Loop the town or Cave theme. Safe to call every scene start. */
+  playMusic(kind: MusicKind): void {
+    this.wantedMusic = kind;
+    this.syncMusic();
+  }
+
+  stopMusic(): void {
+    this.wantedMusic = null;
+    this.syncMusic();
+  }
+
+  /** Play a named effect (throttled per cue). */
+  play(name: SfxName): void {
+    if (this.mode === "off") return;
+    const now = performance.now();
+    const last = this.lastPlayed.get(name) ?? -1e9;
+    if (now - last < SFX_GAP_MS[name]) return;
+    this.lastPlayed.set(name, now);
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || !this.noise) return;
+    SFX[name]({ ctx, bus: this.sfxBus, noise: this.noise });
+  }
+
+  private syncMusic(): void {
+    const want = this.mode === "full" ? this.wantedMusic : null;
+    if (this.music?.kind === want) return;
+    this.music?.stop();
+    this.music = null;
+    if (!want) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.musicBus) return;
+    this.music = new MusicPlayer(ctx, this.musicBus, want);
+    this.music.start();
   }
 
   /** Soft Dustwell wind — day brighter, night darker/quieter. */
@@ -248,59 +313,19 @@ class GameAudioController {
     }, 120);
   }
 
-  /** Quiet whoosh on melee swing. */
   swingSfx(): void {
-    if (!this.allowSfx(70)) return;
-    this.playTone({
-      freq: 420,
-      dur: 0.08,
-      type: "triangle",
-      peak: 0.05,
-      slide: -280,
-    });
+    this.play("swing");
   }
 
-  /** Soft hit tick when an enemy takes damage. */
   hitSfx(): void {
-    if (!this.allowSfx(40)) return;
-    this.playTone({
-      freq: 180,
-      dur: 0.06,
-      type: "square",
-      peak: 0.04,
-      slide: -80,
-    });
+    this.play("hit");
   }
 
-  /** Bright little cue for chest / kill loot (never loud). */
   lootSfx(): void {
-    if (!this.allowSfx(90)) return;
-    this.playTone({
-      freq: 520,
-      dur: 0.07,
-      type: "sine",
-      peak: 0.06,
-      slide: 80,
-    });
-    window.setTimeout(() => {
-      this.playTone({
-        freq: 780,
-        dur: 0.1,
-        type: "sine",
-        peak: 0.05,
-        slide: 40,
-      });
-    }, 55);
+    this.play("loot");
   }
 
   // --- internals ---
-
-  private allowSfx(minGapMs: number): boolean {
-    const now = performance.now();
-    if (now - this.lastSfxAt < minGapMs) return false;
-    this.lastSfxAt = now;
-    return true;
-  }
 
   private applyTownPeriodGains(fadeIn = false): void {
     const filter = this.ambience?.filter;
@@ -359,7 +384,7 @@ class GameAudioController {
     const ctx = this.ensureContext();
     const bus =
       opts.bus === "ambience" ? this.ambienceBus : this.sfxBus;
-    if (!ctx || !bus || this.muted) return;
+    if (!ctx || !bus || this.mode === "off") return;
 
     const osc = ctx.createOscillator();
     osc.type = opts.type;
@@ -398,10 +423,23 @@ class GameAudioController {
       this.master = this.ctx.createGain();
       this.ambienceBus = this.ctx.createGain();
       this.sfxBus = this.ctx.createGain();
+      this.musicBus = this.ctx.createGain();
       this.ambienceBus.gain.value = 1;
       this.sfxBus.gain.value = 1;
+      this.musicBus.gain.value = 0.55; // sits under effects and UI
       this.ambienceBus.connect(this.master);
       this.sfxBus.connect(this.master);
+      this.musicBus.connect(this.master);
+      const len = this.ctx.sampleRate;
+      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      // Don't burn battery while the tab is in the background.
+      document.addEventListener("visibilitychange", () => {
+        if (!this.ctx) return;
+        if (document.hidden) void this.ctx.suspend();
+        else if (this.unlocked) void this.ctx.resume();
+      });
       this.master.connect(this.ctx.destination);
       this.applyMuteGain();
     }
@@ -416,7 +454,7 @@ class GameAudioController {
     const now = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setValueAtTime(this.master.gain.value, now);
-    this.master.gain.linearRampToValueAtTime(this.muted ? 0 : 1, now + 0.08);
+    this.master.gain.linearRampToValueAtTime(this.mode === "off" ? 0 : 1, now + 0.08);
   }
 }
 
