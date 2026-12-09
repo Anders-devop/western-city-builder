@@ -128,4 +128,4 @@ Work lands in `dev` first. Every merge into `dev` publishes the game to GitHub P
 - `vercel.json` tells Vercel to build only `main`, so PRs no longer use Vercel builds.
 - When `dev` works, open a PR from `dev` to `main`. That merge is the release and gives one Vercel deploy.
 
-One-time setup in GitHub: Settings → Pages → Source: "GitHub Actions". Pages on a private repo needs a paid plan, so the repo must be public.
+One-time setup in GitHub: Settings → Pages → Source: "Deploy from a branch", branch `gh-pages`, folder `/ (root)`. Pages on a private repo needs a paid plan, so the repo must be public.
