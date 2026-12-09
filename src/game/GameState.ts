@@ -2359,6 +2359,16 @@ class GameStateStore {
     return "accepted";
   }
 
+  /** Phase 0 wish scene: reward toast waiting for the town scene to show. */
+  private pendingWishToast: string | null = null;
+
+  /** Returns and clears the reward toast from the last finished table want. */
+  takePendingWishToast(): string | null {
+    const t = this.pendingWishToast;
+    this.pendingWishToast = null;
+    return t;
+  }
+
   /** Gives the reward once the condition holds. Returns the toast. */
   completeTableWant(id: string): string {
     const def = wantById(id);
@@ -2377,6 +2387,7 @@ class GameStateStore {
       this.gainMaterials(def.reward.loot);
     }
     this.recomputeProsperity({ persist: false });
+    this.pendingWishToast = def.reward.toast;
     this.save();
     return def.reward.toast;
   }
