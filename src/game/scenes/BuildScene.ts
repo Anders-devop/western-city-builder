@@ -16,6 +16,7 @@ import Phaser from "phaser";
 import { resolveBuildingColors } from "../data/buildingPaint";
 import {
   PLACEABLE_LIST,
+  type PlaceableDef,
   ROADS,
   SCENERY,
   isSceneryId,
@@ -25,6 +26,7 @@ import {
   type PlaceableId,
   type Rotation,
 } from "../data/buildings";
+import { MATERIAL_ICON, PLACEABLE_ICON } from "../data/placeableIcons";
 import { BLUEPRINT_SCRAP_LIST } from "../data/blueprintScraps";
 import { isLureSiteBuilding } from "../data/lureRecipes";
 import { isEnterable } from "../data/interiors";
@@ -75,6 +77,21 @@ let dragTipShown = false;
 let snapPref = true;
 
 type EditKind = "building" | "road";
+
+type CatalogTab = "buildings" | "roads" | "scenery";
+const TABS: { id: CatalogTab; label: string }[] = [
+  { id: "buildings", label: "Buildings" },
+  { id: "roads", label: "Roads" },
+  { id: "scenery", label: "Scenery" },
+];
+const TAB_OF: Record<PlaceableDef["kind"], CatalogTab> = {
+  building: "buildings",
+  road: "roads",
+  scenery: "scenery",
+};
+/** Survive scene.restart within Build. */
+let catalogTab: CatalogTab = "buildings";
+let catalogScroll = 0;
 
 interface EditingTarget {
   kind: EditKind;
@@ -173,7 +190,7 @@ export class BuildScene extends Phaser.Scene {
       .text(
         width / 2,
         20,
-        "Choose a building from the list below the map, or tap a placed building to rotate, move or paint it",
+        "Pick a piece below, or tap something you placed to rotate, move or paint it",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
@@ -867,133 +884,243 @@ export class BuildScene extends Phaser.Scene {
     } satisfies BuildResumeData);
   }
 
+  /** Payload that rebuilds the scene with the current pick / edit intact. */
+  private resumePayload(): BuildResumeData {
+    if (this.editing) {
+      return {
+        resumeEdit: this.editing,
+        relocating: this.relocating,
+        ghostGx: this.ghostGx,
+        ghostGy: this.ghostGy,
+        ghostRotation: this.ghostRotation,
+      };
+    }
+    if (this.selected) {
+      return {
+        resumePlaceable: this.selected,
+        ghostGx: this.ghostGx,
+        ghostGy: this.ghostGy,
+        ghostRotation: this.ghostRotation,
+      };
+    }
+    return { ghostGx: this.ghostGx, ghostGy: this.ghostGy };
+  }
+
+  /** Why a catalog piece can't be picked at all (null = pickable). */
+  private catalogLock(b: PlaceableDef): string | null {
+    if (b.kind !== "building") return null;
+    if (b.unique && GameState.ownedBuildings().includes(b.id)) {
+      return "Already built.";
+    }
+    if (b.id !== "campfire" && !GameState.hasCampfire()) {
+      return "Build the campfire first.";
+    }
+    if (b.id === "caravan_pad" && !GameState.isCaravanPadUnlocked()) {
+      return GameState.getCaravanPolicy() === "B"
+        ? "Place a building site first."
+        : "Build the campfire first.";
+    }
+    if (!GameState.isCatalogBuildingUnlocked(b.id)) {
+      const scrap = BLUEPRINT_SCRAP_LIST.find((x) =>
+        (x.catalogBuildings as readonly string[]).includes(b.id),
+      );
+      return scrap
+        ? `Needs the ${scrap.title} from Cave Floor ${scrap.floor}.`
+        : "Needs a blueprint scrap from the Cave.";
+    }
+    return null;
+  }
+
+  /**
+   * Modern card menu: category tabs, a swipeable row of icon cards, and a
+   * detail panel (cost + attributes) for the selected piece.
+   * Greyed card = locked or you can't afford it yet.
+   */
   private drawCatalog(startY: number): void {
-    const { width } = this.scale;
-    const owned = new Set(GameState.ownedBuildings());
-    const colW = (width - 28) / 2;
-    const rowH = 36;
+    const { width, height } = this.scale;
+    const inv = GameState.data.inventory;
 
-    const hasFire = GameState.hasCampfire();
+    if (this.selected) {
+      catalogTab = TAB_OF[getPlaceable(this.selected).kind];
+    }
 
-    PLACEABLE_LIST.forEach((b, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const x = 12 + col * (colW + 4);
-      const y = startY + row * rowH;
-      const recipe = GameState.placementRecipe(b.id);
-      const recipeText = (Object.keys(recipe) as MaterialId[])
-        .map((k) => `${recipe[k]}${MATERIALS[k].name[0]}`)
-        .join(" ");
-      const already = b.unique && owned.has(b.id as never);
-      const needsFireFirst =
-        b.kind === "building" && b.id !== "campfire" && !hasFire;
-      const needsPadUnlock =
-        b.kind === "building" &&
-        b.id === "caravan_pad" &&
-        !already &&
-        !GameState.isCaravanPadUnlocked();
-      const needsScrap =
-        b.kind === "building" &&
-        !already &&
-        !GameState.isCatalogBuildingUnlocked(b.id);
-      const locked =
-        already || needsFireFirst || needsPadUnlock || needsScrap;
-      const afford = canAfford(GameState.data.inventory, recipe);
-      const siteRow = b.kind === "building" && isLureSiteBuilding(b.id);
-      const bgColor =
-        locked ? 0x333333 : this.selected === b.id ? 0x6b4a28 : 0x3a2a1a;
-
+    // --- Tabs ---
+    const tabW = (width - 24 - 8) / 3;
+    TABS.forEach((t, i) => {
+      const x = 12 + i * (tabW + 4);
+      const on = t.id === catalogTab;
       const bg = this.add
-        .rectangle(x, y, colW, rowH - 4, bgColor, 0.95)
+        .rectangle(x, startY, tabW, 26, on ? Theme.accent : Theme.panelRaised, 1)
         .setOrigin(0, 0)
-        .setStrokeStyle(2, locked ? 0x555555 : b.color)
-        .setInteractive({ useHandCursor: !locked });
-
-      const fp = `${b.footprint.w}×${b.footprint.h}`;
-      // Canyon scrap tip wins over "after fire" so Cave→Georama teaches clearly
-      const title = already
-        ? siteRow
-          ? `${b.name} site ✓`
-          : `${b.name} ✓`
-        : needsScrap
-          ? `${b.name} · needs a Cave blueprint scrap`
-          : needsPadUnlock
-            ? GameState.getCaravanPolicy() === "B"
-              ? `${b.name} · needs a building site first`
-              : `${b.name} · build the campfire first`
-            : needsFireFirst
-              ? `${b.name} · build the campfire first`
-              : siteRow
-                ? `${b.name} site ${fp}`
-                : `${b.name} ${fp}`;
-
-      this.add.text(x + 6, y + 2, title, {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "11px",
-        color: locked ? "#888" : "#f0d9b5",
+        .setInteractive({ useHandCursor: true });
+      this.add
+        .text(x + tabW / 2, startY + 13, t.label, {
+          fontFamily: Fonts.body,
+          fontSize: "12px",
+          color: on ? "#1A1410" : Theme.ink,
+        })
+        .setOrigin(0.5);
+      bg.on("pointerdown", () => {
+        if (t.id === catalogTab) return;
+        catalogTab = t.id;
+        catalogScroll = 0;
+        this.scene.restart(this.resumePayload());
       });
-      const nextScrap = GameState.nextBlueprintGoal();
-      const tip = needsScrap
-        ? nextScrap
-          ? `Unlocks with the blueprint scrap from Cave Floor ${nextScrap.floor}`
-          : "Needs a Cave blueprint scrap"
-        : needsFireFirst
-          ? "Build the campfire first"
-          : siteRow
-            ? "Frame only. A builder finishes it"
-            : b.kind !== "building"
-              ? b.benefitText
-              : b.benefitText.length > 28
-                ? `${b.benefitText.slice(0, 26)}…`
-                : b.benefitText;
-      this.add.text(x + 6, y + 17, `${recipeText} · ${tip}`, {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "9px",
-        color: afford && !locked ? "#a8c090" : "#8a7060",
-        wordWrap: { width: colW - 14 },
-      });
+    });
 
-      if (!locked) {
-        bg.on("pointerdown", () => {
-          const short = formatMissingMaterials(
-            GameState.data.inventory,
-            recipe,
-          );
-          const flash = short
-            ? `${b.name}: you still need ${short}. Gather more or pick something else.`
-            : siteRow
-              ? `${b.name} site: tap the map, ROTATE if needed, then PLACE.`
-              : `${b.name} (${fp}): tap the map, ROTATE if needed, then PLACE.`;
-          this.scene.restart({
-            resumePlaceable: b.id,
-            ghostGx: this.ghostGx,
-            ghostGy: this.ghostGy,
-            ghostRotation: 0,
-            flash,
-          } satisfies BuildResumeData);
-        });
-      } else if (needsScrap) {
-        bg.on("pointerdown", () => {
-          const scrap = BLUEPRINT_SCRAP_LIST.find((s) =>
-            (s.catalogBuildings as readonly string[]).includes(b.id),
-          );
-          this.status.setColor("#f0c060");
-          this.status.setText(
-            scrap
-              ? `${b.name} needs the ${scrap.title}. Clear Cave Floor ${scrap.floor} to find it.`
-              : `${b.name} needs a blueprint scrap from the Cave.`,
-          );
-        });
-      } else if (needsFireFirst) {
-        bg.on("pointerdown", () => {
-          this.status.setColor("#f0c060");
-          this.status.setText(
-            "Mae wants a campfire first. Gather materials in the Forest, then place the campfire.",
-          );
-        });
+    // --- Card row (drag to scroll) ---
+    const items = PLACEABLE_LIST.filter((b) => TAB_OF[b.kind] === catalogTab);
+    const cardW = 66;
+    const gap = 6;
+    const cardH = 68;
+    const rowY = startY + 32;
+    const rowW = width - 24;
+    const contentW = items.length * (cardW + gap) - gap;
+    const minScroll = Math.min(0, rowW - contentW);
+    catalogScroll = Phaser.Math.Clamp(catalogScroll, minScroll, 0);
+    const holder = this.add.container(12 + catalogScroll, rowY);
+
+    items.forEach((b, i) => {
+      const x = i * (cardW + gap);
+      const lock = this.catalogLock(b);
+      const recipe = GameState.placementRecipe(b.id);
+      const afford = canAfford(inv, recipe);
+      const dim = !!lock || !afford;
+      const sel = this.selected === b.id;
+      const card = this.add
+        .rectangle(x, 0, cardW, cardH, sel ? 0x6b4a28 : Theme.panel, 1)
+        .setOrigin(0, 0)
+        .setStrokeStyle(sel ? 3 : 1, sel ? Theme.accentHot : 0x5a4632, 1);
+      const icon = this.add
+        .text(x + cardW / 2, 22, PLACEABLE_ICON[b.id], { fontSize: "26px" })
+        .setOrigin(0.5);
+      const name = this.add
+        .text(x + cardW / 2, 52, b.name, {
+          fontFamily: Fonts.body,
+          fontSize: "10px",
+          color: Theme.ink,
+          align: "center",
+          wordWrap: { width: cardW - 4 },
+        })
+        .setOrigin(0.5);
+      const parts: Phaser.GameObjects.GameObject[] = [card, icon, name];
+      if (lock) {
+        parts.push(
+          this.add.text(x + cardW - 12, 4, "🔒", { fontSize: "11px" }),
+        );
       }
-      bg.setData("placeableId", b.id);
-      bg.setData("catalog", true);
+      if (dim) {
+        card.setAlpha(0.45);
+        icon.setAlpha(0.35);
+        name.setAlpha(0.5);
+      }
+      holder.add(parts);
+    });
+
+    // Swipe to scroll; a tap without movement picks the card under the finger
+    let downX = 0;
+    let startScroll = 0;
+    let tracking = false;
+    let moved = false;
+    this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
+      if (this.paintPicker.isOpen()) return;
+      if (p.y < rowY || p.y > rowY + cardH) return;
+      tracking = true;
+      moved = false;
+      downX = p.x;
+      startScroll = catalogScroll;
+    });
+    this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+      if (!tracking) return;
+      if (Math.abs(p.x - downX) > 8) moved = true;
+      if (!moved) return;
+      catalogScroll = Phaser.Math.Clamp(
+        startScroll + (p.x - downX),
+        minScroll,
+        0,
+      );
+      holder.x = 12 + catalogScroll;
+    });
+    this.input.on("pointerup", (p: Phaser.Input.Pointer) => {
+      if (!tracking) return;
+      tracking = false;
+      if (moved) return;
+      const idx = Math.floor((p.x - 12 - catalogScroll) / (cardW + gap));
+      const within = (p.x - 12 - catalogScroll) - idx * (cardW + gap) <= cardW;
+      const b = items[idx];
+      if (!b || !within || idx < 0) return;
+      const lock = this.catalogLock(b);
+      if (lock) {
+        this.status.setColor("#f0c060");
+        this.status.setText(`${b.name}: ${lock}`);
+        return;
+      }
+      const fp = `${b.footprint.w}×${b.footprint.h}`;
+      this.scene.restart({
+        resumePlaceable: b.id,
+        ghostGx: this.ghostGx,
+        ghostGy: this.ghostGy,
+        ghostRotation: 0,
+        flash: `${b.name} (${fp}): tap the map, ROTATE if needed, then PLACE.`,
+      } satisfies BuildResumeData);
+    });
+
+    // --- Detail panel ---
+    const detY = rowY + cardH + 6;
+    const detH = Math.max(40, Math.min(86, height - 46 - detY));
+    this.add
+      .rectangle(12, detY, width - 24, detH, Theme.panelRaised, 1)
+      .setOrigin(0, 0)
+      .setStrokeStyle(1, 0x5a4632, 1);
+    const sel = this.selected ? getPlaceable(this.selected) : null;
+    if (!sel) {
+      this.add
+        .text(width / 2, detY + detH / 2, "Tap a piece to see what it costs", {
+          fontFamily: Fonts.body,
+          fontSize: "12px",
+          color: Theme.inkMutedCss,
+        })
+        .setOrigin(0.5);
+      return;
+    }
+    const recipe = GameState.placementRecipe(sel.id);
+    const fp = `${sel.footprint.w}×${sel.footprint.h}`;
+    this.add.text(20, detY + 6, `${PLACEABLE_ICON[sel.id]}  ${sel.name}`, {
+      fontFamily: Fonts.body,
+      fontSize: "14px",
+      color: Theme.ink,
+      fontStyle: "bold",
+    });
+    this.add
+      .text(width - 20, detY + 8, `Size ${fp}`, {
+        fontFamily: Fonts.body,
+        fontSize: "11px",
+        color: Theme.inkMutedCss,
+      })
+      .setOrigin(1, 0);
+    this.add.text(20, detY + 26, sel.benefitText, {
+      fontFamily: Fonts.body,
+      fontSize: "11px",
+      color: "#d9c7a3",
+      wordWrap: { width: width - 40 },
+    });
+    // Cost chips: green = have enough, red = short
+    let cx = 20;
+    const cy = detY + detH - 22;
+    (Object.keys(recipe) as MaterialId[]).forEach((m) => {
+      const need = recipe[m] ?? 0;
+      const have = inv[m] ?? 0;
+      const ok = have >= need;
+      const chip = this.add
+        .text(cx, cy, `${MATERIAL_ICON[m]} ${have}/${need}`, {
+          fontFamily: Fonts.body,
+          fontSize: "12px",
+          color: "#ffffff",
+          backgroundColor: ok ? "#3f5f2c" : "#8a3426",
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0, 0);
+      cx += chip.width + 6;
     });
   }
 
