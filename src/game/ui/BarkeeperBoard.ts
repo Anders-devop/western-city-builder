@@ -9,10 +9,12 @@ import { JrpgPanel } from "./jrpgPanel";
 import {
   BARKEEPER_OFFERS,
   CONSUMABLES,
+  consumableIconKey,
   formatTradeCost,
   type BarkeeperOffer,
 } from "../data/barkeeperTrade";
 import { canAfford, formatMissingMaterials } from "../data/materials";
+import { IconTileGrid } from "./IconTileGrid";
 import { GameState } from "../GameState";
 import { residentTownHint } from "../systems/prosperity";
 import { PORCH_LANTERN_TAX } from "../systems/residentWants";
@@ -35,6 +37,7 @@ const MAX_CHOICES = 5;
 export class BarkeeperBoard {
   private panel: JrpgPanel;
   private body: Phaser.GameObjects.Text;
+  private grid: IconTileGrid;
   private open = false;
   private onDone: ((result: BarkeeperBoardResult) => void) | null = null;
   private lastResult: BarkeeperBoardResult = "close";
@@ -43,6 +46,7 @@ export class BarkeeperBoard {
   constructor(scene: Phaser.Scene) {
     this.panel = new JrpgPanel(scene, "BARKEEPER");
     this.body = this.panel.body;
+    this.grid = new IconTileGrid(scene, this.panel, BARKEEPER_OFFERS.length);
   }
 
   isOpen(): boolean {
@@ -63,6 +67,7 @@ export class BarkeeperBoard {
     this.open = false;
     this.onDone = null;
     this.clearOptions();
+    this.grid.hide();
     this.panel.hide();
   }
 
@@ -71,30 +76,19 @@ export class BarkeeperBoard {
   }
 
   private showHome(): void {
-    const inv = GameState.data.inventory;
-    const bag = GameState.data.consumables;
-    const lines = BARKEEPER_OFFERS.map((o) => {
-      const have = bag[o.id] ?? 0;
-      const price = formatTradeCost(o.cost);
-      const afford = canAfford(inv, o.cost) ? "ready" : "short";
-      return `· ${CONSUMABLES[o.id].name} — ${price} (${afford}, you have ${have})`;
-    }).join("\n");
-
-    this.body.setText(
-      `What'll it be?\nFood and drinks cost materials, not coins. A free Sip at the bar is always on the house.\n\n${lines}`,
-    );
-
-    const opts: MenuOption[] = [];
+    this.grid.hide();
+    this.body.setText("What'll it be?\nA free Sip at the bar is always on the house.");
+    const opts: MenuOption[] = [
+      {
+        label: "› Shop",
+        emphasize: true,
+        run: () => this.showShop(),
+      },
+    ];
     if (GameState.canAskBarkeeperWant()) {
       opts.push({
         label: "› Ask",
         run: () => this.showAsk(),
-      });
-    }
-    for (const offer of BARKEEPER_OFFERS) {
-      opts.push({
-        label: `› ${offer.title}`,
-        run: () => this.showOffer(offer),
       });
     }
     opts.push({
@@ -106,6 +100,23 @@ export class BarkeeperBoard {
       run: () => this.finish(this.lastResult),
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  /** Food and drink as an icon grid; tap one to see its price. */
+  private showShop(): void {
+    this.body.setText("Food and drinks cost materials, not coins.\nTap one to see the price.");
+    this.setOptions([
+      { label: "› Back", run: () => this.showHome() },
+      { label: "› Goodbye", run: () => this.finish(this.lastResult) },
+    ]);
+    this.grid.render(
+      BARKEEPER_OFFERS.map((offer) => ({
+        iconKey: consumableIconKey(offer.id),
+        caption: CONSUMABLES[offer.id].name,
+        muted: !canAfford(GameState.data.inventory, offer.cost),
+        onTap: () => this.showOffer(offer),
+      })),
+    );
   }
 
   /** Phase 0: other questions, so the bar menu stays short. */
@@ -338,6 +349,7 @@ export class BarkeeperBoard {
   }
 
   private showOffer(offer: BarkeeperOffer): void {
+    this.grid.hide();
     const price = formatTradeCost(offer.cost);
     const heal = CONSUMABLES[offer.id].heal;
     const afford = canAfford(GameState.data.inventory, offer.cost);
