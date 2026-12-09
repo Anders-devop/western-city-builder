@@ -189,10 +189,6 @@ export class TraderBoard {
       });
     }
     opts.push({
-      label: "› More…",
-      run: () => this.showTopics(),
-    });
-    opts.push({
       label: "› Goodbye",
       run: () => this.finish(this.lastResult),
     });
@@ -205,6 +201,10 @@ export class TraderBoard {
       label: `› ${deal.title}`,
       run: () => this.showDeal(deal),
     }));
+    opts.push({
+      label: "› How's the town?",
+      run: () => this.showTownHint(),
+    });
     opts.push({ label: "› Back", run: () => this.showHome() });
     opts.push({
       label: "› Goodbye",
@@ -213,27 +213,11 @@ export class TraderBoard {
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
-  /** Phase 0: other questions, so the trade menu stays short. */
-  private showTopics(): void {
-    this.body.setText("What else do you need?");
-    this.setOptions([
-      {
-        label: "› How's the town?",
-        run: () => this.showTownHint(),
-      },
-      { label: "› Back", run: () => this.showHome() },
-      {
-        label: "› Goodbye",
-        run: () => this.finish(this.lastResult),
-      },
-    ]);
-  }
-
   private showTownHint(): void {
     GameState.recomputeProsperity({ persist: true });
     this.body.setText(residentTownHint("trader", GameState.prosperityScore()));
     this.setOptions([
-      { label: "› Back", run: () => this.showTopics() },
+      { label: "› Back", run: () => this.showMoreDeals() },
       {
         label: "› Goodbye",
         run: () => this.finish(this.lastResult),
