@@ -2693,10 +2693,14 @@ export class TownScene extends Phaser.Scene {
         this.familyPanels.set(member, new JrpgPanel(this, m.name));
         return member;
       };
-      const members = [
-        make("spouse", def.spouse),
-        ...def.kids.map((k) => make("kid", k)),
-      ];
+      const spouse = make("spouse", def.spouse);
+      const kids = def.kids.map((k) => make("kid", k));
+      // Kids play with each other; an only child plays with the spouse
+      kids.forEach((kid, i) => {
+        const mate = kids.length > 1 ? kids[(i + 1) % kids.length]! : spouse;
+        kid.setPlaymate(mate);
+      });
+      const members = [spouse, ...kids];
       return { def, members };
     });
   }

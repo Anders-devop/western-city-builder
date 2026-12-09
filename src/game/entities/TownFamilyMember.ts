@@ -37,8 +37,11 @@ const SPEED: Record<FamilyRole, number> = { spouse: 30, kid: 52 };
 const RADIUS: Record<FamilyRole, number> = { spouse: 1, kid: 2 };
 const IDLE_MS: Record<FamilyRole, [number, number]> = {
   spouse: [1800, 3200],
-  kid: [350, 1000],
+  // Kids barely pause: they run between their playmate and the yard
+  kid: [120, 420],
 };
+/** Chance a kid runs toward its playmate instead of a random spot. */
+const PLAY_CHANCE = 0.75;
 
 export class TownFamilyMember {
   readonly sprite: Phaser.GameObjects.Image;
@@ -51,6 +54,7 @@ export class TownFamilyMember {
   private waiting = true;
   private idleUntil = 0;
   private helpTween: Phaser.Tweens.Tween | null = null;
+  private playmate: TownFamilyMember | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -70,6 +74,19 @@ export class TownFamilyMember {
     if (opts.tint != null) this.sprite.setTint(opts.tint);
     attachWalkAnim(scene, this.sprite, opts.textureKey);
     this.stepper = new OutdoorGridStepper(startGx, startGy);
+  }
+
+  /** Sibling (or the spouse for an only child) this kid plays with. */
+  setPlaymate(m: TownFamilyMember | null): void {
+    this.playmate = m;
+  }
+
+  tileX(): number {
+    return Math.floor(this.sprite.x / TILE);
+  }
+
+  tileY(): number {
+    return Math.floor(this.sprite.y / TILE);
   }
 
   isVisible(): boolean {
@@ -130,7 +147,7 @@ export class TownFamilyMember {
     const options = this.spotNear(this.anchor).filter(
       (t) => t.gx !== this.stepper.goalGx || t.gy !== this.stepper.goalGy,
     );
-    const pick = options[Math.floor(Math.random() * options.length)];
+    const pick = this.pickPlaySpot(options) ?? options[Math.floor(Math.random() * options.length)];
     if (pick && this.stepper.setGoal(this.sprite, pick)) {
       this.waiting = false;
       return;
@@ -168,6 +185,23 @@ export class TownFamilyMember {
       this.helpTween = null;
       this.sprite.setScale(1, 1);
     }
+  }
+
+  /** Kids usually dash to a tile next to their playmate, so they keep moving together. */
+  private pickPlaySpot(options: TileXY[]): TileXY | null {
+    if (this.role !== "kid" || !this.playmate || !this.playmate.isVisible()) return null;
+    if (Math.random() > PLAY_CHANCE) return null;
+    const px = this.playmate.tileX();
+    const py = this.playmate.tileY();
+    // Nearest free tile to the playmate, but not the playmate's own tile
+    const near = options
+      .filter((t) => t.gx !== px || t.gy !== py)
+      .sort(
+        (a, b) =>
+          Math.hypot(a.gx - px, a.gy - py) - Math.hypot(b.gx - px, b.gy - py),
+      );
+    const pool = near.slice(0, 3);
+    return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 
   private spotNear(anchor: FamilyAnchor): TileXY[] {
