@@ -280,6 +280,11 @@ export function wantShortage(def: WantDef, world: WantWorld): string {
       }
       return "";
     }
+    case "building_tier": {
+      const anchor = firstComplete(world.placements, c.anchor);
+      if (!anchor) return `${name(c.anchor)} isn't finished yet.`;
+      return anchor.tier === 2 ? "" : `${name(c.anchor)} isn't upgraded yet.`;
+    }
     case "road_adjacent": {
       const anchor = firstComplete(world.placements, c.anchor);
       if (!anchor) return `${name(c.anchor)} isn't finished yet.`;

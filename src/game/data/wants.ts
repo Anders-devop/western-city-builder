@@ -25,6 +25,8 @@ export type WantCondition =
       targets: readonly BuildingId[];
       radius: number;
     }
+  /** Finished `anchor` has been upgraded to at least `tier`. */
+  | { type: "building_tier"; anchor: BuildingId; tier: 2 }
   /** Finished `anchor` has a road tile touching it (incl. diagonals). */
   | { type: "road_adjacent"; anchor: BuildingId }
   /** Finished `target` stands within `radius` tiles of the Cave gate. */
@@ -219,23 +221,18 @@ export const WANTS: readonly WantDef[] = [
     menuLabel: "› Water for the nights?",
     zoneColor: 0x5aa0c8,
     after: RUST_WELL_WANT_ID,
-    condition: {
-      type: "civic_near",
-      anchor: "well",
-      targets: ["well_house"],
-      radius: 2,
-    },
+    condition: { type: "building_tier", anchor: "well", tier: 2 },
     reward: {
       type: "building",
       building: "water_tower",
       near: "rusts_cabin",
       toast: "Rust's crew raised a water tower by the cabin. Nights have water now.",
     },
-    ask: "The well keeps us in water by day, but it runs dry after dark. Build a well house beside the well and my crew will raise a water tower.",
+    ask: "The well keeps us in water by day, but it runs dry after dark. Cover the well with a roof and my crew will raise a water tower.",
     accepted:
-      "A Well House within 2 tiles of the well. Find it in the Build menu. The spot will glow.",
+      "Ask Mae to cover the Well. It's an upgrade, and my crew does the work.",
     ready: "That's a proper well house. My crew will get the tower up before dark.",
-    waiting: "No well house by the well yet. Keep it within 2 tiles.",
+    waiting: "The well is still open to the sky. Ask Mae about covering it.",
     done: "The tower's up. Nights have water again.",
   },
   // ── New: scenery near a cabin → small material gift ──
