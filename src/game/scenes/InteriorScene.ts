@@ -23,6 +23,12 @@ import {
   type InteriorPropVerb,
 } from "../data/interiors";
 import { GameState } from "../GameState";
+import {
+  interiorDoorKey,
+  interiorFloorKey,
+  interiorPropKey,
+  interiorWallKey,
+} from "../art/interiorArt";
 import { Player } from "../entities/Player";
 import {
   maeDeskTipToast,
@@ -82,7 +88,7 @@ interface VerbProp {
   x: number;
   y: number;
   /** Soft accent pulse target (color rect). */
-  visual: Phaser.GameObjects.Rectangle;
+  visual: Phaser.GameObjects.Image;
 }
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
@@ -219,16 +225,13 @@ export class InteriorScene extends Phaser.Scene {
 
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
-        const shade = (x + y) % 2 === 0 ? roomFloor : roomFloor - 0x0c0c0c;
         this.add
-          .rectangle(
+          .image(
             ox + x * TILE + TILE / 2,
             y * TILE + TILE / 2,
-            TILE - 2,
-            TILE - 2,
-            shade,
+            interiorFloorKey(this, roomFloor, (x + y) % 2 === 1),
           )
-          .setStrokeStyle(1, 0x000000, 0.2);
+          .setDisplaySize(TILE, TILE);
       }
     }
 
@@ -256,14 +259,13 @@ export class InteriorScene extends Phaser.Scene {
         .setVisible(false)
         .refreshBody();
       const visual = this.add
-        .rectangle(px, py, TILE - 14, TILE - 14, prop.color)
-        .setStrokeStyle(2, 0xf0d9b5, 0.85)
+        .image(px, py, interiorPropKey(this, prop.label, prop.color))
+        .setDisplaySize(TILE, TILE)
         .setDepth(3);
-      // No permanent prop name tags — color blocks only
+      // No permanent prop name tags — art only
       if (prop.verb) {
         this.verbProps.push({ verb: prop.verb, x: px, y: py, visual });
       }
-      if (prop.label === "Bed") this.drawBedLinen(px, py);
     }
 
     // Temp short room name (Anders clarity) — not Board chrome
@@ -278,18 +280,18 @@ export class InteriorScene extends Phaser.Scene {
     this.exitZone = this.physics.add.staticImage(
       ox + doorGx * TILE + TILE / 2,
       doorGy * TILE + TILE / 2,
-      "exit",
+      interiorDoorKey(this),
     );
-    this.exitZone.setDisplaySize(28, 28).refreshBody();
+    this.exitZone.setDisplaySize(TILE, TILE).refreshBody();
     // Door icon only — floating A marks talk / leave when in range
 
     if (hasBackDoor) {
       this.backDoor = this.physics.add.staticImage(
         ox + BACK_DOOR_GX * TILE + TILE / 2,
         TILE / 2,
-        "jrpg-door-h",
+        interiorDoorKey(this),
       );
-      this.backDoor.setDisplaySize(32, 12).refreshBody();
+      this.backDoor.setDisplaySize(TILE, TILE).refreshBody();
     }
 
     // Owner asleep in the bedroom (Mae / Rust / Cal Eve+Night; shop owners and
@@ -511,19 +513,6 @@ export class InteriorScene extends Phaser.Scene {
     }
   }
 
-  /** Bed pillow + blanket (empty bed or under a sleeper). */
-  private drawBedLinen(px: number, py: number): void {
-    const pillow = this.add
-      .rectangle(px, py - 11, 22, 8, 0xe8dcc0)
-      .setStrokeStyle(1, 0x1a1410, 0.6)
-      .setDepth(4);
-    const blanket = this.add
-      .rectangle(px, py + 5, 26, 16, 0x6a7a8a)
-      .setStrokeStyle(1, 0x1a1410, 0.6)
-      .setDepth(4);
-    this.bedSleepDecor.push(pillow, blanket);
-  }
-
   /** Owner tucked into the bed, if it is their sleeping hour. */
   private spawnOwnerSleeper(
     ox: number,
@@ -704,7 +693,11 @@ export class InteriorScene extends Phaser.Scene {
     gy: number,
   ): void {
     walls
-      .create(ox + gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
+      .create(
+        ox + gx * TILE + TILE / 2,
+        gy * TILE + TILE / 2,
+        interiorWallKey(this),
+      )
       .setDisplaySize(TILE, TILE)
       .refreshBody();
   }
@@ -1034,20 +1027,19 @@ export class InteriorScene extends Phaser.Scene {
   }
 
   /** Brief accent pulse on use (D4 motion note). */
-  private pulseProp(visual: Phaser.GameObjects.Rectangle): void {
+  private pulseProp(visual: Phaser.GameObjects.Image): void {
     this.tweens.killTweensOf(visual);
-    const base = visual.fillColor;
-    visual.setFillStyle(Theme.accent, 1);
+    visual.setTint(Theme.accent);
     this.tweens.add({
       targets: visual,
-      scaleX: 1.08,
-      scaleY: 1.08,
+      scaleX: visual.scaleX * 1.08,
+      scaleY: visual.scaleY * 1.08,
       duration: 140,
       yoyo: true,
       ease: "Sine.easeOut",
       onComplete: () => {
-        visual.setScale(1);
-        visual.setFillStyle(base, 1);
+        visual.setDisplaySize(TILE, TILE);
+        visual.clearTint();
       },
     });
   }

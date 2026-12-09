@@ -35,7 +35,7 @@ export const PAL = {
   cream: 0xeadcb8,
 } as const;
 
-type G = Phaser.GameObjects.Graphics;
+export type G = Phaser.GameObjects.Graphics;
 
 export function shade(color: number, f: number): number {
   const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
@@ -43,7 +43,7 @@ export function shade(color: number, f: number): number {
 }
 
 /** Fill a rect given in art-pixel units. */
-function r(g: G, x: number, y: number, w: number, h: number, color: number, a = 1): void {
+export function r(g: G, x: number, y: number, w: number, h: number, color: number, a = 1): void {
   g.fillStyle(color, a);
   g.fillRect(x * U, y * U, w * U, h * U);
 }
@@ -58,7 +58,7 @@ function rng(seed: number): () => number {
   };
 }
 
-function bake(
+export function bake(
   scene: Phaser.Scene,
   key: string,
   wPx: number,
@@ -74,7 +74,7 @@ function bake(
 }
 
 /** 1-art-pixel outlined box: outline colour, then fill inset by one. */
-function box(g: G, x: number, y: number, w: number, h: number, fill: number): void {
+export function box(g: G, x: number, y: number, w: number, h: number, fill: number): void {
   r(g, x, y, w, h, PAL.outline);
   r(g, x + 1, y + 1, w - 2, h - 2, fill);
 }
