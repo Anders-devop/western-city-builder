@@ -207,7 +207,8 @@ export function maeIsIndoors(hasMaeHut: boolean): boolean {
 
 /**
  * Workplace residents (barkeeper / smith / trader): Day + Evening indoors
- * (Day = open; Evening = closing up). Night = campfire sleep outdoors if unhoused.
+ * (Day = open; Evening = closing up). At Night they sleep in the back room
+ * (see ownerSleepsAtHome) — this helper is only "at the workstation".
  * No workplace → always outdoors.
  * Job table: systems/npcRoutines.ts (do not fork a second schedule).
  */

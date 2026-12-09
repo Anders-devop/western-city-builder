@@ -4,6 +4,7 @@
  */
 
 import type { BuildingId } from "./buildings";
+import type { NpcJobId } from "../systems/npcRoutines";
 
 /** Soft D4 / bed verb on a prop — never rendered as a world label. */
 export type InteriorPropVerb = "browse" | "desk" | "sip" | "rest";
@@ -19,6 +20,23 @@ export interface InteriorProp {
   verb?: InteriorPropVerb;
 }
 
+/** Who sleeps in a building's back room. "player" = the Homestead bed. */
+export type BackRoomOwner = NpcJobId | "player";
+
+/**
+ * Bedroom behind the main room, reached by the north door.
+ * The owner sleeps here at night (see systems/npcRoutines.ts ownerSleepsAtHome).
+ */
+export interface BackRoomDef {
+  owner: BackRoomOwner;
+  /** Soft line shown when the owner is asleep ("Mae is asleep"). */
+  ownerName: string;
+  blurb: string;
+  floorColor: number;
+  /** The bed is the prop labelled "Bed"; its tile is where the owner sleeps. */
+  props: InteriorProp[];
+}
+
 export interface InteriorDef {
   buildingId: BuildingId;
   /** Short title shown in the interior HUD band */
@@ -28,9 +46,11 @@ export interface InteriorDef {
   /** Warm room tint for floor tiles */
   floorColor: number;
   props: InteriorProp[];
+  /** Bedroom door (north wall of the main room). Absent = no owner (Stash). */
+  back?: BackRoomDef;
 }
 
-/** Enterable set: Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust/Cal cabins, Homestead. */
+/** Enterable set: every building you can walk into (not Campfire, Well, Caravan pad, roads). */
 export type EnterableBuildingId =
   | "maes_hut"
   | "saloon"
@@ -39,7 +59,8 @@ export type EnterableBuildingId =
   | "stash"
   | "rusts_cabin"
   | "cals_cabin"
-  | "homestead";
+  | "homestead"
+  | "watchtower";
 
 export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "maes_hut",
@@ -50,7 +71,22 @@ export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "rusts_cabin",
   "cals_cabin",
   "homestead",
+  "watchtower",
 ];
+
+/** Tile of the north door in the main room, and the south door in the back room. */
+export const BACK_DOOR_GX = 4;
+/** Where the bed sits in every back room. */
+export const BED_GX = 6;
+export const BED_GY = 2;
+
+const bed = (color = 0x4a3828, verb?: InteriorPropVerb): InteriorProp => ({
+  gx: BED_GX,
+  gy: BED_GY,
+  label: "Bed",
+  color,
+  verb,
+});
 
 export function isEnterable(buildingId: BuildingId): buildingId is EnterableBuildingId {
   return (ENTERABLE_BUILDINGS as readonly string[]).includes(buildingId);
@@ -62,15 +98,19 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Mae's Foreman Hut",
     blurb: "Spare crates, a coffee pot and dusty blueprints.",
     floorColor: 0x6a4e32,
-    // Keep clear of HUD blurb (top) and south door / spawn row
-    // Desk tip only — player sleeps at Homestead bed or campfire.
-    // Cot: Mae Eve+Night bed silhouette (WES-144) — not a Rest verb.
+    // Keep clear of HUD blurb (top), the north door lane and the south door
     props: [
       { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22, verb: "desk" },
       { gx: 6, gy: 4, label: "Crates", color: 0x7a5a38 },
       { gx: 4, gy: 6, label: "Pot", color: 0x4a5560 },
-      { gx: 6, gy: 7, label: "Cot", color: 0x3a3228 },
     ],
+    back: {
+      owner: "mae",
+      ownerName: "Mae",
+      blurb: "A cot and a lantern. Mae turns in here.",
+      floorColor: 0x5e442c,
+      props: [bed(0x3a3228), { gx: 2, gy: 2, label: "Footlocker", color: 0x6b4a2e }],
+    },
   },
   saloon: {
     buildingId: "saloon",
@@ -83,6 +123,13 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
       { gx: 6, gy: 4, label: "Stools", color: 0x6b4030 },
       { gx: 4, gy: 6, label: "Piano", color: 0x2a1a12 },
     ],
+    back: {
+      owner: "barkeeper",
+      ownerName: "The barkeeper",
+      blurb: "A narrow bed behind the bar.",
+      floorColor: 0x52301f,
+      props: [bed(0x4a2a22), { gx: 2, gy: 2, label: "Keg", color: 0x6b542e }],
+    },
   },
   workshop: {
     buildingId: "workshop",
@@ -95,6 +142,13 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
       { gx: 6, gy: 4, label: "Forge", color: 0x8a3a22 },
       { gx: 4, gy: 6, label: "Bellows", color: 0x6b542e },
     ],
+    back: {
+      owner: "smith",
+      ownerName: "The smith",
+      blurb: "A plain bed and a chest of tools.",
+      floorColor: 0x423422,
+      props: [bed(0x3e2f22), { gx: 2, gy: 2, label: "Tool chest", color: 0x5a5a62 }],
+    },
   },
   trading_post: {
     buildingId: "trading_post",
@@ -107,12 +161,20 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
       { gx: 6, gy: 4, label: "Scale", color: 0x8a9098 },
       { gx: 4, gy: 6, label: "Crates", color: 0x7a5a38 },
     ],
+    back: {
+      owner: "trader",
+      ownerName: "The trader",
+      blurb: "A bed tucked between stacked hides.",
+      floorColor: 0x54422c,
+      props: [bed(0x4a3a2a), { gx: 2, gy: 2, label: "Hides", color: 0x7a5a38 }],
+    },
   },
   stash: {
     buildingId: "stash",
     title: "Stash Shed",
     blurb: "Dry shelves for wood, scrap metal and whatever else you haul.",
     floorColor: 0x5a4a32,
+    // A shed: nobody lives here, so no back door.
     props: [
       { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820, verb: "browse" },
       { gx: 6, gy: 5, label: "Barrel", color: 0x6b542e },
@@ -121,36 +183,72 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
   rusts_cabin: {
     buildingId: "rusts_cabin",
     title: "Rust's Cabin",
-    blurb: "A cot, a table and dust on the windowsill.",
+    blurb: "A table and dust on the windowsill.",
     floorColor: 0x5a4228,
-    // Cot hosts Eve+Night sleeper silhouette (WES-144)
     props: [
-      { gx: 2, gy: 4, label: "Cot", color: 0x3a2a1c },
+      { gx: 2, gy: 5, label: "Stove", color: 0x3a3a40 },
       { gx: 6, gy: 5, label: "Table", color: 0x6b4a2e },
     ],
+    back: {
+      owner: "rust",
+      ownerName: "Rust",
+      blurb: "A cot with a patched blanket.",
+      floorColor: 0x503a24,
+      props: [bed(0x3a2a1c), { gx: 2, gy: 2, label: "Boots", color: 0x4a3820 }],
+    },
   },
   cals_cabin: {
     buildingId: "cals_cabin",
     title: "Cal's Cabin",
-    blurb: "A bare cot, a stool and a scarf on a peg.",
+    blurb: "A stool and a scarf on a peg.",
     floorColor: 0x524028,
-    // Cot hosts Eve+Night sleeper silhouette (WES-144)
     props: [
-      { gx: 2, gy: 4, label: "Cot", color: 0x322818 },
+      { gx: 2, gy: 5, label: "Crate", color: 0x6b542e },
       { gx: 6, gy: 5, label: "Stool", color: 0x5a4830 },
     ],
+    back: {
+      owner: "cal",
+      ownerName: "Cal",
+      blurb: "A bare cot by the window.",
+      floorColor: 0x4a3822,
+      props: [bed(0x322818), { gx: 2, gy: 2, label: "Peg rack", color: 0x5a4830 }],
+    },
   },
   homestead: {
     buildingId: "homestead",
     title: "Homestead",
-    blurb: "Your home. A bed is waiting for you.",
+    blurb: "Your home. The bed is through the back door.",
     floorColor: 0x5c4630,
-    // Bed opens the same Rest picker as the campfire (floating A only).
     props: [
-      { gx: 2, gy: 4, label: "Bed", color: 0x4a3828, verb: "rest" },
+      { gx: 2, gy: 4, label: "Stove", color: 0x3a3a40 },
       { gx: 6, gy: 4, label: "Table", color: 0x6b4a2e },
       { gx: 4, gy: 6, label: "Trunk", color: 0x5a4028 },
     ],
+    back: {
+      owner: "player",
+      ownerName: "You",
+      blurb: "Your bed. Tap it to rest.",
+      floorColor: 0x624a34,
+      // Bed opens the same Rest picker as the campfire (floating A only).
+      props: [bed(0x4a3828, "rest"), { gx: 2, gy: 2, label: "Wardrobe", color: 0x5a4028 }],
+    },
+  },
+  watchtower: {
+    buildingId: "watchtower",
+    title: "Watchtower",
+    blurb: "A map table and a spyglass by the window.",
+    floorColor: 0x4e4230,
+    props: [
+      { gx: 2, gy: 4, label: "Map table", color: 0x6b4a2e },
+      { gx: 6, gy: 5, label: "Crate", color: 0x5a4830 },
+    ],
+    back: {
+      owner: "scout",
+      ownerName: "The scout",
+      blurb: "A hammock-narrow bunk under the lantern.",
+      floorColor: 0x463a2a,
+      props: [bed(0x3a4a2e), { gx: 2, gy: 2, label: "Lantern", color: 0x8a7a3a }],
+    },
   },
 };
 
