@@ -2339,6 +2339,7 @@ class GameStateStore {
   canAskTableWant(def: WantDef): boolean {
     if (def.resident === "rust" && !this.isRustSettled()) return false;
     if (def.resident === "cal" && !this.isCalSettled()) return false;
+    if (def.after && !this.tableWantState(def.after).rewarded) return false;
     return wantAnchorReady(def, this.wantWorld());
   }
 

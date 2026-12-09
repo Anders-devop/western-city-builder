@@ -19,7 +19,8 @@ export type BuildingId =
   | "rusts_cabin"
   | "cals_cabin"
   | "homestead"
-  | "water_tower";
+  | "water_tower"
+  | "well_house";
 
 export type RoadId = "road_straight" | "road_corner";
 
@@ -168,6 +169,19 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "healBonus",
     benefitText: "The town's water source",
     description: "Cool water for tired travelers. Needs ore from the Cave.",
+    unique: true,
+  },
+  /** Small roofed shed over a well. Rust's water crew asks for one. */
+  well_house: {
+    id: "well_house",
+    kind: "building",
+    name: "Well House",
+    color: 0x7a5a3a,
+    footprint: { w: 1, h: 1 },
+    recipe: { wood: 4 },
+    benefit: "healBonus",
+    benefitText: "Keeps the well water clean",
+    description: "A small roofed shed over the well. Rust's crew likes one.",
     unique: true,
   },
   /**
@@ -405,7 +419,10 @@ export const SCENERY: Record<SceneryId, SceneryDef> = {
   }),
 };
 
-export const BUILDING_LIST = Object.values(BUILDINGS);
+/** Build-menu list. The water tower is a wish reward, never offered for sale. */
+export const BUILDING_LIST = Object.values(BUILDINGS).filter(
+  (b) => b.id !== "water_tower",
+);
 export const ROAD_LIST = Object.values(ROADS);
 export const SCENERY_LIST = Object.values(SCENERY);
 export const PLACEABLE_LIST: PlaceableDef[] = [

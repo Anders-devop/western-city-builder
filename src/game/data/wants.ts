@@ -76,6 +76,8 @@ export interface WantDef {
   done: string;
   /** Menu label for the ask (table-only wants). */
   menuLabel?: string;
+  /** Only askable once this want has been rewarded (wish chains). */
+  after?: string;
 }
 
 export const BARKEEPER_WANT_ID = "want_barkeeper_well_nearby" as const;
@@ -84,6 +86,7 @@ export const CAL_WANT_ID = "want_cal_well_nearby" as const;
 export const CAL_ROAD_WANT_ID = "want_cal_road_to_porch" as const;
 export const RUST_GATE_WANT_ID = "want_rust_well_by_gate" as const;
 export const RUST_SHADE_WANT_ID = "want_rust_shade_tree" as const;
+export const RUST_WELL_WANT_ID = "want_rust_well_by_cabin" as const;
 export const RUST_WATER_WANT_ID = "want_rust_water_crew" as const;
 
 export const WANTS: readonly WantDef[] = [
@@ -185,11 +188,11 @@ export const WANTS: readonly WantDef[] = [
     waiting: "Still no well near the Cave gate. Keep it within 3 tiles.",
     done: "The well by the gate is a good call. Cave runners thank you.",
   },
-  // ── Water crew: a well by Rust's cabin → free water tower ──
+  // ── Water crew, wish 1: a well by Rust's cabin → ore ──
   {
-    id: RUST_WATER_WANT_ID,
+    id: RUST_WELL_WANT_ID,
     resident: "rust",
-    menuLabel: "› Water for the nights?",
+    menuLabel: "› Water by your cabin?",
     zoneColor: 0x5aa0c8,
     condition: {
       type: "civic_near",
@@ -198,16 +201,41 @@ export const WANTS: readonly WantDef[] = [
       radius: 2,
     },
     reward: {
+      type: "materials",
+      loot: { ore: 2 },
+      toast: "Rust handed you two chunks of ore for the well by his cabin.",
+    },
+    ask: "My crew hauls water from town every morning. Put a well by my cabin and I'll hand you some ore.",
+    accepted:
+      "A well within 2 tiles of the cabin. The spot will glow in the Build menu.",
+    ready: "A well by the porch. My crew will thank you. Here's the ore.",
+    waiting: "No well by my cabin yet. Within 2 tiles of the porch will do.",
+    done: "The well by my cabin saves us a long walk every morning.",
+  },
+  // ── Water crew, wish 2: a well house → free water tower ──
+  {
+    id: RUST_WATER_WANT_ID,
+    resident: "rust",
+    menuLabel: "› Water for the nights?",
+    zoneColor: 0x5aa0c8,
+    after: RUST_WELL_WANT_ID,
+    condition: {
+      type: "civic_near",
+      anchor: "well",
+      targets: ["well_house"],
+      radius: 2,
+    },
+    reward: {
       type: "building",
       building: "water_tower",
       near: "rusts_cabin",
       toast: "Rust's crew raised a water tower by the cabin. Nights have water now.",
     },
-    ask: "The well keeps us in water by day, but it runs dry after dark. Put a well by my cabin and my crew will raise a water tower to keep the nights supplied.",
+    ask: "The well keeps us in water by day, but it runs dry after dark. Build a well house beside the well and my crew will raise a water tower.",
     accepted:
-      "A well within 2 tiles of the cabin. The spot will glow in the Build menu.",
-    ready: "That's the spot. My crew will get the tower up before dark.",
-    waiting: "No well by my cabin yet. Within 2 tiles of the porch will do.",
+      "A Well House within 2 tiles of the well. Find it in the Build menu. The spot will glow.",
+    ready: "That's a proper well house. My crew will get the tower up before dark.",
+    waiting: "No well house by the well yet. Keep it within 2 tiles.",
     done: "The tower's up. Nights have water again.",
   },
   // ── New: scenery near a cabin → small material gift ──
