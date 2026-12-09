@@ -36,6 +36,7 @@ export class TownNpc {
   private readonly stepper: OutdoorGridStepper;
   private idleUntil = 0;
   private paused = false;
+  private introHidden = false;
   private outdoorsVisible = true;
   private waitingForIdle = true;
 
@@ -69,6 +70,12 @@ export class TownNpc {
   /** True when Mae should appear in the outdoor town (daytime, or no hut). */
   isOutdoorsVisible(): boolean {
     return this.outdoorsVisible;
+  }
+
+  /** Opening cutscene: keep her off-screen until she walks in. */
+  setIntroHidden(hidden: boolean): void {
+    this.introHidden = hidden;
+    this.applyOutdoorVisibility();
   }
 
   /** Freeze while the player is talking to her. */
@@ -128,7 +135,7 @@ export class TownNpc {
   private applyOutdoorVisibility(): void {
     const indoors = maeIsIndoors(this.hasHut());
     this.outdoorsVisible = !indoors;
-    this.sprite.setVisible(this.outdoorsVisible);
+    this.sprite.setVisible(this.outdoorsVisible && !this.introHidden);
   }
 
   private hasHut(): boolean {

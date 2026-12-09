@@ -174,6 +174,9 @@ export class TownScene extends Phaser.Scene {
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
   private beatBoard!: BeatBoard;
   private openingIntro!: OpeningIntro;
+  /** True while the opening caravan cutscene owns the player and Mae. */
+  private introActive = false;
+  private maeTween: Phaser.Tweens.Tween | null = null;
   /** placementId → wall/roof rects for live Georama paint. */
   private buildingArt = new Map<number, BuildingArt>();
   /** World anchor for the Wanted scrap board (no permanent label). */
@@ -323,6 +326,8 @@ export class TownScene extends Phaser.Scene {
     // Temp short name floats — Anders clarity override (not ship polish banners)
     this.buildingArt.clear();
     this.tempNameFollowers = [];
+    this.introActive = false;
+    this.maeTween = null;
     for (const placed of GameState.data.placements) {
       const { w, h } = GameState.footprintFor(
         placed.buildingId,
@@ -519,7 +524,10 @@ export class TownScene extends Phaser.Scene {
     this.openingIntro = new OpeningIntro(this);
     // Once per new save: a fresh town (nothing built) that has not seen the arrival yet.
     if (this.isFreshTown() && GameState.consumeSceneIntro(OPENING_INTRO_KEY)) {
-      this.openingIntro.show(() => {});
+      this.introActive = true;
+      this.player.setVisible(false);
+      this.mae.setIntroHidden(true);
+      this.time.delayedCall(350, () => this.playOpeningCutscene());
     }
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
@@ -1052,6 +1060,93 @@ export class TownScene extends Phaser.Scene {
     this.markTownWorldLayer();
   }
 
+  /**
+   * Opening: the player's own caravan rolls in (driver wagon sprite), stops,
+   * the player steps off, then Mae walks up while her lines play. Then the
+   * wagon rolls on out of town. Skip drops straight to the town.
+   */
+  private playOpeningCutscene(): void {
+    const px = this.player.x;
+    const py = this.player.y;
+    const worldW = MAP_W * TILE;
+    const startX = Math.max(40, px - 340);
+    const stopX = px - 40;
+    const wagon = this.add
+      .image(startX, py + 8, "jrpg-wagon-driver")
+      .setDepth(14);
+    const horse = this.add
+      .image(startX + 34, py + 12, "jrpg-horse")
+      .setDepth(13);
+    this.markTownWorldLayer();
+    this.cameras.main.centerOn(px, py);
+
+    let skipped = false;
+    const follow = () => {
+      horse.setPosition(wagon.x + 34, wagon.y + 4 + (Math.sin(this.time.now / 90) > 0 ? 0 : 1));
+    };
+    const leave = () => {
+      this.introActive = false;
+      this.player.setVisible(true);
+      this.mae.setIntroHidden(false);
+      this.mae.setPaused(false);
+      this.tweens.add({
+        targets: wagon,
+        x: Math.min(worldW + 80, wagon.x + 420),
+        duration: 2200,
+        ease: "Sine.easeIn",
+        onUpdate: follow,
+        onComplete: () => {
+          wagon.destroy();
+          horse.destroy();
+        },
+      });
+    };
+    const roll = this.tweens.add({
+      targets: wagon,
+      x: stopX,
+      duration: 3200,
+      ease: "Sine.easeOut",
+      onUpdate: follow,
+      onComplete: () => {
+        if (skipped) return;
+        // Player steps down from the seat, then the talk starts.
+        this.player.setPosition(wagon.x + 8, wagon.y - 6).setVisible(true);
+        this.tweens.add({
+          targets: this.player,
+          x: px + 34,
+          y: py + 16,
+          duration: 700,
+          onComplete: () => {
+            if (skipped) return;
+            this.openingIntro.show(
+              () => {
+                skipped = true;
+                this.maeTween?.stop();
+                leave();
+              },
+              (i) => {
+                if (i !== 1 || this.maeTween) return;
+                // Mae walks in from the east while the narrator speaks.
+                const mx = Math.min(worldW - 40, px + 300);
+                this.mae.setIntroHidden(false);
+                this.mae.sprite.setPosition(mx, py + 16).setVisible(true);
+                this.mae.setPaused(true);
+                this.maeTween = this.tweens.add({
+                  targets: this.mae.sprite,
+                  x: px + 78,
+                  y: py + 16,
+                  duration: 2600,
+                  ease: "Sine.easeOut",
+                });
+              },
+            );
+          },
+        });
+      },
+    });
+    void roll;
+  }
+
   private isFreshTown(): boolean {
     return GameState.data.placements.length === 0;
   }
@@ -1071,6 +1166,7 @@ export class TownScene extends Phaser.Scene {
       this.paintPicker.isOpen() ||
       this.beatBoard.isOpen() ||
       this.openingIntro.isOpen() ||
+      this.introActive ||
       this.hud.isCraftOpen()
     );
   }
