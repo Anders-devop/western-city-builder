@@ -38,6 +38,7 @@ import {
   REVOLVER_RANGE,
   REVOLVER_RELOAD_MS,
   pickRevolverTarget,
+  hasLineOfSight,
 } from "../data/revolver";
 import {
   generateDungeon,
@@ -91,6 +92,7 @@ export class DungeonScene extends Phaser.Scene {
   private gunAmmo = 0;
   private gunCooldown = 0;
   private gunReload = 0;
+  private gunReticle?: Phaser.GameObjects.Arc;
   private facing = new Phaser.Math.Vector2(0, 1);
   private choiceRoot?: Phaser.GameObjects.Container;
   /** Edge-trigger toast when EXIT is boss-locked (no sticky HUD label). */
@@ -287,6 +289,7 @@ export class DungeonScene extends Phaser.Scene {
     this.controls = new TouchControls(this);
     this.controls.enableFire();
     this.gunAmmo = GameState.revolver().cylinder;
+    this.gunReticle = undefined;
     this.gunCooldown = 0;
     this.gunReload = 0;
     const streak = GameState.data.dungeon.continueStreak;
@@ -1228,13 +1231,15 @@ export class DungeonScene extends Phaser.Scene {
     if (pressed && this.gunReload <= 0 && this.gunCooldown <= 0 && this.gunAmmo > 0) {
       this.fireRevolver(gun.damage);
     }
+    this.updateGunReticle();
     this.controls.setFireLabel(
       this.gunReload > 0 ? "..." : `${this.gunAmmo}/${gun.cylinder}`,
       this.gunReload > 0,
     );
   }
 
-  private fireRevolver(damage: number): void {
+  /** Enemy the auto-aim would shoot right now: in range and not behind a wall. */
+  private revolverTarget(): Phaser.Physics.Arcade.Sprite | null {
     const targets: Phaser.Physics.Arcade.Sprite[] = [];
     this.enemies.children.each((c) => {
       const e = c as Phaser.Physics.Arcade.Sprite;
@@ -1248,9 +1253,33 @@ export class DungeonScene extends Phaser.Scene {
       this.facing.y,
       targets,
       REVOLVER_RANGE,
+      (t) =>
+        hasLineOfSight(this.mapTiles, TILE, this.player.x, this.player.y, t.x, t.y),
     );
-    if (idx < 0) return; // nothing in range: no shot wasted
-    const e = targets[idx];
+    return idx < 0 ? null : targets[idx]!;
+  }
+
+  /** Small reticle on whoever the gun would hit; hidden when nothing is shootable. */
+  private updateGunReticle(): void {
+    const t = this.gunReload > 0 || this.gunAmmo <= 0 ? null : this.revolverTarget();
+    if (!t) {
+      this.gunReticle?.setVisible(false);
+      return;
+    }
+    if (!this.gunReticle) {
+      this.gunReticle = this.add
+        .circle(0, 0, 15)
+        .setStrokeStyle(2, 0xe05a3a, 0.9)
+        .setFillStyle(0xe05a3a, 0.12)
+        .setDepth(12);
+    }
+    this.gunReticle.setVisible(true).setPosition(t.x, t.y);
+    this.gunReticle.setScale(1 + 0.12 * Math.sin(this.time.now / 120));
+  }
+
+  private fireRevolver(damage: number): void {
+    const e = this.revolverTarget();
+    if (!e) return; // nothing shootable: no shot wasted
     this.gunAmmo -= 1;
     this.gunCooldown = REVOLVER_FIRE_COOLDOWN_MS;
     if (this.gunAmmo <= 0) this.gunReload = REVOLVER_RELOAD_MS;

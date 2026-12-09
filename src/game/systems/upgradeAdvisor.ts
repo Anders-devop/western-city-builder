@@ -7,7 +7,6 @@ import { type UpgradeRecipe } from "../data/upgradeRecipes";
 import {
   MATERIALS,
   canAfford,
-  formatMissingMaterials,
   type Inventory,
   type MaterialId,
 } from "../data/materials";
@@ -100,7 +99,7 @@ export function evaluateUpgrade(recipe: UpgradeRecipe): UpgradeStatus {
   const stillShort = done
     ? `${bName} is already fully upgraded.`
     : upgrading
-      ? `They're upgrading the ${bName}. Stay in town and watch.`
+      ? `The ${recipe.specialistName.toLowerCase()} is upgrading the ${bName}. Stay in town and watch.`
       : pickStillShort(recipe, {
           hasLandmark: complete,
           specialistOk,
@@ -123,22 +122,28 @@ function pickStillShort(
   },
 ): string {
   const bName = BUILDINGS[recipe.buildingId].name;
+  const spec = recipe.specialistName.toLowerCase();
   if (!state.hasLandmark) {
-    return `Finish the ${bName} first, then we can upgrade it.`;
+    return `I'd finish the ${bName} first. No sense improving what isn't standing yet.`;
   }
   if (!state.specialistOk) {
-    return `The ${recipe.specialistName} needs to move in before the upgrade.`;
+    return `I'd wait for the ${spec} to settle in before changing anything.`;
   }
   if (state.busy) {
-    return "Another upgrade is already in progress. Wait for it to finish.";
+    return "One upgrade at a time. Let the other job finish first.";
   }
   if (!state.matsMet) {
-    const short = formatMissingMaterials(state.inv, recipe.requiresStashMats);
-    return short
-      ? `You still need ${short} for the upgrade.`
-      : "Carry more materials in your pack for the upgrade.";
+    const mats = recipe.requiresStashMats;
+    const names = (Object.keys(mats) as MaterialId[])
+      .filter((k) => (state.inv[k] ?? 0) < (mats[k] ?? 0))
+      .map((k) => MATERIALS[k].name.toLowerCase());
+    const list =
+      names.length <= 1
+        ? (names[0] ?? "materials")
+        : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    return `The ${spec} could make the ${bName} sturdier, with some ${list} on hand.`;
   }
-  return "You have the materials. Hand them over when you want the upgrade to start.";
+  return "You've got what's needed. Hand it over whenever you're ready.";
 }
 
 export interface UpgradeBoardPage {
@@ -178,21 +183,8 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
 
   const status = evaluateUpgrade(recipe);
   const bName = BUILDINGS[recipe.buildingId].name;
-  const lines = [
-    "Available upgrades:",
-    `${recipe.specialistName} → ${bName}`,
-    `Goal: ${recipe.benefitText}`,
-  ];
-  for (const row of status.rows) {
-    const mark = row.met ? "✓" : "✗";
-    const extra = row.detail ? `  ${row.detail}` : "";
-    lines.push(`${mark} ${row.label}${extra}`);
-  }
-  lines.push(
-    status.done || status.upgrading
-      ? status.stillShort
-      : `Still needed: ${status.stillShort}`,
-  );
+  // Mae just says it: no checklist, no counts.
+  const text = status.stillShort;
 
   const next =
     pageCount > 1
@@ -200,7 +192,7 @@ export function formatUpgradeBoardPage(pageIndex: number): UpgradeBoardPage {
       : null;
 
   return {
-    text: lines.join("\n"),
+    text,
     pageIndex: i,
     pageCount,
     specialistName: recipe.specialistName,

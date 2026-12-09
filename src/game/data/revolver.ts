@@ -23,8 +23,8 @@ export const REVOLVER_MAX_TIER = 4;
 export const REVOLVER_FIRE_COOLDOWN_MS = 340;
 /** Milliseconds to reload an empty cylinder. */
 export const REVOLVER_RELOAD_MS = 1100;
-/** Auto-aim reach in pixels. */
-export const REVOLVER_RANGE = 210;
+/** Auto-aim reach in pixels: most of a phone screen, not just melee-plus. */
+export const REVOLVER_RANGE = 400;
 
 export function clampRevolverTier(n: unknown): 1 | 2 | 3 | 4 {
   const v = typeof n === "number" && Number.isFinite(n) ? Math.floor(n) : 1;
@@ -46,6 +46,7 @@ export function pickRevolverTarget(
   facingY: number,
   targets: { x: number; y: number }[],
   range = REVOLVER_RANGE,
+  canSee?: (t: { x: number; y: number }) => boolean,
 ): number {
   let best = -1;
   let bestScore = Infinity;
@@ -57,6 +58,7 @@ export function pickRevolverTarget(
     const dy = t.y - py;
     const d = Math.hypot(dx, dy);
     if (d > range || d === 0) return;
+    if (canSee && !canSee(t)) return;
     const dot = (dx / d) * fx + (dy / d) * fy;
     const score = d - dot * 60;
     if (score < bestScore) {
@@ -65,4 +67,27 @@ export function pickRevolverTarget(
     }
   });
   return best;
+}
+
+/**
+ * True when no wall tile (anything other than floor, value 1) lies on the
+ * straight line between two pixel points. Steps in quarter-tile increments.
+ */
+export function hasLineOfSight(
+  tiles: number[][],
+  tile: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): boolean {
+  const dist = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(1, Math.ceil(dist / (tile / 4)));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const tx = Math.floor((x0 + (x1 - x0) * t) / tile);
+    const ty = Math.floor((y0 + (y1 - y0) * t) / tile);
+    if (tiles[ty]?.[tx] !== 1) return false;
+  }
+  return true;
 }
