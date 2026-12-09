@@ -64,7 +64,11 @@ import {
   townPeriodLabel,
   type TownPeriod,
 } from "../systems/townTime";
-import { followPlayerCentered } from "../systems/cameraCover";
+import {
+  classifyUiLayer,
+  ensureUiCamera,
+  followPlayerCentered,
+} from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import { BeatBoard } from "../ui/BeatBoard";
 import { GameAudio } from "../audio/GameAudio";
@@ -411,6 +415,10 @@ export class InteriorScene extends Phaser.Scene {
     // smaller than tall phones — tight bounds used to pin mid and leave "You"
     // stuck left of center. Letterbox / empty margins OK; no cover side-crop.
     followPlayerCentered(this, this.player);
+    // Screen-fixed boards must not share the scrolled main camera: its scroll
+    // shifts their tap areas. Put them on the zoom-1, scroll-0 UI camera, as Town does.
+    ensureUiCamera(this);
+    classifyUiLayer(this);
 
     this.time.delayedCall(ACTION_LOCK_MS, () => {
       const line = this.entryFlash(interior, back);
