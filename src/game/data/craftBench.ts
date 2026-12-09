@@ -16,6 +16,8 @@ export type CraftRecipeId =
   | "nail_kit"
   | "whetstone"
   | "wall_lantern"
+  | "axe"
+  | "pickaxe"
   | "revolver_t2"
   | "revolver_t3"
   | "revolver_t4"
@@ -28,6 +30,8 @@ export type CraftEffectId =
   | "nailKit"
   | "whetstone"
   | "wallLantern"
+  | "axe"
+  | "pickaxe"
   | "revolver"
   | "outfit";
 
@@ -59,11 +63,15 @@ export const CRAFT_PORTABLE_IDS: CraftRecipeId[] = [
   "nail_kit",
   "whetstone",
   "wall_lantern",
+  "axe",
+  "pickaxe",
 ];
 
 /** › Other crafts — wall lantern kit (Cave mounts). */
 export const CRAFT_OTHER_IDS: CraftRecipeId[] = [
   "wall_lantern",
+  "axe",
+  "pickaxe",
   "revolver_t2",
   "revolver_t3",
   "revolver_t4",
@@ -127,6 +135,24 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     toast: "Wall lantern ready. Hang it in the Cave.",
     effectLine: "Tap the marker next to a Cave wall to hang it (lasts 4 floors)",
     cost: { wood: 1, scrap: 2, ore: 1 },
+  },
+  {
+    id: "axe",
+    effect: "axe",
+    title: "Axe",
+    blurb: "Made from wood and scrap metal. Lets you chop down trees in the Forest for firewood.",
+    toast: "Axe ready. Walk up to a tree in the Forest.",
+    effectLine: "Permanent. Chop trees in the Forest",
+    cost: { wood: 2, scrap: 2 },
+  },
+  {
+    id: "pickaxe",
+    effect: "pickaxe",
+    title: "Pickaxe",
+    blurb: "Made from wood, scrap metal and ore. Lets you mine ore deposits in the Cave.",
+    toast: "Pickaxe ready. Look for glinting rock in the Cave.",
+    effectLine: "Permanent. Mine ore deposits in the Cave",
+    cost: { wood: 2, scrap: 2, ore: 1 },
   },
   {
     id: "revolver_t2",
@@ -230,6 +256,10 @@ export function craftIconKey(id: CraftRecipeId): string {
       return "icon-craft-whetstone";
     case "wall_lantern":
       return "icon-craft-wall-lantern";
+    case "axe":
+      return "icon-craft-axe";
+    case "pickaxe":
+      return "icon-craft-pickaxe";
     case "revolver_t2":
     case "revolver_t3":
     case "revolver_t4":

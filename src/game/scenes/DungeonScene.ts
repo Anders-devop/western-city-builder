@@ -47,6 +47,11 @@ import {
   type DungeonMap,
   type Tile,
 } from "../systems/DungeonGenerator";
+import {
+  ORE_MINE_HITS,
+  oreDepositYield,
+  placeOreDeposits,
+} from "../data/oreDeposits";
 import { nextStepToward, openNeighbors } from "../systems/enemyPathing";
 
 const TILE = 36;
@@ -83,6 +88,7 @@ export class DungeonScene extends Phaser.Scene {
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private enemies!: Phaser.Physics.Arcade.Group;
   private chests!: Phaser.Physics.Arcade.StaticGroup;
+  private oreDeposits!: Phaser.Physics.Arcade.StaticGroup;
   private exit!: Phaser.Physics.Arcade.Image;
   /** Natural gate at floor start — confirm to return to town */
   private entryGate!: Phaser.Physics.Arcade.Image;
@@ -177,6 +183,7 @@ export class DungeonScene extends Phaser.Scene {
     this.walls = this.physics.add.staticGroup();
     this.enemies = this.physics.add.group();
     this.chests = this.physics.add.staticGroup();
+    this.oreDeposits = this.physics.add.staticGroup();
 
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -210,6 +217,14 @@ export class DungeonScene extends Phaser.Scene {
         .setDisplaySize(22, 22)
         .refreshBody();
       chest.setData("opened", false);
+    }
+
+    for (const d of placeOreDeposits(map, GameState.data.dungeon.seed, this.floor)) {
+      const ore = this.oreDeposits
+        .create(d.x * TILE + TILE / 2, d.y * TILE + TILE / 2, "ore-deposit")
+        .setDisplaySize(26, 26)
+        .refreshBody();
+      ore.setData("hits", 0);
     }
 
     // Floor 8+: fewer enemies, each tougher (playtest: too many on the way down).
@@ -787,6 +802,15 @@ export class DungeonScene extends Phaser.Scene {
           lift: -30,
           act: () => this.handleWallLanternA(lanternTarget),
         });
+      const oreInRange = this.nearestOreInReach(CHEST_REACH);
+      if (oreInRange)
+        cands.push({
+          x: oreInRange.x,
+          y: oreInRange.y,
+          lift: -30,
+          kind: GameState.hasPickaxe() ? "attack" : "interact",
+          act: () => this.mineOre(oreInRange),
+        });
       if (chestInRange)
         cands.push({
           x: chestInRange.x,
@@ -1076,6 +1100,13 @@ export class DungeonScene extends Phaser.Scene {
     this.entryGate.setVisible(inVision(this.entryGate.x, this.entryGate.y));
 
     this.chests.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      s.setVisible(inVision(s.x, s.y));
+      return true;
+    });
+
+    this.oreDeposits.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
       if (!s.active) return true;
       s.setVisible(inVision(s.x, s.y));
@@ -1542,6 +1573,47 @@ export class DungeonScene extends Phaser.Scene {
       .join(" ");
     if (parts) this.flashHeld(parts);
     e.destroy();
+  }
+
+  private nearestOreInReach(reach: number): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = reach;
+    this.oreDeposits.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active || !s.visible) return true;
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, s.x, s.y);
+      if (d <= bestD) {
+        bestD = d;
+        best = s;
+      }
+      return true;
+    });
+    return best;
+  }
+
+  /** Tap a deposit: mine it with a pickaxe, or learn that one is needed. */
+  private mineOre(rock: Phaser.Physics.Arcade.Sprite): void {
+    if (!GameState.hasPickaxe()) {
+      this.flashHeld("Solid rock with a glint in it. A pickaxe would crack it. Craft one from your pack.");
+      return;
+    }
+    const hits = (rock.getData("hits") as number) + 1;
+    rock.setData("hits", hits);
+    GameAudio.hitSfx();
+    rock.setTintFill(0xffffff);
+    this.time.delayedCall(70, () => {
+      if (rock.active) rock.clearTint();
+    });
+    if (hits < ORE_MINE_HITS) return;
+    const gained = GameState.gainDungeonLoot({ ore: oreDepositYield(this.floor) }).ore ?? 0;
+    if (gained <= 0) {
+      rock.setData("hits", ORE_MINE_HITS - 1);
+      this.flashHeld("Pack full. Nothing taken.");
+      return;
+    }
+    GameAudio.lootSfx();
+    rock.destroy();
+    this.flashHeld(`+${gained} Ore`);
   }
 
   private openChest(chest: Phaser.Physics.Arcade.Sprite): void {

@@ -67,3 +67,27 @@ export const FORAGE_DEN_SPOTS: ForageDenDef[] = [
   { id: "den0", x: 22.5, y: 8.5 },
   { id: "den1", x: 24.5, y: 15.5 },
 ];
+
+/** Choppable trees (need a crafted axe). Tile coords; ids stay stable for regrow. */
+export interface ForageTreeDef {
+  id: string;
+  gx: number;
+  gy: number;
+}
+
+export const FORAGE_TREE_SPOTS: ForageTreeDef[] = [
+  { id: "t0", gx: 7, gy: 3 },
+  { id: "t1", gx: 3, gy: 8 },
+  { id: "t2", gx: 7, gy: 10 },
+  { id: "t3", gx: 13, gy: 13 },
+  { id: "t4", gx: 12, gy: 2 },
+  { id: "t5", gx: 17, gy: 9 },
+  { id: "t6", gx: 20, gy: 15 },
+  { id: "t7", gx: 25, gy: 6 },
+  { id: "t8", gx: 5, gy: 12 },
+  { id: "t9", gx: 16, gy: 6 },
+];
+
+/** Hits to fell a tree, and the wood it gives. */
+export const TREE_CHOP_HITS = 3;
+export const TREE_WOOD_YIELD = 3;

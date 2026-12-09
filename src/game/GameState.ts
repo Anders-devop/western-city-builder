@@ -456,6 +456,10 @@ export interface CraftBuffSave {
   nailKitReady: boolean;
   /** +1 Cave hit damage until leave Cave or next Day. */
   whetstoneReady: boolean;
+  /** Axe owned: chop Forest trees. */
+  hasAxe: boolean;
+  /** Pickaxe owned: mine Cave ore deposits. */
+  hasPickaxe: boolean;
   /**
    * Recipes the player knows how to make from the pack menu. Torch is known
    * from the start; others are taught by the Smith (first forge craft) or
@@ -859,9 +863,11 @@ function defaultCraftBuffs(): CraftBuffSave {
     torchReady: false,
     nailKitReady: false,
     whetstoneReady: false,
+    hasAxe: false,
+    hasPickaxe: false,
     revolverTier: 1,
     outfitTier: 1,
-    learned: ["torch"],
+    learned: ["torch", "axe", "pickaxe"],
     wallLanternKits: 0,
     wallLanterns: [],
     maeCanyonTipShown: false,
@@ -906,7 +912,8 @@ function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
     typeof c.wallLanternKits === "number" && c.wallLanternKits > 0
       ? Math.floor(c.wallLanternKits)
       : 0;
-  const learned: CraftRecipeId[] = ["torch"];
+  // Torch, axe and pickaxe are known from the start.
+  const learned: CraftRecipeId[] = ["torch", "axe", "pickaxe"];
   if (Array.isArray(c.learned)) {
     for (const id of c.learned) {
       if (craftRecipeById(id as CraftRecipeId) && !learned.includes(id)) {
@@ -926,6 +933,8 @@ function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
     torchReady: !!c.torchReady,
     nailKitReady: !!c.nailKitReady,
     whetstoneReady: !!c.whetstoneReady,
+    hasAxe: !!c.hasAxe,
+    hasPickaxe: !!c.hasPickaxe,
     revolverTier: clampRevolverTier(c.revolverTier),
     outfitTier: Math.min(3, Math.max(1, Math.floor(Number(c.outfitTier) || 1))),
     learned,
@@ -6167,6 +6176,8 @@ class GameStateStore {
     if (effect === "nailKit") return this.data.craft.nailKitReady;
     if (effect === "whetstone") return this.data.craft.whetstoneReady;
     if (effect === "wallLantern") return this.data.craft.wallLanternKits > 0;
+    if (effect === "axe") return this.data.craft.hasAxe;
+    if (effect === "pickaxe") return this.data.craft.hasPickaxe;
     return false;
   }
 
@@ -6191,6 +6202,14 @@ class GameStateStore {
 
   wallLanternKitCount(): number {
     return this.data.craft.wallLanternKits;
+  }
+
+  hasAxe(): boolean {
+    return this.data.craft.hasAxe;
+  }
+
+  hasPickaxe(): boolean {
+    return this.data.craft.hasPickaxe;
   }
 
   hasPocketWatch(): boolean {
@@ -6280,6 +6299,12 @@ class GameStateStore {
     if (recipe.effect === "torch" && this.data.craft.torchReady) {
       return { ok: false, message: "You already have a torch ready." };
     }
+    if (recipe.effect === "axe" && this.data.craft.hasAxe) {
+      return { ok: false, message: "You already have an axe." };
+    }
+    if (recipe.effect === "pickaxe" && this.data.craft.hasPickaxe) {
+      return { ok: false, message: "You already have a pickaxe." };
+    }
     if (recipe.effect === "nailKit" && this.data.craft.nailKitReady) {
       return { ok: false, message: "You already have a nail kit ready." };
     }
@@ -6323,6 +6348,8 @@ class GameStateStore {
     }
     if (recipe.effect === "pocketWatch") this.data.craft.hasPocketWatch = true;
     if (recipe.effect === "torch") this.data.craft.torchReady = true;
+    if (recipe.effect === "axe") this.data.craft.hasAxe = true;
+    if (recipe.effect === "pickaxe") this.data.craft.hasPickaxe = true;
     if (recipe.effect === "nailKit") this.data.craft.nailKitReady = true;
     if (recipe.effect === "whetstone") this.data.craft.whetstoneReady = true;
     if (recipe.effect === "wallLantern") {

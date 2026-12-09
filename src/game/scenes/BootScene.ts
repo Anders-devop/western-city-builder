@@ -624,6 +624,74 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
+    // Axe — wooden haft, steel head
+    if (!this.textures.exists("icon-craft-axe")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x3a2414, 1);
+      g.fillRect(17, 6, 6, 32);
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRect(18, 7, 4, 30);
+      g.fillStyle(0x2a2f36, 1);
+      g.fillTriangle(8, 6, 21, 8, 21, 22);
+      g.fillTriangle(8, 6, 8, 20, 21, 22);
+      g.fillStyle(0xa8b0b8, 1);
+      g.fillTriangle(10, 8, 20, 10, 20, 20);
+      g.generateTexture("icon-craft-axe", 40, 40);
+      g.destroy();
+    }
+
+    // Pickaxe — haft with a curved double-pointed steel head
+    if (!this.textures.exists("icon-craft-pickaxe")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x3a2414, 1);
+      g.fillRect(17, 10, 6, 28);
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRect(18, 11, 4, 26);
+      g.fillStyle(0x2a2f36, 1);
+      g.fillTriangle(3, 16, 20, 4, 20, 12);
+      g.fillTriangle(37, 16, 20, 4, 20, 12);
+      g.fillRect(14, 4, 12, 8);
+      g.fillStyle(0xa8b0b8, 1);
+      g.fillTriangle(6, 15, 20, 6, 20, 10);
+      g.fillTriangle(34, 15, 20, 6, 20, 10);
+      g.generateTexture("icon-craft-pickaxe", 40, 40);
+      g.destroy();
+    }
+
+    // Forest stump (left after chopping)
+    if (!this.textures.exists("forest-stump")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x2a1a0e, 1);
+      g.fillRoundedRect(7, 14, 18, 14, 4);
+      g.fillStyle(0x8b5a2b, 1);
+      g.fillRoundedRect(8, 17, 16, 10, 3);
+      g.fillStyle(0xe0c08a, 1);
+      g.fillEllipse(16, 16, 16, 8);
+      g.lineStyle(1, 0xb08850, 1);
+      g.strokeEllipse(16, 16, 8, 4);
+      g.generateTexture("forest-stump", 32, 32);
+      g.destroy();
+    }
+
+    // Cave ore deposit — dark rock with copper/silver glints
+    if (!this.textures.exists("ore-deposit")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x1c1410, 1);
+      g.fillRoundedRect(3, 8, 26, 20, 6);
+      g.fillStyle(0x5a4a3c, 1);
+      g.fillRoundedRect(5, 9, 22, 16, 5);
+      g.fillStyle(0x7a6652, 1);
+      g.fillRoundedRect(7, 10, 12, 6, 3);
+      g.fillStyle(0xe0a050, 1);
+      g.fillTriangle(10, 22, 13, 15, 16, 22);
+      g.fillTriangle(17, 20, 21, 13, 24, 20);
+      g.fillStyle(0xf8e0a8, 1);
+      g.fillRect(12, 17, 2, 2);
+      g.fillRect(20, 15, 2, 2);
+      g.generateTexture("ore-deposit", 32, 32);
+      g.destroy();
+    }
+
     // Whetstone — stacked slate + brass edge
     if (!this.textures.exists("icon-craft-whetstone")) {
       const g = this.make.graphics({ x: 0, y: 0 });
@@ -1234,8 +1302,33 @@ export class BootScene extends Phaser.Scene {
    * Spec: docs/design/forage-pickup-icons-ui.md in Project store.
    */
   private makeMaterialIconTextures(): void {
-    // Wood — a leafy tree (trunk + roots + round canopy) with a chopped log at its foot
+    // Wood — a stack of chopped logs with pale cut ends
     if (!this.textures.exists("icon-mat-wood")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      const O = 0x2a1a0e;
+      const log = (x: number, y: number) => {
+        g.fillStyle(O, 1);
+        g.fillRoundedRect(x - 1, y - 1, 24, 10, 3);
+        g.fillStyle(0x8b5a2b, 1);
+        g.fillRoundedRect(x, y, 22, 8, 3);
+        g.fillStyle(0xa8743c, 1);
+        g.fillRect(x + 3, y + 1, 16, 2);
+        g.fillStyle(O, 1);
+        g.fillCircle(x + 2, y + 4, 5);
+        g.fillStyle(0xe0c08a, 1);
+        g.fillCircle(x + 2, y + 4, 4);
+        g.lineStyle(1, 0xb08850, 1);
+        g.strokeCircle(x + 2, y + 4, 2);
+      };
+      log(4, 20);
+      log(7, 11);
+      log(5, 2);
+      g.generateTexture("icon-mat-wood", 32, 32);
+      g.destroy();
+    }
+
+    // Forest tree (world prop, choppable with an axe)
+    if (!this.textures.exists("forest-tree")) {
       const g = this.make.graphics({ x: 0, y: 0 });
       const O = 0x1f3a1a;
       // Trunk
@@ -1262,7 +1355,7 @@ export class BootScene extends Phaser.Scene {
       g.fillCircle(21, 10, 3);
       g.fillStyle(0x2f6b2a, 1);
       g.fillCircle(19, 15, 3);
-      g.generateTexture("icon-mat-wood", 32, 32);
+      g.generateTexture("forest-tree", 32, 32);
       g.destroy();
     }
 

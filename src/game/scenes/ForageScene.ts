@@ -16,6 +16,9 @@ import {
   FORAGE_MAP_W,
   FORAGE_NODE_DEFS,
   FORAGE_TILE,
+  FORAGE_TREE_SPOTS,
+  TREE_CHOP_HITS,
+  TREE_WOOD_YIELD,
 } from "../data/forageMap";
 import { GameState } from "../GameState";
 import {
@@ -98,6 +101,7 @@ export class ForageScene extends Phaser.Scene {
   private toast!: ForageToast;
   private pickups!: Phaser.Physics.Arcade.Group;
   private coyotes!: Phaser.Physics.Arcade.Group;
+  private trees!: Phaser.Physics.Arcade.StaticGroup;
   private homePortal!: Phaser.Physics.Arcade.Image;
   /** Pack size when the outing started — used for D2 firstForestReturn. */
   private entryPackTotal = 0;
@@ -204,6 +208,7 @@ export class ForageScene extends Phaser.Scene {
     }
 
     this.spawnDens();
+    this.spawnTrees();
 
     // Path-arch gate (same art as the Town's forest gate). Sits a few tiles
     // down from the top edge so neither it nor its prompt hides under the HUD.
@@ -217,6 +222,7 @@ export class ForageScene extends Phaser.Scene {
     this.player = new Player(this, 2.5 * TILE, 4.5 * TILE);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.player.setCollideWorldBounds(true);
+    this.physics.add.collider(this.player, this.trees);
 
     this.controls = new TouchControls(this);
     this.controls.enableFire();
@@ -738,6 +744,82 @@ export class ForageScene extends Phaser.Scene {
     });
   }
 
+  private spawnTrees(): void {
+    this.trees = this.physics.add.staticGroup();
+    const cycle = getTownCycleIndex();
+    for (const def of FORAGE_TREE_SPOTS) {
+      const x = def.gx * TILE + TILE / 2;
+      const y = def.gy * TILE + TILE / 2;
+      const down = !GameState.isForageNodeReady(
+        `tree_${def.id}`,
+        cycle,
+        FORAGE_REGROW_CYCLES,
+      );
+      if (down) {
+        this.add.image(x, y + 4, "forest-stump").setDisplaySize(30, 30).setDepth(3);
+        continue;
+      }
+      const t = this.trees
+        .create(x, y, "forest-tree")
+        .setDisplaySize(56, 56)
+        .setDepth(8) as Phaser.Physics.Arcade.Sprite;
+      t.setData("id", def.id);
+      t.setData("hits", 0);
+      // Trunk-sized hitbox at the foot so you can walk around the canopy
+      const body = t.body as Phaser.Physics.Arcade.StaticBody;
+      body.setSize(14, 12);
+      body.setOffset(t.width / 2 - 7, t.height - 14);
+      body.updateFromGameObject?.();
+    }
+  }
+
+  private nearestTreeInReach(reach: number): Phaser.Physics.Arcade.Sprite | null {
+    let best: Phaser.Physics.Arcade.Sprite | null = null;
+    let bestD = reach;
+    this.trees.children.each((c) => {
+      const s = c as Phaser.Physics.Arcade.Sprite;
+      if (!s.active) return true;
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, s.x, s.y + 10);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+      return true;
+    });
+    return best;
+  }
+
+  /** Tap a tree: chop it with an axe, or learn that one is needed. */
+  private useTree(tree: Phaser.Physics.Arcade.Sprite): void {
+    if (!GameState.hasAxe()) {
+      this.hud.flash("Too thick to break by hand. Craft an axe from your pack.");
+      return;
+    }
+    const hits = (tree.getData("hits") as number) + 1;
+    tree.setData("hits", hits);
+    GameAudio.play("chop");
+    this.tweens.add({
+      targets: tree,
+      angle: { from: -4, to: 4 },
+      duration: 60,
+      yoyo: true,
+      repeat: 1,
+      onComplete: () => tree.setAngle(0),
+    });
+    if (hits < TREE_CHOP_HITS) return;
+    const gained = GameState.gainMaterials({ wood: TREE_WOOD_YIELD }).wood ?? 0;
+    if (gained <= 0) {
+      tree.setData("hits", TREE_CHOP_HITS - 1);
+      this.hud.flash("Pack full. Build a Stash Shed for more space.");
+      return;
+    }
+    GameState.markForageHarvested(`tree_${tree.getData("id") as string}`, getTownCycleIndex());
+    this.add.image(tree.x, tree.y + 4, "forest-stump").setDisplaySize(30, 30).setDepth(3);
+    tree.destroy();
+    this.hud.flash(`+${gained} Wood`);
+    this.hud.refresh();
+  }
+
   private collect(spr: Phaser.Physics.Arcade.Sprite): void {
     if (!spr.active) return;
     const id = spr.getData("id") as string;
@@ -875,6 +957,17 @@ export class ForageScene extends Phaser.Scene {
         y: nearestPickup.y,
         lift: -28,
         act: () => this.collect(nearestPickup),
+      });
+    }
+
+    const tree = this.nearestTreeInReach(54);
+    if (tree) {
+      cands.push({
+        x: tree.x,
+        y: tree.y,
+        lift: -44,
+        kind: GameState.hasAxe() ? "attack" : "interact",
+        act: () => this.useTree(tree),
       });
     }
 

@@ -37,3 +37,6 @@ Rooms use `src/game/art/interiorArt.ts`: plank floors per room colour, plank wal
 
 ## Roads
 Roads are autotiled from their neighbours (`makeRoadAutotiles`, `jrpg-roadm-<mask>`, N=1 E=2 S=4 W=8): rounded junction, arms with wobbly sides that meet exactly at tile edges, dotted wheel ruts, a soft sand fringe. Rotation and the straight/corner distinction no longer drive the look; a lone road end reaches into an adjacent building so paths lead to doors.
+
+## Axe, pickaxe and gathering
+Axe and pickaxe are permanent tools, known from the start and crafted from the pack (axe: 2 wood + 2 scrap; pickaxe: 2 wood + 2 scrap + 1 ore). Forest trees (`FORAGE_TREE_SPOTS`) take 3 axe hits for 3 wood and leave a stump that regrows like other forage. Without an axe a tap on a tree hints at crafting one. The wood pickup icon is a stack of chopped logs. Cave ore deposits (`placeOreDeposits`, 1-3 per floor) take 3 pickaxe hits for 2-3 ore; without one a tap hints at the pickaxe.
