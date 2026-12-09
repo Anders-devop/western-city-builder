@@ -21,6 +21,7 @@ import {
   drawBoardChrome,
 } from "./theme";
 import { getTownPeriod } from "../systems/townTime";
+import { tableWantsFor, type WantDef } from "../data/wants";
 
 export type CalDialogueResult =
   | "close"
@@ -342,6 +343,66 @@ export class CalDialogue {
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
+  /** Table-driven extra want (data/wants.ts). Offered once the first want is done. */
+  private showTableWant(def: WantDef): void {
+    const st = GameState.tableWantState(def.id);
+    const back: MenuOption = {
+      label: "› Ask something else",
+      run: () => this.showGreeting(),
+    };
+    const bye: MenuOption = {
+      label: "› Goodbye",
+      run: () => this.finish(this.lastResult),
+    };
+    if (st.status === "satisfied" && st.rewarded) {
+      this.body.setText(def.done);
+      this.setOptions([back, bye]);
+      return;
+    }
+    if (st.status === "idle") {
+      this.body.setText(def.ask);
+      this.setOptions([
+        {
+          label: "› Accept",
+          run: () => {
+            if (GameState.acceptTableWant(def.id) === "busy") {
+              this.body.setText(
+                "Come back after you've finished one of the favors you already took on.",
+              );
+              this.setOptions([bye]);
+              return;
+            }
+            this.body.setText(def.accepted);
+            this.setOptions([
+              { label: "› Goodbye", run: () => this.finish("wantAccepted") },
+            ]);
+          },
+        },
+        { label: "› Not now", run: () => this.showGreeting() },
+      ]);
+      return;
+    }
+    if (GameState.isTableWantMet(def)) {
+      this.body.setText(def.ready);
+      this.setOptions([
+        {
+          label: "› That's done",
+          run: () => {
+            const toast = GameState.completeTableWant(def.id);
+            this.body.setText(toast);
+            this.setOptions([
+              { label: "› Goodbye", run: () => this.finish("rewarded") },
+            ]);
+          },
+        },
+        bye,
+      ]);
+      return;
+    }
+    this.body.setText(`${def.waiting}\n\n${GameState.tableWantShortage(def)}`);
+    this.setOptions([back, bye]);
+  }
+
   /** Soft layout want — Well near Cal cabin (cap 2 active). */
   private showWantAsk(): void {
     const want = GameState.calWant();
@@ -349,7 +410,18 @@ export class CalDialogue {
       this.body.setText(
         "Cal: The well's close enough. Thank you.",
       );
+      const more = tableWantsFor("cal").find((d) =>
+        GameState.canAskTableWant(d),
+      );
       this.setOptions([
+        ...(more
+          ? [
+              {
+                label: more.menuLabel ?? "› Anything else?",
+                run: () => this.showTableWant(more),
+              },
+            ]
+          : []),
         {
           label: "› Ask something else",
           run: () => this.showGreeting(),

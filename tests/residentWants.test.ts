@@ -52,3 +52,68 @@ describe("layout wants", () => {
     expect(isCalWellLayoutMet([p(1, "cals_cabin", 1, 1), p(2, "well", 9, 9)])).toBe(false);
   });
 });
+
+import {
+  isWantMet,
+  wantAnchorReady,
+  wantShortage,
+  wantZoneTilesFor,
+} from "../src/game/systems/residentWants";
+import {
+  CAL_ROAD_WANT_ID,
+  RUST_GATE_WANT_ID,
+  WANTS,
+  wantById,
+} from "../src/game/data/wants";
+
+describe("data-driven wants (D10)", () => {
+  const road = (gx: number, gy: number) => ({ gx, gy });
+
+  it("table has unique ids and legacy slots for the original three", () => {
+    expect(new Set(WANTS.map((w) => w.id)).size).toBe(WANTS.length);
+    expect(WANTS.filter((w) => w.saveKey).map((w) => w.saveKey)).toEqual([
+      "barkeeper",
+      "rust",
+      "cal",
+    ]);
+  });
+
+  it("road_adjacent: needs a road touching the finished cabin", () => {
+    const def = wantById(CAL_ROAD_WANT_ID)!;
+    const cabin = p(1, "cals_cabin", 10, 10);
+    expect(wantAnchorReady(def, { placements: [], roads: [] })).toBe(false);
+    expect(isWantMet(def, { placements: [cabin], roads: [] })).toBe(false);
+    expect(isWantMet(def, { placements: [cabin], roads: [road(30, 30)] })).toBe(false);
+    expect(wantShortage(def, { placements: [cabin], roads: [] })).toMatch(/road/i);
+    // touching the footprint edge (left of x=10)
+    expect(isWantMet(def, { placements: [cabin], roads: [road(9, 10)] })).toBe(true);
+  });
+
+  it("road_adjacent ignores an unfinished cabin", () => {
+    const def = wantById(CAL_ROAD_WANT_ID)!;
+    const site = p(1, "cals_cabin", 10, 10, { phase: "site" });
+    expect(isWantMet(def, { placements: [site], roads: [road(9, 10)] })).toBe(false);
+  });
+
+  it("near_cave_gate: a finished well within 3 tiles of the Cave gate (5,9)", () => {
+    const def = wantById(RUST_GATE_WANT_ID)!;
+    expect(isWantMet(def, { placements: [p(1, "well", 5, 6)], roads: [] })).toBe(true);
+    expect(isWantMet(def, { placements: [p(1, "well", 12, 2)], roads: [] })).toBe(false);
+    expect(wantShortage(def, { placements: [], roads: [] })).toMatch(/no/i);
+    const zone = wantZoneTilesFor(def, { placements: [], roads: [] });
+    expect(zone.length).toBe(24); // ring of radius 3 = 7*7 - 5*5
+  });
+
+  it("normalizeResidentWants keeps known extra wants and drops unknown ones", () => {
+    const out = normalizeResidentWants({
+      extra: {
+        [CAL_ROAD_WANT_ID]: { status: "satisfied", rewarded: true },
+        want_removed: { status: "active" },
+        [RUST_GATE_WANT_ID]: { status: "bogus" },
+      },
+    });
+    expect(out.extra).toEqual({
+      [CAL_ROAD_WANT_ID]: { status: "satisfied", rewarded: true },
+    });
+  });
+});
