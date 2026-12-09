@@ -12,6 +12,8 @@
  * scrollFactor(0) — not Containers (Phaser hit-testing drifts with camera).
  */
 
+import { DISCOVERY_SCRAPS } from "../data/discoveryScraps";
+import { BLUEPRINT_SCRAPS } from "../data/blueprintScraps";
 import Phaser from "phaser";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameAudio } from "../audio/GameAudio";
@@ -344,7 +346,19 @@ export class Hud {
     const eats = CONSUMABLE_IDS.map(
       (k) => `${k}:${consumables[k] ?? 0}`,
     ).join(",");
-    return `${used}/${cap}|${mats}|${eats}`;
+    const keys = this.keyItemTitles().join(",");
+    return `${used}/${cap}|${mats}|${eats}|${keys}`;
+  }
+
+  /** Plans, sketches and notes the player has found (never take pack space). */
+  private keyItemTitles(): string[] {
+    const found = GameState.data.blueprints.found.map(
+      (id) => DISCOVERY_SCRAPS[id]?.title ?? id,
+    );
+    const plans = GameState.data.blueprints.unlocked.map(
+      (id) => BLUEPRINT_SCRAPS[id]?.title ?? id,
+    );
+    return [...found, ...plans];
   }
 
   private refreshPanelBody(): void {
@@ -363,7 +377,8 @@ export class Hud {
     );
     const heldEats = CONSUMABLE_IDS.filter((k) => (consumables[k] ?? 0) > 0);
     const rowsTop = this.panelY + BOARD_HEADER_H + 28;
-    if (held.length === 0 && heldEats.length === 0) {
+    const keyItems = this.keyItemTitles();
+    if (held.length === 0 && heldEats.length === 0 && keyItems.length === 0) {
       const empty = this.scene.add
         .text(this.panelX + 14, rowsTop, "Empty. Gather materials in the Forest or the Cave.", {
           fontFamily: Fonts.body,
@@ -400,6 +415,33 @@ export class Hud {
         .setVisible(this.panelOpen);
       this.panelRows.push(icon, label);
       rowY += 20;
+    }
+    if (keyItems.length > 0) {
+      rowY += 8;
+      const head = this.scene.add
+        .text(this.panelX + 14, rowY, "Key items", {
+          fontFamily: Fonts.body,
+          fontSize: "13px",
+          color: Theme.accentCss ?? Theme.ink,
+        })
+        .setScrollFactor(0)
+        .setDepth(this.depth + 6)
+        .setVisible(this.panelOpen);
+      this.panelRows.push(head);
+      rowY += 20;
+      for (const title of keyItems) {
+        const row = this.scene.add
+          .text(this.panelX + 22, rowY, title, {
+            fontFamily: Fonts.body,
+            fontSize: "13px",
+            color: Theme.ink,
+          })
+          .setScrollFactor(0)
+          .setDepth(this.depth + 6)
+          .setVisible(this.panelOpen);
+        this.panelRows.push(row);
+        rowY += 20;
+      }
     }
   }
 
