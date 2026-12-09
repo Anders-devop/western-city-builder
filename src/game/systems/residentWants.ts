@@ -4,7 +4,8 @@
  */
 
 import { BUILDINGS, SCENERY, type BuildingId } from "../data/buildings";
-import { RESERVED_PORTALS, TILE, footprintTiles } from "../data/townGrid";
+import { RESERVED_PORTALS, footprintTiles } from "../data/townGrid";
+import { doorWorldMark } from "../data/doorFacing";
 import {
   BARKEEPER_WANT_ID,
   CAL_WANT_ID,
@@ -489,7 +490,8 @@ export function barkeeperLayoutShortage(
 }
 
 /**
- * Porch lantern world position — south edge of Saloon, slightly past the door.
+ * Porch lantern world position — mounted on the Saloon's wall beside the door
+ * (follows rotation). Centre sits on the wall face, not out on the street.
  * Prop only (no collider / catalog row).
  */
 export function porchLanternWorldPos(
@@ -498,8 +500,16 @@ export function porchLanternWorldPos(
   const saloon = placements.find((p) => p.buildingId === "saloon");
   if (!isCompleteLandmark(saloon)) return null;
   const { w, h } = rotatedSize(saloon!);
-  return {
-    x: (saloon!.gx + w / 2) * TILE + 18,
-    y: (saloon!.gy + h) * TILE + 6,
-  };
+  const door = doorWorldMark(saloon!.gx, saloon!.gy, w, h, saloon!.rotation);
+  const along = 22;
+  switch (door.side) {
+    case "south":
+      return { x: door.x + along, y: door.y - 14 };
+    case "north":
+      return { x: door.x + along, y: door.y + 14 };
+    case "east":
+      return { x: door.x - 14, y: door.y + along };
+    case "west":
+      return { x: door.x + 14, y: door.y + along };
+  }
 }
