@@ -62,7 +62,7 @@ export class InteractPrompt {
 
   /**
    * Place above a world point. `offsetY` lifts the badge (negative = up).
-   * `kind` picks the icon: sword / speech bubble / chest (default).
+   * `kind` picks the icon: sword / speech bubble / hand (default).
    */
   showAt(x: number, y: number, offsetY = -34, kind: ActionKind = "interact"): void {
     this.setKind(kind);
