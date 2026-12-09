@@ -44,8 +44,8 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     id: "beat4_canyon_boss",
     title: "The Canyon",
     lines: [
-      "Lars Larsen's lieutenant has fallen at the bottom of the canyon.",
-      "The mine's second floor is open now.",
+      "Lars's man at the canyon floor is gone. He did not go quietly.",
+      "Lars sent him to keep the second floor shut. It's open now.",
     ],
     when: (f) => f.milestonesClaimed.includes(9),
   },
@@ -71,15 +71,18 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     id: "beat7_mine_secret",
     title: "The Mine's Secret",
     lines: [
-      "The mine feeds the spring's pipe.",
-      "Lars Larsen means to close it.",
+      "The mine doesn't just dig ore. It feeds the spring's pipe.",
+      "Lars means to shut it off. He says a dead town doesn't need water.",
     ],
     when: (f) => f.milestonesClaimed.includes(11),
   },
   {
     id: "beat8_final_dive",
     title: "The Final Dive",
-    lines: [],
+    lines: [
+      "Lars is waiting at the bottom of the mine.",
+      "He thinks Dustwell is already dead. Go and show him it isn't.",
+    ],
     when: () => false,
   },
 ];
