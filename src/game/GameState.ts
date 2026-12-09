@@ -5088,10 +5088,10 @@ class GameStateStore {
    * Rotate a placed building in place by +90°.
    * If the new footprint doesn't fit, refuse and leave it unchanged.
    */
-  rotateBuilding(placementId: number): string | null {
+  rotateBuilding(placementId: number, step: 90 | 270 = 90): string | null {
     const placed = this.data.placements.find((p) => p.id === placementId);
     if (!placed) return "That building no longer exists.";
-    const next = ((placed.rotation + 90) % 360) as Rotation;
+    const next = ((placed.rotation + step) % 360) as Rotation;
     return this.moveBuilding(placementId, placed.gx, placed.gy, next);
   }
 

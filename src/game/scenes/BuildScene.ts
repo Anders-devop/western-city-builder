@@ -22,7 +22,6 @@ import {
   isSceneryId,
   isRoadId,
   getPlaceable,
-  nextRotation,
   type BuildingId,
   type PlaceableId,
   type Rotation,
@@ -90,19 +89,24 @@ let snapPref = true;
 
 type EditKind = "building" | "road";
 
-type CatalogTab = "buildings" | "roads" | "scenery";
+type CatalogTab = "buildings" | "scenery";
 const TABS: { id: CatalogTab; label: string }[] = [
   { id: "buildings", label: "Buildings" },
-  { id: "roads", label: "Roads" },
   { id: "scenery", label: "Scenery" },
 ];
 const TAB_OF: Record<PlaceableDef["kind"], CatalogTab> = {
   building: "buildings",
-  road: "roads",
+  road: "buildings",
   scenery: "scenery",
 };
 /** Survive scene.restart within Build. */
 let catalogTab: CatalogTab = "buildings";
+/** Build map zoom / pan (survive scene.restart). */
+let mapZoom = 1;
+let mapPanX = 0;
+let mapPanY = 0;
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 3;
 let catalogScroll = 0;
 
 interface EditingTarget {
@@ -152,6 +156,13 @@ export class BuildScene extends Phaser.Scene {
   /** Drag-drawn road in progress / awaiting PLACE. */
   private roadPath: PathTile[] = [];
   private roadDrawing = false;
+  private mapLayer!: Phaser.GameObjects.Container;
+  private arrowGfx!: Phaser.GameObjects.Graphics;
+  /** Pinch state */
+  private pinching = false;
+  private pinchDist = 0;
+  private pinchMidX = 0;
+  private pinchMidY = 0;
   /** Hold-to-move: pending hit (tap selects, hold lifts) and active lift. */
   private pressHit: EditingTarget | null = null;
   private pressPointerId = -1;
@@ -193,6 +204,7 @@ export class BuildScene extends Phaser.Scene {
     this.pressHit = null;
     this.pressTimer = null;
     this.liftMove = false;
+    this.pinching = false;
 
     this.add
       .rectangle(0, 0, width, height, Theme.bg, 0.92)
@@ -218,7 +230,7 @@ export class BuildScene extends Phaser.Scene {
       .text(
         width / 2 - 4,
         24,
-        "Pick a piece below. Tap a placed piece to edit it, hold it to move it",
+        "Pick a piece below. Tap a placed piece to edit it, hold to move. Pinch to zoom",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
@@ -269,12 +281,29 @@ export class BuildScene extends Phaser.Scene {
     this.freeGhostCx = null;
     this.freeGhostCy = null;
 
+    const mapMark = this.children.list.length;
     this.drawTownGrid();
     this.ghostGfx = this.add.graphics().setDepth(20);
+    this.arrowGfx = this.add.graphics().setDepth(25);
     this.handleGfx = this.add.graphics().setDepth(30).setVisible(false);
     this.drawExistingPieces();
     // Immigrant want yards — Build mode only (prefs Anders 2026-12-04)
     this.placeWantZoneHighlight();
+
+    // Everything on the map lives in one layer so pinch-zoom and pan move it
+    // together. A mask keeps a zoomed map from painting over the menu.
+    this.mapLayer = this.add.container(
+      0,
+      0,
+      this.children.list.slice(mapMark),
+    );
+    this.mapLayer.sort("depth");
+    const maskG = this.make.graphics({ x: 0, y: 0 });
+    maskG.fillStyle(0xffffff, 1);
+    maskG.fillRect(0, GRID_OY, width, MAP_H * GRID);
+    this.mapLayer.setMask(maskG.createGeometryMask());
+    this.applyMapView();
+    this.input.addPointer(1);
 
     const gridBottom = GRID_OY + MAP_H * GRID;
     this.status = this.add
@@ -300,7 +329,7 @@ export class BuildScene extends Phaser.Scene {
     const row2Y = row1Y + 52;
     // Fewer buttons: MOVE is now hold-and-drag, SNAP stays on (S key toggles).
     this.rotateBtn = this.makeActionBtn(width * 0.27, row1Y, "ROTATE", Theme.panelRaisedCss);
-    this.placeBtn = this.makeActionBtn(width * 0.73, row1Y, "PLACE", Theme.successCss);
+    this.placeBtn = this.makeActionBtn(width * 0.5, row1Y, "PLACE", Theme.successCss);
     this.moveBtn = this.makeActionBtn(width * 0.5, row1Y, "MOVE", "#2a4a5a");
     this.undoBtn = this.makeActionBtn(width * 0.27, row2Y, "UNDO", Theme.panelCss);
     this.snapBtn = this.makeActionBtn(width * 0.5, row2Y, "SNAP: on", Theme.panelRaisedCss);
@@ -388,8 +417,8 @@ export class BuildScene extends Phaser.Scene {
         this.relocating
           ? "Moving: tap the map, then CONFIRM (free)"
           : canPaint
-            ? "Hold the piece to move it, or ROTATE or PAINT"
-            : "Hold the piece to move it, or ROTATE",
+            ? "Hold the piece to move it. Use the curved arrows to turn it"
+            : "Hold the piece to move it. Use the curved arrows to turn it",
       );
       if (!data?.flash) {
         this.status.setText(
@@ -448,11 +477,22 @@ export class BuildScene extends Phaser.Scene {
    * Tap (no move) still jumps the ghost to the cell under the finger — no offset.
    */
   private bindPlaceDrag(gridBottom: number): void {
+    this.input.on("wheel", (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+      if (p.y > gridBottom || p.y < GRID_OY) return;
+      this.zoomAt(p.x, p.y, mapZoom * (dy < 0 ? 1.15 : 1 / 1.15));
+    });
+
     this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
       if (this.paintPicker.isOpen()) return;
+      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+        this.beginPinch();
+        return;
+      }
       if (p.y > gridBottom || p.y < GRID_OY) return;
-      const gx = Math.floor((p.x - GRID_OX) / GRID);
-      const gy = Math.floor((p.y - GRID_OY) / GRID);
+      const q = this.lp(p);
+      if (this.tapRotateArrow(q.x, q.y)) return;
+      const gx = Math.floor((q.x - GRID_OX) / GRID);
+      const gy = Math.floor((q.y - GRID_OY) / GRID);
       if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return;
 
       if (this.roadDrawMode()) {
@@ -469,8 +509,8 @@ export class BuildScene extends Phaser.Scene {
       if (this.selected || this.relocating) {
         this.dragging = true;
         this.dragPointerId = p.id;
-        this.dragStartX = p.x;
-        this.dragStartY = p.y;
+        this.dragStartX = q.x;
+        this.dragStartY = q.y;
         this.dragMoved = false;
         this.freeGhostCx = null;
         this.freeGhostCy = null;
@@ -486,11 +526,18 @@ export class BuildScene extends Phaser.Scene {
       this.pressY = p.y;
       this.pressTimer?.remove(false);
       this.pressTimer = this.time.delayedCall(LONG_PRESS_MS, () =>
-        this.beginLift(p),
+        this.beginLift(this.lp(p)),
       );
     });
 
     this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+      if (this.pinching) {
+        if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+          this.updatePinch();
+        }
+        return;
+      }
+      const q = this.lp(p);
       if (this.pressHit && p.id === this.pressPointerId && !this.liftMove) {
         if (
           Phaser.Math.Distance.Between(this.pressX, this.pressY, p.x, p.y) >
@@ -500,8 +547,8 @@ export class BuildScene extends Phaser.Scene {
         }
       }
       if (this.roadDrawing && p.id === this.dragPointerId) {
-        const gx = Phaser.Math.Clamp(Math.floor((p.x - GRID_OX) / GRID), 0, MAP_W - 1);
-        const gy = Phaser.Math.Clamp(Math.floor((p.y - GRID_OY) / GRID), 0, MAP_H - 1);
+        const gx = Phaser.Math.Clamp(Math.floor((q.x - GRID_OX) / GRID), 0, MAP_W - 1);
+        const gy = Phaser.Math.Clamp(Math.floor((q.y - GRID_OY) / GRID), 0, MAP_H - 1);
         const next = extendPathTo(this.roadPath, { gx, gy }, (c) =>
           this.roadCellOk(c),
         );
@@ -517,17 +564,17 @@ export class BuildScene extends Phaser.Scene {
       const dist = Phaser.Math.Distance.Between(
         this.dragStartX,
         this.dragStartY,
-        p.x,
-        p.y,
+        q.x,
+        q.y,
       );
-      if (!this.dragMoved && dist < DRAG_SLOP_PX) return;
+      if (!this.dragMoved && dist * mapZoom < DRAG_SLOP_PX) return;
       this.dragMoved = true;
 
       // Aim point = contact lifted so ghost stays above the thumb
-      const aimX = p.x;
-      const aimY = p.y - DRAG_OFFSET_Y;
+      const aimX = q.x;
+      const aimY = q.y - DRAG_OFFSET_Y / mapZoom;
       this.applyDragAim(aimX, aimY);
-      this.drawDragHandle(p.x, p.y);
+      this.drawDragHandle(q.x, q.y);
 
       if (!dragTipShown) {
         dragTipShown = true;
@@ -554,18 +601,184 @@ export class BuildScene extends Phaser.Scene {
       this.refreshGhost();
       return true;
     };
-    this.input.on("pointerup", (p: Phaser.Input.Pointer) => {
+    const endAny = (p: Phaser.Input.Pointer): void => {
+      if (this.pinching) {
+        if (!(this.input.pointer1.isDown && this.input.pointer2.isDown)) {
+          this.pinching = false;
+        }
+        return;
+      }
       if (endPress(p)) return;
       if (endRoad(p)) return;
       if (!this.dragging || p.id !== this.dragPointerId) return;
-      this.endDrag(p);
-    });
-    this.input.on("pointerupoutside", (p: Phaser.Input.Pointer) => {
-      if (endPress(p)) return;
-      if (endRoad(p)) return;
-      if (!this.dragging || p.id !== this.dragPointerId) return;
-      this.endDrag(p);
-    });
+      this.endDrag(this.lp(p));
+    };
+    this.input.on("pointerup", endAny);
+    this.input.on("pointerupoutside", endAny);
+  }
+
+  /** Pointer in unzoomed map coordinates (what all the grid math uses). */
+  private lp(p: Phaser.Input.Pointer): Phaser.Input.Pointer {
+    return {
+      x: (p.x - this.mapLayer.x) / this.mapLayer.scaleX,
+      y: (p.y - this.mapLayer.y) / this.mapLayer.scaleY,
+      id: p.id,
+      isDown: p.isDown,
+    } as unknown as Phaser.Input.Pointer;
+  }
+
+  /** Keep the map covering its window; center it on an axis that fits. */
+  private clampPan(): void {
+    const { width } = this.scale;
+    const z = mapZoom;
+    const fit = (
+      pan: number,
+      contentMin: number,
+      contentSize: number,
+      viewMin: number,
+      viewSize: number,
+    ): number => {
+      const size = contentSize * z;
+      if (size <= viewSize) {
+        return viewMin + (viewSize - size) / 2 - contentMin * z;
+      }
+      const lo = viewMin + viewSize - (contentMin * z + size);
+      const hi = viewMin - contentMin * z;
+      return Phaser.Math.Clamp(pan, lo, hi);
+    };
+    mapPanX = fit(mapPanX, GRID_OX, MAP_W * GRID, 0, width);
+    mapPanY = fit(mapPanY, GRID_OY, MAP_H * GRID, GRID_OY, MAP_H * GRID);
+  }
+
+  private applyMapView(): void {
+    this.clampPan();
+    this.mapLayer.setScale(mapZoom);
+    this.mapLayer.setPosition(mapPanX, mapPanY);
+  }
+
+  /** Zoom keeping the map point under (sx, sy) in place. */
+  private zoomAt(sx: number, sy: number, next: number): void {
+    const z = Phaser.Math.Clamp(next, ZOOM_MIN, ZOOM_MAX);
+    const lx = (sx - mapPanX) / mapZoom;
+    const ly = (sy - mapPanY) / mapZoom;
+    mapZoom = z;
+    mapPanX = sx - lx * z;
+    mapPanY = sy - ly * z;
+    this.applyMapView();
+    this.refreshGhost();
+  }
+
+  private beginPinch(): void {
+    // A second finger cancels any one-finger gesture in progress
+    this.clearPress();
+    this.roadDrawing = false;
+    if (this.liftMove) {
+      this.liftMove = false;
+      this.relocating = false;
+    }
+    this.dragging = false;
+    this.dragPointerId = -1;
+    this.handleGfx.clear().setVisible(false);
+    this.pinching = true;
+    const a = this.input.pointer1;
+    const b = this.input.pointer2;
+    this.pinchDist = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
+    this.pinchMidX = (a.x + b.x) / 2;
+    this.pinchMidY = (a.y + b.y) / 2;
+  }
+
+  private updatePinch(): void {
+    const a = this.input.pointer1;
+    const b = this.input.pointer2;
+    const dist = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    if (this.pinchDist > 0) {
+      // pan with the midpoint, zoom with the spread
+      mapPanX += mx - this.pinchMidX;
+      mapPanY += my - this.pinchMidY;
+      this.zoomAt(mx, my, mapZoom * (dist / this.pinchDist));
+    }
+    this.pinchDist = dist;
+    this.pinchMidX = mx;
+    this.pinchMidY = my;
+  }
+
+  /** Footprint (map px) of the piece the rotate arrows belong to, or null. */
+  private arrowTarget(): { x0: number; y0: number; x1: number; y1: number } | null {
+    if (this.liftMove || this.roadDrawing || this.pinching) return null;
+    let id: PlaceableId | null = null;
+    if (this.selected && !this.relocating) id = this.selected;
+    else if (this.editing && !this.relocating) id = this.editing.placeableId;
+    if (!id || getPlaceable(id).kind !== "building") return null;
+    const { w, h } = GameState.footprintFor(id, this.ghostRotation);
+    return {
+      x0: GRID_OX + this.ghostGx * GRID,
+      y0: GRID_OY + this.ghostGy * GRID,
+      x1: GRID_OX + (this.ghostGx + w) * GRID,
+      y1: GRID_OY + (this.ghostGy + h) * GRID,
+    };
+  }
+
+  /** Centers of the two curved rotate arrows (map px): left = counter, right = clockwise. */
+  private arrowCenters(): { ccw: { x: number; y: number }; cw: { x: number; y: number } } | null {
+    const t = this.arrowTarget();
+    if (!t) return null;
+    const above = t.y0 - 22 >= GRID_OY;
+    const y = above ? t.y0 - 15 : t.y1 + 15;
+    return { ccw: { x: t.x0 - 4, y }, cw: { x: t.x1 + 4, y } };
+  }
+
+  private drawRotateArrows(): void {
+    const g = this.arrowGfx;
+    g.clear();
+    const c = this.arrowCenters();
+    if (!c) return;
+    const draw = (cx: number, cy: number, clockwise: boolean): void => {
+      const r = 8;
+      g.fillStyle(0x1a1410, 0.78);
+      g.fillCircle(cx, cy, 13);
+      g.lineStyle(1.5, Theme.accent, 0.9);
+      g.strokeCircle(cx, cy, 13);
+      // Open arc with an arrowhead at its end, mirrored for counter-clockwise
+      const sgn = clockwise ? 1 : -1;
+      const a0 = clockwise ? -2.6 : -0.54;
+      const a1 = a0 + sgn * 4.0;
+      g.lineStyle(3, 0xf3e6d0, 1);
+      g.beginPath();
+      g.arc(cx, cy, r, a0, a1, !clockwise);
+      g.strokePath();
+      const ex = cx + Math.cos(a1) * r;
+      const ey = cy + Math.sin(a1) * r;
+      const tx = -Math.sin(a1) * sgn;
+      const ty = Math.cos(a1) * sgn;
+      const nx = Math.cos(a1);
+      const ny = Math.sin(a1);
+      g.fillStyle(0xf3e6d0, 1);
+      g.fillTriangle(
+        ex + tx * 6, ey + ty * 6,
+        ex + nx * 4.5, ey + ny * 4.5,
+        ex - nx * 4.5, ey - ny * 4.5,
+      );
+    };
+    draw(c.ccw.x, c.ccw.y, false);
+    draw(c.cw.x, c.cw.y, true);
+  }
+
+  /** Tap on a rotate arrow? Returns true when it was handled. */
+  private tapRotateArrow(lx: number, ly: number): boolean {
+    const c = this.arrowCenters();
+    if (!c) return false;
+    const R = 16;
+    if (Math.hypot(lx - c.ccw.x, ly - c.ccw.y) <= R) {
+      this.tryRotate(270);
+      return true;
+    }
+    if (Math.hypot(lx - c.cw.x, ly - c.cw.y) <= R) {
+      this.tryRotate(90);
+      return true;
+    }
+    return false;
   }
 
   private clearPress(): void {
@@ -811,6 +1024,7 @@ export class BuildScene extends Phaser.Scene {
 
   /** Brass 12×12 grip + nail at the finger contact (not on ghost center). */
   private drawDragHandle(fingerX: number, fingerY: number): void {
+    // fingerX/Y are map coordinates
     const g = this.handleGfx;
     g.clear().setVisible(true);
     const s = 12;
@@ -1118,13 +1332,13 @@ export class BuildScene extends Phaser.Scene {
       ghostGy: live.gy,
       ghostRotation: live.rotation,
       flash: site
-        ? `${def.name} site: ROTATE or CLEAR. Hold it to move.`
+        ? `${def.name} site: turn it with the arrows, or CLEAR. Hold to move.`
         : target.kind === "building" &&
             GameState.canPaintBuilding(
               live as (typeof GameState.data.placements)[number],
             )
-          ? `${def.name} selected: ROTATE or PAINT. Hold it to move.`
-          : `${def.name} selected: ROTATE it, or hold it to move.`,
+          ? `${def.name} selected: turn it with the arrows, or PAINT. Hold to move.`
+          : `${def.name} selected: turn it with the arrows, or hold it to move.`,
     } satisfies BuildResumeData);
   }
 
@@ -1215,7 +1429,7 @@ export class BuildScene extends Phaser.Scene {
     }
 
     // --- Tabs ---
-    const tabW = (width - 24 - 8) / 3;
+    const tabW = (width - 24 - 4 * (TABS.length - 1)) / TABS.length;
     TABS.forEach((t, i) => {
       const x = 12 + i * (tabW + 4);
       const on = t.id === catalogTab;
@@ -1239,7 +1453,10 @@ export class BuildScene extends Phaser.Scene {
     });
 
     // --- Card row (drag to scroll) ---
-    const items = PLACEABLE_LIST.filter((b) => TAB_OF[b.kind] === catalogTab);
+    // One "Road" card: corners are chosen automatically while you drag
+    const items = PLACEABLE_LIST.filter(
+      (b) => TAB_OF[b.kind] === catalogTab && b.id !== "road_corner",
+    ).sort((a, b) => Number(b.kind === "road") - Number(a.kind === "road"));
     const cardW = 66;
     const gap = 6;
     const cardH = 68;
@@ -1331,7 +1548,7 @@ export class BuildScene extends Phaser.Scene {
         ghostGx: this.ghostGx,
         ghostGy: this.ghostGy,
         ghostRotation: 0,
-        flash: `${b.name} (${fp}): tap the map, ROTATE if needed, then PLACE.`,
+        flash: `${b.name} (${fp}): tap the map, turn it with the arrows, then PLACE.`,
       } satisfies BuildResumeData);
     });
 
@@ -1533,7 +1750,8 @@ export class BuildScene extends Phaser.Scene {
     this.moveBtn.setVisible(false);
     this.snapBtn.setVisible(false);
     this.undoBtn.setVisible(canUndo);
-    this.rotateBtn.setVisible(!idle);
+    // Rotation lives on the curved arrows around the piece, not a button
+    this.rotateBtn.setVisible(false);
     this.placeBtn.setVisible(!idle && !plainEdit);
   }
 
@@ -1545,6 +1763,11 @@ export class BuildScene extends Phaser.Scene {
    * - free-float drag draws at finger-offset center when SNAP is off
    */
   private refreshGhost(): void {
+    this.refreshGhostInner();
+    this.drawRotateArrows();
+  }
+
+  private refreshGhostInner(): void {
     this.ghostGfx.clear();
     const placeableId = this.activePlaceableId();
     if (!placeableId) return;
@@ -1711,7 +1934,7 @@ export class BuildScene extends Phaser.Scene {
     );
   }
 
-  private tryRotate(): void {
+  private tryRotate(step: 90 | 270 = 90): void {
     if (this.roadDrawMode()) {
       this.status.setColor(Theme.inkMutedCss);
       this.status.setText("Roads turn by themselves. Just drag the path you want.");
@@ -1719,7 +1942,7 @@ export class BuildScene extends Phaser.Scene {
     }
     // New place or relocate ghost: spin without committing
     if (this.selected || this.relocating) {
-      this.ghostRotation = nextRotation(this.ghostRotation);
+      this.ghostRotation = ((this.ghostRotation + step) % 360) as Rotation;
       this.refreshGhost();
       return;
     }
@@ -1728,7 +1951,7 @@ export class BuildScene extends Phaser.Scene {
     if (this.editing) {
       const err =
         this.editing.kind === "building"
-          ? GameState.rotateBuilding(this.editing.id)
+          ? GameState.rotateBuilding(this.editing.id, step)
           : GameState.rotateRoad(this.editing.id);
       if (err) {
         this.status.setColor("#e8a090");
@@ -1868,8 +2091,8 @@ export class BuildScene extends Phaser.Scene {
       this.status.setText(
         this.editing
           ? this.editingPaintable()
-            ? "Tap PAINT or ROTATE, or hold the piece to move it."
-            : "Hold the piece to move it, or ROTATE in place."
+            ? "Tap PAINT, use the arrows to turn it, or hold the piece to move it."
+            : "Hold the piece to move it, or use the arrows to turn it."
           : "Choose a building or road from the list below the map.",
       );
       return;
