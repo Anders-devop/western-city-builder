@@ -2,6 +2,15 @@
  * Boot: load save, generate placeholder textures, jump into Town.
  */
 
+import {
+  makeDoorTextures,
+  makeFenceTexture,
+  makeGateTextures,
+  makeWantedBoardTexture,
+  makeGroundTextures,
+  makeRoadTextures,
+  makeSceneryTextures,
+} from "../art/jrpgArt";
 import Phaser from "phaser";
 import { makePlaceableIcons } from "../ui/placeableIconArt";
 import { GameAudio } from "../audio/GameAudio";
@@ -484,6 +493,15 @@ export class BootScene extends Phaser.Scene {
     mk("tile-canyon", 0x6b4e3a);
     mk("tile-wall", 0x3d2a1a);
     mk("tile-plot", 0x5a4632);
+    // JRPG art kit (docs/design/art-style.md): scenery first so the legacy
+    // block-art below is skipped for the same keys.
+    makeSceneryTextures(this, 50);
+    makeGroundTextures(this, TILE);
+    makeRoadTextures(this, 50);
+    makeFenceTexture(this, TILE);
+    makeDoorTextures(this);
+    makeGateTextures(this, TILE);
+    makeWantedBoardTexture(this);
     this.makeRoadTextures();
     this.makeSceneryTextures();
     makePlaceableIcons(this);

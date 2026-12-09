@@ -1,0 +1,628 @@
+/**
+ * Dustwell JRPG art kit (see docs/design/art-style.md).
+ *
+ * Everything is drawn on a chunky "art pixel" grid (1 art pixel = U screen
+ * pixels) with a limited warm palette, a dark brown outline and a light source
+ * from the top-left. Textures are baked once with Phaser graphics so there are
+ * no image files to ship.
+ */
+
+import Phaser from "phaser";
+import type { BuildingId } from "../data/buildings";
+
+/** Screen pixels per art pixel. Town tile (52px) = 26 art pixels. */
+export const U = 2;
+
+export const PAL = {
+  outline: 0x2b1a12,
+  dust: 0xdcbb7c,
+  dustHi: 0xe9cf98,
+  dustLo: 0xc7a263,
+  dirt: 0xb48a52,
+  dirtLo: 0x946c3c,
+  grass: 0x8f9a52,
+  grassLo: 0x6f7a3a,
+  wood: 0x9a6a3a,
+  woodHi: 0xbd8a50,
+  woodLo: 0x6e4727,
+  stone: 0x9b948a,
+  stoneHi: 0xbab3a6,
+  stoneLo: 0x6b655c,
+  water: 0x3a7ca8,
+  waterHi: 0x8fc4e0,
+  gold: 0xf2d27a,
+  red: 0xb8483a,
+  cream: 0xeadcb8,
+} as const;
+
+type G = Phaser.GameObjects.Graphics;
+
+export function shade(color: number, f: number): number {
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return (ch((color >> 16) & 0xff) << 16) | (ch((color >> 8) & 0xff) << 8) | ch(color & 0xff);
+}
+
+/** Fill a rect given in art-pixel units. */
+function r(g: G, x: number, y: number, w: number, h: number, color: number, a = 1): void {
+  g.fillStyle(color, a);
+  g.fillRect(x * U, y * U, w * U, h * U);
+}
+
+function rng(seed: number): () => number {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6d2b79f5;
+    let x = Math.imul(t ^ (t >>> 15), 1 | t);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function bake(
+  scene: Phaser.Scene,
+  key: string,
+  wPx: number,
+  hPx: number,
+  draw: (g: G) => void,
+): string {
+  if (scene.textures.exists(key)) return key;
+  const g = scene.make.graphics({ x: 0, y: 0 });
+  draw(g);
+  g.generateTexture(key, wPx, hPx);
+  g.destroy();
+  return key;
+}
+
+/** 1-art-pixel outlined box: outline colour, then fill inset by one. */
+function box(g: G, x: number, y: number, w: number, h: number, fill: number): void {
+  r(g, x, y, w, h, PAL.outline);
+  r(g, x + 1, y + 1, w - 2, h - 2, fill);
+}
+
+// ───────────────────────── Ground, roads, fence ─────────────────────────
+
+/** Town ground: sandy tiles with speckles, three variants for a natural look. */
+export function makeGroundTextures(scene: Phaser.Scene, tile: number): string[] {
+  const n = Math.round(tile / U);
+  const specs = [
+    { base: PAL.dust, hi: PAL.dustHi, lo: PAL.dustLo, seed: 11 },
+    { base: PAL.dust, hi: PAL.dustHi, lo: PAL.dustLo, seed: 23 },
+    { base: PAL.dust, hi: PAL.dustHi, lo: PAL.dirt, seed: 37 },
+  ];
+  return specs.map((s, i) =>
+    bake(scene, `jrpg-ground-${i}`, tile, tile, (g) => {
+      const rand = rng(s.seed);
+      r(g, 0, 0, n, n, s.base);
+      for (let k = 0; k < 9; k++) {
+        r(g, Math.floor(rand() * (n - 1)), Math.floor(rand() * (n - 1)), 1, 1, s.hi);
+      }
+      for (let k = 0; k < 7; k++) {
+        r(g, Math.floor(rand() * (n - 2)), Math.floor(rand() * (n - 1)), 2, 1, s.lo);
+      }
+      if (i === 2) {
+        // pebble
+        const px = 4 + Math.floor(rand() * (n - 10));
+        const py = 4 + Math.floor(rand() * (n - 10));
+        r(g, px, py, 3, 2, PAL.stoneLo);
+        r(g, px, py, 2, 1, PAL.stoneHi);
+      }
+      if (i === 1) {
+        // dry grass tuft
+        const px = 3 + Math.floor(rand() * (n - 8));
+        const py = 5 + Math.floor(rand() * (n - 10));
+        r(g, px, py, 1, 3, PAL.grassLo);
+        r(g, px + 2, py + 1, 1, 2, PAL.grass);
+        r(g, px + 1, py, 1, 3, PAL.grass);
+      }
+    }),
+  );
+}
+
+/** Packed-dirt road. Straight = horizontal; corner = west→north bend (rotated by caller). */
+export function makeRoadTextures(scene: Phaser.Scene, tile: number): void {
+  const n = Math.round(tile / U);
+  const rutBand = (g: G, x: number, y: number, w: number, h: number) => {
+    r(g, x, y, w, h, PAL.dirt);
+    r(g, x, y, w, 1, shade(PAL.dirt, 1.12));
+    r(g, x, y + h - 1, w, 1, PAL.dirtLo);
+  };
+  bake(scene, "jrpg-road", tile, tile, (g) => {
+    r(g, 0, 0, n, n, PAL.dust);
+    const rand = rng(5);
+    for (let k = 0; k < 6; k++) r(g, Math.floor(rand() * n), Math.floor(rand() * 5), 2, 1, PAL.dustLo);
+    for (let k = 0; k < 6; k++) r(g, Math.floor(rand() * n), n - 1 - Math.floor(rand() * 4), 2, 1, PAL.dustLo);
+    rutBand(g, 0, 5, n, n - 10);
+    // wheel ruts + pebbles
+    r(g, 0, 9, n, 1, PAL.dirtLo);
+    r(g, 0, n - 10, n, 1, PAL.dirtLo);
+    for (let k = 0; k < 5; k++) r(g, Math.floor(rand() * (n - 2)), 11 + Math.floor(rand() * (n - 22)), 1, 1, PAL.dustLo);
+  });
+  bake(scene, "jrpg-road-corner", tile, tile, (g) => {
+    r(g, 0, 0, n, n, PAL.dust);
+    const rand = rng(9);
+    for (let k = 0; k < 8; k++) r(g, Math.floor(rand() * n), Math.floor(rand() * n), 2, 1, PAL.dustLo);
+    // west arm + north arm joined by a rounded bend
+    rutBand(g, 0, 5, Math.floor(n / 2) + 5, n - 10 - Math.floor((n - 10) / 2) + 0);
+    rutBand(g, Math.floor(n / 2) - 5, 0, 10, Math.floor(n / 2) + 5);
+    r(g, 0, 9, Math.floor(n / 2) - 4, 1, PAL.dirtLo);
+    r(g, Math.floor(n / 2) - 5, 0, 1, 9, PAL.dirtLo);
+  });
+}
+
+/** Wooden border fence on sand. */
+export function makeFenceTexture(scene: Phaser.Scene, tile: number): string {
+  const n = Math.round(tile / U);
+  return bake(scene, "jrpg-fence", tile, tile, (g) => {
+    r(g, 0, 0, n, n, PAL.dust);
+    r(g, 0, 0, n, 1, PAL.dustLo);
+    // shadow under rails
+    r(g, 0, n - 7, n, 3, shade(PAL.dust, 0.85));
+    // rails
+    r(g, 0, 8, n, 3, PAL.outline);
+    r(g, 0, 9, n, 1, PAL.woodHi);
+    r(g, 0, 15, n, 3, PAL.outline);
+    r(g, 0, 16, n, 1, PAL.woodHi);
+    // posts
+    for (const x of [1, Math.floor(n / 2) - 1, n - 4]) {
+      r(g, x, 4, 3, 17, PAL.outline);
+      r(g, x + 1, 5, 1, 15, PAL.wood);
+      r(g, x, 4, 3, 1, PAL.woodHi);
+    }
+  });
+}
+
+// ───────────────────────── Buildings ─────────────────────────
+
+export interface BuildingTextures {
+  /** Wall layer (depth 3) and roof layer (depth 4); same size, same centre. */
+  wallKey: string;
+  roofKey: string;
+  widthPx: number;
+  heightPx: number;
+}
+
+interface Dim {
+  gw: number;
+  gh: number;
+  rh: number;
+}
+
+function dims(wPx: number, hPx: number): Dim {
+  const gw = Math.ceil(wPx / U);
+  const gh = Math.ceil(hPx / U);
+  return { gw, gh, rh: Math.max(7, Math.round(gh * 0.44)) };
+}
+
+function window3(g: G, x: number, y: number, lit = true): void {
+  r(g, x, y, 5, 5, PAL.outline);
+  r(g, x + 1, y + 1, 3, 3, lit ? PAL.gold : 0x4a6a7a);
+  r(g, x + 2, y + 1, 1, 3, PAL.outline);
+  r(g, x + 1, y + 2, 3, 1, PAL.outline);
+  r(g, x - 1, y + 5, 7, 1, PAL.woodLo); // sill
+}
+
+function barrel(g: G, x: number, y: number): void {
+  r(g, x, y, 6, 7, PAL.outline);
+  r(g, x + 1, y + 1, 4, 5, PAL.wood);
+  r(g, x + 1, y + 2, 4, 1, PAL.woodLo);
+  r(g, x + 1, y + 4, 4, 1, PAL.woodLo);
+  r(g, x + 1, y + 1, 1, 5, PAL.woodHi);
+}
+
+function crate(g: G, x: number, y: number): void {
+  box(g, x, y, 6, 6, PAL.woodHi);
+  r(g, x + 1, y + 1, 4, 1, PAL.woodLo);
+  r(g, x + 2, y + 2, 2, 2, PAL.woodLo);
+}
+
+function wallLayer(g: G, id: BuildingId, d: Dim, wall: number): void {
+  const { gw, gh, rh } = d;
+  const top = rh - 2;
+  const hi = shade(wall, 1.14);
+  const lo = shade(wall, 0.8);
+  // body
+  r(g, 0, top, gw, gh - top, PAL.outline);
+  r(g, 1, top + 1, gw - 2, gh - top - 2, wall);
+  // vertical planks
+  for (let x = 4; x < gw - 2; x += 4) r(g, x, top + 2, 1, gh - top - 5, lo);
+  r(g, 1, top + 1, 1, gh - top - 2, hi);
+  // stone footing
+  r(g, 1, gh - 4, gw - 2, 3, PAL.stoneLo);
+  for (let x = 1; x < gw - 2; x += 4) r(g, x, gh - 4, 3, 1, PAL.stone);
+
+  const wy = rh + 2;
+  const small = gw < 30;
+  if (id === "watchtower") {
+    // lattice braces
+    r(g, 3, top + 3, gw - 6, 1, lo);
+    for (let i = 0; i < 3; i++) {
+      const y = top + 5 + i * Math.floor((gh - top - 10) / 3);
+      r(g, 3, y, gw - 6, 1, lo);
+    }
+    window3(g, Math.floor(gw / 2) - 2, wy + 2);
+    return;
+  }
+  if (id === "trading_post") {
+    // striped awning over the front
+    for (let x = 1; x < gw - 1; x++) {
+      r(g, x, top + 1, 1, 4, Math.floor(x / 3) % 2 === 0 ? PAL.red : PAL.cream);
+    }
+    r(g, 1, top + 5, gw - 2, 1, PAL.outline);
+    crate(g, 3, gh - 10);
+    barrel(g, gw - 9, gh - 11);
+    window3(g, Math.floor(gw / 2) - 8, wy + 3);
+    return;
+  }
+  if (small) {
+    window3(g, 4, wy + 1);
+    if (id === "rusts_cabin" || id === "cals_cabin") crate(g, gw - 8, gh - 10);
+    return;
+  }
+  // wide buildings: two windows flanking the door
+  window3(g, 5, wy);
+  window3(g, gw - 10, wy);
+  if (id === "saloon") {
+    // hanging sign
+    r(g, 2, wy + 7, 12, 1, PAL.outline);
+    box(g, 3, wy + 8, 10, 5, PAL.woodHi);
+    r(g, 6, wy + 10, 4, 1, PAL.red);
+    barrel(g, gw - 9, gh - 11);
+    r(g, 3, gh - 9, 5, 5, PAL.woodLo);
+    r(g, 4, gh - 9, 3, 1, PAL.woodHi); // bench
+  } else if (id === "homestead") {
+    // porch rail and flower box
+    r(g, 2, gh - 9, gw - 4, 1, PAL.woodHi);
+    for (let x = 3; x < gw - 3; x += 5) r(g, x, gh - 8, 1, 4, PAL.woodLo);
+    r(g, 5, wy + 6, 5, 2, PAL.woodLo);
+    r(g, 5, wy + 5, 1, 1, PAL.red);
+    r(g, 7, wy + 5, 1, 1, PAL.gold);
+    r(g, 9, wy + 5, 1, 1, PAL.red);
+  } else if (id === "workshop") {
+    crate(g, 3, gh - 10);
+    // anvil
+    r(g, gw - 11, gh - 9, 7, 2, PAL.outline);
+    r(g, gw - 10, gh - 9, 5, 1, PAL.stoneHi);
+    r(g, gw - 9, gh - 7, 3, 2, PAL.outline);
+  } else if (id === "maes_hut") {
+    r(g, 5, wy + 6, 5, 2, PAL.woodLo);
+    r(g, 6, wy + 5, 1, 1, PAL.gold);
+    r(g, 8, wy + 5, 1, 1, PAL.red);
+  }
+}
+
+function roofLayer(g: G, id: BuildingId, d: Dim, roof: number): void {
+  const { gw, rh } = d;
+  const hi = shade(roof, 1.25);
+  const lo = shade(roof, 0.75);
+  const tall = id === "watchtower";
+  // shingle body with clipped top corners
+  r(g, 0, 2, gw, rh - 2, PAL.outline);
+  r(g, 1, 1, gw - 2, 1, PAL.outline);
+  r(g, 1, 2, gw - 2, rh - 3, roof);
+  r(g, 2, 2, gw - 4, 1, hi);
+  for (let y = 4, row = 0; y < rh - 2; y += 3, row++) {
+    r(g, 1, y, gw - 2, 1, lo);
+    const off = row % 2 === 0 ? 0 : 2;
+    for (let x = 1 + off; x < gw - 2; x += 4) r(g, x, y + 1, 1, 2, lo);
+  }
+  r(g, 1, rh - 2, gw - 2, 1, lo);
+  // eave shadow on the wall below
+  r(g, 1, rh, gw - 2, 1, 0x000000, 0.28);
+  r(g, 1, rh + 1, gw - 2, 1, 0x000000, 0.14);
+
+  if (tall) {
+    // lantern on top
+    r(g, Math.floor(gw / 2) - 1, 0, 3, 3, PAL.outline);
+    r(g, Math.floor(gw / 2), 1, 1, 1, PAL.gold);
+  }
+  if (id === "workshop" || id === "homestead" || id === "maes_hut") {
+    const cx = gw - 10;
+    r(g, cx, 0, 5, 6, PAL.outline);
+    r(g, cx + 1, 1, 3, 5, PAL.stone);
+    r(g, cx + 1, 1, 1, 5, PAL.stoneHi);
+    if (id === "workshop") {
+      r(g, cx + 1, -0, 3, 1, 0x555555);
+    }
+  }
+  if (id === "saloon") {
+    // false-front plank trim
+    r(g, 2, 3, gw - 4, 1, PAL.woodHi);
+  }
+}
+
+/** Small building used by the well and stash (own silhouettes). */
+function wellLayers(wallG: G, roofG: G, d: Dim): void {
+  const { gw, gh } = d;
+  const cx = Math.floor(gw / 2);
+  // stone ring
+  r(wallG, 2, gh - 14, gw - 4, 13, PAL.outline);
+  r(wallG, 3, gh - 13, gw - 6, 11, PAL.stone);
+  r(wallG, 3, gh - 13, gw - 6, 1, PAL.stoneHi);
+  r(wallG, 5, gh - 11, gw - 10, 6, PAL.outline);
+  r(wallG, 6, gh - 10, gw - 12, 4, PAL.water);
+  r(wallG, 7, gh - 10, 3, 1, PAL.waterHi);
+  for (let x = 3; x < gw - 5; x += 4) r(wallG, x, gh - 4, 1, 2, PAL.stoneLo);
+  // posts (wall layer) + little roof (roof layer)
+  for (const x of [3, gw - 5]) {
+    r(wallG, x, gh - 20, 2, 9, PAL.outline);
+    r(wallG, x, gh - 19, 1, 8, PAL.wood);
+  }
+  r(roofG, 0, 1, gw, 7, PAL.outline);
+  r(roofG, 1, 2, gw - 2, 5, PAL.woodLo);
+  r(roofG, 1, 2, gw - 2, 1, PAL.woodHi);
+  r(roofG, 2, 4, gw - 4, 1, shade(PAL.woodLo, 0.8));
+  r(roofG, cx, 8, 1, 3, PAL.outline); // rope
+  r(roofG, cx - 1, 11, 3, 2, PAL.outline);
+}
+
+function stashLayers(wallG: G, d: Dim): void {
+  const { gw, gh } = d;
+  box(wallG, 2, gh - 15, gw - 4, 14, PAL.wood);
+  r(wallG, 3, gh - 14, gw - 6, 1, PAL.woodHi);
+  r(wallG, 3, gh - 10, gw - 6, 1, PAL.outline);
+  r(wallG, 5, gh - 14, 2, 13, PAL.stoneLo);
+  r(wallG, gw - 7, gh - 14, 2, 13, PAL.stoneLo);
+  r(wallG, Math.floor(gw / 2) - 1, gh - 11, 3, 3, PAL.gold);
+  r(wallG, Math.floor(gw / 2), gh - 10, 1, 1, PAL.outline);
+}
+
+/** Bake wall + roof layers for a placed building at its footprint size. */
+export function makeBuildingTextures(
+  scene: Phaser.Scene,
+  id: BuildingId,
+  wPx: number,
+  hPx: number,
+  wall: number,
+  roof: number,
+): BuildingTextures {
+  const d = dims(wPx, hPx);
+  const tw = d.gw * U;
+  const th = d.gh * U;
+  const tag = `${id}-${tw}x${th}-${wall.toString(16)}-${roof.toString(16)}`;
+  const wallKey = `jrpg-bld-w-${tag}`;
+  const roofKey = `jrpg-bld-r-${tag}`;
+  if (!scene.textures.exists(wallKey) || !scene.textures.exists(roofKey)) {
+    const wg = scene.make.graphics({ x: 0, y: 0 });
+    const rg = scene.make.graphics({ x: 0, y: 0 });
+    if (id === "well") {
+      wellLayers(wg, rg, d);
+    } else if (id === "stash") {
+      stashLayers(wg, d);
+    } else {
+      wallLayer(wg, id, d, wall);
+      roofLayer(rg, id, d, roof);
+    }
+    // Always draw a transparent pixel so generateTexture has content to size.
+    if (!scene.textures.exists(wallKey)) wg.generateTexture(wallKey, tw, th);
+    if (!scene.textures.exists(roofKey)) rg.generateTexture(roofKey, tw, th);
+    wg.destroy();
+    rg.destroy();
+  }
+  return { wallKey, roofKey, widthPx: tw, heightPx: th };
+}
+
+/** Wooden door slabs for N/S (28×8) and E/W (8×28) faces. */
+export function makeDoorTextures(scene: Phaser.Scene): void {
+  bake(scene, "jrpg-door-h", 28, 8, (g) => {
+    r(g, 0, 0, 14, 4, PAL.outline);
+    r(g, 1, 1, 12, 3, PAL.woodLo);
+    r(g, 2, 1, 4, 3, PAL.wood);
+    r(g, 7, 1, 4, 3, PAL.wood);
+    r(g, 6, 1, 1, 3, PAL.outline);
+    r(g, 10, 2, 1, 1, PAL.gold);
+  });
+  bake(scene, "jrpg-door-v", 8, 28, (g) => {
+    r(g, 0, 0, 4, 14, PAL.outline);
+    r(g, 1, 1, 3, 12, PAL.woodLo);
+    r(g, 1, 2, 3, 4, PAL.wood);
+    r(g, 1, 7, 3, 4, PAL.wood);
+    r(g, 1, 6, 3, 1, PAL.outline);
+    r(g, 2, 10, 1, 1, PAL.gold);
+  });
+}
+
+// ───────────────────────── Scenery ─────────────────────────
+
+export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
+  const n = Math.round(px / U);
+  const cx = Math.floor(n / 2);
+  bake(scene, "scenery-tree", px, px, (g) => {
+    r(g, cx - 8, n - 5, 17, 3, 0x000000, 0.2);
+    // trunk
+    r(g, cx - 2, n - 14, 5, 11, PAL.outline);
+    r(g, cx - 1, n - 13, 3, 10, PAL.wood);
+    r(g, cx - 1, n - 13, 1, 10, PAL.woodHi);
+    // canopy: stacked outlined blobs
+    const blob = (x: number, y: number, w: number, h: number) => {
+      r(g, x - 1, y + 1, w + 2, h - 2, PAL.outline);
+      r(g, x, y, w, h, PAL.outline);
+      r(g, x + 1, y + 1, w - 2, h - 2, 0x4f7a3a);
+    };
+    blob(cx - 9, 8, 19, 13);
+    blob(cx - 6, 3, 13, 12);
+    r(g, cx - 4, 5, 5, 2, 0x73a352);
+    r(g, cx - 7, 10, 4, 2, 0x73a352);
+    r(g, cx + 2, 14, 6, 2, 0x3a5e2c);
+    r(g, cx - 6, 17, 7, 2, 0x3a5e2c);
+  });
+  bake(scene, "scenery-cactus", px, px, (g) => {
+    r(g, cx - 7, n - 5, 15, 3, 0x000000, 0.2);
+    box(g, cx - 3, 6, 7, n - 11, 0x5a8f46);
+    r(g, cx - 2, 7, 1, n - 13, 0x7bb35a);
+    box(g, cx - 10, 11, 6, 4, 0x5a8f46); // left arm
+    box(g, cx - 10, 7, 4, 8, 0x5a8f46);
+    box(g, cx + 4, 13, 7, 4, 0x5a8f46); // right arm
+    box(g, cx + 8, 8, 4, 9, 0x5a8f46);
+    r(g, cx - 2, 9, 1, 1, 0xf2e6c0);
+    r(g, cx + 2, 15, 1, 1, 0xf2e6c0);
+    r(g, cx, 4, 1, 2, PAL.red);
+  });
+  bake(scene, "scenery-boulder", px, px, (g) => {
+    r(g, cx - 11, n - 7, 23, 3, 0x000000, 0.2);
+    r(g, cx - 11, 13, 23, 11, PAL.outline);
+    r(g, cx - 9, 9, 19, 4, PAL.outline);
+    r(g, cx - 10, 14, 21, 9, PAL.stone);
+    r(g, cx - 8, 10, 17, 4, PAL.stone);
+    r(g, cx - 8, 10, 8, 3, PAL.stoneHi);
+    r(g, cx - 10, 14, 5, 3, PAL.stoneHi);
+    r(g, cx + 2, 19, 9, 4, PAL.stoneLo);
+    r(g, cx - 3, 17, 4, 1, PAL.stoneLo);
+  });
+  bake(scene, "scenery-pond", px, px, (g) => {
+    r(g, 2, 8, n - 4, n - 14, PAL.outline);
+    r(g, 4, 6, n - 8, n - 10, PAL.outline);
+    r(g, 3, 9, n - 6, n - 16, PAL.dirtLo);
+    r(g, 5, 7, n - 10, n - 12, PAL.dirtLo);
+    r(g, 5, 10, n - 10, n - 18, PAL.water);
+    r(g, 7, 8, n - 14, n - 14, PAL.water);
+    r(g, 9, 11, 6, 1, PAL.waterHi);
+    r(g, 15, 15, 5, 1, PAL.waterHi);
+    r(g, 7, 17, 3, 1, PAL.waterHi);
+    // reeds
+    r(g, 4, 5, 1, 4, PAL.grassLo);
+    r(g, 6, 4, 1, 5, PAL.grass);
+  });
+  bake(scene, "scenery-flowers", px, px, (g) => {
+    const flower = (x: number, y: number, c: number) => {
+      r(g, x + 1, y + 2, 1, 4, PAL.grassLo);
+      r(g, x, y, 3, 3, PAL.outline);
+      r(g, x + 1, y + 1, 1, 1, c);
+      r(g, x + 1, y, 1, 1, c);
+      r(g, x, y + 1, 1, 1, c);
+      r(g, x + 2, y + 1, 1, 1, c);
+      r(g, x + 1, y + 2, 1, 1, c);
+    };
+    r(g, 4, n - 7, 17, 2, 0x000000, 0.15);
+    r(g, 5, n - 9, 4, 3, PAL.grass);
+    r(g, 12, n - 10, 5, 4, PAL.grass);
+    flower(4, 10, 0xe36a8c);
+    flower(10, 6, PAL.gold);
+    flower(16, 11, 0x9a82e6);
+    flower(8, 14, 0xffffff);
+  });
+}
+
+// ───────────────────────── Gates and props ─────────────────────────
+
+/** Cave mine mouth and Forest path arch, one tile each (52×52). */
+export function makeGateTextures(scene: Phaser.Scene, tile: number): void {
+  const n = Math.round(tile / U);
+  const ground = (g: G, base: number, speck: number, seed: number) => {
+    r(g, 0, 0, n, n, base);
+    const rand = rng(seed);
+    for (let k = 0; k < 10; k++) r(g, Math.floor(rand() * n), Math.floor(rand() * n), 2, 1, speck);
+  };
+  const lantern = (g: G, x: number, y: number) => {
+    r(g, x - 3, y - 3, 7, 7, PAL.gold, 0.22); // glow
+    r(g, x, y - 3, 1, 2, PAL.outline);
+    r(g, x - 1, y - 1, 3, 4, PAL.outline);
+    r(g, x, y, 1, 2, PAL.gold);
+  };
+
+  bake(scene, "jrpg-gate-cave", tile, tile, (g) => {
+    ground(g, PAL.dust, PAL.dustLo, 3);
+    // rock face
+    r(g, 0, 0, n, 9, PAL.outline);
+    r(g, 1, 0, n - 2, 8, PAL.stoneLo);
+    r(g, 3, 1, 9, 2, PAL.stone);
+    r(g, 15, 2, 7, 2, PAL.stone);
+    r(g, 1, 7, n - 2, 1, PAL.outline);
+    // dark mouth
+    r(g, 5, 6, 16, n - 6, PAL.outline);
+    r(g, 6, 8, 14, n - 8, 0x1a1210);
+    r(g, 8, 10, 10, n - 10, 0x0f0a08);
+    // timber frame
+    for (const x of [3, 21]) {
+      r(g, x, 5, 3, n - 5, PAL.outline);
+      r(g, x + 1, 6, 1, n - 7, PAL.wood);
+      r(g, x + 1, 6, 1, 4, PAL.woodHi);
+    }
+    r(g, 2, 4, 22, 4, PAL.outline);
+    r(g, 3, 5, 20, 2, PAL.woodHi);
+    r(g, 3, 6, 20, 1, PAL.wood);
+    // rails + ties running out of the dark
+    for (let y = 12; y < n; y += 3) {
+      const inset = Math.max(0, Math.floor((y - 12) / 6));
+      r(g, 8 - inset, y, 10 + inset * 2, 1, PAL.woodLo);
+    }
+    r(g, 10, 10, 1, n - 10, PAL.stone);
+    r(g, 15, 10, 1, n - 10, PAL.stone);
+    r(g, 10, 10, 1, 3, PAL.stoneLo);
+    lantern(g, 4, 11);
+    lantern(g, 22, 11);
+    // rubble
+    r(g, 1, n - 4, 3, 2, PAL.stoneLo);
+    r(g, 23, n - 5, 2, 2, PAL.stone);
+  });
+
+  bake(scene, "jrpg-gate-forest", tile, tile, (g) => {
+    ground(g, 0x86914b, PAL.grassLo, 17);
+    // dark path into the trees
+    r(g, 9, 6, 8, n - 6, 0x2f4a2a);
+    r(g, 10, 9, 6, n - 9, PAL.dirt);
+    r(g, 11, 9, 4, n - 9, PAL.dust);
+    for (let y = 12; y < n; y += 4) r(g, 12, y, 2, 1, PAL.dustLo);
+    // arch of two trees whose canopies meet
+    const trunk = (x: number) => {
+      r(g, x, 10, 4, n - 10, PAL.outline);
+      r(g, x + 1, 11, 2, n - 12, PAL.wood);
+      r(g, x + 1, 11, 1, n - 12, PAL.woodHi);
+    };
+    trunk(5);
+    trunk(17);
+    const canopy = (x: number, y: number, w: number, h: number) => {
+      r(g, x - 1, y + 1, w + 2, h - 2, PAL.outline);
+      r(g, x, y, w, h, PAL.outline);
+      r(g, x + 1, y + 1, w - 2, h - 2, 0x4f7a3a);
+    };
+    canopy(1, 0, 14, 11);
+    canopy(11, 0, 14, 11);
+    canopy(6, 0, 14, 7);
+    r(g, 4, 2, 4, 1, 0x73a352);
+    r(g, 14, 1, 5, 1, 0x73a352);
+    r(g, 18, 5, 4, 1, 0x3a5e2c);
+    r(g, 3, 6, 5, 1, 0x3a5e2c);
+    // signpost on the right
+    r(g, 22, 15, 2, 10, PAL.outline);
+    r(g, 22, 16, 1, 8, PAL.wood);
+    r(g, 19, 14, 6, 4, PAL.outline);
+    r(g, 20, 15, 4, 2, PAL.woodHi);
+    r(g, 18, 15, 1, 2, PAL.outline);
+    // shadow and bushes
+    r(g, 1, n - 5, 4, 3, PAL.grassLo);
+    r(g, 2, n - 6, 3, 1, PAL.grass);
+  });
+}
+
+/** Wanted board prop: two posts, plank board, bandit poster and a star notice (40×44). */
+export function makeWantedBoardTexture(scene: Phaser.Scene): void {
+  bake(scene, "prop-wanted", 40, 44, (g) => {
+    r(g, 3, 19, 14, 2, 0x000000, 0.2);
+    for (const x of [3, 15]) {
+      r(g, x, 10, 3, 12, PAL.outline);
+      r(g, x + 1, 11, 1, 10, PAL.wood);
+    }
+    box(g, 1, 1, 18, 14, PAL.woodHi);
+    r(g, 2, 5, 16, 1, PAL.woodLo);
+    r(g, 2, 10, 16, 1, PAL.woodLo);
+    // big poster: bandit face
+    r(g, 3, 2, 8, 11, PAL.outline);
+    r(g, 4, 3, 6, 9, PAL.cream);
+    r(g, 4, 3, 6, 1, PAL.red); // WANTED bar
+    r(g, 4, 5, 6, 1, PAL.outline); // hat brim
+    r(g, 5, 4, 4, 1, PAL.outline); // hat crown
+    r(g, 5, 6, 4, 2, 0xd9a87a); // face
+    r(g, 5, 8, 4, 2, PAL.red); // bandana
+    r(g, 6, 6, 1, 1, PAL.outline);
+    r(g, 8, 6, 1, 1, PAL.outline);
+    r(g, 5, 11, 4, 1, PAL.woodLo); // reward scrawl
+    // small star notice
+    r(g, 12, 3, 5, 6, PAL.outline);
+    r(g, 13, 4, 3, 4, PAL.cream);
+    r(g, 14, 4, 1, 3, PAL.red);
+    r(g, 13, 5, 3, 1, PAL.red);
+    // torn scrap
+    r(g, 13, 10, 4, 3, PAL.cream);
+    r(g, 13, 10, 4, 1, PAL.outline);
+  });
+}
