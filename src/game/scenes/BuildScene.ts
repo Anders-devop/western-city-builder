@@ -26,7 +26,7 @@ import {
   type PlaceableId,
   type Rotation,
 } from "../data/buildings";
-import { MATERIAL_ICON, PLACEABLE_ICON } from "../data/placeableIcons";
+import { materialPicKey, placeablePicKey } from "../ui/placeableIconArt";
 import { BLUEPRINT_SCRAP_LIST } from "../data/blueprintScraps";
 import { isLureSiteBuilding } from "../data/lureRecipes";
 import { isEnterable } from "../data/interiors";
@@ -1006,8 +1006,8 @@ export class BuildScene extends Phaser.Scene {
         .setOrigin(0, 0)
         .setStrokeStyle(sel ? 3 : 1, sel ? Theme.accentHot : 0x5a4632, 1);
       const icon = this.add
-        .text(x + cardW / 2, 22, PLACEABLE_ICON[b.id], { fontSize: "26px" })
-        .setOrigin(0.5);
+        .image(x + cardW / 2, 24, placeablePicKey(b.id))
+        .setDisplaySize(40, 40);
       const name = this.add
         .text(x + cardW / 2, 52, b.name, {
           fontFamily: Fonts.body,
@@ -1099,7 +1099,10 @@ export class BuildScene extends Phaser.Scene {
     }
     const recipe = GameState.placementRecipe(sel.id);
     const fp = `${sel.footprint.w}×${sel.footprint.h}`;
-    this.add.text(20, detY + 6, `${PLACEABLE_ICON[sel.id]}  ${sel.name}`, {
+    this.add
+      .image(32, detY + 15, placeablePicKey(sel.id))
+      .setDisplaySize(24, 24);
+    this.add.text(50, detY + 6, sel.name, {
       fontFamily: Fonts.body,
       fontSize: "14px",
       color: Theme.ink,
@@ -1125,16 +1128,24 @@ export class BuildScene extends Phaser.Scene {
       const need = recipe[m] ?? 0;
       const have = inv[m] ?? 0;
       const ok = have >= need;
-      const chip = this.add
-        .text(cx, cy, `${MATERIAL_ICON[m]} ${have}/${need}`, {
+      const label = this.add
+        .text(cx + 26, cy + 2, `${have}/${need}`, {
           fontFamily: Fonts.body,
           fontSize: "12px",
           color: "#ffffff",
-          backgroundColor: ok ? "#3f5f2c" : "#8a3426",
-          padding: { x: 6, y: 3 },
         })
         .setOrigin(0, 0);
-      cx += chip.width + 6;
+      const chipW = 26 + label.width + 8;
+      this.add
+        .rectangle(cx, cy - 1, chipW, 22, ok ? 0x3f5f2c : 0x8a3426, 1)
+        .setOrigin(0, 0)
+        .setDepth(1);
+      this.add
+        .image(cx + 13, cy + 10, materialPicKey(m))
+        .setDisplaySize(18, 18)
+        .setDepth(2);
+      label.setDepth(2);
+      cx += chipW + 6;
     });
   }
 

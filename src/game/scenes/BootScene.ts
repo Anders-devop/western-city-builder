@@ -3,6 +3,7 @@
  */
 
 import Phaser from "phaser";
+import { makePlaceableIcons } from "../ui/placeableIconArt";
 import { GameAudio } from "../audio/GameAudio";
 import { preferredDoorSpawnTile } from "../data/doorFacing";
 import {
@@ -485,6 +486,7 @@ export class BootScene extends Phaser.Scene {
     mk("tile-plot", 0x5a4632);
     this.makeRoadTextures();
     this.makeSceneryTextures();
+    makePlaceableIcons(this);
     mk("tile-forage", 0x9aaf6a);
     mk("pickup", 0xd4c4a0, 16);
     mk("chest", 0xd4a017, 24);
