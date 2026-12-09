@@ -201,6 +201,10 @@ export class NpcDialogue {
       label: "› What should I build next?",
       run: () => this.showSuggestion(),
     });
+    opts.push({
+      label: "› Forest is empty?",
+      run: () => this.showForestEmpty(),
+    });
     if (lureTalkUnlocked()) {
       opts.push({
         label: "› Who might move in?",
@@ -246,6 +250,7 @@ export class NpcDialogue {
       l.includes("Upgrade a building") ||
       l.includes("Tear a building down") ||
       l.includes("How do I play") ||
+      l.includes("Forest is empty") ||
       l.includes("Save or load");
     const extras = opts.filter((o) => isExtra(o.label));
     const core = opts.filter((o) => !isExtra(o.label));
@@ -457,6 +462,17 @@ export class NpcDialogue {
         label: "› Goodbye",
         run: () => this.finish("close"),
       },
+    ]);
+  }
+
+  /** Forest picked clean: plants regrow, so there is always something to do. */
+  private showForestEmpty(): void {
+    this.body.setText(
+      "Nothing left to pick up? The forest grows back. Plants return after a few day cycles, so the picking is never really gone. Build something in the meantime, or try the Cave for ore.",
+    );
+    this.setOptions([
+      { label: "› Back", run: () => this.showGreeting() },
+      { label: "› Goodbye", run: () => this.finish("close") },
     ]);
   }
 

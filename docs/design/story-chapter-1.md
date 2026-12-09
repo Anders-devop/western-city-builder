@@ -4,11 +4,11 @@ Phase 1 kickoff. Doc only: no code changes yet. Source: `roadmap.md`, Phase 1.
 
 ## Premise (one paragraph)
 
-Dustwell lost its water and most of its people in one dry summer. The well went bad, the riders left, and the ones who stayed keep their heads down. The player arrives with a pack and a revolver and rebuilds the town one building at a time. The water comes back when the town is strong enough to hold it.
+The player takes a job from the town's settling office: resettle Dustwell. The old town scattered after trouble, and the empty houses were stripped of lumber and tools. The folks who stayed built a new settlement in the Cave, with a mining operation at its heart. Mae is the player's colleague on the job. She arrived a day earlier and is the first person the player meets. Together they rebuild Dustwell one building at a time.
 
 ## Antagonist
 
-**Lars Larsen**, a gang boss who works from the old mine under the canyon. They cut the spring to force the town to sell its land. They are not a monster. They believe the town is already dead and want to buy it cheap.
+**Lars Larsen**, the boss of the Cave settlement and its mine. He took the lumber and tools when the town scattered and now runs the mine that cut the spring. He is not a monster. He believes the town is already dead and that the Cave is the future.
 
 - Shown first as a name on a wanted poster (Wanted board).
 - Seen as a rider at the edge of town (Forage, mid-chapter).
@@ -20,7 +20,7 @@ Each beat is tied to a town milestone, not to a cutscene. Story text is short: o
 
 | # | Beat | Trigger (milestone) | What changes |
 |---|------|---------------------|--------------|
-| 1 | **Arrive** | New save | Caravan rolls in; Mae introduces herself. (Shipped.) |
+| 1 | **Arrive** | New save | Caravan rolls in; the job letter; Mae introduces herself as a colleague. (Shipped.) |
 | 2 | **First fire** | Town Rank "Stirring" (shipped as a story line in PR 195) | The saloon lights up. Residents start asking about the well. |
 | 3 | **The rider's trail** | First 3 Forage trips | A dead rider with a map to the old mine. Lars Larsen's name first appears. |
 | 4 | **The canyon boss** | Cave region 1 floor 9 cleared | Lars Larsen's lieutenant falls. The mine's second floor opens. |
