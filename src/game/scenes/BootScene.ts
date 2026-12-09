@@ -16,6 +16,7 @@ import {
   makeGateTextures,
   makeWantedBoardTexture,
   makeGroundTextures,
+  makeRoadAutotiles,
   makeRoadTextures,
   makeSceneryTextures,
 } from "../art/jrpgArt";
@@ -506,6 +507,7 @@ export class BootScene extends Phaser.Scene {
     makeSceneryTextures(this, 50);
     makeGroundTextures(this, TILE);
     makeRoadTextures(this, 50);
+    makeRoadAutotiles(this, TILE);
     makeFenceTexture(this, TILE);
     makeDoorTextures(this);
     makeCharacterTextures(this);

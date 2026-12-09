@@ -34,3 +34,6 @@ The Forest exit is the same path-arch gate art as the Town (`jrpg-gate-forest`),
 
 ## Interiors
 Rooms use `src/game/art/interiorArt.ts`: plank floors per room colour, plank wall blocks, a wooden door tile (south door out, north door to the bedroom) and one 20×20 art-pixel sprite per prop label (bed, bar, anvil, forge, shelves, ...). Beds carry pillow and blanket; the owner's sleeper silhouette lies on top at night. Add a new prop by adding its label to `PROPS`.
+
+## Roads
+Roads are autotiled from their neighbours (`makeRoadAutotiles`, `jrpg-roadm-<mask>`, N=1 E=2 S=4 W=8): rounded junction, arms with wobbly sides that meet exactly at tile edges, dotted wheel ruts, a soft sand fringe. Rotation and the straight/corner distinction no longer drive the look; a lone road end reaches into an adjacent building so paths lead to doors.

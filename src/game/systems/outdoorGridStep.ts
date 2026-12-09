@@ -148,8 +148,6 @@ export class OutdoorGridStepper {
         const ny = dy / dist;
         sprite.x += nx * Math.min(step, dist);
         sprite.y += ny * Math.min(step, dist);
-        if (nx < -0.05) sprite.setFlipX(true);
-        else if (nx > 0.05) sprite.setFlipX(false);
         return "moving";
       }
       sprite.setPosition(tx, ty);
