@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAP_H, MAP_W } from "../src/game/data/townGrid";
+import { mapH, mapW } from "../src/game/data/townGrid";
 import {
   buildTownWalkGrid,
   findTownPath,
@@ -13,7 +13,7 @@ describe("townPathing", () => {
   it("blocks the map border", () => {
     const { blocked } = grid();
     expect(blocked[0]![0]).toBe(true);
-    expect(blocked[MAP_H - 1]![MAP_W - 1]).toBe(true);
+    expect(blocked[mapH() - 1]![mapW() - 1]).toBe(true);
     expect(blocked[5]![5]).toBe(false);
   });
 
@@ -54,7 +54,7 @@ describe("townPathing", () => {
     const { blocked, road, hasAnyRoad } = grid();
     expect(findTownPath(blocked, road, hasAnyRoad, { gx: 0, gy: 0 }, { gx: 3, gy: 3 })).toBeNull();
     const wall: TownPathingPlacement[] = [];
-    for (let gy = 1; gy < MAP_H - 1; gy++) wall.push({ id: gy, buildingId: "wall", gx: 5, gy, w: 1, h: 1 });
+    for (let gy = 1; gy < mapH() - 1; gy++) wall.push({ id: gy, buildingId: "wall", gx: 5, gy, w: 1, h: 1 });
     const g = grid(wall);
     expect(findTownPath(g.blocked, g.road, g.hasAnyRoad, { gx: 2, gy: 2 }, { gx: 8, gy: 2 })).toBeNull();
   });

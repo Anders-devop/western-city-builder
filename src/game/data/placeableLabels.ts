@@ -16,7 +16,7 @@ export const MENU_NAME: Partial<Record<PlaceableId, string>> = {
 
 export const MENU_TIP: Record<PlaceableId, string> = {
   campfire: "Bed and full heal",
-  stash: "+20 pack space",
+  stash: "Stores 30 materials",
   livery_stable: "Horses rest here",
   well: "Town water",
   water_tower: "Water after dark",
@@ -36,6 +36,7 @@ export const MENU_TIP: Record<PlaceableId, string> = {
   scenery_boulder: "Big rock",
   scenery_pond: "Still water",
   scenery_flowers: "Walk over it",
+  scenery_grave: "For Wes",
 };
 
 export function menuName(id: PlaceableId, fallback: string): string {

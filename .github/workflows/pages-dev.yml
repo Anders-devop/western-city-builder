@@ -23,6 +23,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Bump version and commit it back to dev
+        run: |
+          node scripts/bump-version.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/version.ts package.json package-lock.json
+          if ! git diff --cached --quiet; then
+            V=$(node -p "require('./package.json').version")
+            git commit -m "Bump version to $V [skip ci]"
+            git push origin HEAD:dev
+          fi
       - run: npm run build
       - uses: peaceiris/actions-gh-pages@v4
         with:

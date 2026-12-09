@@ -290,6 +290,75 @@ function wallLayer(g: G, id: BuildingId, d: Dim, wall: number): void {
   }
 }
 
+/**
+ * Western wooden lookout tower (1x2 footprint): splayed timber legs with
+ * X-bracing, a plank platform with a rail, a small plank lookout cabin with
+ * a window, and a shingled gable roof with a flag. Walls in the wall layer,
+ * roof and flag in the roof layer.
+ */
+function watchtowerLayers(wallG: G, roofG: G, d: Dim, roof: number): void {
+  const { gw, gh } = d;
+  const cx = Math.floor(gw / 2);
+  const ground = gh - 2;
+  const py = gh - 20; // platform top
+  // ground shadow
+  r(wallG, 2, ground, gw - 4, 1, 0x000000, 0.22);
+  // splayed outer legs
+  for (let y = py + 2; y < ground; y++) {
+    const f = (y - py - 2) / Math.max(1, ground - py - 2);
+    const lx = Math.round(3 + (1 - 3) * f);
+    const rx = Math.round(gw - 4 + ((gw - 2) - (gw - 4)) * f);
+    r(wallG, lx, y, 2, 1, PAL.outline);
+    r(wallG, lx, y, 1, 1, PAL.wood);
+    r(wallG, rx, y, 2, 1, PAL.outline);
+    r(wallG, rx, y, 1, 1, PAL.wood);
+  }
+  // inner legs
+  for (const x of [cx - 3, cx + 2]) {
+    for (let y = py + 2; y < ground; y++) {
+      r(wallG, x, y, 2, 1, PAL.outline);
+      r(wallG, x, y, 1, 1, PAL.woodHi);
+    }
+  }
+  // X-bracing between the inner legs and the outer legs
+  for (let i = 0; i < ground - py - 6; i++) {
+    const y = py + 4 + i;
+    const t = i / Math.max(1, ground - py - 6);
+    r(wallG, Math.round(4 + t * (cx - 4)), y, 1, 1, PAL.woodLo);
+    r(wallG, Math.round(cx - 1 - t * (cx - 4)), y, 1, 1, PAL.woodLo);
+    r(wallG, Math.round(gw - 5 - t * (cx - 4)), y, 1, 1, PAL.woodLo);
+    r(wallG, Math.round(cx + 2 + t * (cx - 4)), y, 1, 1, PAL.woodLo);
+  }
+  // platform + rail
+  r(wallG, 1, py, gw - 2, 2, PAL.outline);
+  r(wallG, 2, py, gw - 4, 1, PAL.woodHi);
+  for (let x = 2; x < gw - 2; x += 3) r(wallG, x, py + 1, 1, 1, PAL.woodLo);
+  for (const x of [2, gw - 4]) r(wallG, x, py - 3, 2, 3, PAL.outline);
+  r(wallG, 2, py - 3, gw - 4, 1, PAL.outline);
+  r(wallG, 3, py - 3, gw - 6, 1, PAL.woodHi);
+  // lookout cabin: plank walls, a window facing out
+  const cy0 = py - 11;
+  r(wallG, 5, cy0, 12, 9, PAL.outline);
+  r(wallG, 6, cy0 + 1, 10, 7, PAL.wood);
+  for (let x = 6; x < 16; x += 3) r(wallG, x, cy0 + 1, 1, 7, PAL.woodLo);
+  r(wallG, 6, cy0 + 1, 10, 1, PAL.woodHi);
+  r(wallG, 8, cy0 + 3, 4, 3, PAL.outline);
+  r(wallG, 9, cy0 + 4, 2, 1, PAL.gold);
+  // roof layer: shingled gable with overhang, plus a flag
+  const peak = cy0 - 7;
+  for (let i = 0; i < 7; i++) {
+    const y = peak + i;
+    const hw = Math.min(8, 1 + i);
+    r(roofG, cx - hw, y, 2 * hw + 1, 1, PAL.outline);
+    r(roofG, cx - hw + 1, y, 2 * hw - 1, 1, roof);
+    if (i % 2 === 1) r(roofG, cx - hw + 2, y, 2 * hw - 3, 1, shade(roof, 0.75));
+  }
+  r(roofG, cx - 9, peak + 7, 19, 1, PAL.outline);
+  r(roofG, cx - 8, peak + 8, 17, 1, shade(roof, 0.75));
+  r(roofG, cx, peak - 4, 1, 5, PAL.outline);
+  r(roofG, cx + 1, peak - 4, 4, 2, PAL.red);
+}
+
 function roofLayer(g: G, id: BuildingId, d: Dim, roof: number): void {
   const { gw, rh } = d;
   const hi = shade(roof, 1.25);
@@ -453,6 +522,21 @@ function waterTowerLayers(wallG: G, roofG: G, d: Dim): void {
   r(roofG, cx - 1, -1 + 1, 2, 1, PAL.outline);
 }
 
+/** Big double barn doors with a cross brace. */
+function barnDoors(wallG: G, d: Dim, wall: number): void {
+  const { gw, gh } = d;
+  const cx = Math.floor(gw / 2);
+  const lo = shade(wall, 0.6);
+  r(wallG, cx - 8, gh - 19, 16, 16, PAL.outline);
+  r(wallG, cx - 7, gh - 18, 7, 14, lo);
+  r(wallG, cx + 1, gh - 18, 7, 14, lo);
+  r(wallG, cx, gh - 18, 1, 14, PAL.outline);
+  for (let i = 0; i < 7; i++) {
+    r(wallG, cx - 7 + i, gh - 18 + i * 2, 1, 2, PAL.woodHi);
+    r(wallG, cx + 7 - i, gh - 18 + i * 2, 1, 2, PAL.woodHi);
+  }
+}
+
 function stashLayers(wallG: G, d: Dim): void {
   const { gw, gh } = d;
   box(wallG, 2, gh - 15, gw - 4, 14, PAL.wood);
@@ -508,6 +592,13 @@ export function makeBuildingTextures(
       else wellLayers(wg, rg, d);
     } else if (id === "water_tower") {
       waterTowerLayers(wg, rg, d);
+    } else if (id === "watchtower") {
+      watchtowerLayers(wg, rg, d, roof);
+    } else if (id === "stash" && tier >= 2) {
+      // Barn: the plank wall and shingle roof, plus big double doors
+      wallLayer(wg, id, d, wall);
+      roofLayer(rg, id, d, roof);
+      barnDoors(wg, d, wall);
     } else if (id === "stash") {
       stashLayers(wg, d);
     } else if (id === "livery_stable") {
@@ -624,6 +715,24 @@ export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
     flower(10, 6, PAL.gold);
     flower(16, 11, 0x9a82e6);
     flower(8, 14, 0xffffff);
+  });
+  // June's marker for her brother: wooden cross in a ring of stones.
+  bake(scene, "scenery-grave", px, px, (g) => {
+    r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);
+    r(g, cx - 8, n - 8, 17, 3, PAL.dirtLo);
+    for (const sx of [cx - 9, cx - 5, cx + 3, cx + 7]) {
+      r(g, sx, n - 9, 3, 3, PAL.outline);
+      r(g, sx, n - 9, 2, 2, PAL.stoneHi);
+    }
+    r(g, cx - 2, 4, 5, n - 11, PAL.outline);
+    r(g, cx - 1, 5, 3, n - 13, PAL.wood);
+    r(g, cx - 1, 5, 1, n - 13, PAL.woodHi);
+    r(g, cx - 7, 8, 15, 5, PAL.outline);
+    r(g, cx - 6, 9, 13, 3, PAL.wood);
+    r(g, cx - 6, 9, 13, 1, PAL.woodHi);
+    // a few wildflowers left at the foot
+    r(g, cx - 4, n - 11, 1, 2, PAL.gold);
+    r(g, cx + 4, n - 11, 1, 2, 0xe36a8c);
   });
 }
 
@@ -1160,6 +1269,11 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
   makeCharacterTexture(scene, "npc-spouse-b", 40, 52, {
     skin: 0xe0b48a, hat: 0x3a5a6a, band: 0xd4a05a, coat: 0x7a8a9a, scarf: 0xd4a05a,
     pants: 0x3a3a4a, hair: 0x2a1c12,
+  });
+  // June, the rider's sister (data/campResidents.ts): dusty trail clothes, red bandana.
+  makeCharacterTexture(scene, "npc-june", 40, 52, {
+    skin: 0xe6b890, hat: 0x6a4a2e, band: 0xb83a2a, coat: 0x8a7a5a, scarf: 0xb83a2a,
+    pants: 0x4a3a2c, hair: 0x7a3a1a,
   });
   // Builder's hammer (handle bottom = grip; swings around it while building).
   bake(scene, "jrpg-hammer", 16, 20, (g) => {

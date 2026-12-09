@@ -15,6 +15,9 @@ import { attachStepAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { GameState } from "../GameState";
+
+/** One-time hint id, stored with story beats so it never repeats. */
+const RIDER_MAP_HINT_ID = "hint_rider_map_cave";
 import { MATERIALS, type MaterialId } from "../data/materials";
 import {
   CONTINUE_LOOT_BONUS_PER_FLOOR,
@@ -149,14 +152,23 @@ export class DungeonScene extends Phaser.Scene {
     super("Dungeon");
   }
 
+  /** Once, after the rider's map is found: point the player at the mine. */
+  private maybeHintRiderMap(): void {
+    if (!GameState.isRiderMapFound()) return;
+    if (GameState.isStoryBeatSeen(RIDER_MAP_HINT_ID)) return;
+    GameState.markStoryBeatSeen(RIDER_MAP_HINT_ID);
+    this.hud.flash("The map's red X is past the canyon. That's the old mine.");
+  }
+
   create(): void {
-    this.floor = GameState.data.dungeon.currentFloor;
+    this.floor = GameState.takeCaveEntryFloor();
     this.milestone = getMilestone(this.floor);
     this.bossAlive = false;
     this.leaving = false;
     this.choosing = false;
     this.minimapFull = false;
     this.showFloorBanner();
+    this.time.delayedCall(1200, () => this.maybeHintRiderMap());
     this.lowHpVeil = this.makeLowHpVeil();
     this.scoutPingUntil = 0;
     this.scoutNextPulseAt = 0;
@@ -859,7 +871,7 @@ export class DungeonScene extends Phaser.Scene {
     let bestD = reach;
     this.chests.children.each((c) => {
       const s = c as Phaser.Physics.Arcade.Sprite;
-      if (s.getData("opened") || !s.visible) return true;
+      if ((s.getData("opened") && !s.getData("stored")) || !s.visible) return true;
       const d = Phaser.Math.Distance.Between(
         this.player.x,
         this.player.y,
@@ -1617,27 +1629,50 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   private openChest(chest: Phaser.Physics.Arcade.Sprite): void {
-    chest.setData("opened", true);
-    chest.setTint(0x555555);
-    GameAudio.play("chestOpen");
-    const loot: Partial<Record<MaterialId, number>> = {
-      wood: 1,
-      ore: 2 + Math.floor(Math.random() * 2),
-      scrap: Math.random() < 0.5 ? 2 : 1,
-    };
-    if (Math.random() < 0.25 + this.floor * 0.05) loot.relics = 1;
+    type Haul = Partial<Record<MaterialId, number>>;
+    const first = !chest.getData("opened");
+    let loot: Haul;
+    if (first) {
+      chest.setData("opened", true);
+      chest.setTint(0x555555);
+      GameAudio.play("chestOpen");
+      loot = {
+        wood: 1,
+        ore: 2 + Math.floor(Math.random() * 2),
+        scrap: Math.random() < 0.5 ? 2 : 1,
+      };
+      if (Math.random() < 0.25 + this.floor * 0.05) loot.relics = 1;
+      // D11: rare discovery scrap — claimed on the first open, never needs pack space
+      const scrap = GameState.rollChestDiscoveryScrap(this.floor);
+      if (scrap) {
+        this.time.delayedCall(900, () => {
+          GameAudio.lootSfx();
+          this.flashHeld(scrap.toast, 4200);
+        });
+      }
+    } else {
+      loot = (chest.getData("stored") as Haul | undefined) ?? {};
+    }
+
     const gained = GameState.gainDungeonLoot(loot);
+    // What did not fit stays in the chest; open it again once there is room.
+    const left: Haul = {};
+    for (const k of Object.keys(loot) as MaterialId[]) {
+      const rest = (loot[k] ?? 0) - (gained[k] ?? 0);
+      if (rest > 0) left[k] = rest;
+    }
+    const hasLeft = Object.keys(left).length > 0;
+    chest.setData("stored", hasLeft ? left : undefined);
     const parts = (Object.keys(gained) as MaterialId[])
       .map((k) => `+${gained[k]} ${MATERIALS[k].name}`)
       .join(" ");
-    this.flashHeld(parts || "Nothing taken. Is your pack full?");
-    // D11: rare discovery scrap inside the chest
-    const scrap = GameState.rollChestDiscoveryScrap(this.floor);
-    if (scrap) {
-      this.time.delayedCall(900, () => {
-        GameAudio.lootSfx();
-        this.flashHeld(scrap.toast, 4200);
-      });
+    if (hasLeft) {
+      this.flashHeld(
+        `${parts ? `${parts} · ` : ""}Pack full. Make room and open the chest again for the rest.`,
+        3600,
+      );
+    } else {
+      this.flashHeld(parts || "Nothing to take.", 2400);
     }
   }
 

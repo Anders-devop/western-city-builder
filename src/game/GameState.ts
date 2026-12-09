@@ -27,6 +27,9 @@ import {
   SCENERY,
   isBlockingScenery,
   isSceneryId,
+  STASH_BARN_FOOTPRINT,
+  STASH_CAPACITY,
+  BARN_CAPACITY,
   type Rotation,
 } from "./data/buildings";
 import {
@@ -67,6 +70,8 @@ import {
   type BlueprintScrapId,
 } from "./data/blueprintScraps";
 import {
+  LAND_STEPS,
+  setLandTierSource,
   TILE,
   footprintTiles,
   inBounds,
@@ -74,10 +79,12 @@ import {
   isReservedTownProp,
   rectsOverlap,
 } from "./data/townGrid";
+import { isEnterable } from "./data/interiors";
 import {
   emptyInventory,
   type Inventory,
   type MaterialId,
+  MATERIALS,
   addLoot,
   canAfford,
   formatMissingMaterials,
@@ -194,11 +201,19 @@ import {
 } from "./systems/residentWants";
 import { planRoadPath, type PlannedRoadTile } from "./systems/roadPath";
 import {
+  JUNE_MAP_WANT_ID,
   RUST_WATER_WANT_ID,
+  tableWantsFor,
   wantById,
   type WantDef,
   type WantPerkId,
 } from "./data/wants";
+import {
+  CAMP_RESIDENTS,
+  campResidentById,
+  type CampResidentDef,
+} from "./data/campResidents";
+import type { CampWantView } from "./systems/campResidents";
 import {
   assertSaveShape,
   decodeSaveString,
@@ -211,6 +226,7 @@ import {
   newProsperityToastThresholds,
   normalizeProsperity,
   prosperityTier,
+  PROSPERITY_TIERS,
   prosperityTierToast,
   type ProsperityBreakdown,
   type ProsperitySave,
@@ -390,6 +406,8 @@ export type SceneIntroFlags = Record<string, boolean>;
 export interface SaveData {
   version: 2;
   inventory: Inventory;
+  /** Materials kept in the Stash / Barn. Settlers draw building mats from here too. */
+  storage: Inventory;
   placements: PlacedBuilding[];
   roads: PlacedRoad[];
   dungeon: DungeonProgress;
@@ -456,6 +474,18 @@ export interface SaveData {
   prosperity: ProsperitySave;
   /** Story beat cutscene ids already played (data/storyBeatScenes.ts). */
   storyBeatsSeen: string[];
+  /** Forage visits (story beat 3 waits on three). */
+  forageTrips: number;
+  /** The dead rider's map was picked up in the Forage (story beat 3). */
+  riderMapFound: boolean;
+  /** Free water tower earned from the water crew wish; the player places it. */
+  towerToken: boolean;
+  /** Find tips Mae has already given once (blueprint scrap ids). */
+  maeFindTipsShown: string[];
+  /** Highest land step opened (0 = start map). Only ever grows. */
+  landTier?: number;
+  /** One-shot "new land" line for the next Town visit. */
+  landNotice?: string | null;
 }
 
 /** Workshop crafts — watch / torch / short buffs / wall lanterns (WES-99). */
@@ -814,6 +844,13 @@ function normalizeSceneIntros(raw: unknown): SceneIntroFlags {
 }
 
 /** nodeId → cycle index (number). Drop junk. */
+/** Non-negative whole number from an unknown save value; 0 when absent. */
+function normalizeCount(raw: unknown): number {
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0
+    ? Math.floor(raw)
+    : 0;
+}
+
 function normalizeForageHarvests(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== "object") return {};
   const out: Record<string, number> = {};
@@ -839,6 +876,7 @@ function defaultSave(): SaveData {
   return {
     version: 2,
     inventory: emptyInventory(),
+    storage: emptyInventory(),
     placements: [],
     roads: [],
     dungeon: {
@@ -867,6 +905,12 @@ function defaultSave(): SaveData {
     craft: defaultCraftBuffs(),
     prosperity: defaultProsperity(),
     storyBeatsSeen: [],
+    forageTrips: 0,
+    riderMapFound: false,
+    towerToken: false,
+    maeFindTipsShown: [],
+    landTier: 0,
+    landNotice: null,
   };
 }
 
@@ -1164,6 +1208,8 @@ const PLACE_UNDO_MAX = 3;
 class GameStateStore {
   /** Ephemeral phone place UX undo — cleared on BACK / wipe, not persisted. */
   private placeUndoStack: PlaceUndoEntry[] = [];
+  /** Floor picked at the Cave gate for the next run; ephemeral, not saved. */
+  private caveEntryFloor: number | null = null;
   data: SaveData = defaultSave();
 
   load(): void {
@@ -1193,6 +1239,7 @@ class GameStateStore {
         ...v2,
         version: 2,
         inventory: { ...emptyInventory(), ...v2.inventory },
+        storage: { ...emptyInventory(), ...(v2.storage ?? {}) },
         placements: normalizePlacements(v2.placements),
         roads: normalizeRoads(v2.roads),
         dungeon: normalizeDungeon(v2.dungeon),
@@ -1237,6 +1284,27 @@ class GameStateStore {
         prosperity: normalizeProsperity(
           (v2 as SaveData & { prosperity?: unknown }).prosperity,
         ),
+        landTier:
+          typeof (v2 as SaveData).landTier === "number"
+            ? (v2 as SaveData).landTier
+            : 0,
+        landNotice:
+          typeof (v2 as SaveData).landNotice === "string"
+            ? (v2 as SaveData).landNotice
+            : null,
+        towerToken: (v2 as SaveData & { towerToken?: unknown }).towerToken === true,
+        maeFindTipsShown: Array.isArray(
+          (v2 as SaveData & { maeFindTipsShown?: unknown }).maeFindTipsShown,
+        )
+          ? (v2 as SaveData & { maeFindTipsShown: unknown[] }).maeFindTipsShown.filter(
+              (s): s is string => typeof s === "string",
+            )
+          : [],
+        forageTrips: normalizeCount(
+          (v2 as SaveData & { forageTrips?: unknown }).forageTrips,
+        ),
+        riderMapFound:
+          (v2 as SaveData & { riderMapFound?: unknown }).riderMapFound === true,
         storyBeatsSeen: Array.isArray(
           (v2 as SaveData & { storyBeatsSeen?: unknown }).storyBeatsSeen,
         )
@@ -1597,13 +1665,40 @@ class GameStateStore {
     return prosperityTier(this.prosperityScore());
   }
 
+  /** True while the free water tower is waiting to be placed. */
+  hasTowerToken(): boolean {
+    return this.data.towerToken;
+  }
+
   /** Facts the story beat cutscenes read from. */
   private storyBeatFacts(): BeatFacts {
     return {
       prosperity: this.data.prosperity.score,
       milestonesClaimed: this.data.dungeon.milestonesClaimed,
       waterWishDone: this.tableWantState(RUST_WATER_WANT_ID).rewarded === true,
+      forageTrips: this.data.forageTrips,
     };
+  }
+
+  /** Count one Forage visit (called when the Forage scene starts). */
+  recordForageTrip(): void {
+    this.data.forageTrips += 1;
+    this.save();
+  }
+
+  isStoryBeatSeen(id: string): boolean {
+    return this.data.storyBeatsSeen.includes(id);
+  }
+
+  isRiderMapFound(): boolean {
+    return this.data.riderMapFound;
+  }
+
+  /** The rider's map is found once; later calls do nothing. */
+  markRiderMapFound(): void {
+    if (this.data.riderMapFound) return;
+    this.data.riderMapFound = true;
+    this.save();
   }
 
   /** The next story beat cutscene to play, or null. */
@@ -1637,6 +1732,7 @@ class GameStateStore {
       this.data.prosperity.toastedTiers,
     );
     this.data.prosperity.score = next;
+    this.growLand(next);
     if (fresh.length > 0) {
       this.data.prosperity.toastedTiers = [
         ...this.data.prosperity.toastedTiers,
@@ -1650,6 +1746,36 @@ class GameStateStore {
       score: next,
       toasts: fresh.map((t) => storyLineForThreshold(t) ?? prosperityTierToast(t)),
     };
+  }
+
+  /** Land opens with the hidden Town Rank and never closes again. */
+  private growLand(score: number): void {
+    const idx = PROSPERITY_TIERS.findIndex((t) => t.id === prosperityTier(score).id);
+    const have = this.data.landTier ?? 0;
+    if (idx <= have) return;
+    this.data.landTier = Math.min(idx, LAND_STEPS.length - 1);
+    const dir = LAND_STEPS[this.data.landTier]!.opens;
+    this.data.landNotice = `New land has opened up to the ${dir}.`;
+  }
+
+  /** Current land step: stored value, or what the score already earns. */
+  currentLandTier(): number {
+    const stored = this.data?.landTier ?? 0;
+    const score = this.data?.prosperity?.score ?? 0;
+    const earned = PROSPERITY_TIERS.findIndex(
+      (t) => t.id === prosperityTier(score).id,
+    );
+    return Math.max(stored, earned);
+  }
+
+  /** Show-once notice when land just opened. */
+  consumeLandNotice(): string | null {
+    const n = this.data.landNotice ?? null;
+    if (n) {
+      this.data.landNotice = null;
+      this.save();
+    }
+    return n;
   }
 
   /**
@@ -2386,6 +2512,7 @@ class GameStateStore {
         gy: r.gy,
         id: r.roadId,
       })),
+      riderMapFound: this.data.riderMapFound,
     };
   }
 
@@ -2406,10 +2533,43 @@ class GameStateStore {
 
   /** Asking is allowed once the resident's anchor building is finished. */
   canAskTableWant(def: WantDef): boolean {
+    const camp = campResidentById(def.resident);
+    if (camp && !this.isCampResidentHere(camp)) return false;
     if (def.resident === "rust" && !this.isRustSettled()) return false;
     if (def.resident === "cal" && !this.isCalSettled()) return false;
     if (def.after && !this.tableWantState(def.after).rewarded) return false;
     return wantAnchorReady(def, this.wantWorld());
+  }
+
+  // ── Camp residents (data/campResidents.ts) ─────────────────────────
+
+  isCampResidentHere(def: CampResidentDef): boolean {
+    return def.arrives({ riderMapFound: this.data.riderMapFound });
+  }
+
+  campResidentsHere(): CampResidentDef[] {
+    return CAMP_RESIDENTS.filter((d) => this.isCampResidentHere(d));
+  }
+
+  /** Their wish rows with live state, in table order. */
+  campWantViews(def: CampResidentDef): CampWantView[] {
+    return tableWantsFor(def.id).map((w) => {
+      const st = this.tableWantState(w.id);
+      return {
+        def: w,
+        status: st.status,
+        rewarded: st.rewarded === true,
+        met: this.isTableWantMet(w),
+      };
+    });
+  }
+
+  /** Scenery that a wish has to unlock before it shows in the Build menu. */
+  isSceneryLocked(id: string): boolean {
+    if (id === "scenery_grave") {
+      return this.tableWantState(JUNE_MAP_WANT_ID).rewarded !== true;
+    }
+    return false;
   }
 
   isTableWantMet(def: WantDef): boolean {
@@ -2480,6 +2640,11 @@ class GameStateStore {
    */
   private placeRewardBuilding(buildingId: BuildingId, nearId: BuildingId): void {
     if (this.data.placements.some((p) => p.buildingId === buildingId)) return;
+    // The water tower is the player's to place: hand over a token, not a spot.
+    if (buildingId === "water_tower") {
+      this.data.towerToken = true;
+      return;
+    }
     const anchor = this.data.placements.find((p) => p.buildingId === nearId);
     if (!anchor) return;
     for (let r = 1; r <= 4; r++) {
@@ -3060,7 +3225,7 @@ class GameStateStore {
   /** Inventory soft cap — stash + Mae's hut + dwellings + homestead add room */
   inventoryCap(): number {
     const base = 40;
-    const bonus = this.hasBenefit("stashBonus") ? 20 : 0;
+    const bonus = 0; // the Stash now stores things itself (see stashCapacity)
     const hut = this.hasBenefit("foremanHome") ? 5 : 0;
     const cabin = this.hasBenefit("dwellingHome") ? 3 : 0;
     const home = this.hasBenefit("playerHome") ? 4 : 0;
@@ -3433,7 +3598,139 @@ class GameStateStore {
     placeableId: PlaceableId,
     rotation: Rotation = 0,
   ): { w: number; h: number } {
+    if (placeableId === "stash" && this.stashIsBarnSized()) {
+      return rotatedFootprint(STASH_BARN_FOOTPRINT, rotation);
+    }
     return rotatedFootprint(getPlaceable(placeableId).footprint, rotation);
+  }
+
+  /** The Stash is a Barn once upgraded, and reserves the bigger footprint while it grows. */
+  private stashIsBarnSized(): boolean {
+    const p = this.data.placements.find((x) => x.buildingId === "stash");
+    if (!p) return false;
+    if (this.buildingTierOf(p) >= 2) return true;
+    return this.data.lure.jobs.some(
+      (j) => j.placementId === p.id && isUpgradeRecipeId(j.recipeId),
+    );
+  }
+
+  /** Finished Stash (tier 1) or Barn (tier 2), or null. */
+  stashPlacement(): PlacedBuilding | null {
+    const p = this.data.placements.find((x) => x.buildingId === "stash");
+    if (!p || (p.phase ?? "complete") !== "complete") return null;
+    return p;
+  }
+
+  isBarn(): boolean {
+    const p = this.stashPlacement();
+    return !!p && this.buildingTierOf(p) >= 2;
+  }
+
+  /** Can a placed building be walked into right now? (Stash only once it is a Barn.) */
+  isEnterableNow(p: PlacedBuilding): boolean {
+    if (!isEnterable(p.buildingId)) return false;
+    if (p.buildingId === "stash") return this.buildingTierOf(p) >= 2;
+    return true;
+  }
+
+  /** Why the Stash can't grow into a Barn where it stands (null = it fits). */
+  barnFitError(site: PlacedBuilding): string | null {
+    const { w, h } = rotatedFootprint(STASH_BARN_FOOTPRINT, site.rotation);
+    const tiles = footprintTiles(site.gx, site.gy, w, h);
+    const blocked =
+      tiles.some(
+        (t) =>
+          !inBounds(t.gx, t.gy) ||
+          isBorder(t.gx, t.gy) ||
+          isReservedTownProp(t.gx, t.gy),
+      ) ||
+      this.data.placements.some((o) => {
+        if (o.id === site.id) return false;
+        const f = this.footprintFor(o.buildingId, o.rotation);
+        return rectsOverlap(site.gx, site.gy, w, h, o.gx, o.gy, f.w, f.h);
+      }) ||
+      this.data.roads.some(
+        (sc) =>
+          isSceneryId(sc.roadId) &&
+          rectsOverlap(site.gx, site.gy, w, h, sc.gx, sc.gy, 1, 1),
+      );
+    return blocked
+      ? `The Barn needs a ${w}×${h} spot and something is in the way. Move the Stash in the Build menu to clearer ground, then try again.`
+      : null;
+  }
+
+  // ----- Stash / Barn storage -----
+
+  /** How many materials the Stash (30) or Barn (80) can hold. 0 with no finished stash. */
+  stashCapacity(): number {
+    const p = this.stashPlacement();
+    if (!p) return 0;
+    return this.buildingTierOf(p) >= 2 ? BARN_CAPACITY : STASH_CAPACITY;
+  }
+
+  stashStored(): number {
+    return (Object.keys(this.data.storage) as MaterialId[]).reduce(
+      (sum, k) => sum + this.data.storage[k],
+      0,
+    );
+  }
+
+  /** Move materials from the pack into the stash. Returns a message on failure. */
+  storeMaterial(id: MaterialId, amount: number): string | null {
+    if (!this.stashPlacement()) return "There's no stash to store things in.";
+    const n = Math.min(
+      amount,
+      this.data.inventory[id],
+      this.stashCapacity() - this.stashStored(),
+    );
+    if (n <= 0) {
+      return this.data.inventory[id] <= 0
+        ? `No ${MATERIALS[id].name.toLowerCase()} in your pack.`
+        : "The stash is full.";
+    }
+    this.data.inventory[id] -= n;
+    this.data.storage[id] += n;
+    this.save();
+    return null;
+  }
+
+  /** Move materials from the stash into the pack (limited by pack space). */
+  takeMaterial(id: MaterialId, amount: number): string | null {
+    const room = Math.max(0, this.inventoryCap() - this.totalItems());
+    const n = Math.min(amount, this.data.storage[id], room);
+    if (n <= 0) {
+      return this.data.storage[id] <= 0
+        ? `No ${MATERIALS[id].name.toLowerCase()} stored.`
+        : "Your pack is full.";
+    }
+    this.data.storage[id] -= n;
+    this.data.inventory[id] += n;
+    this.save();
+    return null;
+  }
+
+  /** Pack plus stash: what settlers can build with. Storage only counts once the stash stands. */
+  buildMats(): Inventory {
+    const out = { ...this.data.inventory };
+    if (!this.stashPlacement()) return out;
+    for (const k of Object.keys(out) as MaterialId[]) {
+      out[k] += this.data.storage[k] ?? 0;
+    }
+    return out;
+  }
+
+  /** Pay a build cost: pack first, then the stash covers the rest. */
+  payBuildCost(cost: Partial<Inventory>): void {
+    const useStash = !!this.stashPlacement();
+    for (const k of Object.keys(cost) as MaterialId[]) {
+      let need = cost[k] ?? 0;
+      const fromPack = Math.min(need, this.data.inventory[k]);
+      this.data.inventory[k] -= fromPack;
+      need -= fromPack;
+      if (need > 0 && useStash) {
+        this.data.storage[k] = Math.max(0, this.data.storage[k] - need);
+      }
+    }
   }
 
   /**
@@ -3447,7 +3744,11 @@ class GameStateStore {
     gy: number,
     options: PlaceOptions = {},
   ): string | null {
-    if (placeableId === "water_tower" && !options.fromReward) {
+    if (
+      placeableId === "water_tower" &&
+      !options.fromReward &&
+      !this.data.towerToken
+    ) {
       return "Rust's crew raises the water tower after the well by his cabin.";
     }
     const def = getPlaceable(placeableId);
@@ -3554,14 +3855,14 @@ class GameStateStore {
     if (blocked) return blocked;
 
     const recipe = this.placementRecipe(placeableId);
-    if (!canAfford(this.data.inventory, recipe)) {
-      const missing = formatMissingMaterials(this.data.inventory, recipe);
+    if (!canAfford(this.buildMats(), recipe)) {
+      const missing = formatMissingMaterials(this.buildMats(), recipe);
       return missing
         ? `Not enough materials. Still need: ${missing}.`
         : "Not enough materials.";
     }
 
-    this.data.inventory = payCost(this.data.inventory, recipe);
+    this.payBuildCost(recipe);
     const id = this.data.nextPlacementId++;
     const recipePaid: Partial<Inventory> = { ...recipe };
 
@@ -3583,6 +3884,7 @@ class GameStateStore {
         }
       }
       this.data.placements.push(placed);
+      if (placeableId === "water_tower") this.data.towerToken = false;
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
       this.pushPlaceUndo({
@@ -3642,13 +3944,13 @@ class GameStateStore {
       const err = this.canPlace(t.roadId, t.gx, t.gy, { rotation: t.rotation });
       if (err) return err;
     }
-    if (!canAfford(this.data.inventory, cost)) {
-      const missing = formatMissingMaterials(this.data.inventory, cost);
+    if (!canAfford(this.buildMats(), cost)) {
+      const missing = formatMissingMaterials(this.buildMats(), cost);
       return missing
         ? `Not enough materials. Still need: ${missing}.`
         : "Not enough materials.";
     }
-    this.data.inventory = payCost(this.data.inventory, cost);
+    this.payBuildCost(cost);
     const ids: number[] = [];
     for (const t of tiles) {
       const id = this.data.nextPlacementId++;
@@ -3750,6 +4052,12 @@ class GameStateStore {
     );
 
     this.clearDemolishLinkedState(buildingId);
+
+    if (buildingId === "stash") {
+      // Whatever was stored goes back into the pack (the pack cap is soft)
+      this.data.inventory = addLoot(this.data.inventory, this.data.storage);
+      this.data.storage = emptyInventory();
+    }
 
     const refund = this.gainMaterials(refundPlan);
     this.recomputeMaxHp();
@@ -3945,11 +4253,11 @@ class GameStateStore {
       }
     }
     const tax = recipe.requiresStashMats;
-    if (!canAfford(this.data.inventory, tax)) {
-      const missing = formatMissingMaterials(this.data.inventory, tax);
+    if (!canAfford(this.buildMats(), tax)) {
+      const missing = formatMissingMaterials(this.buildMats(), tax);
       return missing
-        ? `Carry ${missing} in your pack so the builder can finish.`
-        : "You don't carry enough materials to finish the building.";
+        ? `You still need ${missing} (pack or stash) so the builder can finish.`
+        : "You don't have enough materials to finish the building.";
     }
     const { w, h } = this.footprintFor(site.buildingId, site.rotation);
     const siteP: TownPathingPlacement = {
@@ -4233,13 +4541,13 @@ class GameStateStore {
       }
     }
     const tax = recipe.requiresStashMats;
-    if (!canAfford(this.data.inventory, tax)) {
-      const missing = formatMissingMaterials(this.data.inventory, tax);
+    if (!canAfford(this.buildMats(), tax)) {
+      const missing = formatMissingMaterials(this.buildMats(), tax);
       return missing
-        ? `Carry ${missing} in your pack so the builder can finish.`
-        : "You don't carry enough materials to finish the building.";
+        ? `You still need ${missing} (pack or stash) so the builder can finish.`
+        : "You don't have enough materials to finish the building.";
     }
-    this.data.inventory = payCost(this.data.inventory, tax);
+    this.payBuildCost(tax);
     site.phase = "constructing";
     site.constructStage = 0;
     const finishAtMs = computeConstructionFinishAt(nowMs);
@@ -4291,14 +4599,18 @@ class GameStateStore {
     ) {
       return `The ${recipe.specialistName} needs to have moved in first.`;
     }
-    const tax = recipe.requiresStashMats;
-    if (!canAfford(this.data.inventory, tax)) {
-      const missing = formatMissingMaterials(this.data.inventory, tax);
-      return missing
-        ? `Carry ${missing} in your pack to start the upgrade.`
-        : "You don't carry enough materials for the upgrade.";
+    if (recipe.buildingId === "stash") {
+      const fit = this.barnFitError(site);
+      if (fit) return fit;
     }
-    this.data.inventory = payCost(this.data.inventory, tax);
+    const tax = recipe.requiresStashMats;
+    if (!canAfford(this.buildMats(), tax)) {
+      const missing = formatMissingMaterials(this.buildMats(), tax);
+      return missing
+        ? `You still need ${missing} (pack or stash) to start the upgrade.`
+        : "You don't have enough materials for the upgrade.";
+    }
+    this.payBuildCost(tax);
     site.constructStage = 0;
     const finishAtMs = computeConstructionFinishAt(nowMs);
     this.data.lure.jobs.push({
@@ -5587,6 +5899,25 @@ class GameStateStore {
     return this.data.roads.find((r) => r.gx === gx && r.gy === gy) ?? null;
   }
 
+  /** Floors the player may start a Cave run on: every floor reached so far. */
+  caveReachableFloors(): number[] {
+    const d = this.data.dungeon;
+    const top = Math.max(d.deepestFloor + 1, d.currentFloor, 1);
+    return Array.from({ length: top }, (_, i) => i + 1);
+  }
+
+  /** Remember the floor picked at the Cave gate for the next run (not saved). */
+  setCaveEntryFloor(floor: number): void {
+    this.caveEntryFloor = floor;
+  }
+
+  /** The floor the next Cave run starts on; falls back to the frontier. */
+  takeCaveEntryFloor(): number {
+    const floor = this.caveEntryFloor ?? this.data.dungeon.currentFloor;
+    this.caveEntryFloor = null;
+    return floor;
+  }
+
   markFloorCleared(floor: number): void {
     this.data.dungeon.deepestFloor = Math.max(
       this.data.dungeon.deepestFloor,
@@ -5846,11 +6177,33 @@ class GameStateStore {
 
   /** Mae tip naming the latest scrap find, or the next depth goal. */
   blueprintMaeTip(): string | null {
-    const unlocked = this.data.blueprints.unlocked;
-    if (unlocked.length > 0) {
-      const lastId = unlocked[unlocked.length - 1]!;
-      const last = BLUEPRINT_SCRAPS[lastId];
-      if (last) return last.maeTip;
+    // Plan held and materials in pack: Mae sends the player to the Smith.
+    const tune = this.nextRevolverTuneId();
+    if (
+      tune &&
+      this.revolverRecipeAvailable(tune) &&
+      canAfford(this.data.inventory, craftRecipeById(tune)?.cost ?? {})
+    ) {
+      return `You have the plans and the materials for ${craftRecipeById(tune)?.title ?? "a revolver upgrade"}. Visit the Smith to upgrade your revolver.`;
+    }
+    // Each find gets one tip from Mae, then it is dropped (newest find first).
+    const shown = this.data.maeFindTipsShown;
+    const fresh = this.data.blueprints.unlocked
+      .filter((id) => !this.scrapTipDone(id as BlueprintScrapId))
+      .filter((id) => !shown.includes(id))
+      .reverse();
+    const pick = fresh.find((id) => BLUEPRINT_SCRAPS[id as BlueprintScrapId]);
+    if (pick) {
+      const last = BLUEPRINT_SCRAPS[pick as BlueprintScrapId];
+      // Saved with the next save; a read like this should not write storage itself.
+      this.data.maeFindTipsShown = [...shown, pick];
+      // Revolver plans: say what the Smith still needs, in the same words the Smith uses.
+      const next = this.nextRevolverTuneId();
+      const reason = next ? this.revolverLockReason(next) : null;
+      if (reason && (pick === "cylinder_plans" || pick === "marshal_plans")) {
+        return `${last.maeTip} Next: ${reason.replace(/^Locked: /, "")}`;
+      }
+      return last.maeTip;
     }
     const next = this.nextBlueprintGoal();
     if (!next) return null;
@@ -5860,9 +6213,30 @@ class GameStateStore {
     return `Cave Floor ${next.floor} hides ${next.title.toLowerCase()}. Blueprint scraps unlock new things to build.`;
   }
 
+  /**
+   * A find's tip stops once what it unlocks is used: the Watchtower built,
+   * the Watchtower upgraded, or the revolver tier it gives reached.
+   */
+  private scrapTipDone(id: BlueprintScrapId): boolean {
+    switch (id) {
+      case "tower_plans":
+        return this.buildingTier("watchtower") >= 1;
+      case "tower_glass":
+        return this.buildingTier("watchtower") >= 2;
+      case "cylinder_plans":
+        return this.data.craft.revolverTier >= 3;
+      case "marshal_plans":
+        return this.data.craft.revolverTier >= 4;
+      default:
+        return false;
+    }
+  }
+
   /** Wanted board tip — names a find or points at the next milestone scrap. */
   blueprintWantedTip(): string {
-    const unlocked = this.data.blueprints.unlocked;
+    const unlocked = this.data.blueprints.unlocked.filter(
+      (id) => !this.scrapTipDone(id as BlueprintScrapId),
+    );
     if (unlocked.length > 0) {
       const lastId = unlocked[unlocked.length - 1]!;
       const last = BLUEPRINT_SCRAPS[lastId];
@@ -6232,6 +6606,30 @@ class GameStateStore {
     const target = REVOLVER_RECIPE_TIER[id];
     if (target === undefined || this.data.craft.revolverTier !== target - 1) return false;
     return this.revolverTuneUnlocked(target);
+  }
+
+  /** The next revolver tune-up in line (shown on the Craft home page), or null when done. */
+  nextRevolverTuneId(): CraftRecipeId | null {
+    const next = this.data.craft.revolverTier + 1;
+    return (
+      (Object.keys(REVOLVER_RECIPE_TIER) as CraftRecipeId[]).find(
+        (id) => REVOLVER_RECIPE_TIER[id] === next,
+      ) ?? null
+    );
+  }
+
+  /** Plain-words reason a revolver tune-up can't be made yet, or null when it can. */
+  revolverLockReason(id: CraftRecipeId): string | null {
+    const target = REVOLVER_RECIPE_TIER[id];
+    if (target === undefined) return null;
+    if (this.data.craft.revolverTier >= target) return "Your revolver already has this upgrade.";
+    if (this.data.craft.revolverTier < target - 1) return "Locked: do the rifled barrel first.";
+    if (!this.revolverTuneUnlocked(target)) {
+      return target === 2
+        ? "Locked: you need a barrel sketch from a Cave chest first."
+        : "Locked: you need the plans from deeper in the Cave first.";
+    }
+    return null;
   }
 
   /** Each tune-up waits on a find: sketch from a chest, plans from Floor 9 / 11. */
@@ -6795,3 +7193,4 @@ class GameStateStore {
 
 /** Shared singleton — import this everywhere */
 export const GameState = new GameStateStore();
+setLandTierSource(() => GameState.currentLandTier());

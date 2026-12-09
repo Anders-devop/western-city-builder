@@ -46,8 +46,8 @@ import {
 import { isEnterable } from "../data/interiors";
 import { doorWorldMark, nearDoorEntrance } from "../data/doorFacing";
 import {
-  MAP_H,
-  MAP_W,
+  mapH,
+  mapW,
   TILE,
   WANTED_BOARD_TILE,
   FISHING_CREEK,
@@ -66,8 +66,10 @@ import {
 } from "../data/families";
 import {
   familyPlace,
+  familyTilesAround,
   type FamilyHomeState,
 } from "../systems/families";
+import { isTownWanderTile } from "../systems/townWalkability";
 import { JrpgPanel } from "../ui/jrpgPanel";
 import { queueSettlerIntro, takeSettlerIntro } from "../data/settlerIntros";
 import { buildAdvice } from "../systems/buildAdvisor";
@@ -119,10 +121,18 @@ import { SmithBoard } from "../ui/SmithBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
+import {
+  campIntroKey,
+  type CampResidentDef,
+} from "../data/campResidents";
+import { campTalk, type CampTalk } from "../systems/campResidents";
+import { wantById } from "../data/wants";
 import { TraderBoard } from "../ui/TraderBoard";
+import { StashBoard } from "../ui/StashBoard";
 import { WantedBoard } from "../ui/WantedBoard";
 import { FishingSession, rollCatch } from "../systems/fishing";
 import { CaveTorchPrompt } from "../ui/CaveTorchPrompt";
+import { CaveFloorPicker } from "../ui/CaveFloorPicker";
 import { Theme } from "../ui/theme";
 import {
   TEMP_BUILDING_LABEL,
@@ -170,9 +180,11 @@ export class TownScene extends Phaser.Scene {
   private calDialogue!: CalDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
+  private stashBoard!: StashBoard;
   private smithBoard!: SmithBoard;
   private wantedBoard!: WantedBoard;
   private caveTorchPrompt!: CaveTorchPrompt;
+  private caveFloorPicker!: CaveFloorPicker;
   private paintPicker!: PaintPicker;
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
   private beatBoard!: BeatBoard;
@@ -192,6 +204,8 @@ export class TownScene extends Phaser.Scene {
   /** True while the creek shows its dry bed (until the water tower stands). */
   private creekDrained = true;
   private nextDroughtCheck = 0;
+  /** Next time a due story beat is checked while the town is idle. */
+  private nextBeatCheckAt = 0;
   private bobber?: Phaser.GameObjects.Arc;
   private fishBang?: Phaser.GameObjects.Text;
   private mae!: TownNpc;
@@ -203,6 +217,16 @@ export class TownScene extends Phaser.Scene {
   private familyPanels = new Map<TownFamilyMember, JrpgPanel>();
   /** Open family line, if any. */
   private familyTalk: JrpgPanel | null = null;
+  /** Houseless residents camped by the fire (data/campResidents.ts). */
+  private campResidents: Array<{ def: CampResidentDef; member: TownFamilyMember }> = [];
+  /** Open camp resident talk: panel and the lines still to show. */
+  private campTalk: {
+    panel: JrpgPanel;
+    def: CampResidentDef;
+    lines: string[];
+    index: number;
+    talk: CampTalk;
+  } | null = null;
   /** Horse tied up after its caravan was dismantled (absent when none). */
   private tiedHorse: Phaser.GameObjects.Image | null = null;
   /** Arrival self-intro: panel and the lines still to show. */
@@ -296,8 +320,8 @@ export class TownScene extends Phaser.Scene {
     this.portals = this.physics.add.staticGroup();
 
     // Ground
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = 0; y < mapH(); y++) {
+      for (let x = 0; x < mapW(); x++) {
         const v = (x * 7 + y * 13 + ((x * y) % 5)) % 3;
         this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, `jrpg-ground-${v}`);
       }
@@ -327,13 +351,19 @@ export class TownScene extends Phaser.Scene {
     }
 
     // Border fence
-    for (let x = 0; x < MAP_W; x++) {
+    for (let x = 0; x < mapW(); x++) {
       this.placeWall(x, 0);
-      this.placeWall(x, MAP_H - 1);
+      this.placeWall(x, mapH() - 1);
     }
-    for (let y = 1; y < MAP_H - 1; y++) {
+    for (let y = 1; y < mapH() - 1; y++) {
       this.placeWall(0, y);
-      this.placeWall(MAP_W - 1, y);
+      this.placeWall(mapW() - 1, y);
+    }
+    // Creek stays blocked once land opens past it
+    if (FISHING_CREEK.gx < mapW() - 1) {
+      for (let y = FISHING_CREEK.gyMin; y <= FISHING_CREEK.gyMax; y++) {
+        this.placeWall(FISHING_CREEK.gx, y);
+      }
     }
 
     // Free-placed buildings (painted wall/roof blocks + door markers)
@@ -453,7 +483,7 @@ export class TownScene extends Phaser.Scene {
           .setDepth(4);
       } else if (upgrading) {
         this.drawScaffoldExtras(cx, cy, w, h, stage);
-      } else if (isEnterable(placed.buildingId)) {
+      } else if (GameState.isEnterableNow(placed)) {
         // Door mark follows rotation (catalog south at 0°) — floating A when in range
         const door = doorWorldMark(
           placed.gx,
@@ -509,6 +539,7 @@ export class TownScene extends Phaser.Scene {
     this.attachTempFollowLabel(this.mae.sprite, "Mae", -40);
     this.spawnSettledResidents();
     this.spawnFamilies();
+    this.spawnCampResidents();
     this.spawnConstructionWorkers();
     if (isBedSleepPeriod(getTownPeriod())) this.ensureMaeCampfireAtDusk();
     this.spawnNightCampSleepers();
@@ -541,9 +572,11 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue = new CalDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
+    this.stashBoard = new StashBoard(this);
     this.smithBoard = new SmithBoard(this);
     this.wantedBoard = new WantedBoard(this);
     this.caveTorchPrompt = new CaveTorchPrompt(this);
+    this.caveFloorPicker = new CaveFloorPicker(this);
     this.paintPicker = new PaintPicker(this);
     this.beatBoard = new BeatBoard(this);
     this.openingIntro = new OpeningIntro(this);
@@ -556,11 +589,13 @@ export class TownScene extends Phaser.Scene {
       this.time.delayedCall(350, () => this.playOpeningCutscene());
     }
 
-    this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    const landNotice = GameState.consumeLandNotice();
+    if (landNotice) this.time.delayedCall(900, () => this.hud.flash(landNotice, 4200));
+    this.cameras.main.setBounds(0, 0, mapW() * TILE, mapH() * TILE);
     // Cover tall phones + UI camera so tiles fill under sharp A/HUD (no brown dock).
-    coverWorldCamera(this, MAP_W * TILE, MAP_H * TILE, () => this.player);
+    coverWorldCamera(this, mapW() * TILE, mapH() * TILE, () => this.player);
     classifyUiLayer(this);
-    this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    this.physics.world.setBounds(0, 0, mapW() * TILE, mapH() * TILE);
 
     // Short toast only (auto-clears) — never a permanent Stick-to-move banner
     if (!this.enterData.skipHeal) {
@@ -1102,7 +1137,7 @@ export class TownScene extends Phaser.Scene {
   private playOpeningCutscene(): void {
     const px = this.player.x;
     const py = this.player.y;
-    const worldW = MAP_W * TILE;
+    const worldW = mapW() * TILE;
     const startX = Math.max(40, px - 340);
     const stopX = px - 40;
     const wagon = this.add
@@ -1188,6 +1223,7 @@ export class TownScene extends Phaser.Scene {
   private townMenusOpen(): boolean {
     return (
       this.familyTalk !== null ||
+      this.campTalk !== null ||
       this.settlerPanel !== null ||
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
@@ -1195,6 +1231,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.stashBoard.isOpen() ||
       this.smithBoard.isOpen() ||
       this.wantedBoard.isOpen() ||
       this.caveTorchPrompt.isOpen() ||
@@ -1202,6 +1239,7 @@ export class TownScene extends Phaser.Scene {
       this.beatBoard.isOpen() ||
       this.openingIntro.isOpen() ||
       this.storyBeatPanel.isOpen() ||
+      this.caveFloorPicker.isOpen() ||
       this.introActive ||
       this.hud.isCraftOpen()
     );
@@ -1247,6 +1285,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.stashBoard.isOpen() ||
       this.smithBoard.isOpen() ||
       this.beatBoard.isOpen()
     ) {
@@ -1370,12 +1409,14 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.stashBoard.destroy();
     this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.beatBoard.destroy();
     this.openingIntro.destroy();
     this.storyBeatPanel.destroy();
+    this.caveFloorPicker.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
@@ -1765,6 +1806,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.stashBoard.isOpen() ||
       this.smithBoard.isOpen()
     ) {
       return;
@@ -1828,8 +1870,8 @@ export class TownScene extends Phaser.Scene {
     const w = this.scale.width;
     const half = SKY_STRIP_H / 2;
     const d = PERIOD_OVERLAY_DEPTH;
-    const worldW = MAP_W * TILE;
-    const worldH = MAP_H * TILE;
+    const worldW = mapW() * TILE;
+    const worldH = mapH() * TILE;
 
     const makeStrip = (y: number, color: number) =>
       this.add
@@ -1890,7 +1932,7 @@ export class TownScene extends Phaser.Scene {
         continue;
       }
       if (
-        isEnterable(placed.buildingId) &&
+        GameState.isEnterableNow(placed) &&
         !GameState.isConstructionSite(placed)
       ) {
         const door = doorWorldMark(
@@ -1932,8 +1974,8 @@ export class TownScene extends Phaser.Scene {
     rt.clear();
     if (look.washAlpha <= 0) return;
 
-    const worldW = MAP_W * TILE;
-    const worldH = MAP_H * TILE;
+    const worldW = mapW() * TILE;
+    const worldH = mapH() * TILE;
     // Phaser: fill(rgb, alpha, x, y, width, height) — not (x,y,w,h,color)
     rt.fill(look.washColor, 1, 0, 0, worldW, worldH);
 
@@ -2251,7 +2293,7 @@ export class TownScene extends Phaser.Scene {
     let bestDist = Number.POSITIVE_INFINITY;
 
     for (const placed of GameState.data.placements) {
-      if (!isEnterable(placed.buildingId)) continue;
+      if (!GameState.isEnterableNow(placed)) continue;
       // Ops sites are not enterable until the resident finishes them
       if (GameState.isConstructionSite(placed)) continue;
       const { w, h } = GameState.footprintFor(
@@ -2514,10 +2556,18 @@ export class TownScene extends Phaser.Scene {
     if (this.familyTalk && this.controls.consumeAction()) {
       this.closeFamilyTalk();
     }
+    if (this.campTalk && this.controls.consumeAction()) {
+      this.advanceCampTalk();
+    }
     if (this.settlerPanel && this.controls.consumeAction()) {
       this.advanceSettlerIntro();
     }
     const menuOpen = this.townMenusOpen();
+    // Story beats: a due beat plays as soon as no menu is open (retries, so it is never missed)
+    if (!menuOpen && this.time.now >= this.nextBeatCheckAt) {
+      this.nextBeatCheckAt = this.time.now + 1500;
+      this.maybeShowStoryBeat();
+    }
     if (!menuOpen && !this.settlerPanel) {
       const lines = takeSettlerIntro(this.settlerName());
       if (lines) this.startSettlerIntro(lines);
@@ -2528,7 +2578,8 @@ export class TownScene extends Phaser.Scene {
       r.setPaused(menuOpen);
       r.update(this.time.now, delta);
     }
-    this.updateFamilies();
+    this.updateFamilies(this.time.now, delta);
+    this.updateCampResidents(menuOpen, delta);
     // Temp name floats track Mae / residents / site workers / you
     syncTempNameFollowers(this.tempNameFollowers);
     this.refreshPeriodChrome();
@@ -2679,6 +2730,11 @@ export class TownScene extends Phaser.Scene {
         .find((m) => m.isNear(this.player.x, this.player.y));
       if (nearFamily)
         addTalk(nearFamily.sprite, -40, () => this.talkToFamily(nearFamily));
+      const nearCamp = this.campResidents.find((c) =>
+        c.member.isNear(this.player.x, this.player.y),
+      );
+      if (nearCamp)
+        addTalk(nearCamp.member.sprite, -42, () => this.openCampTalk(nearCamp.def));
       addBoard();
       if (this.nearFishingCreek())
         cands.push({
@@ -2687,6 +2743,17 @@ export class TownScene extends Phaser.Scene {
           lift: -44,
           act: () => this.startFishing(),
         });
+      const stash = this.nearStash();
+      if (stash) {
+        const anchor = this.buildingWorldPos(stash);
+        cands.push({
+          x: anchor.x,
+          y: anchor.y,
+          lift: -36,
+          kind: "read",
+          act: () => this.openStash(),
+        });
+      }
       const paintTarget = this.nearestPaintableOutdoor();
       if (paintTarget) {
         const anchor = this.buildingWorldPos(paintTarget);
@@ -2719,6 +2786,24 @@ export class TownScene extends Phaser.Scene {
     }
 
     runInteraction(this.controls, this.prompt, this.player, cands);
+  }
+
+  /** The finished Stash / Barn when the player is beside it (tap it to open storage). */
+  private nearStash(): PlacedBuilding | null {
+    const stash = GameState.stashPlacement();
+    if (!stash) return null;
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    const { w, h } = GameState.footprintFor(stash.buildingId, stash.rotation);
+    const near = footprintTiles(stash.gx, stash.gy, w, h).some(
+      (t) => Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)) <= 1,
+    );
+    return near ? stash : null;
+  }
+
+  private openStash(): void {
+    this.prompt.hide();
+    this.stashBoard.show(() => this.hud.refresh());
   }
 
   private openWantedBoard(): void {
@@ -2766,7 +2851,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   /** Place each family from the cabin build state, Day clock and caravan beat. */
-  private updateFamilies(): void {
+  private updateFamilies(time: number, delta: number): void {
     const arrival = GameState.activeArrival();
     const period = getTownPeriod();
     for (const f of this.families) {
@@ -2798,8 +2883,155 @@ export class TownScene extends Phaser.Scene {
               return { gx: home.gx, gy: home.gy, w, h };
             })()
           : null;
-      for (const m of f.members) m.setPlace(place, anchor);
+      for (const m of f.members) {
+        m.setPlace(place, anchor);
+        // Walk / idle / play. Frozen while a menu is open, like the residents.
+        if (!this.townMenusOpen()) m.update(time, delta);
+      }
     }
+  }
+
+  // ── Camp residents (data/campResidents.ts) ─────────────────────────
+
+  private spawnCampResidents(): void {
+    for (const c of this.campResidents) c.member.destroy();
+    this.campResidents = GameState.campResidentsHere().map((def) => {
+      const member = new TownFamilyMember(
+        this,
+        { name: def.name, role: "spouse", textureKey: def.textureKey, lines: [] },
+        0,
+        0,
+      );
+      this.attachTempFollowLabel(member.sprite, def.name, -40);
+      return { def, member };
+    });
+  }
+
+  /**
+   * Routine: by day near their haunt (e.g. June at Wes's marker) when it
+   * stands, otherwise by the fire; evening and night always by the fire.
+   */
+  private updateCampResidents(paused: boolean, delta: number): void {
+    // Someone may arrive mid-visit (map found, then back to town)
+    if (this.campResidents.length !== GameState.campResidentsHere().length) {
+      this.spawnCampResidents();
+    }
+    const fire = GameState.campfirePlacement();
+    const period = getTownPeriod();
+    for (const c of this.campResidents) {
+      let anchor: { gx: number; gy: number; w: number; h: number } | null = null;
+      const haunt =
+        period === "day" && c.def.dayHaunt
+          ? GameState.sceneryPieces().find((r) => r.roadId === c.def.dayHaunt)
+          : undefined;
+      // A haunt boxed in by buildings falls back to the fire
+      if (
+        haunt &&
+        familyTilesAround(haunt.gx, haunt.gy, 1, 1, 1, isTownWanderTile).length > 0
+      ) {
+        anchor = { gx: haunt.gx, gy: haunt.gy, w: 1, h: 1 };
+      } else if (fire) {
+        const { w, h } = GameState.footprintFor(fire.buildingId, fire.rotation);
+        anchor = { gx: fire.gx, gy: fire.gy, w, h };
+      } else {
+        // No fire yet: she waits where the caravan stopped, by Mae's camp
+        anchor = { gx: 5, gy: 5, w: 1, h: 1 };
+      }
+      c.member.setPlace("yard", anchor);
+      if (!paused) c.member.update(this.time.now, delta);
+    }
+  }
+
+  private openCampTalk(def: CampResidentDef): void {
+    this.prompt.hide();
+    this.closeCampTalk();
+    const talk = campTalk(def, {
+      introSeen: GameState.isStoryBeatSeen(campIntroKey(def.id)),
+      wants: GameState.campWantViews(def),
+      roll: Math.random(),
+    });
+    if (talk.marksIntro) GameState.markStoryBeatSeen(campIntroKey(def.id));
+    // Wish already done: they notice right away and the lines say thanks
+    if (talk.action?.kind === "complete") this.finishCampWant(talk.action.wantId);
+    this.campTalk = {
+      panel: new JrpgPanel(this, def.name),
+      def,
+      lines: talk.lines,
+      index: 0,
+      talk,
+    };
+    this.campTalk.panel.show();
+    this.showCampLine();
+  }
+
+  private showCampLine(): void {
+    const t = this.campTalk;
+    if (!t) return;
+    const last = t.index >= t.lines.length - 1;
+    t.panel.body.setText(t.lines[t.index] ?? "");
+    const act = t.talk.action;
+    if (last && act?.kind === "accept") {
+      t.panel.setTiles([
+        { label: act.label, tone: "normal", run: () => this.acceptCampWant(act.wantId) },
+        { label: "Not now", tone: "exit", run: () => this.closeCampTalk() },
+      ]);
+      return;
+    }
+    t.panel.setTiles([
+      {
+        label: last ? "Okay" : "Next",
+        tone: last ? "exit" : "normal",
+        run: () => this.advanceCampTalk(),
+      },
+    ]);
+  }
+
+  private advanceCampTalk(): void {
+    const t = this.campTalk;
+    if (!t) return;
+    if (t.index >= t.lines.length - 1) {
+      // The accept choice needs a tap; a bare action press means "not now"
+      this.closeCampTalk();
+      return;
+    }
+    t.index += 1;
+    this.showCampLine();
+  }
+
+  private acceptCampWant(wantId: string): void {
+    const t = this.campTalk;
+    if (!t) return;
+    const def = wantById(wantId);
+    const res = GameState.acceptTableWant(wantId);
+    let line: string;
+    if (res === "busy") {
+      line = "Sounds like you've got your hands full. Ask me again when you've helped the others.";
+    } else if (def && GameState.isTableWantMet(def)) {
+      // e.g. the map is already in your pack: she copies it on the spot
+      this.finishCampWant(wantId);
+      line = def.ready;
+    } else {
+      line = def?.accepted ?? "";
+    }
+    t.talk = { ...t.talk, action: null };
+    t.lines = [line];
+    t.index = 0;
+    this.showCampLine();
+  }
+
+  private finishCampWant(wantId: string): void {
+    GameState.completeTableWant(wantId);
+    const toast = GameState.takePendingWishToast();
+    if (toast) this.time.delayedCall(300, () => this.hud.flash(toast));
+    this.hud.refresh();
+  }
+
+  private closeCampTalk(): void {
+    const t = this.campTalk;
+    this.campTalk = null;
+    t?.panel.clearTiles();
+    t?.panel.hide();
+    t?.panel.destroy();
   }
 
   private talkToFamily(member: TownFamilyMember): void {
@@ -2996,6 +3228,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.stashBoard.destroy();
     this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
@@ -3030,6 +3263,7 @@ export class TownScene extends Phaser.Scene {
           this.calDialogue.destroy();
           this.barkeeperBoard.destroy();
           this.traderBoard.destroy();
+          this.stashBoard.destroy();
           this.smithBoard.destroy();
           this.wantedBoard.destroy();
           this.paintPicker.destroy();
@@ -3058,7 +3292,18 @@ export class TownScene extends Phaser.Scene {
     );
   }
 
-  private leaveTo(kind: string): void {
+  private leaveTo(kind: string, floorChosen = false): void {
+    // Cave gate: pick a reached floor first (only when there is a choice)
+    if (kind === "cave" && !floorChosen) {
+      const floors = GameState.caveReachableFloors();
+      if (floors.length > 1) {
+        this.caveFloorPicker.show(floors, (floor) => {
+          GameState.setCaveEntryFloor(floor);
+          this.leaveTo("cave", true);
+        });
+        return;
+      }
+    }
     this.cancelPendingTownReloads();
     this.prompt.destroy();
     this.controls.destroy();
@@ -3068,6 +3313,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.stashBoard.destroy();
     this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();

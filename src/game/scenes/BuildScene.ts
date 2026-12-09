@@ -42,8 +42,9 @@ import {
   type MaterialId,
 } from "../data/materials";
 import {
-  MAP_H,
-  MAP_W,
+  landTier,
+  mapH,
+  mapW,
   footprintTiles,
   isBorder,
   isReservedTownProp,
@@ -77,6 +78,8 @@ function formatCost(cost: Partial<Record<MaterialId, number>>): string {
 const GRID = 24;
 const GRID_OX = 48;
 /** Leave room for title + hint + single-line mats strip above the map */
+/** The map window keeps the start-map size; bigger land zooms to fit. */
+const VIEW_H = 11 * 24;
 const GRID_OY = 78;
 /** Ghost sits this many px above the finger while dragging (UI brief 48–64). */
 const DRAG_OFFSET_Y = 56;
@@ -106,9 +109,11 @@ const TAB_OF: Record<PlaceableDef["kind"], CatalogTab> = {
 let catalogTab: CatalogTab = "buildings";
 /** Build map zoom / pan (survive scene.restart). */
 let mapZoom = 1;
+/** Land step the saved zoom was set for. */
+let mapZoomFor = -1;
 let mapPanX = 0;
 let mapPanY = 0;
-const ZOOM_MIN = 1;
+const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
 let catalogScroll = 0;
 
@@ -308,12 +313,23 @@ export class BuildScene extends Phaser.Scene {
     this.mapLayer.sort("depth");
     const maskG = this.make.graphics({ x: 0, y: 0 });
     maskG.fillStyle(0xffffff, 1);
-    maskG.fillRect(0, GRID_OY, width, MAP_H * GRID);
+    maskG.fillRect(0, GRID_OY, width, VIEW_H);
     this.mapLayer.setMask(maskG.createGeometryMask());
+    // New land opened since the last visit: start zoomed out to fit it all
+    if (mapZoomFor !== landTier()) {
+      mapZoomFor = landTier();
+      mapZoom = Math.min(
+        1,
+        VIEW_H / (mapH() * GRID),
+        width / (mapW() * GRID),
+      );
+      mapPanX = 0;
+      mapPanY = 0;
+    }
     this.applyMapView();
     this.input.addPointer(1);
 
-    const gridBottom = GRID_OY + MAP_H * GRID;
+    const gridBottom = GRID_OY + VIEW_H;
     this.status = this.add
       .text(
         width / 2,
@@ -501,7 +517,7 @@ export class BuildScene extends Phaser.Scene {
       if (this.tapRotateArrow(q.x, q.y)) return;
       const gx = Math.floor((q.x - GRID_OX) / GRID);
       const gy = Math.floor((q.y - GRID_OY) / GRID);
-      if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return;
+      if (gx < 0 || gy < 0 || gx >= mapW() || gy >= mapH()) return;
 
       if (this.roadDrawMode()) {
         this.roadDrawing = true;
@@ -568,8 +584,8 @@ export class BuildScene extends Phaser.Scene {
         }
       }
       if (this.roadDrawing && p.id === this.dragPointerId) {
-        const gx = Phaser.Math.Clamp(Math.floor((q.x - GRID_OX) / GRID), 0, MAP_W - 1);
-        const gy = Phaser.Math.Clamp(Math.floor((q.y - GRID_OY) / GRID), 0, MAP_H - 1);
+        const gx = Phaser.Math.Clamp(Math.floor((q.x - GRID_OX) / GRID), 0, mapW() - 1);
+        const gy = Phaser.Math.Clamp(Math.floor((q.y - GRID_OY) / GRID), 0, mapH() - 1);
         const next = extendPathTo(this.roadPath, { gx, gy }, (c) =>
           this.roadCellOk(c),
         );
@@ -667,8 +683,8 @@ export class BuildScene extends Phaser.Scene {
       const hi = viewMin - contentMin * z;
       return Phaser.Math.Clamp(pan, lo, hi);
     };
-    mapPanX = fit(mapPanX, GRID_OX, MAP_W * GRID, 0, width);
-    mapPanY = fit(mapPanY, GRID_OY, MAP_H * GRID, GRID_OY, MAP_H * GRID);
+    mapPanX = fit(mapPanX, GRID_OX, mapW() * GRID, 0, width);
+    mapPanY = fit(mapPanY, GRID_OY, mapH() * GRID, GRID_OY, VIEW_H);
   }
 
   private applyMapView(): void {
@@ -990,7 +1006,7 @@ export class BuildScene extends Phaser.Scene {
       // Tap-to-place: jump ghost to the cell under the finger (no offset)
       const gx = Math.floor((p.x - GRID_OX) / GRID);
       const gy = Math.floor((p.y - GRID_OY) / GRID);
-      if (gx >= 0 && gy >= 0 && gx < MAP_W && gy < MAP_H) {
+      if (gx >= 0 && gy >= 0 && gx < mapW() && gy < mapH()) {
         this.ghostGx = gx;
         this.ghostGy = gy;
       }
@@ -1016,8 +1032,8 @@ export class BuildScene extends Phaser.Scene {
       // Aim is footprint center → top-left tile
       let gx = Math.round((aimX - GRID_OX) / GRID - w / 2);
       let gy = Math.round((aimY - GRID_OY) / GRID - h / 2);
-      gx = Phaser.Math.Clamp(gx, 0, MAP_W - w);
-      gy = Phaser.Math.Clamp(gy, 0, MAP_H - h);
+      gx = Phaser.Math.Clamp(gx, 0, mapW() - w);
+      gy = Phaser.Math.Clamp(gy, 0, mapH() - h);
       this.ghostGx = gx;
       this.ghostGy = gy;
     } else {
@@ -1037,8 +1053,8 @@ export class BuildScene extends Phaser.Scene {
     const cy = this.freeGhostCy ?? GRID_OY + (this.ghostGy + h / 2) * GRID;
     let gx = Math.round((cx - GRID_OX) / GRID - w / 2);
     let gy = Math.round((cy - GRID_OY) / GRID - h / 2);
-    gx = Phaser.Math.Clamp(gx, 0, MAP_W - w);
-    gy = Phaser.Math.Clamp(gy, 0, MAP_H - h);
+    gx = Phaser.Math.Clamp(gx, 0, mapW() - w);
+    gy = Phaser.Math.Clamp(gy, 0, mapH() - h);
     this.ghostGx = gx;
     this.ghostGy = gy;
   }
@@ -1131,8 +1147,8 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private drawTownGrid(): void {
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = 0; y < mapH(); y++) {
+      for (let x = 0; x < mapW(); x++) {
         const px = GRID_OX + x * GRID + GRID / 2;
         const py = GRID_OY + y * GRID + GRID / 2;
         let color = (x + y) % 2 === 0 ? 0xb89a6a : 0x8a6e45;
@@ -1277,6 +1293,17 @@ export class BuildScene extends Phaser.Scene {
         ] as const) {
           this.add.rectangle(cx + ox, cy + oy, 4, 4, 0xe8a050, 0.95);
         }
+      }
+      // Door arrow follows rotation (sites too), so turning is always visible
+      if (isEnterable(p.buildingId)) {
+        const a = this.doorArrowPts(p.gx, p.gy, w, h, p.rotation);
+        const tg = this.add.graphics();
+        tg.fillStyle(0xffe08a, selected ? 1 : 0.8);
+        tg.fillTriangle(
+          a.x + a.pts[0], a.y + a.pts[1],
+          a.x + a.pts[2], a.y + a.pts[3],
+          a.x + a.pts[4], a.y + a.pts[5],
+        );
       }
       // Door notch follows rotation so ROTATE preview matches town entrance
       if (!site && isEnterable(p.buildingId)) {
@@ -1453,10 +1480,15 @@ export class BuildScene extends Phaser.Scene {
 
     // --- Card row (drag to scroll) ---
     // One "Road" card: corners are chosen automatically while you drag
-    const items = PLACEABLE_LIST.filter(
+    const pool = GameState.hasTowerToken()
+      ? [...PLACEABLE_LIST, getPlaceable("water_tower")]
+      : PLACEABLE_LIST;
+    const items = pool.filter(
       (b) =>
         TAB_OF[b.kind] === catalogTab &&
         b.id !== "road_corner" &&
+        // wish-unlocked scenery (June's grave marker) stays hidden until earned
+        !GameState.isSceneryLocked(b.id) &&
         // one-of-a-kind buildings vanish from the menu once built
         !(b.unique && GameState.ownedBuildings().includes(b.id as never)),
     ).sort((a, b) => Number(b.kind === "road") - Number(a.kind === "road"));
@@ -1948,6 +1980,37 @@ export class BuildScene extends Phaser.Scene {
   }
 
   /** Door notch on the ghost — turns with ROTATE so entrance side is obvious. */
+  /** Bright arrow just outside the door face: the one thing that shows which way a piece faces. */
+  private doorArrowPts(
+    gx: number,
+    gy: number,
+    w: number,
+    h: number,
+    rotation: Rotation,
+  ): { x: number; y: number; pts: [number, number, number, number, number, number] } {
+    const door = doorWorldMark(gx, gy, w, h, rotation, GRID);
+    const cx = (gx + w / 2) * GRID;
+    const cy = (gy + h / 2) * GRID;
+    const dx = door.x - cx;
+    const dy = door.y - cy;
+    let ux = 0;
+    let uy = 0;
+    if (Math.abs(dx) > Math.abs(dy)) ux = dx > 0 ? 1 : -1;
+    else uy = dy > 0 ? 1 : -1;
+    const bx = GRID_OX + door.x + ux * 9;
+    const by = GRID_OY + door.y + uy * 9;
+    // Tip points away from the building; base sits on the wall
+    const tipX = ux * 6;
+    const tipY = uy * 6;
+    const px = -uy * 5;
+    const py = ux * 5;
+    return {
+      x: bx,
+      y: by,
+      pts: [tipX, tipY, -tipX * 0.6 + px, -tipY * 0.6 + py, -tipX * 0.6 - px, -tipY * 0.6 - py],
+    };
+  }
+
   private drawGhostDoor(gx: number, gy: number, w: number, h: number): void {
     const door = doorWorldMark(gx, gy, w, h, this.ghostRotation, GRID);
     this.ghostGfx.fillStyle(0x1a1410, 0.85);
@@ -1956,6 +2019,14 @@ export class BuildScene extends Phaser.Scene {
       GRID_OY + door.y - door.slabH / 2,
       Math.max(4, door.slabW * 0.85),
       Math.max(4, door.slabH * 0.85),
+    );
+    const a = this.doorArrowPts(gx, gy, w, h, this.ghostRotation);
+    this.ghostGfx.fillStyle(0xffe08a, 1);
+    this.ghostGfx.lineStyle(1, 0x1a1410, 0.9);
+    this.ghostGfx.fillTriangle(
+      a.x + a.pts[0], a.y + a.pts[1],
+      a.x + a.pts[2], a.y + a.pts[3],
+      a.x + a.pts[4], a.y + a.pts[5],
     );
   }
 
@@ -1969,6 +2040,14 @@ export class BuildScene extends Phaser.Scene {
     if (this.selected || this.relocating) {
       this.ghostRotation = ((this.ghostRotation + step) % 360) as Rotation;
       this.refreshGhost();
+      // Quick spin so you see the piece turn, then it settles upright
+      this.ghostImg.setAngle(step === 90 ? -90 : 90);
+      this.tweens.add({
+        targets: this.ghostImg,
+        angle: 0,
+        duration: 180,
+        ease: "Sine.easeOut",
+      });
       return;
     }
 

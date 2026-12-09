@@ -57,7 +57,7 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     unlockToast:
       "Blueprint found! Watchtower plans. A scout can now move in. You also learned the whetstone: craft it from your pack.",
     maeTip:
-      "You found the tower plans on Floor 3. Place a Watchtower site and a scout will want to move in.",
+      "Those tower plans from Floor 3 are a good find. Build a Watchtower and a scout will want to move in.",
     wantedTip:
       "Tip: the Watchtower plans are on Cave Floor 3.",
     catalogBuildings: ["watchtower"],
@@ -73,7 +73,7 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     unlockToast:
       "Blueprint found! New paint color: Slate. You also learned the wall lantern: craft it from your pack.",
     maeTip:
-      "You found a scrap on Floor 5. Slate is now in your paint tray. Other colors are always free.",
+      "Good find on Floor 5. Slate is yours now, and the other paint colors are always free.",
     wantedTip:
       "Tip: Cave Floor 5 unlocks the Slate paint color. The other colors are always free.",
     catalogBuildings: [],
@@ -89,7 +89,7 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     title: "Tower glass",
     unlockToast: "Blueprint found! Tower glass. The scout can upgrade the Watchtower.",
     maeTip:
-      "You found the tower glass on Floor 7. Ask Mae about upgrades to upgrade the Watchtower.",
+      "That tower glass from Floor 7 can make the Watchtower better. The scout knows how.",
     wantedTip:
       "Tip: Cave Floor 7 has the plans to upgrade the Watchtower.",
     catalogBuildings: [],
@@ -104,7 +104,7 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     unlockToast:
       "Blueprint found! Cylinder plans. The Smith can now build a long cylinder for your revolver.",
     maeTip:
-      "You found cylinder plans on Floor 9. The Smith can build a long cylinder for your revolver.",
+      "Cylinder plans from Floor 9. The Smith can make a long cylinder for your revolver.",
     wantedTip: "Tip: Cave Floor 9 has the plans for a long revolver cylinder.",
     catalogBuildings: [],
     lureIds: [],
@@ -116,9 +116,9 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     floor: 11,
     title: "Marshal's plans",
     unlockToast:
-      "Blueprint found! Marshal's plans. The Smith can now rebuild your revolver as a Marshal's Colt.",
+      "Blueprint found! Marshal's plans. The Smith can rebuild your revolver as a Marshal's Colt once the earlier upgrades are done.",
     maeTip:
-      "You found the Marshal's plans on Floor 11. The Smith can rebuild your revolver from them.",
+      "The Marshal's plans from Floor 11. Once the earlier upgrades are done, the Smith can rebuild your revolver from them.",
     wantedTip: "Tip: Cave Floor 11 has the Marshal's plans for the best revolver.",
     catalogBuildings: [],
     lureIds: [],

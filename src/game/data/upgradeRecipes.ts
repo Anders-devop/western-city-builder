@@ -117,6 +117,23 @@ export const WELL_T2: UpgradeRecipe = {
   settledToast: "The Well has a roof now. Rust's crew can store water.",
 };
 
+/** Mae's crew turns the Stash into a Barn: bigger (2×2), roomier, and you can walk in. */
+export const STASH_T2: UpgradeRecipe = {
+  id: "upgrade_stash_t2",
+  buildingId: "stash",
+  fromTier: 1,
+  toTier: 2,
+  specialistName: "Mae",
+  requiresSpecialistId: null,
+  requiresStashMats: { wood: 12, scrap: 4, hide: 2 },
+  maeHintLabel: "turn the Stash into a Barn",
+  benefitText: "A 2×2 Barn you can walk into. Stores 80 materials",
+  raisingToast: "Mae's crew is raising the Barn…",
+  stageWallsToast: "The Barn walls are going up…",
+  stageRoofToast: "They're nailing on the Barn roof…",
+  settledToast: "The Barn is up. It holds a lot more now.",
+};
+
 /** Active Tier-2 recipes Mae can coach this ship. */
 export const ACTIVE_UPGRADES: readonly UpgradeRecipe[] = [
   WELL_T2,
@@ -124,6 +141,7 @@ export const ACTIVE_UPGRADES: readonly UpgradeRecipe[] = [
   WORKSHOP_T2,
   TRADING_POST_T2,
   WATCHTOWER_T2,
+  STASH_T2,
 ];
 
 export const ALL_UPGRADES: readonly UpgradeRecipe[] = [...ACTIVE_UPGRADES];

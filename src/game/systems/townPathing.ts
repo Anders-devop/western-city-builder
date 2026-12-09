@@ -11,8 +11,8 @@ import type { DoorSide } from "../data/doorFacing";
 import { doorSideForRotation } from "../data/doorFacing";
 import { isBlockingScenery, isSceneryId } from "../data/buildings";
 import {
-  MAP_H,
-  MAP_W,
+  mapH,
+  mapW,
   TILE,
   footprintTiles,
   inBounds,
@@ -65,15 +65,15 @@ export function buildTownWalkGrid(
   hasAnyRoad: boolean;
 } {
   const blockReserved = opts?.blockReserved !== false;
-  const blocked = Array.from({ length: MAP_H }, () =>
-    Array.from({ length: MAP_W }, () => false),
+  const blocked = Array.from({ length: mapH() }, () =>
+    Array.from({ length: mapW() }, () => false),
   );
-  const road = Array.from({ length: MAP_H }, () =>
-    Array.from({ length: MAP_W }, () => false),
+  const road = Array.from({ length: mapH() }, () =>
+    Array.from({ length: mapW() }, () => false),
   );
 
-  for (let gy = 0; gy < MAP_H; gy++) {
-    for (let gx = 0; gx < MAP_W; gx++) {
+  for (let gy = 0; gy < mapH(); gy++) {
+    for (let gx = 0; gx < mapW(); gx++) {
       if (isBorder(gx, gy) || (blockReserved && isReservedTownProp(gx, gy))) {
         blocked[gy]![gx] = true;
       }
@@ -126,12 +126,12 @@ export function findTownPath(
     return [{ gx: start.gx, gy: start.gy }];
   }
 
-  const key = (gx: number, gy: number) => gy * MAP_W + gx;
+  const key = (gx: number, gy: number) => gy * mapW() + gx;
   // Plain number[] — Int32Array + Number.MAX_SAFE_INTEGER overflows to -1
   // and BFS never expands (nc < dist never true).
   const INF = 1e9;
-  const dist = Array.from({ length: MAP_W * MAP_H }, () => INF);
-  const came = Array.from({ length: MAP_W * MAP_H }, () => -1);
+  const dist = Array.from({ length: mapW() * mapH() }, () => INF);
+  const came = Array.from({ length: mapW() * mapH() }, () => -1);
   const heap: Array<{ gx: number; gy: number; c: number }> = [];
 
   const push = (gx: number, gy: number, c: number) => {
@@ -184,8 +184,8 @@ export function findTownPath(
   let cursor = goalKey;
   const startKey = key(start.gx, start.gy);
   let guard = 0;
-  while (cursor !== startKey && guard++ < MAP_W * MAP_H) {
-    path.push({ gx: cursor % MAP_W, gy: Math.floor(cursor / MAP_W) });
+  while (cursor !== startKey && guard++ < mapW() * mapH()) {
+    path.push({ gx: cursor % mapW(), gy: Math.floor(cursor / mapW()) });
     cursor = came[cursor]!;
     if (cursor < 0) return null;
   }
@@ -313,9 +313,9 @@ export function pickEntrySideForSite(site: TownPathingPlacement): DoorSide {
   const cx = site.gx + site.w / 2;
   const cy = site.gy + site.h / 2;
   const distN = cy;
-  const distS = MAP_H - 1 - cy;
+  const distS = mapH() - 1 - cy;
   const distW = cx;
-  const distE = MAP_W - 1 - cx;
+  const distE = mapW() - 1 - cx;
   const best = Math.min(distN, distS, distW, distE);
   if (best === distS) return "south";
   if (best === distN) return "north";
@@ -334,21 +334,21 @@ export function entryApproachTile(
   let gx = cx;
   let gy = cy;
   if (entrySide === "south") {
-    gx = clamp(cx, 1, MAP_W - 2);
-    gy = MAP_H - 2;
+    gx = clamp(cx, 1, mapW() - 2);
+    gy = mapH() - 2;
   } else if (entrySide === "north") {
-    gx = clamp(cx, 1, MAP_W - 2);
+    gx = clamp(cx, 1, mapW() - 2);
     gy = 1;
   } else if (entrySide === "west") {
     gx = 1;
-    gy = clamp(cy, 1, MAP_H - 2);
+    gy = clamp(cy, 1, mapH() - 2);
   } else {
-    gx = MAP_W - 2;
-    gy = clamp(cy, 1, MAP_H - 2);
+    gx = mapW() - 2;
+    gy = clamp(cy, 1, mapH() - 2);
   }
   if (isWalkable(blocked, gx, gy)) return { gx, gy };
   // Spiral search for nearest walkable
-  for (let r = 1; r < MAP_W; r++) {
+  for (let r = 1; r < mapW(); r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         const nx = gx + dx;
@@ -376,10 +376,10 @@ export function caravanOffscreenWorld(
     case "north":
       return { x: c.x, y: -margin };
     case "south":
-      return { x: c.x, y: MAP_H * tileSize + margin };
+      return { x: c.x, y: mapH() * tileSize + margin };
     case "west":
       return { x: -margin, y: c.y };
     case "east":
-      return { x: MAP_W * tileSize + margin, y: c.y };
+      return { x: mapW() * tileSize + margin, y: c.y };
   }
 }

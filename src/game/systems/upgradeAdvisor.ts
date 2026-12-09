@@ -45,7 +45,7 @@ export function evaluateUpgrade(recipe: UpgradeRecipe): UpgradeStatus {
     !recipe.requiresSpecialistId ||
     GameState.isSpecialistSettled(recipe.requiresSpecialistId);
 
-  const inv = GameState.data.inventory;
+  const inv = GameState.buildMats();
   const mats = recipe.requiresStashMats;
   const matsMet = canAfford(inv, mats);
   const matDetail = (Object.keys(mats) as MaterialId[])
@@ -82,13 +82,28 @@ export function evaluateUpgrade(recipe: UpgradeRecipe): UpgradeStatus {
     },
     {
       key: "mats",
-      label: "Materials in your pack for the upgrade",
+      label: "Materials in your pack or stash",
       met: matsMet,
       detail: matDetail,
     },
   ];
 
+  // The Stash grows into a bigger Barn: it must have room where it stands
+  const fitError =
+    recipe.buildingId === "stash" && site && complete && !done
+      ? GameState.barnFitError(site)
+      : null;
+  if (recipe.buildingId === "stash") {
+    rows.push({
+      key: "room",
+      label: "Room for a 2×2 Barn",
+      met: !fitError,
+      detail: fitError ? "Move the Stash in the Build menu" : undefined,
+    });
+  }
+
   const ready =
+    !fitError &&
     !done &&
     !upgrading &&
     complete &&
@@ -98,6 +113,8 @@ export function evaluateUpgrade(recipe: UpgradeRecipe): UpgradeStatus {
 
   const stillShort = done
     ? `${bName} is already fully upgraded.`
+    : fitError
+      ? fitError
     : upgrading
       ? `The ${recipe.specialistName.toLowerCase()} is upgrading the ${bName}. Stay in town and watch.`
       : pickStillShort(recipe, {
@@ -131,6 +148,9 @@ function pickStillShort(
   }
   if (state.busy) {
     return "One upgrade at a time. Let the other job finish first.";
+  }
+  if (!state.matsMet && recipe.buildingId === "stash") {
+    return "A Barn takes more wood and a bit of scrap and hide. Stash some or carry it, and Mae's crew will raise it.";
   }
   if (!state.matsMet) {
     const mats = recipe.requiresStashMats;

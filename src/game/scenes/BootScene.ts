@@ -562,6 +562,7 @@ export class BootScene extends Phaser.Scene {
     this.makeDenTextures();
     this.makeBossTexture();
     this.makeFloorMapTexture();
+    this.makeRiderMapTexture();
     this.makeBlueprintScrapTexture();
 
     this.makeIconTextures();
@@ -863,6 +864,28 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xd4a017, 1);
     g.fillRect(20, 18, 3, 3);
     g.generateTexture("floor-map", 32, 32);
+    g.destroy();
+  }
+
+  /** Rider's map (story beat 3): parchment, dashed trail, red X at the mine. */
+  private makeRiderMapTexture(): void {
+    if (this.textures.exists("rider-map")) return;
+    const g = this.make.graphics({ x: 0, y: 0 });
+    g.fillStyle(0xe8d5b0, 1);
+    g.fillRoundedRect(3, 5, 26, 22, 2);
+    g.lineStyle(1.5, 0x6b5344, 1);
+    g.strokeRoundedRect(3, 5, 26, 22, 2);
+    // Fold crease
+    g.lineStyle(1, 0x8b6a4a, 0.8);
+    g.lineBetween(16, 5, 16, 27);
+    // Dashed trail
+    g.fillStyle(0x6b5344, 1);
+    for (let i = 0; i < 4; i++) g.fillRect(7 + i * 4, 13 + (i % 2) * 3, 2, 2);
+    // Red X at the old mine
+    g.lineStyle(2.5, 0xb03a2e, 1);
+    g.lineBetween(20, 15, 26, 21);
+    g.lineBetween(26, 15, 20, 21);
+    g.generateTexture("rider-map", 32, 32);
     g.destroy();
   }
 
