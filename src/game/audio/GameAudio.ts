@@ -9,7 +9,7 @@
  */
 
 import type { TownPeriod } from "../systems/townTime";
-import { MusicPlayer, type MusicKind } from "./music";
+import { MusicPlayer, type MusicKind, type MusicPeriod } from "./music";
 import { SFX, SFX_GAP_MS, type SfxName } from "./sfx";
 
 const MUTE_KEY = "western-city-builder-mute";
@@ -246,7 +246,7 @@ class GameAudioController {
     if (!want) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.musicBus) return;
-    this.music = new MusicPlayer(ctx, this.musicBus, want, this.noise!);
+    this.music = new MusicPlayer(ctx, this.musicBus, want, this.noise!, this.townPeriod as MusicPeriod);
     this.music.start();
   }
 
@@ -316,6 +316,7 @@ class GameAudioController {
   /** Retune town wind when Day → Evening → Night (or DEBUG pin). */
   setTownPeriod(period: TownPeriod): void {
     this.townPeriod = period;
+    this.music?.setPeriod(period as MusicPeriod);
     if (this.ambienceKind === "town") this.applyTownPeriodGains();
   }
 

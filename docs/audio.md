@@ -17,3 +17,12 @@ files, so there is nothing to license or download and the bundle grows by a few 
 - Sound mode (HUD button, top right): music + effects, effects only, off. Stored in
   localStorage (`western-city-builder-audio`) and survives save wipes.
 - The audio context is suspended while the tab is hidden.
+
+## Shuffle and time of day
+
+Each area has several songs (`POOLS` in `music.ts`): town 3, forest 3, Cave 3, fight 2.
+A song plays one 8-bar loop, then the next one is picked at random (never the same
+twice in a row; re-entering an area also avoids the last song). Town and forest songs
+follow the time of day through `GameAudio.setTownPeriod`: evening is a bit slower and
+quieter with a softer lead, night is slower and quieter still with a music-box lead
+instead of harmonica and no shaker.

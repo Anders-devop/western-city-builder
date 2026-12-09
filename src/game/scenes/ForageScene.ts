@@ -268,6 +268,7 @@ export class ForageScene extends Phaser.Scene {
       prev === look.period && this.appliedMoon !== look.moon;
     this.appliedPeriod = look.period;
     this.appliedMoon = look.moon;
+    GameAudio.setTownPeriod(look.period);
     const duration =
       instant || prev === null || moonOnly
         ? moonOnly && !instant
