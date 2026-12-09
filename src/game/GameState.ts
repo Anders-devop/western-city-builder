@@ -2264,7 +2264,26 @@ class GameStateStore {
   // ── Table-driven wants (D10, data/wants.ts) ────────────────────────
 
   private wantWorld() {
-    return { placements: this.data.placements, roads: this.data.roads };
+    return {
+      placements: this.data.placements,
+      roads: this.roadOnlyTiles(),
+      scenery: this.sceneryPieces().map((r) => ({
+        gx: r.gx,
+        gy: r.gy,
+        id: r.roadId,
+      })),
+    };
+  }
+
+  /**
+   * Next table want worth showing for a resident: first one not yet
+   * rewarded and askable, else the first askable (so finished ones still talk).
+   */
+  nextTableWant(list: readonly WantDef[]): WantDef | undefined {
+    const askable = list.filter((d) => this.canAskTableWant(d));
+    return (
+      askable.find((d) => !this.tableWantState(d.id).rewarded) ?? askable[0]
+    );
   }
 
   tableWantState(id: string): ExtraWantState {
@@ -2319,6 +2338,8 @@ class GameStateStore {
     };
     if (def.reward.type === "blueprint") {
       this.unlockBlueprintScrap(def.reward.scrap);
+    } else if (def.reward.type === "materials") {
+      this.gainMaterials(def.reward.loot);
     }
     this.recomputeProsperity({ persist: false });
     this.save();

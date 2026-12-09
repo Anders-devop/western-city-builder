@@ -62,6 +62,7 @@ import {
 import {
   CAL_ROAD_WANT_ID,
   RUST_GATE_WANT_ID,
+  RUST_SHADE_WANT_ID,
   WANTS,
   wantById,
 } from "../src/game/data/wants";
@@ -115,5 +116,30 @@ describe("data-driven wants (D10)", () => {
     expect(out.extra).toEqual({
       [CAL_ROAD_WANT_ID]: { status: "satisfied", rewarded: true },
     });
+  });
+});
+
+describe("scenery_near want", () => {
+  const def = wantById(RUST_SHADE_WANT_ID)!;
+  const cabin = p(1, "rusts_cabin", 10, 10);
+  const tree = (gx: number, gy: number) => ({ gx, gy, id: "scenery_tree" });
+
+  it("needs a tree within 2 tiles of the finished cabin", () => {
+    expect(isWantMet(def, { placements: [cabin], roads: [] })).toBe(false);
+    expect(wantShortage(def, { placements: [cabin], roads: [] })).toMatch(/tree/i);
+    expect(isWantMet(def, { placements: [cabin], roads: [], scenery: [tree(30, 30)] })).toBe(false);
+    expect(isWantMet(def, { placements: [cabin], roads: [], scenery: [tree(8, 10)] })).toBe(true);
+  });
+
+  it("ignores other scenery and unfinished cabins", () => {
+    expect(isWantMet(def, { placements: [cabin], roads: [], scenery: [{ gx: 9, gy: 10, id: "scenery_pond" }] })).toBe(false);
+    const site = p(1, "rusts_cabin", 10, 10, { phase: "site" });
+    expect(isWantMet(def, { placements: [site], roads: [], scenery: [tree(9, 10)] })).toBe(false);
+  });
+
+  it("scenery never satisfies a road_adjacent want", () => {
+    const roadDef = wantById(CAL_ROAD_WANT_ID)!;
+    const cal = p(2, "cals_cabin", 10, 10);
+    expect(isWantMet(roadDef, { placements: [cal], roads: [], scenery: [tree(9, 10)] })).toBe(false);
   });
 });

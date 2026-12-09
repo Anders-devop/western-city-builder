@@ -323,9 +323,7 @@ export class CalDialogue {
       this.body.setText(
         "Cal: The well's close enough. Thank you.",
       );
-      const more = tableWantsFor("cal").find((d) =>
-        GameState.canAskTableWant(d),
-      );
+      const more = GameState.nextTableWant(tableWantsFor("cal"));
       this.setOptions([
         ...(more
           ? [
