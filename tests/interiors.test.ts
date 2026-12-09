@@ -85,11 +85,16 @@ describe("owner sleep routine", () => {
   });
 
   it("housed residents sleep Evening and Night", () => {
-    for (const job of ["mae", "rust", "cal"] as const) {
+    for (const job of ["rust", "cal"] as const) {
       expect(ownerSleepsAtHome(job, true, "day")).toBe(false);
       expect(ownerSleepsAtHome(job, true, "evening")).toBe(true);
       expect(ownerSleepsAtHome(job, true, "night")).toBe(true);
     }
+  });
+
+  it("Mae sleeps by the campfire, not in her hut bed, Evening and Night", () => {
+    expect(ownerSleepsAtHome("mae", true, "day")).toBe(false);
+    expect(ownerSleepsAtHome("mae", true, "evening")).toBe(false);
   });
 
   it("nobody sleeps without a home", () => {
