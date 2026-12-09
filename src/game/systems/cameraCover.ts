@@ -65,6 +65,11 @@ function uiCamera(scene: Phaser.Scene): Phaser.Cameras.Scene2D.Camera {
   return ui;
 }
 
+/** Create (or reuse) the zoom-1, scroll-0 "ui" camera for screen-fixed UI. */
+export function ensureUiCamera(scene: Phaser.Scene): Phaser.Cameras.Scene2D.Camera {
+  return uiCamera(scene);
+}
+
 /** Render on the UI camera only (exclude world / main cam). */
 export function asUi(
   scene: Phaser.Scene,
