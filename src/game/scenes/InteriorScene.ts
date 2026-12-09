@@ -493,7 +493,7 @@ export class InteriorScene extends Phaser.Scene {
       } else if (this.buildingId === "cals_cabin" && GameState.isCalSettled()) {
         this.hud.flash("Cal is outside.");
       } else if (this.buildingId === "homestead") {
-        this.hud.flash("Your home. Press A at the bed to rest.");
+        this.hud.flash("Your home. Tap the bed to rest.");
       } else if (this.passerSprites.length > 0) {
         this.hud.flash("A customer is at the bar…");
       }

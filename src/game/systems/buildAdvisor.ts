@@ -65,7 +65,7 @@ export function buildAdvice(): BuildAdvice {
       : "";
   const howToPlay = hasFire
     ? `How it works: gather wood and hide in the Forest, then ore, scrap metal and relics in the Cave, then talk to me and rebuild. Some buildings need a new neighbor to finish them. Ask me who might move in.${roofTip} ${sleepTip}`
-    : "Drag to walk. Press A to talk and to enter gates. The Forest has easy materials; the Cave has better ones. Talk to me to rebuild. You can only sleep at a built campfire.";
+    : "Drag to walk. Tap people and gates to talk and enter. The Forest has easy materials; the Cave has better ones. Talk to me to rebuild. You can only sleep at a built campfire.";
 
   const missing = STARTER_ORDER.filter((id) => {
     if (owned.has(id)) return false;

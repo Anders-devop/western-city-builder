@@ -2175,11 +2175,11 @@ export class BuildScene extends Phaser.Scene {
     }
     const campfireFlash =
       placeableId === "campfire"
-        ? "Campfire built. Press A next to it to sleep until morning, evening or night."
+        ? "Campfire built. Walk up and tap it to sleep until morning, evening or night."
         : null;
     const homesteadFlash =
       placeableId === "homestead"
-        ? "Homestead built. Go inside and press A at the bed to rest."
+        ? "Homestead built. Go inside and tap the bed to rest."
         : null;
     const sitePlaced =
       def.kind === "building" && isLureSiteBuilding(def.id as never);
