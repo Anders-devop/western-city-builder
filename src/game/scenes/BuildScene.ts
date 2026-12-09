@@ -17,6 +17,8 @@ import { resolveBuildingColors } from "../data/buildingPaint";
 import {
   PLACEABLE_LIST,
   ROADS,
+  SCENERY,
+  isSceneryId,
   getPlaceable,
   nextRotation,
   type BuildingId,
@@ -689,13 +691,23 @@ export class BuildScene extends Phaser.Scene {
 
   private drawExistingPieces(): void {
     for (const road of GameState.data.roads) {
-      const def = ROADS[road.roadId];
       const px = GRID_OX + road.gx * GRID + GRID / 2;
       const py = GRID_OY + road.gy * GRID + GRID / 2;
       const selected =
         this.editing?.kind === "road" && this.editing.id === road.id;
       // While relocating, hide the old road so the ghost is the source of truth
       if (selected && this.relocating) continue;
+      if (isSceneryId(road.roadId)) {
+        const sc = SCENERY[road.roadId];
+        this.add
+          .rectangle(px, py, GRID - 3, GRID - 3, sc.color, 0.95)
+          .setStrokeStyle(selected ? 3 : 0, 0xffe08a, 1);
+        this.add
+          .text(px, py, sc.glyph, { fontSize: "13px", color: "#f4ecd8" })
+          .setOrigin(0.5);
+        continue;
+      }
+      const def = ROADS[road.roadId];
       this.add
         .rectangle(px, py, GRID - 3, GRID - 3, def.color, 0.95)
         .setStrokeStyle(selected ? 3 : 0, 0xffe08a, 1);
@@ -929,7 +941,7 @@ export class BuildScene extends Phaser.Scene {
           ? "Build the campfire first"
           : siteRow
             ? "Frame only. A builder finishes it"
-            : b.kind === "road"
+            : b.kind !== "building"
               ? b.benefitText
               : b.benefitText.length > 28
                 ? `${b.benefitText.slice(0, 26)}…`

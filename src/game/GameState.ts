@@ -16,6 +16,11 @@ import {
   type BenefitId,
   type PlaceableId,
   type RoadId,
+  type SceneryId,
+  ROADS,
+  SCENERY,
+  isBlockingScenery,
+  isSceneryId,
   type Rotation,
 } from "./data/buildings";
 import {
@@ -287,9 +292,13 @@ export interface NpcFlags {
   sawCalToast: boolean;
 }
 
+/**
+ * A placed road tile, or a scenery piece (trees, pond…) that shares this list so
+ * move / undo / relocate work the same. Use `roadOnlyTiles()` for road logic.
+ */
 export interface PlacedRoad {
   id: number;
-  roadId: RoadId;
+  roadId: RoadId | SceneryId;
   gx: number;
   gy: number;
   rotation: Rotation;
@@ -1034,7 +1043,12 @@ function normalizePlacements(
 function normalizeRoads(raw: PlacedRoad[] | undefined): PlacedRoad[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((p) => p && typeof p.roadId === "string")
+    .filter(
+      (p) =>
+        p &&
+        typeof p.roadId === "string" &&
+        (p.roadId in ROADS || isSceneryId(p.roadId)),
+    )
     .map((p) => ({
       id: p.id,
       roadId: p.roadId,
@@ -1449,7 +1463,7 @@ class GameStateStore {
   prosperitySnapshot(): ProsperitySnapshot {
     return {
       placements: this.data.placements,
-      roads: this.data.roads,
+      roads: this.roadOnlyTiles(),
       settledSpecialists: this.data.lure.settledSpecialists,
       residentWants: this.data.residentWants,
     };
@@ -1742,7 +1756,7 @@ class GameStateStore {
 
   /** Finished landmarks sharing a road-only network component? */
   roadsLinkSnapshot(): RoadsLinkResult {
-    return roadsLinkLandmarks(this.data.placements, this.data.roads);
+    return roadsLinkLandmarks(this.data.placements, this.roadOnlyTiles());
   }
 
   roadsLinked(): boolean {
@@ -3145,6 +3159,12 @@ class GameStateStore {
           return "That overlaps another building.";
         }
       }
+      for (const sc of this.data.roads) {
+        if (!isSceneryId(sc.roadId)) continue;
+        if (rectsOverlap(gx, gy, w, h, sc.gx, sc.gy, 1, 1)) {
+          return `The ${SCENERY[sc.roadId].name.toLowerCase()} is in the way. Remove it first.`;
+        }
+      }
       // Buildings may sit on roads (cover them) — roads stay under for look
     } else {
       // Roads: one per tile, no stacking on buildings
@@ -3157,7 +3177,7 @@ class GameStateStore {
               r.id !== options.ignoreRoadId,
           )
         ) {
-          return "There's already a road there.";
+          return "There's already a road or decoration there.";
         }
         for (const other of this.data.placements) {
           if (other.id === options.ignorePlacementId) continue;
@@ -5030,6 +5050,38 @@ class GameStateStore {
       if (rectsOverlap(gx, gy, 1, 1, p.gx, p.gy, fp.w, fp.h)) return p;
     }
     return null;
+  }
+
+  /** Road tiles only (scenery shares the list but never counts as road). */
+  roadOnlyTiles(): PlacedRoad[] {
+    return this.data.roads.filter((r) => r.roadId in ROADS);
+  }
+
+  /** Placed scenery pieces. */
+  sceneryPieces(): PlacedRoad[] {
+    return this.data.roads.filter((r) => isSceneryId(r.roadId));
+  }
+
+  /** Scenery that blocks walking (trees, pond…). */
+  blockingSceneryTiles(): PlacedRoad[] {
+    return this.data.roads.filter((r) => isBlockingScenery(r.roadId));
+  }
+
+  /**
+   * True if scenery `id` sits within `radius` tiles (Chebyshev) of a tile.
+   * Hook for wants like "wants a view of a pond".
+   */
+  hasSceneryNear(
+    id: SceneryId,
+    gx: number,
+    gy: number,
+    radius = 2,
+  ): boolean {
+    return this.data.roads.some(
+      (r) =>
+        r.roadId === id &&
+        Math.max(Math.abs(r.gx - gx), Math.abs(r.gy - gy)) <= radius,
+    );
   }
 
   /** Hit-test a grid cell → road placement, if any (buildings win visually above). */

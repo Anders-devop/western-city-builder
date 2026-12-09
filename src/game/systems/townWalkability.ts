@@ -37,6 +37,9 @@ export function isTownWalkableTile(gx: number, gy: number): boolean {
     const fp = GameState.footprintFor(p.buildingId, p.rotation);
     if (rectsOverlap(gx, gy, 1, 1, p.gx, p.gy, fp.w, fp.h)) return false;
   }
+  if (GameState.blockingSceneryTiles().some((r) => r.gx === gx && r.gy === gy)) {
+    return false;
+  }
   return true;
 }
 
@@ -66,7 +69,11 @@ export function townPathingPlacements(): TownPathingPlacement[] {
 }
 
 export function townPathingRoads(): TownPathingRoad[] {
-  return GameState.data.roads.map((r) => ({ gx: r.gx, gy: r.gy }));
+  return GameState.data.roads.map((r) => ({
+    gx: r.gx,
+    gy: r.gy,
+    roadId: r.roadId,
+  }));
 }
 
 /**

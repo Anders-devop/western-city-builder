@@ -22,7 +22,15 @@ export type BuildingId =
 
 export type RoadId = "road_straight" | "road_corner";
 
-export type PlaceableId = BuildingId | RoadId;
+/** Environment pieces: decoration only. Stored with roads, never counted as roads. */
+export type SceneryId =
+  | "scenery_tree"
+  | "scenery_cactus"
+  | "scenery_boulder"
+  | "scenery_pond"
+  | "scenery_flowers";
+
+export type PlaceableId = BuildingId | RoadId | SceneryId;
 
 /**
  * Clockwise degrees from the catalog's default footprint orientation.
@@ -100,7 +108,25 @@ export interface RoadDef {
   variant: "straight" | "corner";
 }
 
-export type PlaceableDef = BuildingDef | RoadDef;
+export interface SceneryDef {
+  id: SceneryId;
+  kind: "scenery";
+  name: string;
+  color: number;
+  footprint: Footprint;
+  recipe: Partial<Inventory>;
+  benefitText: string;
+  description: string;
+  unique: false;
+  /** Short symbol for the Build yard grid */
+  glyph: string;
+  /** Texture key drawn in town */
+  texture: string;
+  /** True = the player and townsfolk walk around it */
+  blocks: boolean;
+}
+
+export type PlaceableDef = BuildingDef | RoadDef | SceneryDef;
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   campfire: {
@@ -295,13 +321,95 @@ export const ROADS: Record<RoadId, RoadDef> = {
   },
 };
 
+const scenery = (
+  def: Omit<SceneryDef, "kind" | "footprint" | "unique">,
+): SceneryDef => ({
+  ...def,
+  kind: "scenery",
+  footprint: { w: 1, h: 1 },
+  unique: false,
+});
+
+export const SCENERY: Record<SceneryId, SceneryDef> = {
+  scenery_tree: scenery({
+    id: "scenery_tree",
+    name: "Tree",
+    color: 0x3f6b34,
+    recipe: { wood: 2 },
+    benefitText: "Shade. Blocks the way",
+    description: "A sturdy tree for shade.",
+    glyph: "T",
+    texture: "scenery-tree",
+    blocks: true,
+  }),
+  scenery_cactus: scenery({
+    id: "scenery_cactus",
+    name: "Cactus",
+    color: 0x4f8a4a,
+    recipe: { herbs: 1 },
+    benefitText: "Desert green. Blocks the way",
+    description: "A tall prickly cactus.",
+    glyph: "Y",
+    texture: "scenery-cactus",
+    blocks: true,
+  }),
+  scenery_boulder: scenery({
+    id: "scenery_boulder",
+    name: "Boulder",
+    color: 0x7d746a,
+    recipe: { ore: 2 },
+    benefitText: "Big rock. Blocks the way",
+    description: "A big rock to walk around.",
+    glyph: "O",
+    texture: "scenery-boulder",
+    blocks: true,
+  }),
+  scenery_pond: scenery({
+    id: "scenery_pond",
+    name: "Pond",
+    color: 0x3a7ca8,
+    recipe: { wood: 1, herbs: 2 },
+    benefitText: "Still water. Blocks the way",
+    description: "A small pond.",
+    glyph: "~",
+    texture: "scenery-pond",
+    blocks: true,
+  }),
+  scenery_flowers: scenery({
+    id: "scenery_flowers",
+    name: "Flowers",
+    color: 0xb55a8a,
+    recipe: { herbs: 1 },
+    benefitText: "Pretty. You can walk over it",
+    description: "A patch of wildflowers.",
+    glyph: "*",
+    texture: "scenery-flowers",
+    blocks: false,
+  }),
+};
+
 export const BUILDING_LIST = Object.values(BUILDINGS);
 export const ROAD_LIST = Object.values(ROADS);
-export const PLACEABLE_LIST: PlaceableDef[] = [...BUILDING_LIST, ...ROAD_LIST];
+export const SCENERY_LIST = Object.values(SCENERY);
+export const PLACEABLE_LIST: PlaceableDef[] = [
+  ...BUILDING_LIST,
+  ...ROAD_LIST,
+  ...SCENERY_LIST,
+];
 
 export function getPlaceable(id: PlaceableId): PlaceableDef {
   if (id in BUILDINGS) return BUILDINGS[id as BuildingId];
+  if (id in SCENERY) return SCENERY[id as SceneryId];
   return ROADS[id as RoadId];
+}
+
+export function isSceneryId(id: string): id is SceneryId {
+  return id in SCENERY;
+}
+
+/** Scenery that townsfolk and the player must walk around. */
+export function isBlockingScenery(id: string): boolean {
+  return isSceneryId(id) && SCENERY[id].blocks;
 }
 
 export function isBuildingId(id: PlaceableId): id is BuildingId {
@@ -322,7 +430,7 @@ export function effectiveRecipe(
   discountSteps = 1,
 ): Partial<Inventory> {
   const recipe = { ...placeable.recipe };
-  if (!hasTradeDiscount || placeable.kind === "road") return recipe;
+  if (!hasTradeDiscount || placeable.kind !== "building") return recipe;
 
   const keys = (Object.keys(recipe) as MaterialId[]).filter(
     (k) => (recipe[k] ?? 0) > 0,
