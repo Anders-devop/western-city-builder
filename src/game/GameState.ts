@@ -466,6 +466,10 @@ export interface SaveData {
   prosperity: ProsperitySave;
   /** Story beat cutscene ids already played (data/storyBeatScenes.ts). */
   storyBeatsSeen: string[];
+  /** Forage visits (story beat 3 waits on three). */
+  forageTrips: number;
+  /** The dead rider's map was picked up in the Forage (story beat 3). */
+  riderMapFound: boolean;
   /** Free water tower earned from the water crew wish; the player places it. */
   towerToken: boolean;
   /** Highest land step opened (0 = start map). Only ever grows. */
@@ -830,6 +834,13 @@ function normalizeSceneIntros(raw: unknown): SceneIntroFlags {
 }
 
 /** nodeId → cycle index (number). Drop junk. */
+/** Non-negative whole number from an unknown save value; 0 when absent. */
+function normalizeCount(raw: unknown): number {
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0
+    ? Math.floor(raw)
+    : 0;
+}
+
 function normalizeForageHarvests(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== "object") return {};
   const out: Record<string, number> = {};
@@ -884,6 +895,8 @@ function defaultSave(): SaveData {
     craft: defaultCraftBuffs(),
     prosperity: defaultProsperity(),
     storyBeatsSeen: [],
+    forageTrips: 0,
+    riderMapFound: false,
     towerToken: false,
     landTier: 0,
     landNotice: null,
@@ -1269,6 +1282,11 @@ class GameStateStore {
             ? (v2 as SaveData).landNotice
             : null,
         towerToken: (v2 as SaveData & { towerToken?: unknown }).towerToken === true,
+        forageTrips: normalizeCount(
+          (v2 as SaveData & { forageTrips?: unknown }).forageTrips,
+        ),
+        riderMapFound:
+          (v2 as SaveData & { riderMapFound?: unknown }).riderMapFound === true,
         storyBeatsSeen: Array.isArray(
           (v2 as SaveData & { storyBeatsSeen?: unknown }).storyBeatsSeen,
         )
@@ -1640,7 +1658,29 @@ class GameStateStore {
       prosperity: this.data.prosperity.score,
       milestonesClaimed: this.data.dungeon.milestonesClaimed,
       waterWishDone: this.tableWantState(RUST_WATER_WANT_ID).rewarded === true,
+      forageTrips: this.data.forageTrips,
     };
+  }
+
+  /** Count one Forage visit (called when the Forage scene starts). */
+  recordForageTrip(): void {
+    this.data.forageTrips += 1;
+    this.save();
+  }
+
+  isStoryBeatSeen(id: string): boolean {
+    return this.data.storyBeatsSeen.includes(id);
+  }
+
+  isRiderMapFound(): boolean {
+    return this.data.riderMapFound;
+  }
+
+  /** The rider's map is found once; later calls do nothing. */
+  markRiderMapFound(): void {
+    if (this.data.riderMapFound) return;
+    this.data.riderMapFound = true;
+    this.save();
   }
 
   /** The next story beat cutscene to play, or null. */
