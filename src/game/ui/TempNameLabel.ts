@@ -14,6 +14,7 @@ export const TEMP_BUILDING_LABEL: Record<BuildingId, string> = {
   water_tower: "Water Tower",
   campfire: "Campfire",
   stash: "Stash",
+  livery_stable: "Stable",
   well: "Well",
   caravan_pad: "Pad",
   saloon: "Saloon",

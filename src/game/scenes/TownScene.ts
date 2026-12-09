@@ -1285,6 +1285,14 @@ export class TownScene extends Phaser.Scene {
     this.syncParkedCaravanVisuals();
 
     const toasts = GameState.tickLureConstruction();
+    // A caravan came apart for boards: puff of dust, toast, horse moves to its spot
+    const flair = GameState.takeDismantleFlair();
+    if (flair) {
+      const center = siteParkWorld(flair.gx, flair.gy, flair.w, flair.h);
+      playWorldBeatBurst(this, center.x, center.y, 0xc4a574);
+      this.hud.flash(flair.toast, 3200);
+      this.spawnTiedHorse();
+    }
     if (toasts.length === 0) return;
 
     const finished = toasts.filter((t) => GameState.isFinishToast(t));
@@ -1672,7 +1680,7 @@ export class TownScene extends Phaser.Scene {
   private spawnTiedHorse(): void {
     this.tiedHorse?.destroy();
     this.tiedHorse = null;
-    const tie = GameState.data.lure.horseTie;
+    const tie = GameState.horseSpot();
     if (!tie || GameState.activeArrival()) return;
     this.tiedHorse = this.add
       .image((tie.gx + 0.5) * TILE, (tie.gy + 0.5) * TILE + 6, "jrpg-horse")

@@ -4057,6 +4057,14 @@ class GameStateStore {
     this.data.lure.caravanParks = parks.filter((p) => p.placementId !== site.id);
     this.gainMaterials({ wood: 3 });
     const { w, h } = this.footprintFor(site.buildingId, site.rotation);
+    this.pendingDismantle = {
+      gx: site.gx,
+      gy: site.gy,
+      w,
+      h,
+      toast:
+        "The caravan came apart for boards: +3 wood. The horse is tied up beside the house.",
+    };
     const tie = planBehindPark(
       {
         id: site.id,
@@ -4073,6 +4081,56 @@ class GameStateStore {
     );
     this.data.lure.horseTie = tie ? { gx: tie.gx, gy: tie.gy } : null;
     this.save();
+  }
+
+  /** One-shot flair for the Town scene: a caravan came apart this tick. */
+  private pendingDismantle: {
+    gx: number;
+    gy: number;
+    w: number;
+    h: number;
+    toast: string;
+  } | null = null;
+
+  takeDismantleFlair(): {
+    gx: number;
+    gy: number;
+    w: number;
+    h: number;
+    toast: string;
+  } | null {
+    const flair = this.pendingDismantle;
+    this.pendingDismantle = null;
+    return flair;
+  }
+
+  /**
+   * Where the horse stands: at the Livery Stable's rear once it is built,
+   * otherwise the tie beside the finished house (null = no horse out).
+   */
+  horseSpot(): { gx: number; gy: number } | null {
+    const stable = this.data.placements.find(
+      (p) => p.buildingId === "livery_stable" && (p.phase ?? "complete") === "complete",
+    );
+    if (stable) {
+      const { w, h } = this.footprintFor(stable.buildingId, stable.rotation);
+      const rear = planBehindPark(
+        {
+          id: stable.id,
+          buildingId: stable.buildingId,
+          gx: stable.gx,
+          gy: stable.gy,
+          rotation: stable.rotation,
+          phase: stable.phase,
+          w,
+          h,
+        },
+        this.pathingPlacements(),
+        this.data.roads,
+      );
+      if (rear) return { gx: rear.gx, gy: rear.gy };
+    }
+    return this.data.lure.horseTie ?? null;
   }
 
   /** Advance behind-park tweens to idle `behind`. */
