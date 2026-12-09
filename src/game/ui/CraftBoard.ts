@@ -59,6 +59,8 @@ export class CraftBoard {
   private selectedId: string | null = null;
   /** Opened from the pack — no smith, simple crafts on one page. */
   private portable = false;
+  /** How many of the selected item to make (stackable items only). */
+  private qty = 1;
 
 
   constructor(scene: Phaser.Scene) {
@@ -84,6 +86,7 @@ export class CraftBoard {
     this.open = true;
     this.lastResult = "close";
     this.selectedId = null;
+    this.qty = 1;
     this.panel.show();
     this.showHome();
   }
@@ -253,39 +256,132 @@ export class CraftBoard {
     );
   }
 
+  /** Items you can hold several of; everything else is one at a time. */
+  private maxQty(recipe: CraftRecipe): number {
+    if (recipe.effect !== "wallLantern") return 1;
+    let n = 0;
+    const inv = { ...GameState.data.inventory };
+    for (; n < 9; n++) {
+      if (!canAfford(inv, recipe.cost)) break;
+      for (const k of Object.keys(recipe.cost) as (keyof typeof inv)[]) {
+        inv[k] = (inv[k] ?? 0) - (recipe.cost[k] ?? 0);
+      }
+    }
+    return Math.max(1, n);
+  }
+
+  private selectedRecipe(): CraftRecipe | null {
+    return this.selectedId
+      ? (craftRecipesFor([this.selectedId as CraftRecipe["id"]])[0] ?? null)
+      : null;
+  }
+
+  /** Picking an item only selects it. Nothing is made until Craft is pressed. */
   private onTileTap(recipe: CraftRecipe): void {
     this.selectedId = recipe.id;
+    this.qty = 1;
+    this.showSelection();
+  }
 
-    if (this.isBlocked(recipe)) {
-      this.body.setText(
-        `${recipe.title}\nYou already own this.`,
+  private showSelection(note?: string): void {
+    const recipe = this.selectedRecipe();
+    if (!recipe) return;
+    const max = this.maxQty(recipe);
+    this.qty = Math.min(Math.max(1, this.qty), max);
+    const stackable = recipe.effect === "wallLantern";
+    const blocked = this.isBlocked(recipe);
+    const total = this.totalCost(recipe, this.qty);
+    const afford = !blocked && canAfford(GameState.data.inventory, total);
+
+    const lines = note ? [note, recipe.title] : [recipe.title, recipe.blurb];
+    if (blocked) {
+      lines.push("You already own this.");
+    } else if (stackable) {
+      lines.push(`Amount: ${this.qty}   Needs: ${formatCraftCostShort(total)}`);
+    } else {
+      lines.push(`Needs: ${formatCraftCostShort(total)}`);
+    }
+    if (!blocked && !afford) {
+      lines.push(
+        `Still need: ${formatMissingMaterials(GameState.data.inventory, total)}`,
       );
-      this.refreshTilesOnly();
-      return;
     }
+    this.body.setText(lines.join("\n"));
 
-    if (!canAfford(GameState.data.inventory, recipe.cost)) {
-      this.body.setText(
-        `${recipe.title}\nStill need: ${formatMissingMaterials(GameState.data.inventory, recipe.cost)}`,
-      );
-      this.refreshTilesOnly();
-      return;
+    const opts: MenuOption[] = [];
+    if (stackable && !blocked) {
+      opts.push({
+        label: "› Less",
+        muted: this.qty <= 1,
+        run: () => {
+          this.qty = Math.max(1, this.qty - 1);
+          this.showSelection();
+        },
+      });
+      opts.push({
+        label: "› More",
+        muted: this.qty >= max,
+        run: () => {
+          this.qty = Math.min(max, this.qty + 1);
+          this.showSelection();
+        },
+      });
     }
-
-    // Single tap crafts when affordable + not blocked
-    const result = this.portable
-      ? GameState.craftFromPack(recipe.id)
-      : GameState.craftAtSmith(recipe.id);
-    if (!result.ok) {
-      this.body.setText(result.message);
-      this.refreshTilesOnly();
-      return;
-    }
-
-    this.lastResult = "crafted";
-    this.body.setText(`Done.\n${result.toast}`);
-    this.selectedId = recipe.id;
+    opts.push({
+      label: stackable ? `› Craft ×${this.qty}` : "› Craft",
+      emphasize: afford,
+      muted: !afford,
+      run: () => this.craftSelected(),
+    });
+    opts.push({
+      label: "› Back",
+      run: () => {
+        this.selectedId = null;
+        this.qty = 1;
+        if (this.portable || this.page === "home") this.showHome();
+        else this.showOther();
+      },
+    });
+    this.setOptions(opts);
     this.refreshTilesOnly();
+  }
+
+  private totalCost(recipe: CraftRecipe, qty: number): CraftRecipe["cost"] {
+    const out: CraftRecipe["cost"] = {};
+    for (const k of Object.keys(recipe.cost) as (keyof CraftRecipe["cost"])[]) {
+      out[k] = (recipe.cost[k] ?? 0) * qty;
+    }
+    return out;
+  }
+
+  private craftSelected(): void {
+    const recipe = this.selectedRecipe();
+    if (!recipe) return;
+    let made = 0;
+    let lastToast = "";
+    let fail = "";
+    for (let i = 0; i < this.qty; i++) {
+      const result = this.portable
+        ? GameState.craftFromPack(recipe.id)
+        : GameState.craftAtSmith(recipe.id);
+      if (!result.ok) {
+        fail = result.message;
+        break;
+      }
+      made += 1;
+      lastToast = result.toast;
+    }
+    if (made > 0) this.lastResult = "crafted";
+    this.qty = 1;
+    if (made === 0) {
+      this.body.setText(fail || "Couldn't craft that.");
+      this.refreshTilesOnly();
+      return;
+    }
+    // Stay on the item so a second batch is one more press away.
+    this.showSelection(
+      `Done.${made > 1 ? ` Made ${made}.` : ""} ${lastToast}${fail ? ` ${fail}` : ""}`,
+    );
   }
 
   /** Re-bind current page recipes after a craft / select (keep footer). */

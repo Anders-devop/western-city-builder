@@ -6158,6 +6158,16 @@ class GameStateStore {
       return { ok: false, message: "You already own a pocket watch." };
     }
 
+    if (recipe.effect === "torch" && this.data.craft.torchReady) {
+      return { ok: false, message: "You already have a torch ready." };
+    }
+    if (recipe.effect === "nailKit" && this.data.craft.nailKitReady) {
+      return { ok: false, message: "You already have a nail kit ready." };
+    }
+    if (recipe.effect === "whetstone" && this.data.craft.whetstoneReady) {
+      return { ok: false, message: "You already have a whetstone ready." };
+    }
+
     if (recipe.effect === "revolver") {
       const target = REVOLVER_RECIPE_TIER[id] ?? 2;
       if (this.data.craft.revolverTier >= target) {
