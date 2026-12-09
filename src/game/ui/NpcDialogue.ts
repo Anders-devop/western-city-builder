@@ -508,8 +508,10 @@ export class NpcDialogue {
       this.advice?.suggestText ?? "Keep gathering materials and we'll figure something out.";
     const forage = this.advice?.forageNudge;
     const craftWant = GameState.craftWantNailNudge();
+    const help = this.advice?.helpHint;
     const lines = [
       `${suggest}`,
+      help ? `\n\n${help}` : "",
       forage ? `\n\n${forage}` : "",
       craftWant ? `\n\n${craftWant}` : "",
     ];
