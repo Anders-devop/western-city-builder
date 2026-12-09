@@ -88,7 +88,8 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
   const pop = townCitizenCount();
   const popMet = pop >= recipe.requiresPopulation;
 
-  const inv = GameState.data.inventory;
+  // Pack plus Stash: settlers build from both (GameState.buildMats)
+  const inv = GameState.buildMats();
   const mats = recipe.requiresStashMats;
   const matsMet = canAfford(inv, mats);
   const matDetail = (Object.keys(mats) as MaterialId[])
@@ -128,7 +129,7 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
     },
     {
       key: "mats",
-      label: "Materials in your pack to finish it",
+      label: "Materials in your pack or Stash to finish it",
       met: matsMet,
       detail: matDetail,
     },
@@ -192,7 +193,7 @@ function pickStillShort(
       .map((k) => MATERIALS[k].name.toLowerCase());
     return names.length > 0
       ? `The site's down. The builder will want some ${joinNames(names)} on hand to finish it.`
-      : "The site's down. Keep your pack stocked and the builder will finish it.";
+      : "The site's down. Keep materials in your pack or Stash and the builder will finish it.";
   }
   return "They're on their way. Keep an eye on the site.";
 }
