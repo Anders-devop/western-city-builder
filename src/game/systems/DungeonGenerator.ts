@@ -2,7 +2,7 @@
  * Seedable room/corridor dungeon generator.
  * Same seed + floor => same layout (good for debugging and save consistency).
  *
- * Milestone floors (3 / 5 / 7) also get a boss spawn in the exit room.
+ * Milestone floors (3 / 5 / 7 / 9 / 11) also get a boss spawn in the exit room.
  */
 
 import { getMilestone } from "../data/dungeonDepth";

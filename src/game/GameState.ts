@@ -5373,6 +5373,9 @@ class GameStateStore {
         (PAINT_LOCKED_STAINS as readonly string[]).includes(p.paintId),
     );
     if (usedLockedPaint) unlock("stain_ledger");
+    // Revolver already tuned past a plan-gated tier → those plans are known
+    if (this.data.craft.revolverTier >= 3) unlock("cylinder_plans");
+    if (this.data.craft.revolverTier >= 4) unlock("marshal_plans");
     // Watchtower already Tier 2 → tower glass known
     const tower = this.data.placements.find((p) => p.buildingId === "watchtower");
     if (tower && this.buildingTierOf(tower) >= 2) unlock("tower_glass");
@@ -5907,12 +5910,18 @@ class GameStateStore {
     return revolverStats(this.data.craft.revolverTier);
   }
 
-  /** Whether a revolver tune-up recipe is the next one in line. */
+  /** Whether a revolver tune-up recipe is the next one in line and unlocked. */
   revolverRecipeAvailable(id: CraftRecipeId): boolean {
     const target = REVOLVER_RECIPE_TIER[id];
     if (target === undefined || this.data.craft.revolverTier !== target - 1) return false;
-    // Rifled barrel waits on the barrel sketch (rare Cave chest find).
-    return target !== 2 || this.isDiscoveryFound("barrel_sketch");
+    return this.revolverTuneUnlocked(target);
+  }
+
+  /** Each tune-up waits on a find: sketch from a chest, plans from Floor 9 / 11. */
+  private revolverTuneUnlocked(target: 2 | 3 | 4): boolean {
+    if (target === 2) return this.isDiscoveryFound("barrel_sketch");
+    if (target === 3) return this.isBlueprintUnlocked("cylinder_plans");
+    return this.isBlueprintUnlocked("marshal_plans");
   }
 
   wallLanternKitCount(): number {
@@ -5988,15 +5997,21 @@ class GameStateStore {
     }
 
     if (recipe.effect === "revolver") {
-      const target = REVOLVER_RECIPE_TIER[id] ?? 1;
+      const target = REVOLVER_RECIPE_TIER[id] ?? 2;
       if (this.data.craft.revolverTier >= target) {
         return { ok: false, message: "Your revolver already has that." };
       }
       if (this.data.craft.revolverTier < target - 1) {
         return { ok: false, message: "Do the rifled barrel first." };
       }
-      if (target === 2 && !this.isDiscoveryFound("barrel_sketch")) {
-        return { ok: false, message: "You need a barrel sketch from a Cave chest first." };
+      if (!this.revolverTuneUnlocked(target)) {
+        return {
+          ok: false,
+          message:
+            target === 2
+              ? "You need a barrel sketch from a Cave chest first."
+              : "You need the plans from deeper in the Cave first.",
+        };
       }
     }
 
@@ -6009,7 +6024,7 @@ class GameStateStore {
 
     this.data.inventory = payCost(this.data.inventory, recipe.cost);
     if (recipe.effect === "revolver") {
-      this.data.craft.revolverTier = REVOLVER_RECIPE_TIER[id] ?? 1;
+      this.data.craft.revolverTier = REVOLVER_RECIPE_TIER[id] ?? 2;
     }
     if (recipe.effect === "pocketWatch") this.data.craft.hasPocketWatch = true;
     if (recipe.effect === "torch") this.data.craft.torchReady = true;

@@ -17,7 +17,8 @@ export type CraftRecipeId =
   | "whetstone"
   | "wall_lantern"
   | "revolver_t2"
-  | "revolver_t3";
+  | "revolver_t3"
+  | "revolver_t4";
 
 export type CraftEffectId =
   | "pocketWatch"
@@ -62,12 +63,14 @@ export const CRAFT_OTHER_IDS: CraftRecipeId[] = [
   "wall_lantern",
   "revolver_t2",
   "revolver_t3",
+  "revolver_t4",
 ];
 
 /** Smith revolver tune-ups, in order. */
-export const REVOLVER_RECIPE_TIER: Partial<Record<CraftRecipeId, 2 | 3>> = {
+export const REVOLVER_RECIPE_TIER: Partial<Record<CraftRecipeId, 2 | 3 | 4>> = {
   revolver_t2: 2,
   revolver_t3: 3,
+  revolver_t4: 4,
 };
 
 /**
@@ -135,10 +138,19 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     id: "revolver_t3",
     effect: "revolver",
     title: "Long cylinder",
-    blurb: "A longer cylinder holds 8 shots and the barrel hits harder still. Needs the rifled barrel first.",
+    blurb: "A longer cylinder holds 8 shots and the barrel hits harder still. Needs the rifled barrel first and the cylinder plans from Cave Floor 9.",
     toast: "Revolver tuned. It holds 8 shots now.",
     effectLine: "Permanent. Damage 10, 8 shots per reload",
     cost: { ore: 6, scrap: 4, relics: 2 },
+  },
+  {
+    id: "revolver_t4",
+    effect: "revolver",
+    title: "Marshal's Colt",
+    blurb: "The Smith rebuilds your revolver from the Marshal's plans. Hits hardest of all. Needs the long cylinder first.",
+    toast: "Revolver tuned. It's a Marshal's Colt now.",
+    effectLine: "Permanent. Damage 12, 8 shots per reload",
+    cost: { ore: 8, scrap: 5, relics: 3 },
   },
 ];
 
@@ -199,6 +211,7 @@ export function craftIconKey(id: CraftRecipeId): string {
       return "icon-craft-wall-lantern";
     case "revolver_t2":
     case "revolver_t3":
+    case "revolver_t4":
       return "icon-craft-revolver";
   }
 }
