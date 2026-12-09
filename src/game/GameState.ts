@@ -6075,9 +6075,13 @@ class GameStateStore {
     ) {
       return `You have the plans and the materials for ${craftRecipeById(tune)?.title ?? "a revolver upgrade"}. Visit the Smith to upgrade your revolver.`;
     }
-    const unlocked = this.data.blueprints.unlocked;
-    if (unlocked.length > 0) {
-      const lastId = unlocked[unlocked.length - 1]!;
+    // Revolver plans the Smith has already used no longer get a tip.
+    const spent = (id: string) =>
+      (id === "cylinder_plans" && this.data.craft.revolverTier >= 3) ||
+      (id === "marshal_plans" && this.data.craft.revolverTier >= 4);
+    const live = this.data.blueprints.unlocked.filter((id) => !spent(id));
+    if (live.length > 0) {
+      const lastId = live[live.length - 1]!;
       const last = BLUEPRINT_SCRAPS[lastId];
       if (last) return last.maeTip;
     }
