@@ -18,6 +18,12 @@ forage / dungeon → materials → rebuild **one** town.
 - Dark Cloud 2 feature parity
 - Multiplayer / campaign chapters (Phase C only after Dustwell feels sticky)
 
+## Deliberately not copied from Dark Cloud 2
+
+Cut on purpose so briefs do not drift: time travel and dual protagonists, the Ridepod, weapon durability and thirst, golf, photo-invention, monster transformation, free 3D placement. Revisit only after Dustwell feels sticky.
+
+Kept and adapted: Georama-style wishes, dungeon-to-town materials, leave-or-continue dives, blueprint scraps, a persistent weapon, and fishing (see `concepts/D9-fishing.md`).
+
 ## Current fantasy sentence
 
 > You ride back into Dustwell with a dusty pack, talk to Mae, and plant one more piece of town before the next canyon dive.

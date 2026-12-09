@@ -53,6 +53,20 @@ No briefed items are assigned. Candidates, in rough order:
 | Stale branches cleanup | ~90 old remote `cursor/*` branches |
 | Relic shrine | Still concept-only; not in code |
 
+## Dark Cloud 2 comparison wave (approved 2026-12-09)
+
+Ship as separate small PRs, in this order:
+
+| # | Item | Brief | Stage |
+|---|------|-------|-------|
+| 1 | Weapon growth + revolver | `concepts/D8b-weapon-and-revolver.md` | In PR #136 |
+| 2 | Data-driven resident wants (replace hardcoded want ids) | `concepts/D10-wants-data-driven.md` | Briefed |
+| 3 | Fishing | `concepts/D9-fishing.md` | Briefed |
+| 4 | Environment pieces (trees, water) for wishes and scenery | not briefed | Concept |
+| 5 | Depth beyond floor 7 (floors 9 / 11, next milestones) | not briefed | Concept |
+| 6 | More discovery-gated blueprint scraps | not briefed | Concept |
+| 7 | Menu creep audit (Boards, Build yard) | not briefed | Concept |
+
 ## Concept backlog (not briefed yet)
 
 - Relic shrine (spend relics for permanent tiny perk)

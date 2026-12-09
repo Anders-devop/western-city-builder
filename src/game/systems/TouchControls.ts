@@ -73,6 +73,10 @@ export class TouchControls {
   private wasd?: Record<string, Phaser.Input.Keyboard.Key>;
   private onResize?: () => void;
 
+  private fireBtn?: Phaser.GameObjects.Arc;
+  private fireLabel?: Phaser.GameObjects.Text;
+  private fireJust = false;
+
   stick: StickState = { x: 0, y: 0, active: false };
   actionPressed = false;
   /** One-shot edge for interact / attack */
@@ -148,6 +152,77 @@ export class TouchControls {
     const { ax, ay } = this.actionAnchor();
     this.actionBtn.setPosition(ax, ay);
     this.actionIcon.setPosition(ax, ay);
+    this.layoutFire();
+  }
+
+  private fireAnchor(): { fx: number; fy: number } {
+    const { ax, ay } = this.actionAnchor();
+    return { fx: ax - 84, fy: ay - 34 };
+  }
+
+  private layoutFire(): void {
+    if (!this.fireBtn || !this.fireLabel) return;
+    const { fx, fy } = this.fireAnchor();
+    this.fireBtn.setPosition(fx, fy);
+    this.fireLabel.setPosition(fx, fy);
+  }
+
+  /** Revolver fire button (Cave). Shown only when enabled. */
+  enableFire(): void {
+    if (this.fireBtn) return;
+    const { fx, fy } = this.fireAnchor();
+    const r = 28;
+    this.fireBtn = this.scene.add
+      .circle(fx, fy, r, Theme.panelRaised, 0.92)
+      .setStrokeStyle(2, Theme.accent, 1)
+      .setScrollFactor(0)
+      .setDepth(1000)
+      .setInteractive(
+        new Phaser.Geom.Circle(r, r, r + 10),
+        Phaser.Geom.Circle.Contains,
+      );
+    this.fireLabel = this.scene.add
+      .text(fx, fy, "", {
+        fontFamily: "monospace",
+        fontSize: "15px",
+        color: "#f3e6d0",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(1001);
+    this.fireBtn.on("pointerdown", () => {
+      this.fireJust = true;
+      this.fireBtn?.setScale(0.92);
+    });
+    const up = () => this.fireBtn?.setScale(1);
+    this.fireBtn.on("pointerup", up);
+    this.fireBtn.on("pointerout", up);
+    this.scene.input.keyboard?.on("keydown-F", () => {
+      this.fireJust = true;
+    });
+  }
+
+  /** Label on the fire button: shots left, or a reload mark. */
+  setFireLabel(text: string, dim: boolean): void {
+    this.fireLabel?.setText(text);
+    this.fireBtn?.setAlpha(dim ? 0.55 : 1);
+  }
+
+  consumeFire(): boolean {
+    if (this.fireJust) {
+      this.fireJust = false;
+      return true;
+    }
+    return false;
+  }
+
+  private hitFire(x: number, y: number): boolean {
+    if (!this.fireBtn) return false;
+    const dx = x - this.fireBtn.x;
+    const dy = y - this.fireBtn.y;
+    const r = 28 + 10;
+    return dx * dx + dy * dy <= r * r;
   }
 
   private setActionPressedVisual(pressed: boolean): void {
@@ -174,7 +249,7 @@ export class TouchControls {
       // Leave the top HUD band alone (backpack / DEBUG / inventory)
       if (p.y < hudTop) return;
       // A owns the right corner — don't steal its taps into a move-drag
-      if (this.hitAction(p.x, p.y)) return;
+      if (this.hitAction(p.x, p.y) || this.hitFire(p.x, p.y)) return;
       // Buttons / menus under the finger keep their own taps
       if (over.length > 0) return;
       // Drag-to-move works from anywhere else, including the right side
@@ -332,5 +407,7 @@ export class TouchControls {
     this.dirArrow.destroy();
     this.actionBtn.destroy();
     this.actionIcon.destroy();
+    this.fireBtn?.destroy();
+    this.fireLabel?.destroy();
   }
 }
