@@ -298,11 +298,11 @@ export const ROADS: Record<RoadId, RoadDef> = {
   road_straight: {
     id: "road_straight",
     kind: "road",
-    name: "Straight Road",
+    name: "Road",
     color: 0x6a5a48,
     footprint: { w: 1, h: 1 },
     recipe: { wood: 1 },
-    benefitText: "A dirt road to walk on",
+    benefitText: "Drag across the map to draw a road",
     description: "A straight stretch of road.",
     unique: false,
     variant: "straight",
