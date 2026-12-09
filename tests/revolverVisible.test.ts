@@ -13,4 +13,11 @@ describe("revolver upgrade visibility", () => {
     expect(GameState.nextRevolverTuneId()).toBeNull();
     GameState.data.craft.revolverTier = 1;
   });
+
+  it("Mae's Marshal's plans tip names the Smith's next step", () => {
+    GameState.data.craft.revolverTier = 1;
+    GameState.data.blueprints.unlocked = ["marshal_plans"];
+    expect(GameState.blueprintMaeTip()).toMatch(/Next: you need a barrel sketch/);
+    GameState.data.blueprints.unlocked = [];
+  });
 });

@@ -335,8 +335,8 @@ export class CraftBoard {
     }
     opts.push({
       label: stackable ? `› Craft ×${this.qty}` : "› Craft",
-      emphasize: afford,
-      muted: !afford,
+      emphasize: afford && !lock,
+      muted: !afford || !!lock,
       run: () => this.craftSelected(),
     });
     opts.push({

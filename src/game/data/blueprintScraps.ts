@@ -116,9 +116,9 @@ export const BLUEPRINT_SCRAPS: Record<BlueprintScrapId, BlueprintScrapDef> = {
     floor: 11,
     title: "Marshal's plans",
     unlockToast:
-      "Blueprint found! Marshal's plans. The Smith can now rebuild your revolver as a Marshal's Colt.",
+      "Blueprint found! Marshal's plans. The Smith can rebuild your revolver as a Marshal's Colt once the earlier upgrades are done.",
     maeTip:
-      "You found the Marshal's plans on Floor 11. The Smith can rebuild your revolver from them.",
+      "You found the Marshal's plans on Floor 11. The Smith rebuilds your revolver from them, after the earlier upgrades.",
     wantedTip: "Tip: Cave Floor 11 has the Marshal's plans for the best revolver.",
     catalogBuildings: [],
     lureIds: [],

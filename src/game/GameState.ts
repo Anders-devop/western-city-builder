@@ -6070,7 +6070,15 @@ class GameStateStore {
     if (unlocked.length > 0) {
       const lastId = unlocked[unlocked.length - 1]!;
       const last = BLUEPRINT_SCRAPS[lastId];
-      if (last) return last.maeTip;
+      if (last) {
+        // Revolver plans: say what the Smith still needs, in the same words the Smith uses.
+        const next = this.nextRevolverTuneId();
+        const reason = next ? this.revolverLockReason(next) : null;
+        if (reason && (lastId === "cylinder_plans" || lastId === "marshal_plans")) {
+          return `${last.maeTip} Next: ${reason.replace(/^Locked: /, "")}`;
+        }
+        return last.maeTip;
+      }
     }
     const next = this.nextBlueprintGoal();
     if (!next) return null;
