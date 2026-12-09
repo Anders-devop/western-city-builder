@@ -14,19 +14,22 @@ Dustwell lost its water and most of its people in one dry summer. The well went 
 - Seen as a rider at the edge of town (Forage, mid-chapter).
 - Met face to face at the final dive.
 
-## Five beats
+## Beats (eight, for a 3 to 4 hour chapter)
 
-Each beat is tied to a town milestone, not to a cutscene. Story text is short: one or two lines of talk, then the player goes back to building.
+Each beat is tied to a town milestone, not to a cutscene. Story text is short: one or two lines of talk, then the player goes back to building. Beat 1 is the caravan arrival (shipped in PR 197).
 
 | # | Beat | Trigger (milestone) | What changes |
 |---|------|---------------------|--------------|
-| 1 | **Arrive** | Game start | Mae explains the loop in three lines. Dustwell has no water. |
-| 2 | **First fire** | Town Rank "Stirring" (first tier) | The saloon lights up. Residents start talking about the well. |
-| 3 | **The canyon boss** | Cave region 1 cleared (floor 9 boss) | Lars Larsen's rider is found dead with a map. The mine is marked. |
-| 4 | **The water returns (partly)** | Town Rank "Settled" | The well runs for one hour a day. Wish scenes unlock for the water crew. |
-| 5 | **The final dive** | Town Rank "Flourishing" + Cave region 1 final boss | Lars Larsen is beaten in the mine. The spring returns to town. |
+| 1 | **Arrive** | New save | Caravan rolls in; Mae introduces herself. (Shipped.) |
+| 2 | **First fire** | Town Rank "Stirring" (shipped as a story line in PR 195) | The saloon lights up. Residents start asking about the well. |
+| 3 | **The rider's trail** | First 3 Forage trips | A dead rider with a map to the old mine. Lars Larsen's name first appears. |
+| 4 | **The canyon boss** | Cave region 1 floor 9 cleared | Lars Larsen's lieutenant falls. The mine's second floor opens. |
+| 5 | **The water returns, partly** | Town Rank "Settled" (shipped as a story line in PR 195) | The well runs by day. Water crew wishes unlock. |
+| 6 | **The water tower** | Water crew's last wish done | Water is stored for the night. The town can stay awake. |
+| 7 | **The mine's secret** | Cave region 1 floor 11 cleared | The mine feeds the spring's pipe. Lars Larsen is planning to close it. |
+| 8 | **The final dive** | Town Rank "Flourishing" + Cave region 1 final boss | Lars Larsen is beaten. The spring runs day and night. |
 
-Beat 4 is a partial win on purpose. It gives the player a reason to keep building after the first big moment.
+Beat 5 is the partial fix and beat 8 is the full one. Beat 6 gives the player a reason to keep building after beat 5.
 
 ## Milestone gating
 
@@ -51,7 +54,7 @@ Wishes stay data-driven (`src/game/data/wants.ts`). This phase adds content, not
 ## Decisions (settled by Anders)
 
 1. **Villain: Lars Larsen.** Replaces the working name everywhere in this doc.
-2. **Chapter length: 3 to 4 hours total.** This is longer than the roadmap's 2 to 3 hour gate. The outline above is about 90 minutes, so it needs more beats, more wishes, and more Cave floors before the gate can pass. Next revision: add beats between 2 and 4, and split beat 5 into two (the rider trail, then the mine).
+2. **Chapter length: 3 to 4 hours total.** Now eight beats, up from five. Beats 3, 4 and 7 add Cave and Forage time; the rest of the length comes from wishes and floors (see Phase 1 in the roadmap).
 3. **Water length (what "beat 4" asked):** after beat 4 the well runs by day only. The day-to-night loop is 12 real minutes (`townTime.ts`), so daytime is about 6.6 minutes per cycle. At night the town goes dry unless the water tower is built.
 4. **Water tower:** a reward from the water crew's wish arc (decided by Anders). It stores water and keeps the town running at night. It stays as a landmark after beat 5, when the spring runs all day and night.
 
