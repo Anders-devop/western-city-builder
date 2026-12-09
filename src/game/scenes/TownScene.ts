@@ -68,6 +68,7 @@ import {
   type FamilyHomeState,
 } from "../systems/families";
 import { JrpgPanel } from "../ui/jrpgPanel";
+import { queueSettlerIntro, takeSettlerIntro } from "../data/settlerIntros";
 import { buildAdvice } from "../systems/buildAdvisor";
 import {
   arrivalSegmentProgress,
@@ -200,6 +201,10 @@ export class TownScene extends Phaser.Scene {
   private familyPanels = new Map<TownFamilyMember, JrpgPanel>();
   /** Open family line, if any. */
   private familyTalk: JrpgPanel | null = null;
+  /** Arrival self-intro: panel and the lines still to show. */
+  private settlerPanel: JrpgPanel | null = null;
+  private settlerLines: string[] = [];
+  private settlerIndex = 0;
   /** Worker silhouettes while a site is under construction. */
   private builders: Phaser.GameObjects.Image[] = [];
   /** Night campfire sleep mats / blankets / sleepers (no permanent labels). */
@@ -1164,6 +1169,7 @@ export class TownScene extends Phaser.Scene {
   private townMenusOpen(): boolean {
     return (
       this.familyTalk !== null ||
+      this.settlerPanel !== null ||
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
@@ -1222,6 +1228,7 @@ export class TownScene extends Phaser.Scene {
 
     // Active caravan — advance path / Night hold / start construct at site
     if (GameState.activeArrival()) {
+      const arrivalRecipeId = GameState.activeArrival()?.recipeId;
       const result = GameState.tickLureArrival();
       if (result.holdingNight && !this.nightHoldHintShown) {
         this.nightHoldHintShown = true;
@@ -1235,6 +1242,7 @@ export class TownScene extends Phaser.Scene {
         this.scheduleTownReload(600);
       }
       if (result.startedConstruct) {
+        queueSettlerIntro(arrivalRecipeId ?? "");
         if (result.toast) this.hud.flash(result.toast);
         playWorldBeatBurst(this, this.player.x, this.player.y - 20);
         // Arrival save cleared — drop dual-cam citizen/wagon now; park owns the cart
@@ -2444,7 +2452,14 @@ export class TownScene extends Phaser.Scene {
     if (this.familyTalk && this.controls.consumeAction()) {
       this.closeFamilyTalk();
     }
+    if (this.settlerPanel && this.controls.consumeAction()) {
+      this.advanceSettlerIntro();
+    }
     const menuOpen = this.townMenusOpen();
+    if (!menuOpen && !this.settlerPanel) {
+      const lines = takeSettlerIntro(this.settlerName());
+      if (lines) this.startSettlerIntro(lines);
+    }
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
     for (const r of this.residents) {
@@ -2735,6 +2750,56 @@ export class TownScene extends Phaser.Scene {
     ]);
     panel.show();
     this.familyTalk = panel;
+  }
+
+  /** Name of the settler whose caravan just arrived (for the intro fallback). */
+  private settlerName(): string {
+    const id = GameState.data.lure.jobs[0]?.recipeId;
+    return (id && lureById(id)?.specialistName) || "Settler";
+  }
+
+  private startSettlerIntro(lines: string[]): void {
+    if (lines.length === 0) return;
+    this.settlerPanel?.destroy();
+    this.settlerPanel = new JrpgPanel(this, "New settler");
+    this.settlerLines = lines;
+    this.settlerIndex = 0;
+    this.settlerPanel.show();
+    this.showSettlerLine();
+  }
+
+  private showSettlerLine(): void {
+    const panel = this.settlerPanel;
+    if (!panel) return;
+    const last = this.settlerIndex >= this.settlerLines.length - 1;
+    panel.body.setText(this.settlerLines[this.settlerIndex] ?? "");
+    panel.setTiles([
+      {
+        label: last ? "Okay" : "Next",
+        tone: last ? "exit" : "normal",
+        run: () => this.advanceSettlerIntro(),
+      },
+    ]);
+  }
+
+  private advanceSettlerIntro(): void {
+    if (!this.settlerPanel) return;
+    if (this.settlerIndex >= this.settlerLines.length - 1) {
+      this.closeSettlerIntro();
+      return;
+    }
+    this.settlerIndex += 1;
+    this.showSettlerLine();
+  }
+
+  private closeSettlerIntro(): void {
+    const panel = this.settlerPanel;
+    this.settlerPanel = null;
+    this.settlerLines = [];
+    this.settlerIndex = 0;
+    panel?.clearTiles();
+    panel?.hide();
+    panel?.destroy();
   }
 
   private closeFamilyTalk(): void {
