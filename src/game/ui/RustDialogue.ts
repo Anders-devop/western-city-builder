@@ -12,6 +12,7 @@ import {
   type RegularSoftDeal,
 } from "../data/regularSoftTrade";
 import { GameState } from "../GameState";
+import { residentTownHint } from "../systems/prosperity";
 import { JrpgPanel, type JrpgTile, type TileTone } from "./jrpgPanel";
 import { getTownPeriod } from "../systems/townTime";
 import { tableWantsFor, type WantDef } from "../data/wants";
@@ -67,6 +68,21 @@ export class RustDialogue {
 
   destroy(): void {
     this.panel.destroy();
+  }
+
+  private showTownHint(): void {
+    GameState.recomputeProsperity({ persist: true });
+    this.body.setText(residentTownHint("rust", GameState.prosperityScore()));
+    this.setOptions([
+      {
+        label: "› Back",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish(this.lastResult),
+      },
+    ]);
   }
 
   private showGreeting(): void {
@@ -452,6 +468,10 @@ export class RustDialogue {
       {
         label: "› Back",
         run: () => this.showGreeting(),
+      },
+      {
+        label: "› How's the town?",
+        run: () => this.showTownHint(),
       },
       {
         label: "› Goodbye",
