@@ -172,7 +172,7 @@ export class TraderBoard {
     }).join("\n");
 
     this.body.setText(
-      `Trader: Fair scales, fair trades.\n${fair}\n\n${lines}`,
+      `Fair scales, fair trades.\n${fair}\n\n${lines}`,
     );
 
     const opts: MenuOption[] = TRADER_DEALS.map((deal) => ({

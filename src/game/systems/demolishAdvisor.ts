@@ -240,7 +240,7 @@ export function demolishConfirmBody(buildingId: BuildingId): string {
     lure && !isDwellingLureBuilding(buildingId)
       ? ` The ${lure.specialistName} will leave if the building is torn down.`
       : "";
-  return `Mae: Tear down the ${name}? You'll get back about half the materials (${salvage}).${dwellingBit}${specialistBit}`;
+  return `Tear down the ${name}? You'll get back about half the materials (${salvage}).${dwellingBit}${specialistBit}`;
 }
 
 /** Mae line when prosperity tier drops after teardown. */
@@ -249,5 +249,5 @@ export function demolishProsperityDropLine(
   nextTierId: string,
 ): string | null {
   if (prevTierId === nextTierId) return null;
-  return `Mae: The town feels emptier without that building. Its score dropped.`;
+  return `The town feels emptier without that building. Its score dropped.`;
 }

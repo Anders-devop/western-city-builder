@@ -406,13 +406,13 @@ export function formatMaeTownReport(
   const stain = opts?.stainTeaseLine?.trim() || null;
 
   const lines = [
-    `Mae: ${tier.name}. ${vibe}`,
-    `Mae: ${nudge.line}`,
+    `${tier.name}. ${vibe}`,
+    `${nudge.line}`,
   ];
   if (stain) {
-    lines.push(`Mae: ${stain}`);
+    lines.push(`${stain}`);
   } else if (praise) {
-    lines.push(`Mae: ${praise}`);
+    lines.push(`${praise}`);
   }
   return lines.join("\n\n");
 }

@@ -110,13 +110,13 @@ export const WANTS: readonly WantDef[] = [
       radius: 2,
     },
     reward: { type: "cosmetic", toast: "Rust set out a porch stool." },
-    ask: "Rust: Nights get cold out here. Build a campfire near my cabin and I'll set out a porch stool.",
+    ask: "Nights get cold out here. Build a campfire near my cabin and I'll set out a porch stool.",
     accepted:
-      "Rust: Good. Build the campfire near my porch. The area will glow in the Build menu when it's close enough.",
-    ready: "Rust: The fire's right where I wanted it. I'll set up the porch stool.",
+      "Good. Build the campfire near my porch. The area will glow in the Build menu when it's close enough.",
+    ready: "The fire's right where I wanted it. I'll set up the porch stool.",
     waiting:
-      "Rust: I still need a campfire near my cabin. It's too far away to warm the porch.",
-    done: "Rust: The porch stool is set up. The fire's close enough, and the cabin feels like home.",
+      "I still need a campfire near my cabin. It's too far away to warm the porch.",
+    done: "The porch stool is set up. The fire's close enough, and the cabin feels like home.",
   },
   {
     id: CAL_WANT_ID,
@@ -143,7 +143,7 @@ export const WANTS: readonly WantDef[] = [
   {
     id: CAL_ROAD_WANT_ID,
     resident: "cal",
-    menuLabel: "› Anything else?",
+    menuLabel: "› Road to your cabin?",
     zoneColor: 0xb08a5a,
     condition: { type: "road_adjacent", anchor: "cals_cabin" },
     reward: {
@@ -151,18 +151,18 @@ export const WANTS: readonly WantDef[] = [
       perk: "cal_bonus_swap",
       toast: "Cal will throw in an extra material on every swap from now on.",
     },
-    ask: "Cal: Mud up to my ankles every morning. Lay a road right up to my cabin and I'll sweeten my swaps.",
+    ask: "Mud up to my ankles every morning. Lay a road right up to my cabin and I'll sweeten my swaps.",
     accepted:
-      "Cal: Any road piece touching the cabin will do. The Build menu will glow where it counts.",
-    ready: "Cal: Now that's a proper front step. From now on I'll throw in a little extra on every swap.",
-    waiting: "Cal: No road touching my cabin yet. Even one piece will do.",
-    done: "Cal: The road's perfect. Keep trading with me, I'll keep adding a little extra.",
+      "Any road piece touching the cabin will do. The Build menu will glow where it counts.",
+    ready: "Now that's a proper front step. From now on I'll throw in a little extra on every swap.",
+    waiting: "No road touching my cabin yet. Even one piece will do.",
+    done: "The road's perfect. Keep trading with me, I'll keep adding a little extra.",
   },
   // ── New (D10): distance from Cave gate → blueprint ──
   {
     id: RUST_GATE_WANT_ID,
     resident: "rust",
-    menuLabel: "› Anything else?",
+    menuLabel: "› A well by the Cave gate?",
     zoneColor: 0x9a7ad4,
     condition: { type: "near_cave_gate", target: "well", radius: 3 },
     reward: {
@@ -170,18 +170,18 @@ export const WANTS: readonly WantDef[] = [
       scrap: "stain_ledger",
       toast: "Rust handed you a scrap of old plans. Slate paint and the wall lantern are yours.",
     },
-    ask: "Rust: Folks come out of the Cave dry as bone. Put a well close to the Cave gate and I'll trade you a scrap I found down there.",
+    ask: "Folks come out of the Cave dry as bone. Put a well close to the Cave gate and I'll trade you a scrap I found down there.",
     accepted:
-      "Rust: A well within 3 tiles of the Cave gate. The spot will glow in the Build menu.",
-    ready: "Rust: Good spot for a well. Here's that scrap I promised.",
-    waiting: "Rust: Still no well near the Cave gate. Keep it within 3 tiles.",
-    done: "Rust: The well by the gate is a good call. Cave runners thank you.",
+      "A well within 3 tiles of the Cave gate. The spot will glow in the Build menu.",
+    ready: "Good spot for a well. Here's that scrap I promised.",
+    waiting: "Still no well near the Cave gate. Keep it within 3 tiles.",
+    done: "The well by the gate is a good call. Cave runners thank you.",
   },
   // ── New: scenery near a cabin → small material gift ──
   {
     id: RUST_SHADE_WANT_ID,
     resident: "rust",
-    menuLabel: "› Anything else?",
+    menuLabel: "› Shade for your porch?",
     zoneColor: 0x6aa85a,
     condition: {
       type: "scenery_near",
@@ -194,12 +194,12 @@ export const WANTS: readonly WantDef[] = [
       loot: { wood: 3, herbs: 2 },
       toast: "Rust shared some firewood and herbs from under his new shade tree.",
     },
-    ask: "Rust: The sun beats down on this porch all afternoon. Plant a tree near my cabin and I'll share what I've got.",
+    ask: "The sun beats down on this porch all afternoon. Plant a tree near my cabin and I'll share what I've got.",
     accepted:
-      "Rust: A tree within 2 tiles of the cabin. Find it under Scenery in the Build menu. The spot will glow.",
-    ready: "Rust: Now that's some shade. Here, take these.",
-    waiting: "Rust: No tree near my cabin yet. Keep it within 2 tiles.",
-    done: "Rust: Best seat in town, right under that tree.",
+      "A tree within 2 tiles of the cabin. Find it under Scenery in the Build menu. The spot will glow.",
+    ready: "Now that's some shade. Here, take these.",
+    waiting: "No tree near my cabin yet. Keep it within 2 tiles.",
+    done: "Best seat in town, right under that tree.",
   },
 ];
 

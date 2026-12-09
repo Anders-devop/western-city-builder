@@ -214,7 +214,7 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
   const recipe = lures[i];
   if (!recipe) {
     return {
-      text: "Mae: Nobody is thinking of moving in yet.",
+      text: "Nobody is thinking of moving in yet.",
       pageIndex: 0,
       pageCount: 0,
       specialistName: "",
@@ -226,7 +226,7 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
   const status = evaluateLure(recipe);
   // Tight lines — one page must fit Mae's Board body under the choice band.
   const lines = [
-    "Mae: These people might move in:",
+    "These people might move in:",
     `${recipe.specialistName} → ${BUILDINGS[recipe.builds].name}`,
   ];
   for (const row of status.rows) {
@@ -261,7 +261,7 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
 export function formatLureBoardBody(): string {
   const lures = GameState.unlockedLures();
   if (lures.length === 0) {
-    return "Mae: Nobody is thinking of moving in yet.";
+    return "Nobody is thinking of moving in yet.";
   }
   return lures.map((_, i) => formatLureBoardPage(i).text).join("\n\n");
 }
