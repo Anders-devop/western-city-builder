@@ -379,6 +379,13 @@ function wellHouseLayers(wallG: G, roofG: G, d: Dim): void {
     r(wallG, x, gh - 19, 2, 12, PAL.outline);
     r(wallG, x, gh - 18, 1, 11, PAL.woodHi);
   }
+  // windlass: wooden drum across the opening with a crank handle on one side
+  r(wallG, 5, gh - 12, gw - 10, 2, PAL.outline);
+  r(wallG, 6, gh - 12, gw - 12, 1, PAL.woodHi);
+  r(wallG, gw - 8, gh - 13, 2, 4, PAL.outline);
+  r(wallG, gw - 7, gh - 13, 1, 3, PAL.woodLo);
+  r(wallG, gw - 9, gh - 14, 3, 2, PAL.outline);
+  r(wallG, gw - 8, gh - 14, 1, 1, PAL.gold);
   // thinner pitched shingle roof: low cap, short eave, rope + bucket below
   r(roofG, cx - 5, 0, 10, 2, PAL.outline);
   r(roofG, cx - 4, 1, 8, 1, 0x7d5a3a);
