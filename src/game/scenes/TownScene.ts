@@ -53,6 +53,9 @@ import {
   WANTED_BOARD_TILE,
   FISHING_CREEK,
   isNearFishingCreek,
+  isStreamTile,
+  streamX,
+  streamXf,
   footprintTiles,
 } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
@@ -360,12 +363,8 @@ export class TownScene extends Phaser.Scene {
       this.placeWall(0, y);
       this.placeWall(mapW() - 1, y);
     }
-    // Creek stays blocked once land opens past it
-    if (FISHING_CREEK.gx < mapW() - 1) {
-      for (let y = FISHING_CREEK.gyMin; y <= FISHING_CREEK.gyMax; y++) {
-        this.placeWall(FISHING_CREEK.gx, y);
-      }
-    }
+    // Winding stream from the ridge past town: water you can see, and walls you can't cross.
+    this.drawStream();
 
     // Free-placed buildings (painted wall/roof blocks + door markers)
     // Temp short name floats — Anders clarity override (not ship polish banners)
@@ -2209,11 +2208,7 @@ export class TownScene extends Phaser.Scene {
     } else {
       this.add.image(px, py, `jrpg-ground-${v}`);
     }
-    const onCreek =
-      gx === FISHING_CREEK.gx &&
-      gy >= FISHING_CREEK.gyMin &&
-      gy <= FISHING_CREEK.gyMax;
-    if (!onCreek) {
+    if (!isStreamTile(gx, gy)) {
       // Mostly open desert: only about one edge tile in five gets a prop,
       // and most of those are trees rather than rocks or cacti.
       const roll = (gx * 5 + gy * 3 + ((gx + gy) % 2)) % 10;
@@ -2447,13 +2442,7 @@ export class TownScene extends Phaser.Scene {
     const y = (FISHING_CREEK.gyMin + rows / 2) * TILE;
     this.creekPos = { x, y };
     this.creekDrained = !GameState.droughtFixed();
-    this.creekImage = this.add
-      .image(
-        x,
-        y,
-        makeCreekTexture(this, TILE - 6, rows * TILE - 6, this.creekDrained),
-      )
-      .setDepth(5);
+    // The stream itself is drawn by drawStream(); the fishing spot just marks it.
     this.bobber = this.add.circle(x - 22, y, 5, 0xd9503a, 1).setDepth(7).setVisible(false);
     this.fishBang = this.add
       .text(x - 22, y - 24, "!", {
@@ -2465,6 +2454,42 @@ export class TownScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(8)
       .setVisible(false);
+  }
+
+  /** Smooth water channel down the east side, plus invisible walls on its tiles. */
+  private drawStream(): void {
+    const rows = mapH();
+    const g = this.add.graphics().setDepth(2);
+    const pts: { x: number; y: number }[] = [];
+    for (let py = 0; py <= (rows - 1) * TILE; py += 4) {
+      const gyf = py / TILE;
+      pts.push({ x: (streamXf(gyf) + 0.5) * TILE, y: py });
+    }
+    const stroke = (width: number, color: number) => {
+      g.lineStyle(width, color, 1);
+      g.beginPath();
+      pts.forEach((p, i) => (i === 0 ? g.moveTo(p.x, p.y) : g.lineTo(p.x, p.y)));
+      g.strokePath();
+    };
+    stroke(TILE * 1.05, 0xc8b07a); // sandy banks
+    stroke(TILE * 0.7, 0x3d7fae); // water
+    stroke(TILE * 0.14, 0x7fb4d6); // current
+    // reeds on both banks
+    for (let i = 0; i < pts.length; i += 40) {
+      const p = pts[i]!;
+      g.fillStyle(0x5f7a34, 1);
+      g.fillRect(p.x - TILE * 0.55, p.y - 3, 2, 8);
+      g.fillRect(p.x + TILE * 0.5, p.y + 2, 2, 8);
+    }
+    // blocking walls on every stream tile
+    for (let gy = 1; gy <= rows - 2; gy++) {
+      const gx = streamX(gy);
+      this.walls
+        .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
+        .setDisplaySize(TILE, TILE)
+        .setVisible(false)
+        .refreshBody();
+    }
   }
 
   private nearFishingCreek(): boolean {

@@ -1,3 +1,4 @@
+import { streamX } from "../src/game/data/townGrid";
 import { describe, expect, it } from "vitest";
 import {
   LAND_STEPS,
@@ -28,9 +29,9 @@ describe("land steps", () => {
 
   it("keeps the creek blocked after the edge moves past it", () => {
     setLandTierSource(() => 4);
-    expect(isBorder(10, 2)).toBe(true);
-    expect(isBorder(10, 8)).toBe(true);
-    expect(isBorder(10, 11)).toBe(false);
+    expect(isBorder(streamX(2), 2)).toBe(true);
+    expect(isBorder(streamX(5), 5)).toBe(true);
+    expect(isBorder(10, 5)).toBe(false);
   });
 
   it("never exceeds the last step", () => {
