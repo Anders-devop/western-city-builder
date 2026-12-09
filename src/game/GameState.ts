@@ -3086,6 +3086,8 @@ class GameStateStore {
    */
   ensureMaeCampfire(): PlacedBuilding | null {
     if (this.campfirePlacement()) return null;
+    // With a house she sleeps inside; the campfire is only for a houseless Mae.
+    if (this.completedBuildings().includes("maes_hut")) return null;
     const hut = this.data.placements.find((p) => p.buildingId === "maes_hut");
     const hx = hut?.gx ?? 5;
     const hy = hut?.gy ?? 5;

@@ -193,14 +193,12 @@ export function townPeriodLabel(period: TownPeriod = getTownPeriod()): string {
 }
 
 /**
- * Mae is indoors only when her hut exists and it is evening or night.
- * Without a hut she has nowhere to go — always treated as outdoors.
+ * Mae is indoors only when she has a house and it is evening or night.
+ * Without a house she never goes out of sight; at night she sleeps by the campfire.
  * Schedule source of truth: systems/npcRoutines.ts (WES-89).
  */
-export function maeIsIndoors(_hasMaeHut: boolean): boolean {
-  // Lazy import avoided — keep townTime free of circular pulls by inlining Mae rule
-  // (must stay identical to NPC_JOB_ROUTINES.mae).
-  // Evening and night: Mae sleeps out of sight, with or without a hut.
+export function maeIsIndoors(hasMaeHut: boolean): boolean {
+  if (!hasMaeHut) return false;
   const p = getTownPeriod();
   return p === "evening" || p === "night";
 }
