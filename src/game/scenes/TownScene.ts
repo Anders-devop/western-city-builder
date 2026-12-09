@@ -90,6 +90,7 @@ import { RustDialogue } from "../ui/RustDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
 import { WantedBoard } from "../ui/WantedBoard";
 import { FishingSession, rollCatch } from "../systems/fishing";
+import { CaveTorchPrompt } from "../ui/CaveTorchPrompt";
 import { Theme } from "../ui/theme";
 import {
   TEMP_BUILDING_LABEL,
@@ -137,6 +138,7 @@ export class TownScene extends Phaser.Scene {
   private traderBoard!: TraderBoard;
   private smithBoard!: SmithBoard;
   private wantedBoard!: WantedBoard;
+  private caveTorchPrompt!: CaveTorchPrompt;
   private paintPicker!: PaintPicker;
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
   private beatBoard!: BeatBoard;
@@ -457,6 +459,7 @@ export class TownScene extends Phaser.Scene {
     this.traderBoard = new TraderBoard(this);
     this.smithBoard = new SmithBoard(this);
     this.wantedBoard = new WantedBoard(this);
+    this.caveTorchPrompt = new CaveTorchPrompt(this);
     this.paintPicker = new PaintPicker(this);
     this.beatBoard = new BeatBoard(this);
 
@@ -952,6 +955,7 @@ export class TownScene extends Phaser.Scene {
       this.traderBoard.isOpen() ||
       this.smithBoard.isOpen() ||
       this.wantedBoard.isOpen() ||
+      this.caveTorchPrompt.isOpen() ||
       this.paintPicker.isOpen() ||
       this.beatBoard.isOpen() ||
       this.hud.isCraftOpen()
@@ -2311,7 +2315,13 @@ export class TownScene extends Phaser.Scene {
       this.prompt.showAt(nearest.x, nearest.y, -36, "enter");
       const kind = nearest.getData("kind") as string;
       if (this.controls.consumeAction()) {
-        this.leaveTo(kind);
+        if (kind === "cave" && GameState.caveNeedsTorch()) {
+          // No light packed: ask first, and offer to make a torch right here
+          this.prompt.hide();
+          this.caveTorchPrompt.show(() => this.leaveTo("cave"));
+        } else {
+          this.leaveTo(kind);
+        }
       }
     } else {
       this.prompt.hide();
