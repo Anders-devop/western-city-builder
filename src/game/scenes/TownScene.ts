@@ -2311,7 +2311,16 @@ export class TownScene extends Phaser.Scene {
     const besideFire = this.nearCampfire();
     const atFire = onFire || besideFire;
 
-    // Workplace residents (barkeeper / smith / trader porch) before Mae; Mae beats Regulars
+    // Gather everything in reach. List order is the old fixed priority and is
+    // the fallback; when several are in reach the one the player FACES wins,
+    // and tapping a specific target beats both.
+    type Cand = {
+      x: number;
+      y: number;
+      lift: number;
+      kind?: "talk" | "read" | "enter";
+      act: () => void;
+    };
     const isRegular = (id: string) =>
       id === RUST_LURE.id || id === CAL_LURE.id;
     const nearWorker = this.residents.find(
@@ -2327,146 +2336,127 @@ export class TownScene extends Phaser.Scene {
     );
     const nearBoard = this.nearWantedBoard();
 
-    // Talk / Board beat Rest when both are in range (Mae beside the fire must
-    // not lose floating A to Sleep). Doors still win Talk when the fire is not
-    // overlapping — see enterable branch below.
-    if (atFire && (nearWorker || nearMae || nearRegular)) {
-      if (nearWorker) {
-        this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42, "talk");
-        if (this.controls.consumeAction()) {
-          this.talkToResident(nearWorker);
-        }
-        return;
-      }
-      if (nearMae) {
-        this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42, "talk");
-        if (this.controls.consumeAction()) {
-          this.openBuilderTalk();
-        }
-        return;
-      }
-      if (nearRegular) {
-        this.prompt.showAt(nearRegular.sprite.x, nearRegular.sprite.y, -42, "talk");
-        if (this.controls.consumeAction()) {
-          this.talkToResident(nearRegular);
-        }
-        return;
-      }
-    }
+    const cands: Cand[] = [];
+    const addTalk = (
+      sprite: { x: number; y: number },
+      lift: number,
+      act: () => void,
+    ) => cands.push({ x: sprite.x, y: sprite.y, lift, kind: "talk", act });
+    const addBoard = () => {
+      if (nearBoard)
+        cands.push({
+          x: this.wantedBoardPos.x,
+          y: this.wantedBoardPos.y,
+          lift: -40,
+          kind: "read",
+          act: () => this.openWantedBoard(),
+        });
+    };
+    const addPeople = () => {
+      if (nearWorker)
+        addTalk(nearWorker.sprite, -42, () => this.talkToResident(nearWorker));
+      if (nearMae) addTalk(this.mae.sprite, -42, () => this.openBuilderTalk());
+      if (nearRegular)
+        addTalk(nearRegular.sprite, -42, () => this.talkToResident(nearRegular));
+    };
 
-    if (atFire && nearBoard) {
-      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40, "read");
-      if (this.controls.consumeAction()) {
-        this.openWantedBoard();
-      }
-      return;
-    }
-
-    // Campfire before doors — a fire beside hut/saloon/stash must still rest
-    // (review: nearestEnterableBuilding used to steal A forever near enterables).
     if (atFire) {
+      // Rest is always an option beside the fire; people and the board first
+      addPeople();
+      addBoard();
       const firePos = this.campfireWorldPos();
-      if (firePos) this.prompt.showAt(firePos.x, firePos.y, -40);
-      else this.prompt.hide();
-      if (this.controls.consumeAction()) {
-        this.openCampfireRest();
-      }
-      return;
-    }
-
-    // Doors win over outdoor Mae — evenings she's only reachable inside
-    const enterable = this.nearestEnterableBuilding();
-    if (enterable) {
-      const door = this.doorWorldPos(enterable);
-      this.prompt.showAt(door.x, door.y, -28, "enter");
-      if (actionReady && this.controls.consumeAction()) {
-        this.enterBuilding(enterable.buildingId);
-      } else if (!actionReady) {
-        this.controls.consumeAction();
-      }
-      return;
-    }
-
-    if (nearWorker) {
-      this.prompt.showAt(nearWorker.sprite.x, nearWorker.sprite.y, -42, "talk");
-      if (this.controls.consumeAction()) {
-        this.talkToResident(nearWorker);
-      }
-      return;
-    }
-
-    // Outdoor Mae talk / Build (daytime only when hut exists)
-    if (nearMae) {
-      this.prompt.showAt(this.mae.sprite.x, this.mae.sprite.y, -42, "talk");
-      if (this.controls.consumeAction()) {
-        this.openBuilderTalk();
-      }
-      return;
-    }
-
-    if (nearRegular) {
-      this.prompt.showAt(nearRegular.sprite.x, nearRegular.sprite.y, -42, "talk");
-      if (this.controls.consumeAction()) {
-        this.talkToResident(nearRegular);
-      }
-      return;
-    }
-
-    // Resident family (spouse / kids) — outdoors beside the cabin or on site
-    const nearFamily = this.families
-      .flatMap((f) => f.members)
-      .find((m) => m.isNear(this.player.x, this.player.y));
-    if (nearFamily) {
-      this.prompt.showAt(nearFamily.sprite.x, nearFamily.sprite.y, -40, "talk");
-      if (this.controls.consumeAction()) this.talkToFamily(nearFamily);
-      return;
-    }
-
-    // Wanted board before gates — Cave jobs should win when both are adjacent
-    if (nearBoard) {
-      this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40, "read");
-      if (this.controls.consumeAction()) {
-        this.openWantedBoard();
-      }
-      return;
-    }
-
-    // D9 fishing — creek on the east edge
-    if (this.nearFishingCreek()) {
-      this.prompt.showAt(this.creekPos.x, this.creekPos.y, -44, "interact");
-      if (this.controls.consumeAction()) this.startFishing();
-      return;
-    }
-
-    // Outdoor Georama paint — finished non-enterable landmarks (well / tower).
-    // Enterables keep door A; paint those from Mae → Build yard.
-    const paintTarget = this.nearestPaintableOutdoor();
-    if (paintTarget) {
-      const anchor = this.buildingWorldPos(paintTarget);
-      this.prompt.showAt(anchor.x, anchor.y, -36);
-      if (this.controls.consumeAction()) {
-        this.openPaintPicker(paintTarget.id);
-      }
-      return;
-    }
-
-    const nearest = this.nearestAdjacentGate();
-
-    if (nearest) {
-      this.prompt.showAt(nearest.x, nearest.y, -36, "enter");
-      const kind = nearest.getData("kind") as string;
-      if (this.controls.consumeAction()) {
-        if (kind === "cave" && GameState.caveNeedsTorch()) {
-          // No light packed: ask first, and offer to make a torch right here
-          this.prompt.hide();
-          this.caveTorchPrompt.show(() => this.leaveTo("cave"));
-        } else {
-          this.leaveTo(kind);
-        }
-      }
+      if (firePos)
+        cands.push({
+          x: firePos.x,
+          y: firePos.y,
+          lift: -40,
+          act: () => this.openCampfireRest(),
+        });
     } else {
+      const enterable = this.nearestEnterableBuilding();
+      if (enterable) {
+        const door = this.doorWorldPos(enterable);
+        cands.push({
+          x: door.x,
+          y: door.y,
+          lift: -28,
+          kind: "enter",
+          act: () => {
+            if (actionReady) this.enterBuilding(enterable.buildingId);
+          },
+        });
+      }
+      addPeople();
+      const nearFamily = this.families
+        .flatMap((f) => f.members)
+        .find((m) => m.isNear(this.player.x, this.player.y));
+      if (nearFamily)
+        addTalk(nearFamily.sprite, -40, () => this.talkToFamily(nearFamily));
+      addBoard();
+      if (this.nearFishingCreek())
+        cands.push({
+          x: this.creekPos.x,
+          y: this.creekPos.y,
+          lift: -44,
+          act: () => this.startFishing(),
+        });
+      const paintTarget = this.nearestPaintableOutdoor();
+      if (paintTarget) {
+        const anchor = this.buildingWorldPos(paintTarget);
+        cands.push({
+          x: anchor.x,
+          y: anchor.y,
+          lift: -36,
+          act: () => this.openPaintPicker(paintTarget.id),
+        });
+      }
+      const gate = this.nearestAdjacentGate();
+      if (gate) {
+        const kind = gate.getData("kind") as string;
+        cands.push({
+          x: gate.x,
+          y: gate.y,
+          lift: -36,
+          kind: "enter",
+          act: () => {
+            if (kind === "cave" && GameState.caveNeedsTorch()) {
+              // No light packed: ask first, and offer to make a torch right here
+              this.prompt.hide();
+              this.caveTorchPrompt.show(() => this.leaveTo("cave"));
+            } else {
+              this.leaveTo(kind);
+            }
+          },
+        });
+      }
+    }
+
+    if (cands.length === 0) {
       this.prompt.hide();
       this.controls.consumeAction();
+      return;
+    }
+
+    const shown = pickByFacing(cands, this.player);
+    this.prompt.showAt(shown.x, shown.y, shown.lift, shown.kind ?? "interact");
+    this.prompt.setAlternates(cands.map((c) => ({ x: c.x, y: c.y + c.lift })));
+    if (this.controls.consumeAction()) {
+      const tap = this.controls.takeTapWorld();
+      let acting = shown;
+      if (tap) {
+        let bestD = 56;
+        for (const c of cands) {
+          const d = Math.min(
+            Math.hypot(tap.x - c.x, tap.y - c.y),
+            Math.hypot(tap.x - c.x, tap.y - (c.y + c.lift)),
+          );
+          if (d < bestD) {
+            bestD = d;
+            acting = c;
+          }
+        }
+      }
+      acting.act();
     }
   }
 
@@ -2748,4 +2738,30 @@ export class TownScene extends Phaser.Scene {
     if (kind === "forest") this.scene.start("Forage");
     else if (kind === "cave") this.scene.start("Dungeon");
   }
+}
+
+/**
+ * Of several things in reach, prefer the one the player faces (best alignment
+ * with the facing vector, must be clearly ahead); otherwise keep list order.
+ */
+function pickByFacing<T extends { x: number; y: number }>(
+  cands: T[],
+  player: { x: number; y: number; facing: Phaser.Math.Vector2 },
+): T {
+  const first = cands[0]!;
+  if (cands.length === 1) return first;
+  let best = first;
+  let bestDot = 0.35;
+  for (const c of cands) {
+    const dx = c.x - player.x;
+    const dy = c.y - player.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) continue;
+    const dot = (dx * player.facing.x + dy * player.facing.y) / len;
+    if (dot > bestDot) {
+      bestDot = dot;
+      best = c;
+    }
+  }
+  return best;
 }
