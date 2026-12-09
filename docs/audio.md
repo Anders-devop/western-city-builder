@@ -8,8 +8,8 @@ files, so there is nothing to license or download and the bundle grows by a few 
   UI tap). Call `GameAudio.play("name")`. Each cue is throttled so spam stays calm.
 - `src/game/audio/music.ts`: 
   written as data: town (G major, bouncy guitar + harmonica), forest (D major, picked
-  arpeggios + whistle), Cave (D phrygian drone, bells, echo) and fight (A minor, drums
-  + bass). `GameAudio.playMusic("town" | "forest" | "cave")` sets the scene's base
+  arpeggios + whistle), Cave (D minor adventure march with a light echo) and fight (chiptune western rock: 8-bit gallop, pulse arpeggios, drums
+ ). `GameAudio.playMusic("town" | "forest" | "cave")` sets the scene's base
   track; scenes call `GameAudio.noteCombat(true)` while an enemy is close and the
   fight track takes over, then hands back a few seconds after the last threat.
 - `src/game/audio/GameAudio.ts`: context, buses (music / effects / ambience), the

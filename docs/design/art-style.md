@@ -28,3 +28,6 @@ Rock-block walls and speckled canyon floor (36 px tiles), iron-strapped chest, l
 
 ## Walk animation
 Characters are baked as separate textures per direction (down, up, left; right = mirrored left) and frame (stand + two steps): `<key>`, `<key>~up0..2`, `<key>~left0..2`, `<key>~down1..2`. `attachWalkAnim` picks direction and a 4-beat step cycle from how the sprite actually moves, so it works for the player, townsfolk and anything else that moves with no per-scene code. Creatures use `attachStepAnim` (two frames + mirroring).
+
+## Forest gate and gun
+The Forest exit is the same path-arch gate art as the Town (`jrpg-gate-forest`), placed at tile (1.5, 3.5) so it and its prompt stay clear of the HUD. The revolver works in the Forest as in the Cave: fire button, ammo, range and target ring (coyotes only; there are no walls to block shots).

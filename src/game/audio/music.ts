@@ -1,7 +1,6 @@
 /**
- * Procedural background music. A tiny lookahead sequencer plays two original
- * loops written as data: a dusty town theme (A minor, plucked guitar + harmonica)
- * and a sparse, echoing Cave theme (D phrygian drone). No samples.
+ * Procedural background music. A tiny lookahead sequencer plays four original
+ * loops written as data (town, forest, Cave, fight). No samples.
  */
 
 export type MusicKind = "town" | "forest" | "cave" | "fight";
@@ -97,29 +96,6 @@ function harmonica(v: Voice, note: number, t: number, len: number, peak: number)
   }
   osc.onended = () => {
     for (const n of [osc, osc2, lfo, lfoG, lp, g]) n.disconnect();
-  };
-}
-
-function pad(v: Voice, note: number, t: number, len: number, peak: number): void {
-  const osc = v.ctx.createOscillator();
-  const lp = v.ctx.createBiquadFilter();
-  const g = v.ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.value = midi(note);
-  lp.type = "lowpass";
-  lp.frequency.value = 500;
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(peak, t + len * 0.45);
-  g.gain.linearRampToValueAtTime(0.0001, t + len);
-  osc.connect(lp);
-  lp.connect(g);
-  g.connect(v.out);
-  osc.start(t);
-  osc.stop(t + len + 0.05);
-  osc.onended = () => {
-    osc.disconnect();
-    lp.disconnect();
-    g.disconnect();
   };
 }
 
@@ -231,49 +207,153 @@ const FOREST: Track = {
   },
 };
 
-// ---- Fight: A minor, fast, drums + bass + stabs ----
+// ---- Chiptune helpers (fight theme) ----
 
-const FIGHT_ROOTS = [33, 33, 29, 31, 33, 33, 38, 40];
-const BASS_PATTERN = [0, 0, 12, 0, 0, 0, 12, 7];
+const pulseWaves = new WeakMap<AudioContext, Map<number, PeriodicWave>>();
+function pulseWave(ctx: AudioContext, duty: number): PeriodicWave {
+  let m = pulseWaves.get(ctx);
+  if (!m) pulseWaves.set(ctx, (m = new Map()));
+  let w = m.get(duty);
+  if (!w) {
+    const n = 32;
+    const real = new Float32Array(n);
+    const imag = new Float32Array(n);
+    for (let k = 1; k < n; k++) real[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * duty);
+    w = ctx.createPeriodicWave(real, imag);
+    m.set(duty, w);
+  }
+  return w;
+}
+
+/** NES-style pulse-wave voice with a snappy envelope. */
+function chip(v: Voice, note: number, t: number, len: number, peak: number, duty = 0.25): void {
+  const osc = v.ctx.createOscillator();
+  const g = v.ctx.createGain();
+  osc.setPeriodicWave(pulseWave(v.ctx, duty));
+  osc.frequency.value = midi(note);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.004);
+  g.gain.setValueAtTime(peak * 0.7, t + Math.max(0.01, len * 0.5));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  osc.connect(g);
+  g.connect(v.out);
+  osc.start(t);
+  osc.stop(t + len + 0.02);
+  osc.onended = () => {
+    osc.disconnect();
+    g.disconnect();
+  };
+}
+
+function triBass(v: Voice, note: number, t: number, len: number, peak: number): void {
+  const osc = v.ctx.createOscillator();
+  const g = v.ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.value = midi(note);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  osc.connect(g);
+  g.connect(v.out);
+  osc.start(t);
+  osc.stop(t + len + 0.02);
+  osc.onended = () => {
+    osc.disconnect();
+    g.disconnect();
+  };
+}
+
+// ---- Fight: "chiptune western rock" — A minor, 8-bit gallop + twangy lead ----
+
+const FIGHT_CHORDS: Array<{ root: number; tones: number[] }> = [
+  { root: 33, tones: [69, 72, 76] }, // Am
+  { root: 33, tones: [69, 72, 76] },
+  { root: 29, tones: [65, 69, 72] }, // F
+  { root: 31, tones: [67, 71, 74] }, // G
+  { root: 33, tones: [69, 72, 76] },
+  { root: 33, tones: [69, 72, 76] },
+  { root: 29, tones: [65, 69, 72] },
+  { root: 40, tones: [68, 71, 76] }, // E
+];
+const RIFF_A: Array<[number, number, number]> = [[0, 81, 2], [2, 79, 1], [3, 76, 1], [4, 72, 2], [6, 76, 2]];
+const RIFF_B: Array<[number, number, number]> = [[0, 79, 3], [3, 76, 1], [4, 74, 2], [6, 72, 2]];
+const RIFF_END: Array<[number, number, number]> = [[0, 80, 2], [2, 76, 2], [4, 83, 4]];
+const FIGHT_LEAD = new Map<number, [number, number, number]>();
+for (let bar = 0; bar < 8; bar++) {
+  const riff = bar === 7 ? RIFF_END : bar % 2 === 0 ? RIFF_A : RIFF_B;
+  for (const r of riff) FIGHT_LEAD.set(bar * 8 + r[0], r);
+}
+
 const FIGHT: Track = {
-  bpm: 148,
+  bpm: 156,
   steps: 64,
   step(i, t, eighth, v) {
     const s = i % 8;
-    const bar = Math.floor(i / 8);
-    const root = FIGHT_ROOTS[bar]!;
-    pluck(v, root + BASS_PATTERN[s]!, t, 0.13, 0.22);
-    if (s === 0 || s === 4) thump(v, t, 0.24);
-    if (s === 2 || s === 6) tick(v, t, 0.1, "bandpass", 1800, 0.12);
-    tick(v, t, 0.025, "highpass", 7000, 0.03);
-    if (s === 3 || s === 7) {
-      [root + 24, root + 27, root + 31].forEach((n) => pluck(v, n, t, 0.04, 0.18));
+    const c = FIGHT_CHORDS[Math.floor(i / 8)]!;
+    const half = eighth / 2;
+    // Gallop bass: long-short-short, jumping an octave at the end of each bar.
+    const bn = s >= 6 ? c.root + 12 : c.root;
+    if (s % 2 === 0) {
+      triBass(v, bn, t, eighth * 0.9, 0.2);
+    } else {
+      triBass(v, bn, t, half * 0.9, 0.17);
+      triBass(v, bn, t + half, half * 0.9, 0.17);
     }
-    if (bar % 2 === 0) {
-      const riff: Array<[number, number, number]> = [[0, 76, 2], [2, 76, 1], [3, 79, 1], [4, 81, 3]];
-      for (const [at, n, len] of riff) if (s === at) harmonica(v, n, t, len * eighth * 0.9, 0.045);
+    // Drums: kick on 1 and 3, snare on 2 and 4, 16th hats.
+    if (s === 0 || s === 4) thump(v, t, 0.26);
+    if (s === 2 || s === 6) tick(v, t, 0.13, "bandpass", 2200, 0.1);
+    tick(v, t, 0.03, "highpass", 8000, 0.025);
+    tick(v, t + half, 0.018, "highpass", 8000, 0.02);
+    // Fast chip arpeggio on 16ths.
+    chip(v, c.tones[(s * 2) % 3]!, t, half * 0.8, 0.028, 0.125);
+    chip(v, c.tones[(s * 2 + 1) % 3]!, t + half, half * 0.8, 0.028, 0.125);
+    // Twangy lead riff (plucked, with a little guitar bite on top).
+    const m = FIGHT_LEAD.get(i);
+    if (m) {
+      chip(v, m[1], t, m[2] * eighth * 0.95, 0.055, 0.25);
+      pluck(v, m[1] - 12, t, 0.05, m[2] * eighth);
     }
   },
 };
 
-// ---- Cave: D phrygian, drone + sparse bells, 8 bars at a crawl ----
+// ---- Cave: D minor, adventurous exploration with a steady march ----
 
-const CAVE_NOTES = [62, 63, 65, 67, 69]; // D Eb F G A
+const CAVE_CHORDS: Array<{ root: number; fifth: number; strum: number[] }> = [
+  { root: 38, fifth: 45, strum: [62, 65, 69] }, // Dm
+  { root: 36, fifth: 43, strum: [60, 64, 67] }, // C
+  { root: 34, fifth: 41, strum: [58, 62, 65] }, // Bb
+  { root: 36, fifth: 43, strum: [60, 64, 67] }, // C
+  { root: 38, fifth: 45, strum: [62, 65, 69] }, // Dm
+  { root: 36, fifth: 43, strum: [60, 64, 67] }, // C
+  { root: 31, fifth: 38, strum: [58, 62, 67] }, // Gm
+  { root: 33, fifth: 40, strum: [61, 64, 69] }, // A
+];
+const CAVE_MELODY: Array<[number, number, number]> = [
+  [0, 74, 1], [1, 77, 1], [2, 81, 2], [4, 79, 1], [5, 77, 1], [6, 76, 2],
+  [8, 76, 1], [9, 79, 1], [10, 79, 2], [12, 76, 2], [14, 72, 2],
+  [16, 70, 1], [17, 74, 1], [18, 77, 2], [20, 74, 2], [22, 70, 2],
+  [24, 72, 2], [26, 76, 2], [28, 79, 4],
+  [32, 74, 1], [33, 77, 1], [34, 81, 2], [36, 84, 2], [38, 81, 2],
+  [40, 79, 2], [42, 76, 2], [44, 72, 2], [46, 76, 2],
+  [48, 74, 2], [50, 70, 2], [52, 67, 2], [54, 70, 2],
+  [56, 73, 2], [58, 76, 2], [60, 81, 4],
+];
+const CAVE_AT = new Map(CAVE_MELODY.map((m) => [m[0], m] as const));
 const CAVE: Track = {
-  bpm: 54,
+  bpm: 108,
   steps: 64,
   step(i, t, eighth, v) {
-    if (i % 32 === 0) {
-      pad(v, 38, t, eighth * 32, 0.13); // D2
-      pad(v, 45, t, eighth * 32, 0.09); // A2
-    }
-    if (i === 16 || i === 48) pad(v, 39, t, eighth * 16, 0.07); // Eb2 shade
-    if (i % 8 === 0) thump(v, t, i % 16 === 0 ? 0.2 : 0.1);
-    // Deterministic sparse "bells" so the loop is stable, not random.
-    const bellAt = [6, 13, 21, 22, 29, 38, 45, 53, 54, 61];
-    if (bellAt.includes(i)) {
-      const n = CAVE_NOTES[(i * 7 + 3) % CAVE_NOTES.length]! + (i % 3 === 0 ? 12 : 0);
-      pluck(v, n, t, 0.05, 1.4);
+    const s = i % 8;
+    const c = CAVE_CHORDS[Math.floor(i / 8)]!;
+    if (s === 0 || s === 4) pluck(v, c.root, t, 0.16, 0.5);
+    if (s === 2 || s === 6) pluck(v, c.fifth, t, 0.12, 0.4);
+    if (s === 3 || s === 7) c.strum.forEach((n, k) => pluck(v, n, t + k * 0.01, 0.04, 0.25));
+    if (s === 0 || s === 4) thump(v, t, 0.12);
+    if (s === 2 || s === 6) tick(v, t, 0.04, "bandpass", 1300, 0.06);
+    const m = CAVE_AT.get(i);
+    if (m) {
+      pluck(v, m[1], t, 0.075, Math.max(0.45, m[2] * eighth * 1.3));
+      harmonica(v, m[1], t, m[2] * eighth * 0.9, 0.022);
     }
   },
 };
@@ -300,14 +380,14 @@ export class MusicPlayer {
     this.out.connect(destination);
     let voiceOut: AudioNode = this.out;
     if (kind === "cave") {
-      // Cheap cave reverb: feedback delay.
+      // Light cave slap-back echo (short, so it sounds roomy, not eerie).
       const d = ctx.createDelay(1);
-      d.delayTime.value = 0.42;
+      d.delayTime.value = 0.28;
       const fb = ctx.createGain();
-      fb.gain.value = 0.42;
+      fb.gain.value = 0.26;
       const lp = ctx.createBiquadFilter();
       lp.type = "lowpass";
-      lp.frequency.value = 1400;
+      lp.frequency.value = 2400;
       const dry = ctx.createGain();
       dry.connect(this.out);
       dry.connect(d);
