@@ -43,11 +43,9 @@ export function markSipUsed(): void {
   GameState.save();
 }
 
-/** Capacity toast after browsing stash shelves (panel is the main beat). */
+/** Toast after looking over the Barn shelves: what is stored. */
 export function stashBrowseToast(): string {
-  const used = GameState.totalItems();
-  const cap = GameState.inventoryCap();
-  return `Pack ${used}/${cap}`;
+  return `Barn ${GameState.stashStored()}/${GameState.stashCapacity()}`;
 }
 
 /**

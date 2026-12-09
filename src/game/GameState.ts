@@ -27,6 +27,9 @@ import {
   SCENERY,
   isBlockingScenery,
   isSceneryId,
+  STASH_BARN_FOOTPRINT,
+  STASH_CAPACITY,
+  BARN_CAPACITY,
   type Rotation,
 } from "./data/buildings";
 import {
@@ -76,10 +79,12 @@ import {
   isReservedTownProp,
   rectsOverlap,
 } from "./data/townGrid";
+import { isEnterable } from "./data/interiors";
 import {
   emptyInventory,
   type Inventory,
   type MaterialId,
+  MATERIALS,
   addLoot,
   canAfford,
   formatMissingMaterials,
@@ -393,6 +398,8 @@ export type SceneIntroFlags = Record<string, boolean>;
 export interface SaveData {
   version: 2;
   inventory: Inventory;
+  /** Materials kept in the Stash / Barn. Settlers draw building mats from here too. */
+  storage: Inventory;
   placements: PlacedBuilding[];
   roads: PlacedRoad[];
   dungeon: DungeonProgress;
@@ -846,6 +853,7 @@ function defaultSave(): SaveData {
   return {
     version: 2,
     inventory: emptyInventory(),
+    storage: emptyInventory(),
     placements: [],
     roads: [],
     dungeon: {
@@ -1202,6 +1210,7 @@ class GameStateStore {
         ...v2,
         version: 2,
         inventory: { ...emptyInventory(), ...v2.inventory },
+        storage: { ...emptyInventory(), ...(v2.storage ?? {}) },
         placements: normalizePlacements(v2.placements),
         roads: normalizeRoads(v2.roads),
         dungeon: normalizeDungeon(v2.dungeon),
@@ -3108,7 +3117,7 @@ class GameStateStore {
   /** Inventory soft cap — stash + Mae's hut + dwellings + homestead add room */
   inventoryCap(): number {
     const base = 40;
-    const bonus = this.hasBenefit("stashBonus") ? 20 : 0;
+    const bonus = 0; // the Stash now stores things itself (see stashCapacity)
     const hut = this.hasBenefit("foremanHome") ? 5 : 0;
     const cabin = this.hasBenefit("dwellingHome") ? 3 : 0;
     const home = this.hasBenefit("playerHome") ? 4 : 0;
@@ -3481,7 +3490,139 @@ class GameStateStore {
     placeableId: PlaceableId,
     rotation: Rotation = 0,
   ): { w: number; h: number } {
+    if (placeableId === "stash" && this.stashIsBarnSized()) {
+      return rotatedFootprint(STASH_BARN_FOOTPRINT, rotation);
+    }
     return rotatedFootprint(getPlaceable(placeableId).footprint, rotation);
+  }
+
+  /** The Stash is a Barn once upgraded, and reserves the bigger footprint while it grows. */
+  private stashIsBarnSized(): boolean {
+    const p = this.data.placements.find((x) => x.buildingId === "stash");
+    if (!p) return false;
+    if (this.buildingTierOf(p) >= 2) return true;
+    return this.data.lure.jobs.some(
+      (j) => j.placementId === p.id && isUpgradeRecipeId(j.recipeId),
+    );
+  }
+
+  /** Finished Stash (tier 1) or Barn (tier 2), or null. */
+  stashPlacement(): PlacedBuilding | null {
+    const p = this.data.placements.find((x) => x.buildingId === "stash");
+    if (!p || (p.phase ?? "complete") !== "complete") return null;
+    return p;
+  }
+
+  isBarn(): boolean {
+    const p = this.stashPlacement();
+    return !!p && this.buildingTierOf(p) >= 2;
+  }
+
+  /** Can a placed building be walked into right now? (Stash only once it is a Barn.) */
+  isEnterableNow(p: PlacedBuilding): boolean {
+    if (!isEnterable(p.buildingId)) return false;
+    if (p.buildingId === "stash") return this.buildingTierOf(p) >= 2;
+    return true;
+  }
+
+  /** Why the Stash can't grow into a Barn where it stands (null = it fits). */
+  barnFitError(site: PlacedBuilding): string | null {
+    const { w, h } = rotatedFootprint(STASH_BARN_FOOTPRINT, site.rotation);
+    const tiles = footprintTiles(site.gx, site.gy, w, h);
+    const blocked =
+      tiles.some(
+        (t) =>
+          !inBounds(t.gx, t.gy) ||
+          isBorder(t.gx, t.gy) ||
+          isReservedTownProp(t.gx, t.gy),
+      ) ||
+      this.data.placements.some((o) => {
+        if (o.id === site.id) return false;
+        const f = this.footprintFor(o.buildingId, o.rotation);
+        return rectsOverlap(site.gx, site.gy, w, h, o.gx, o.gy, f.w, f.h);
+      }) ||
+      this.data.roads.some(
+        (sc) =>
+          isSceneryId(sc.roadId) &&
+          rectsOverlap(site.gx, site.gy, w, h, sc.gx, sc.gy, 1, 1),
+      );
+    return blocked
+      ? `The Barn needs a ${w}×${h} spot and something is in the way. Move the Stash in the Build menu to clearer ground, then try again.`
+      : null;
+  }
+
+  // ----- Stash / Barn storage -----
+
+  /** How many materials the Stash (30) or Barn (80) can hold. 0 with no finished stash. */
+  stashCapacity(): number {
+    const p = this.stashPlacement();
+    if (!p) return 0;
+    return this.buildingTierOf(p) >= 2 ? BARN_CAPACITY : STASH_CAPACITY;
+  }
+
+  stashStored(): number {
+    return (Object.keys(this.data.storage) as MaterialId[]).reduce(
+      (sum, k) => sum + this.data.storage[k],
+      0,
+    );
+  }
+
+  /** Move materials from the pack into the stash. Returns a message on failure. */
+  storeMaterial(id: MaterialId, amount: number): string | null {
+    if (!this.stashPlacement()) return "There's no stash to store things in.";
+    const n = Math.min(
+      amount,
+      this.data.inventory[id],
+      this.stashCapacity() - this.stashStored(),
+    );
+    if (n <= 0) {
+      return this.data.inventory[id] <= 0
+        ? `No ${MATERIALS[id].name.toLowerCase()} in your pack.`
+        : "The stash is full.";
+    }
+    this.data.inventory[id] -= n;
+    this.data.storage[id] += n;
+    this.save();
+    return null;
+  }
+
+  /** Move materials from the stash into the pack (limited by pack space). */
+  takeMaterial(id: MaterialId, amount: number): string | null {
+    const room = Math.max(0, this.inventoryCap() - this.totalItems());
+    const n = Math.min(amount, this.data.storage[id], room);
+    if (n <= 0) {
+      return this.data.storage[id] <= 0
+        ? `No ${MATERIALS[id].name.toLowerCase()} stored.`
+        : "Your pack is full.";
+    }
+    this.data.storage[id] -= n;
+    this.data.inventory[id] += n;
+    this.save();
+    return null;
+  }
+
+  /** Pack plus stash: what settlers can build with. Storage only counts once the stash stands. */
+  buildMats(): Inventory {
+    const out = { ...this.data.inventory };
+    if (!this.stashPlacement()) return out;
+    for (const k of Object.keys(out) as MaterialId[]) {
+      out[k] += this.data.storage[k] ?? 0;
+    }
+    return out;
+  }
+
+  /** Pay a build cost: pack first, then the stash covers the rest. */
+  payBuildCost(cost: Partial<Inventory>): void {
+    const useStash = !!this.stashPlacement();
+    for (const k of Object.keys(cost) as MaterialId[]) {
+      let need = cost[k] ?? 0;
+      const fromPack = Math.min(need, this.data.inventory[k]);
+      this.data.inventory[k] -= fromPack;
+      need -= fromPack;
+      if (need > 0 && useStash) {
+        this.data.storage[k] = Math.max(0, this.data.storage[k] - need);
+      }
+    }
   }
 
   /**
@@ -3602,14 +3743,14 @@ class GameStateStore {
     if (blocked) return blocked;
 
     const recipe = this.placementRecipe(placeableId);
-    if (!canAfford(this.data.inventory, recipe)) {
-      const missing = formatMissingMaterials(this.data.inventory, recipe);
+    if (!canAfford(this.buildMats(), recipe)) {
+      const missing = formatMissingMaterials(this.buildMats(), recipe);
       return missing
         ? `Not enough materials. Still need: ${missing}.`
         : "Not enough materials.";
     }
 
-    this.data.inventory = payCost(this.data.inventory, recipe);
+    this.payBuildCost(recipe);
     const id = this.data.nextPlacementId++;
     const recipePaid: Partial<Inventory> = { ...recipe };
 
@@ -3690,13 +3831,13 @@ class GameStateStore {
       const err = this.canPlace(t.roadId, t.gx, t.gy, { rotation: t.rotation });
       if (err) return err;
     }
-    if (!canAfford(this.data.inventory, cost)) {
-      const missing = formatMissingMaterials(this.data.inventory, cost);
+    if (!canAfford(this.buildMats(), cost)) {
+      const missing = formatMissingMaterials(this.buildMats(), cost);
       return missing
         ? `Not enough materials. Still need: ${missing}.`
         : "Not enough materials.";
     }
-    this.data.inventory = payCost(this.data.inventory, cost);
+    this.payBuildCost(cost);
     const ids: number[] = [];
     for (const t of tiles) {
       const id = this.data.nextPlacementId++;
@@ -3798,6 +3939,12 @@ class GameStateStore {
     );
 
     this.clearDemolishLinkedState(buildingId);
+
+    if (buildingId === "stash") {
+      // Whatever was stored goes back into the pack (the pack cap is soft)
+      this.data.inventory = addLoot(this.data.inventory, this.data.storage);
+      this.data.storage = emptyInventory();
+    }
 
     const refund = this.gainMaterials(refundPlan);
     this.recomputeMaxHp();
@@ -3993,11 +4140,11 @@ class GameStateStore {
       }
     }
     const tax = recipe.requiresStashMats;
-    if (!canAfford(this.data.inventory, tax)) {
-      const missing = formatMissingMaterials(this.data.inventory, tax);
+    if (!canAfford(this.buildMats(), tax)) {
+      const missing = formatMissingMaterials(this.buildMats(), tax);
       return missing
-        ? `Carry ${missing} in your pack so the builder can finish.`
-        : "You don't carry enough materials to finish the building.";
+        ? `You still need ${missing} (pack or stash) so the builder can finish.`
+        : "You don't have enough materials to finish the building.";
     }
     const { w, h } = this.footprintFor(site.buildingId, site.rotation);
     const siteP: TownPathingPlacement = {
@@ -4281,13 +4428,13 @@ class GameStateStore {
       }
     }
     const tax = recipe.requiresStashMats;
-    if (!canAfford(this.data.inventory, tax)) {
-      const missing = formatMissingMaterials(this.data.inventory, tax);
+    if (!canAfford(this.buildMats(), tax)) {
+      const missing = formatMissingMaterials(this.buildMats(), tax);
       return missing
-        ? `Carry ${missing} in your pack so the builder can finish.`
-        : "You don't carry enough materials to finish the building.";
+        ? `You still need ${missing} (pack or stash) so the builder can finish.`
+        : "You don't have enough materials to finish the building.";
     }
-    this.data.inventory = payCost(this.data.inventory, tax);
+    this.payBuildCost(tax);
     site.phase = "constructing";
     site.constructStage = 0;
     const finishAtMs = computeConstructionFinishAt(nowMs);
@@ -4339,14 +4486,18 @@ class GameStateStore {
     ) {
       return `The ${recipe.specialistName} needs to have moved in first.`;
     }
-    const tax = recipe.requiresStashMats;
-    if (!canAfford(this.data.inventory, tax)) {
-      const missing = formatMissingMaterials(this.data.inventory, tax);
-      return missing
-        ? `Carry ${missing} in your pack to start the upgrade.`
-        : "You don't carry enough materials for the upgrade.";
+    if (recipe.buildingId === "stash") {
+      const fit = this.barnFitError(site);
+      if (fit) return fit;
     }
-    this.data.inventory = payCost(this.data.inventory, tax);
+    const tax = recipe.requiresStashMats;
+    if (!canAfford(this.buildMats(), tax)) {
+      const missing = formatMissingMaterials(this.buildMats(), tax);
+      return missing
+        ? `You still need ${missing} (pack or stash) to start the upgrade.`
+        : "You don't have enough materials for the upgrade.";
+    }
+    this.payBuildCost(tax);
     site.constructStage = 0;
     const finishAtMs = computeConstructionFinishAt(nowMs);
     this.data.lure.jobs.push({

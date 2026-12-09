@@ -3,7 +3,7 @@
  * Keep this separate from BuildScene / placement math so rotate-relocate PRs stay clean.
  */
 
-import { BUILDINGS, type BuildingId } from "./buildings";
+import { BUILDINGS, STASH_BARN_FOOTPRINT, type BuildingId } from "./buildings";
 import type { NpcJobId } from "../systems/npcRoutines";
 
 /** Soft D4 / bed verb on a prop — never rendered as a world label. */
@@ -89,7 +89,8 @@ export function interiorRoomSize(
   buildingId: BuildingId,
   room: "front" | "back",
 ): { w: number; h: number } {
-  const fp = BUILDINGS[buildingId].footprint;
+  // Only the Barn (the upgraded Stash) can be entered, and it is 2×2 outside
+  const fp = buildingId === "stash" ? STASH_BARN_FOOTPRINT : BUILDINGS[buildingId].footprint;
   const w = (fp.w >= 2 ? 7 : 5) + 2;
   const h = room === "back" ? 5 : (fp.h >= 2 ? 7 : 4) + 2;
   return { w, h };
@@ -217,14 +218,17 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     },
   },
   stash: {
+    // The Stash is a plain storage spot; only its upgrade, the Barn, can be entered.
     buildingId: "stash",
-    title: "Stash Shed",
-    blurb: "Dry shelves for wood, scrap metal and whatever else you haul.",
+    title: "Barn",
+    blurb: "Hay, harness and room for everything the town hauls in.",
     floorColor: 0x5a4a32,
-    // A shed: nobody lives here, so no back door.
+    // A barn: nobody lives here, so no back door.
     props: [
       { gx: 1, gy: 1, label: "Shelves", color: 0x4a3820, verb: "browse" },
-      p(2, 1, "Shelves"), p(5, 1, "Barrel"), p(1, 3, "Crate"), p(5, 3, "Crates"),
+      p(2, 1, "Shelves"), p(6, 1, "Shelves"), p(7, 1, "Barrel"),
+      p(1, 3, "Crates"), p(7, 3, "Crates"), p(1, 5, "Barrel"),
+      p(7, 5, "Crate"), p(6, 5, "Crate"),
     ],
   },
   rusts_cabin: {
