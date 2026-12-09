@@ -69,6 +69,8 @@ export class IconTileGrid {
     for (const view of this.tiles) {
       view.root.setVisible(false);
       view.hit.removeAllListeners("pointerdown");
+      // A hidden tile must not keep catching taps meant for the footer buttons.
+      view.hit.disableInteractive();
     }
     if (this.panel.slotRect().h > 0) {
       this.panel.setSlotHeight(0);
@@ -118,6 +120,7 @@ export class IconTileGrid {
     view.cost.setText(t.caption);
     view.cost.setColor(t.muted ? "#8a7050" : Theme.inkMutedCss);
     view.plate.setFillStyle(Theme.panelRaised, t.muted ? 0.55 : 1);
+    view.hit.setInteractive({ useHandCursor: true });
     view.hit.removeAllListeners("pointerdown");
     view.hit.on("pointerdown", t.onTap);
   }
