@@ -37,8 +37,21 @@ export function mapH(): number {
   return LAND_STEPS[landTier()]!.h;
 }
 
-/** The creek sits on the original east edge and stays put as land opens. */
-const CREEK_X = LAND_STEPS[0]!.w - 1;
+/**
+ * Winding stream: it starts at the north foothill ridge (gy 0) and bends down
+ * the east side of town. streamXf is the smooth centreline in tile units (the
+ * tile's left edge is its integer part); streamX is the tile column it covers.
+ */
+export function streamXf(gy: number): number {
+  return 7.5 + 1.4 * Math.sin(gy * 0.75 + 0.6);
+}
+export function streamX(gy: number): number {
+  return Math.round(streamXf(gy));
+}
+/** A water tile of the stream (never buildable, never walkable). */
+export function isStreamTile(gx: number, gy: number): boolean {
+  return gy >= 1 && gy <= mapH() - 2 && gx === streamX(gy);
+}
 
 /** Edge tiles and the creek — never buildable, never walkable */
 export function isBorder(gx: number, gy: number): boolean {
@@ -47,7 +60,7 @@ export function isBorder(gx: number, gy: number): boolean {
     gy <= 0 ||
     gx >= mapW() - 1 ||
     gy >= mapH() - 1 ||
-    (gx === CREEK_X && gy >= FISHING_CREEK.gyMin && gy <= FISHING_CREEK.gyMax)
+    isStreamTile(gx, gy)
   );
 }
 
@@ -67,7 +80,7 @@ export const WANTED_BOARD_TILE = { gx: 7, gy: 8 } as const;
  * D9 fishing creek — water strip on the east border (never buildable).
  * Stand on the column beside it (gx = MAP_W - 2) within the row range and tap the marker.
  */
-export const FISHING_CREEK = { gx: CREEK_X, gyMin: 1, gyMax: 9 } as const;
+export const FISHING_CREEK = { gx: streamX(5), gyMin: 5, gyMax: 5 } as const;
 
 export function isNearFishingCreek(gx: number, gy: number): boolean {
   return (
