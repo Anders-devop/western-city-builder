@@ -835,7 +835,7 @@ export class ForageScene extends Phaser.Scene {
     const spr = this.pickups.create(
       wx,
       wy,
-      materialIconKey("scrap"),
+      "rider-map",
     ) as Phaser.Physics.Arcade.Sprite;
     const plate = this.add.graphics().setDepth(5);
     plate.fillStyle(0x2a1d14, 0.8);

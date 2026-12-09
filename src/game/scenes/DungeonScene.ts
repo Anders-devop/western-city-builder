@@ -15,6 +15,9 @@ import { attachStepAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { GameState } from "../GameState";
+
+/** One-time hint id, stored with story beats so it never repeats. */
+const RIDER_MAP_HINT_ID = "hint_rider_map_cave";
 import { MATERIALS, type MaterialId } from "../data/materials";
 import {
   CONTINUE_LOOT_BONUS_PER_FLOOR,
@@ -149,6 +152,14 @@ export class DungeonScene extends Phaser.Scene {
     super("Dungeon");
   }
 
+  /** Once, after the rider's map is found: point the player at the mine. */
+  private maybeHintRiderMap(): void {
+    if (!GameState.isRiderMapFound()) return;
+    if (GameState.isStoryBeatSeen(RIDER_MAP_HINT_ID)) return;
+    GameState.markStoryBeatSeen(RIDER_MAP_HINT_ID);
+    this.hud.flash("The map's red X is past the canyon. That's the old mine.");
+  }
+
   create(): void {
     this.floor = GameState.takeCaveEntryFloor();
     this.milestone = getMilestone(this.floor);
@@ -157,6 +168,7 @@ export class DungeonScene extends Phaser.Scene {
     this.choosing = false;
     this.minimapFull = false;
     this.showFloorBanner();
+    this.time.delayedCall(1200, () => this.maybeHintRiderMap());
     this.lowHpVeil = this.makeLowHpVeil();
     this.scoutPingUntil = 0;
     this.scoutNextPulseAt = 0;
