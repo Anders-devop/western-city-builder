@@ -37,7 +37,7 @@ Why: each of these costs a whole subsystem and a lot of art, and none of them is
 **Goal:** a new player understands the loop in five minutes, and a returning player has a reason to open the game tomorrow.
 
 - First-session pass on phone at 390x780: first 5 minutes recorded and trimmed (dialogue length, menu depth, "what do I do now" moments).
-- **Town Rank / Prosperity as a visible meter**: a single number in the HUD that rises with buildings, wishes and population. This is the payoff mechanism for everything later.
+- **Town Rank / Prosperity, kept hidden**: no number on the HUD (decided by Anders). The score rises with buildings, wishes and population, and townsfolk hint at it in natural dialogue when asked ("How is the town doing?"), using tier words and vibe lines, never digits. Mae already answers this way; other residents still to do.
 - **Wish feedback**: finishing a wish gets a small scene (resident walks to it, line of dialogue, tiny perk toast). Dark Chronicle's best feeling is "they love it".
 - Save safety: versioned save migrations and an export/import string (a lost save on a phone browser will kill the project more reliably than any bug).
 - Perf check on a mid-range phone (baked art, many NPCs, Cave fog).
@@ -129,6 +129,6 @@ Why: each of these costs a whole subsystem and a lot of art, and none of them is
 
 ## Suggested next three threads
 
-1. Town Rank meter + wish completion scenes (Phase 0).
+1. Town Rank hints in townsfolk dialogue (no HUD number) + wish completion scenes (Phase 0).
 2. Save versioning and export/import (Phase 0).
 3. Story spine doc: five beats, antagonist, ending, in `docs/design/story-chapter-1.md` (Phase 1 kickoff, doc only).

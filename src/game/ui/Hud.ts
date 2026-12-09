@@ -15,7 +15,6 @@
 import Phaser from "phaser";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameAudio } from "../audio/GameAudio";
-import { townRankLabel } from "../systems/prosperity";
 import { GameState } from "../GameState";
 import {
   CONSUMABLE_IDS,
@@ -44,7 +43,6 @@ export const HUD_SAFE_TOP = 88;
 export class Hud {
   private scene: Phaser.Scene;
   private hpText!: Phaser.GameObjects.Text;
-  private rankText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private barFill!: Phaser.GameObjects.Rectangle;
   private packBadge!: Phaser.GameObjects.Text;
@@ -93,16 +91,6 @@ export class Hud {
         fontFamily: Fonts.body,
         fontSize: "14px",
         color: Theme.ink,
-      })
-      .setScrollFactor(0)
-      .setDepth(this.depth);
-
-    // Phase 0 Town Rank: a visible prosperity number beside HP.
-    this.rankText = scene.add
-      .text(pad + 148, pad, "", {
-        fontFamily: Fonts.body,
-        fontSize: "12px",
-        color: Theme.inkMutedCss,
       })
       .setScrollFactor(0)
       .setDepth(this.depth);
@@ -507,8 +495,6 @@ export class Hud {
     // Low HP reads dried-blood danger; otherwise brass-warm fill
     this.barFill.setFillStyle(ratio <= 0.3 ? Theme.danger : Theme.accent, 1);
     this.hpText.setText(`HP ${hp}/${maxHp}`);
-    this.rankText.setText(townRankLabel(GameState.prosperityScore()));
-    this.rankText.setX(this.hpText.x + this.hpText.width + 8);
 
     const cap = GameState.inventoryCap();
     const used = GameState.totalItems();
