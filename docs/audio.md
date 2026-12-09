@@ -6,10 +6,12 @@ files, so there is nothing to license or download and the bundle grows by a few 
 - `src/game/audio/sfx.ts`: one recipe per effect (revolver shot / reload / dry click,
   swing, hit, chop, pickup, build, fishing cast / bite / catch / fail, chest, torch,
   UI tap). Call `GameAudio.play("name")`. Each cue is throttled so spam stays calm.
-- `src/game/audio/music.ts`: a small lookahead sequencer with two original loops
-  written as data: a town theme (A minor, plucked guitar + harmonica) and a Cave
-  theme (D phrygian drone, sparse bells, echo). `GameAudio.playMusic("town" | "cave")`
-  is safe to call on every scene start; it only switches when the track changes.
+- `src/game/audio/music.ts`: 
+  written as data: town (G major, bouncy guitar + harmonica), forest (D major, picked
+  arpeggios + whistle), Cave (D phrygian drone, bells, echo) and fight (A minor, drums
+  + bass). `GameAudio.playMusic("town" | "forest" | "cave")` sets the scene's base
+  track; scenes call `GameAudio.noteCombat(true)` while an enemy is close and the
+  fight track takes over, then hands back a few seconds after the last threat.
 - `src/game/audio/GameAudio.ts`: context, buses (music / effects / ambience), the
   first-tap unlock (Boot scene), and the sound mode.
 - Sound mode (HUD button, top right): music + effects, effects only, off. Stored in

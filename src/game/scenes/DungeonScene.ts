@@ -552,6 +552,13 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.enemies.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (e.active && Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 190) {
+        GameAudio.noteCombat(true);
+      }
+      return true;
+    });
     const mv = this.controls.getMoveVector();
     if (mv.x !== 0 || mv.y !== 0) this.facing.set(mv.x, mv.y);
     this.updateRevolver(dt);
