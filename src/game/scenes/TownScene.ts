@@ -14,6 +14,8 @@
  * D6 Wanted scrap board (near Cave) pins soft canyon jobs.
  */
 
+import { OpeningIntro } from "../ui/OpeningIntro";
+import { OPENING_INTRO_KEY } from "../data/openingIntro";
 import { runInteraction, type InteractCand } from "../systems/interactPick";
 import {
   makeBuildingTextures,
@@ -171,6 +173,7 @@ export class TownScene extends Phaser.Scene {
   private paintPicker!: PaintPicker;
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
   private beatBoard!: BeatBoard;
+  private openingIntro!: OpeningIntro;
   /** placementId → wall/roof rects for live Georama paint. */
   private buildingArt = new Map<number, BuildingArt>();
   /** World anchor for the Wanted scrap board (no permanent label). */
@@ -513,6 +516,11 @@ export class TownScene extends Phaser.Scene {
     this.caveTorchPrompt = new CaveTorchPrompt(this);
     this.paintPicker = new PaintPicker(this);
     this.beatBoard = new BeatBoard(this);
+    this.openingIntro = new OpeningIntro(this);
+    // Once per new save: a fresh town (nothing built) that has not seen the arrival yet.
+    if (this.isFreshTown() && GameState.consumeSceneIntro(OPENING_INTRO_KEY)) {
+      this.openingIntro.show(() => {});
+    }
 
     this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     // Cover tall phones + UI camera so tiles fill under sharp A/HUD (no brown dock).
@@ -1044,6 +1052,10 @@ export class TownScene extends Phaser.Scene {
     this.markTownWorldLayer();
   }
 
+  private isFreshTown(): boolean {
+    return GameState.data.placements.length === 0;
+  }
+
   private townMenusOpen(): boolean {
     return (
       this.familyTalk !== null ||
@@ -1058,6 +1070,7 @@ export class TownScene extends Phaser.Scene {
       this.caveTorchPrompt.isOpen() ||
       this.paintPicker.isOpen() ||
       this.beatBoard.isOpen() ||
+      this.openingIntro.isOpen() ||
       this.hud.isCraftOpen()
     );
   }
@@ -1211,6 +1224,7 @@ export class TownScene extends Phaser.Scene {
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
     this.beatBoard.destroy();
+    this.openingIntro.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
