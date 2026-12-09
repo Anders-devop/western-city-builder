@@ -114,13 +114,12 @@ export const MILESTONES: Record<MilestoneFloor, MilestoneDef> = {
   // The mine's second floor, right after the canyon (story beat 4).
   10: {
     floor: 10,
-    title: "Floor 10 · Larsen's Foreman",
+    title: "Floor 10 · Hans Henrik",
     firstClearLoot: { relics: 7, ore: 5, scrap: 4, hide: 3 },
     repeatClearLoot: { relics: 2, ore: 2, scrap: 1 },
     boss: {
       texture: "enemy-boss",
-      // Placeholder name: Anders to confirm the story name
-      name: "Larsen's Foreman",
+      name: "Hans Henrik",
       hp: 110,
       dmg: 15,
       speed: 68,
