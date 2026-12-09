@@ -75,3 +75,27 @@ describe("save / load", () => {
     expect(GameState.data.prosperity.toastedTiers).toEqual([]);
   });
 });
+
+describe("save export / import", () => {
+  it("round-trips a save string and keeps a backup of the old save", () => {
+    GameState.load();
+    GameState.data.hp = 4;
+    const text = GameState.exportSaveString();
+    store.clear();
+    GameState.load();
+    GameState.data.hp = 1;
+    GameState.save();
+    GameState.importSaveString(text);
+    expect(GameState.data.hp).toBe(4);
+    expect(store.get("western-city-builder-v1-backup")).toBeTruthy();
+  });
+
+  it("rejects bad text without touching the save", () => {
+    GameState.load();
+    GameState.data.hp = 2;
+    GameState.save();
+    const before = store.get(KEY);
+    expect(() => GameState.importSaveString("hello")).toThrow();
+    expect(store.get(KEY)).toBe(before);
+  });
+});
