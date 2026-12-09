@@ -6066,9 +6066,22 @@ class GameStateStore {
 
   /** Mae tip naming the latest scrap find, or the next depth goal. */
   blueprintMaeTip(): string | null {
-    const unlocked = this.data.blueprints.unlocked;
-    if (unlocked.length > 0) {
-      const lastId = unlocked[unlocked.length - 1]!;
+    // Plan held and materials in pack: Mae sends the player to the Smith.
+    const tune = this.nextRevolverTuneId();
+    if (
+      tune &&
+      this.revolverRecipeAvailable(tune) &&
+      canAfford(this.data.inventory, craftRecipeById(tune)?.cost ?? {})
+    ) {
+      return `You have the plans and the materials for ${craftRecipeById(tune)?.title ?? "a revolver upgrade"}. Visit the Smith to upgrade your revolver.`;
+    }
+    // Revolver plans the Smith has already used no longer get a tip.
+    const spent = (id: string) =>
+      (id === "cylinder_plans" && this.data.craft.revolverTier >= 3) ||
+      (id === "marshal_plans" && this.data.craft.revolverTier >= 4);
+    const live = this.data.blueprints.unlocked.filter((id) => !spent(id));
+    if (live.length > 0) {
+      const lastId = live[live.length - 1]!;
       const last = BLUEPRINT_SCRAPS[lastId];
       if (last) return last.maeTip;
     }
