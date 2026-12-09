@@ -62,6 +62,7 @@ import {
 import { followPlayerCentered } from "../systems/cameraCover";
 import { TouchControls } from "../systems/TouchControls";
 import { BeatBoard } from "../ui/BeatBoard";
+import { GameAudio } from "../audio/GameAudio";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
@@ -186,6 +187,7 @@ export class InteriorScene extends Phaser.Scene {
   }
 
   create(): void {
+    GameAudio.playMusic("town");
     const interior = getInterior(this.buildingId);
     if (!interior) {
       this.scene.start("Town", {

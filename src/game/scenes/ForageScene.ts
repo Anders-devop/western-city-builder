@@ -35,6 +35,7 @@ import {
   type TownPeriodLook,
 } from "../systems/townTime";
 import { ForageToast } from "../ui/ForageToast";
+import { GameAudio } from "../audio/GameAudio";
 import { Hud, HUD_SAFE_TOP } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { Theme } from "../ui/theme";
@@ -116,6 +117,7 @@ export class ForageScene extends Phaser.Scene {
   }
 
   create(): void {
+    GameAudio.playMusic("town");
     this.denWarned = false;
     this.bonusToasted = false;
     this.attackCooldown = 0;
@@ -637,6 +639,7 @@ export class ForageScene extends Phaser.Scene {
       this.hud.refresh();
       return;
     }
+    GameAudio.play(mat === "wood" ? "chop" : "pickup");
     GameState.markForageHarvested(id, getTownCycleIndex());
     const glow = spr.getData("glow") as Phaser.GameObjects.Arc | undefined;
     glow?.destroy();

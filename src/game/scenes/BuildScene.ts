@@ -13,6 +13,7 @@
  */
 
 import Phaser from "phaser";
+import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
 import {
   PLACEABLE_LIST,
@@ -2151,6 +2152,7 @@ export class BuildScene extends Phaser.Scene {
       return;
     }
 
+    GameAudio.play("buildPlace");
     const def = getPlaceable(placeableId);
     const keepGoing =
       !def.unique || !GameState.ownedBuildings().includes(def.id as never);

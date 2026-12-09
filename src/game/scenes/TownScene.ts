@@ -510,6 +510,7 @@ export class TownScene extends Phaser.Scene {
 
     // B4: Dustwell wind bed (day/evening/night retune in refreshPeriodChrome)
     GameAudio.playTownAmbience(getTownPeriod());
+    GameAudio.playMusic("town");
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       GameAudio.stopAmbience();
     });
@@ -2093,8 +2094,10 @@ export class TownScene extends Phaser.Scene {
     if (ev === "bite") {
       this.bobber?.setY(this.creekPos.y + 6);
       this.fishBang?.setVisible(true);
+      GameAudio.play("fishBite");
     }
     if (ev === "missed") {
+      GameAudio.play("fishFail");
       this.stopFishingVisuals();
       this.hud.flash("It got away.");
       return true;
@@ -2104,8 +2107,10 @@ export class TownScene extends Phaser.Scene {
       const res = this.fishing.press();
       this.stopFishingVisuals();
       if (res === "tooEarly") {
+        GameAudio.play("fishFail");
         this.hud.flash("Too early. The fish spooked.");
       } else if (res === "caught") {
+        GameAudio.play("fishCatch");
         const fish = rollCatch(getTownPeriod());
         if (GameState.addFishCatch(fish)) {
           this.hud.flash(
@@ -2124,6 +2129,7 @@ export class TownScene extends Phaser.Scene {
 
   private startFishing(): void {
     this.fishing.cast();
+    GameAudio.play("fishCast");
     this.bobber?.setPosition(this.creekPos.x - 22, this.creekPos.y).setVisible(true);
     this.hud.flash("Line in. Wait for the bite, then tap the marker.");
   }

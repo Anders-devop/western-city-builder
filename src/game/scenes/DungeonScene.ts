@@ -326,11 +326,15 @@ export class DungeonScene extends Phaser.Scene {
     } else if (this.caveLit) {
       this.hud.flash("Your torch lights the way");
     }
+    if (this.caveLit) {
+      this.time.delayedCall(300, () => GameAudio.play("torchLight"));
+    }
 
     this.revealAroundPlayer(true);
 
     // B4: canyon bed + enter sting; boss sting if this floor has one
     GameAudio.playDungeonAmbience();
+    GameAudio.playMusic("cave");
     GameAudio.caveEnterSting();
     if (this.bossAlive) {
       this.time.delayedCall(420, () => GameAudio.bossAppearSting());
@@ -1230,6 +1234,8 @@ export class DungeonScene extends Phaser.Scene {
     const pressed = this.controls.consumeFire();
     if (pressed && this.gunReload <= 0 && this.gunCooldown <= 0 && this.gunAmmo > 0) {
       this.fireRevolver(gun.damage);
+    } else if (pressed && this.gunReload > 0) {
+      GameAudio.play("revolverDry");
     }
     this.updateGunReticle();
     this.controls.setFireLabel(
@@ -1282,8 +1288,11 @@ export class DungeonScene extends Phaser.Scene {
     if (!e) return; // nothing shootable: no shot wasted
     this.gunAmmo -= 1;
     this.gunCooldown = REVOLVER_FIRE_COOLDOWN_MS;
-    if (this.gunAmmo <= 0) this.gunReload = REVOLVER_RELOAD_MS;
-    GameAudio.swingSfx();
+    if (this.gunAmmo <= 0) {
+      this.gunReload = REVOLVER_RELOAD_MS;
+      this.time.delayedCall(250, () => GameAudio.play("revolverReload"));
+    }
+    GameAudio.play("revolverShot");
 
     const tracer = this.add
       .line(0, 0, this.player.x, this.player.y, e.x, e.y, 0xf0d9b5, 0.8)
@@ -1398,7 +1407,7 @@ export class DungeonScene extends Phaser.Scene {
   private openChest(chest: Phaser.Physics.Arcade.Sprite): void {
     chest.setData("opened", true);
     chest.setTint(0x555555);
-    GameAudio.lootSfx();
+    GameAudio.play("chestOpen");
     const loot: Partial<Record<MaterialId, number>> = {
       wood: 1 + Math.floor(Math.random() * 2),
       ore: 1 + Math.floor(Math.random() * 2),
