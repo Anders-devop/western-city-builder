@@ -62,7 +62,8 @@ export interface LureArrivalSave {
 export interface CaravanParkSave {
   placementId: number;
   recipeId: string;
-  mode: "on_site" | "moving_behind" | "behind";
+  /** "hidden": no free space off-road, so the wagon is not drawn. */
+  mode: "on_site" | "moving_behind" | "behind" | "hidden";
   parkGx: number;
   parkGy: number;
   /** Behind target (set when mode leaves on_site). */
@@ -285,7 +286,7 @@ export function planBehindPark(
 ): PathTile | null {
   // Block finished building itself when searching rear
   const grid = buildTownWalkGrid(placements, roads);
-  return behindParkTile(site, grid.blocked);
+  return behindParkTile(site, grid.blocked, grid.road);
 }
 
 export function caravanParkWorld(
