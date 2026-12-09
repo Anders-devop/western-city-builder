@@ -186,6 +186,7 @@ import {
   type ResidentWantsSave,
   type RustWantState,
 } from "./systems/residentWants";
+import { planRoadPath, type PlannedRoadTile } from "./systems/roadPath";
 import { wantById, type WantDef, type WantPerkId } from "./data/wants";
 import {
   computeProsperity,
@@ -1091,6 +1092,8 @@ export interface PlaceUndoEntry {
   placeableId: PlaceableId;
   /** Mats restored on place-undo */
   recipe?: Partial<Inventory>;
+  /** Drag-drawn road: every tile placed in one go (undone together). */
+  ids?: number[];
   fromGx?: number;
   fromGy?: number;
   fromRot?: Rotation;
@@ -3384,6 +3387,66 @@ class GameStateStore {
     return null;
   }
 
+  /** Cost of a planned road path: new tiles only (existing road is free). */
+  roadPathPlan(path: ReadonlyArray<{ gx: number; gy: number }>): {
+    tiles: PlannedRoadTile[];
+    cost: Partial<Inventory>;
+  } {
+    const tiles = planRoadPath(path).filter(
+      (t) => !this.data.roads.some((r) => r.gx === t.gx && r.gy === t.gy),
+    );
+    const cost: Partial<Inventory> = {};
+    for (const t of tiles) {
+      const r = this.placementRecipe(t.roadId);
+      for (const k of Object.keys(r) as MaterialId[]) {
+        cost[k] = (cost[k] ?? 0) + (r[k] ?? 0);
+      }
+    }
+    return { tiles, cost };
+  }
+
+  /** Lay a whole drawn road for one payment; undo removes it in one step. */
+  placeRoadPath(
+    path: ReadonlyArray<{ gx: number; gy: number }>,
+  ): string | null {
+    const { tiles, cost } = this.roadPathPlan(path);
+    if (tiles.length === 0) return "That road is already there.";
+    for (const t of tiles) {
+      const err = this.canPlace(t.roadId, t.gx, t.gy, { rotation: t.rotation });
+      if (err) return err;
+    }
+    if (!canAfford(this.data.inventory, cost)) {
+      const missing = formatMissingMaterials(this.data.inventory, cost);
+      return missing
+        ? `Not enough materials. Still need: ${missing}.`
+        : "Not enough materials.";
+    }
+    this.data.inventory = payCost(this.data.inventory, cost);
+    const ids: number[] = [];
+    for (const t of tiles) {
+      const id = this.data.nextPlacementId++;
+      ids.push(id);
+      this.data.roads.push({
+        id,
+        roadId: t.roadId,
+        gx: t.gx,
+        gy: t.gy,
+        rotation: t.rotation,
+      });
+    }
+    this.pushPlaceUndo({
+      kind: "place",
+      editKind: "road",
+      id: ids[0]!,
+      ids,
+      placeableId: tiles[0]!.roadId,
+      recipe: { ...cost },
+    });
+    this.recomputeProsperity({ persist: false });
+    this.save();
+    return null;
+  }
+
   /**
    * Clear a construction site — frees the footprint, no mat refund.
    * Finished buildings cannot be cleared this way.
@@ -5068,9 +5131,10 @@ class GameStateStore {
         this.recomputeMaxHp();
         this.data.hp = Math.min(this.data.hp, this.data.maxHp);
       } else {
-        const idx = this.data.roads.findIndex((r) => r.id === entry.id);
-        if (idx < 0) return "Nothing to undo.";
-        this.data.roads.splice(idx, 1);
+        const gone = new Set(entry.ids ?? [entry.id]);
+        const before = this.data.roads.length;
+        this.data.roads = this.data.roads.filter((r) => !gone.has(r.id));
+        if (this.data.roads.length === before) return "Nothing to undo.";
       }
       if (entry.recipe) {
         this.data.inventory = addLoot(this.data.inventory, entry.recipe);
