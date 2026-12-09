@@ -977,7 +977,7 @@ export class TownScene extends Phaser.Scene {
 
     // Houseless Mae sleeps by the fire; with a house she sleeps inside
     if (!GameState.completedBuildings().includes("maes_hut")) {
-      push("Mae", "npc-builder", undefined, "mae");
+      push("Mae", "npc-mae", undefined, "mae");
     }
 
     /** Residents with a finished home building sleep in its back room, not here. */

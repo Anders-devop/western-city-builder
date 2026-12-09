@@ -79,7 +79,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     hangoutId: "maes_hut",
     byPeriod: { day: "outdoors", evening: "indoors", night: "indoors" },
     outdoorWanderRadius: 4,
-    textureKey: "npc-builder",
+    textureKey: "npc-mae",
   },
   barkeeper: {
     jobId: "barkeeper",
@@ -89,8 +89,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     // Day open; Eve closing up; Night asleep in the back room
     byPeriod: { day: "indoors", evening: "indoors", night: "indoors" },
     outdoorWanderRadius: 3,
-    textureKey: "npc-builder",
-    tint: 0xc4a070,
+    textureKey: "npc-barkeep",
   },
   smith: {
     jobId: "smith",
