@@ -1181,6 +1181,8 @@ const PLACE_UNDO_MAX = 3;
 class GameStateStore {
   /** Ephemeral phone place UX undo — cleared on BACK / wipe, not persisted. */
   private placeUndoStack: PlaceUndoEntry[] = [];
+  /** Floor picked at the Cave gate for the next run; ephemeral, not saved. */
+  private caveEntryFloor: number | null = null;
   data: SaveData = defaultSave();
 
   load(): void {
@@ -5784,6 +5786,25 @@ class GameStateStore {
   /** Hit-test a grid cell → road placement, if any (buildings win visually above). */
   roadAt(gx: number, gy: number): PlacedRoad | null {
     return this.data.roads.find((r) => r.gx === gx && r.gy === gy) ?? null;
+  }
+
+  /** Floors the player may start a Cave run on: every floor reached so far. */
+  caveReachableFloors(): number[] {
+    const d = this.data.dungeon;
+    const top = Math.max(d.deepestFloor + 1, d.currentFloor, 1);
+    return Array.from({ length: top }, (_, i) => i + 1);
+  }
+
+  /** Remember the floor picked at the Cave gate for the next run (not saved). */
+  setCaveEntryFloor(floor: number): void {
+    this.caveEntryFloor = floor;
+  }
+
+  /** The floor the next Cave run starts on; falls back to the frontier. */
+  takeCaveEntryFloor(): number {
+    const floor = this.caveEntryFloor ?? this.data.dungeon.currentFloor;
+    this.caveEntryFloor = null;
+    return floor;
   }
 
   markFloorCleared(floor: number): void {

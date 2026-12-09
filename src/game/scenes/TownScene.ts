@@ -124,6 +124,7 @@ import { StashBoard } from "../ui/StashBoard";
 import { WantedBoard } from "../ui/WantedBoard";
 import { FishingSession, rollCatch } from "../systems/fishing";
 import { CaveTorchPrompt } from "../ui/CaveTorchPrompt";
+import { CaveFloorPicker } from "../ui/CaveFloorPicker";
 import { Theme } from "../ui/theme";
 import {
   TEMP_BUILDING_LABEL,
@@ -175,6 +176,7 @@ export class TownScene extends Phaser.Scene {
   private smithBoard!: SmithBoard;
   private wantedBoard!: WantedBoard;
   private caveTorchPrompt!: CaveTorchPrompt;
+  private caveFloorPicker!: CaveFloorPicker;
   private paintPicker!: PaintPicker;
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
   private beatBoard!: BeatBoard;
@@ -553,6 +555,7 @@ export class TownScene extends Phaser.Scene {
     this.smithBoard = new SmithBoard(this);
     this.wantedBoard = new WantedBoard(this);
     this.caveTorchPrompt = new CaveTorchPrompt(this);
+    this.caveFloorPicker = new CaveFloorPicker(this);
     this.paintPicker = new PaintPicker(this);
     this.beatBoard = new BeatBoard(this);
     this.openingIntro = new OpeningIntro(this);
@@ -1214,6 +1217,7 @@ export class TownScene extends Phaser.Scene {
       this.beatBoard.isOpen() ||
       this.openingIntro.isOpen() ||
       this.storyBeatPanel.isOpen() ||
+      this.caveFloorPicker.isOpen() ||
       this.introActive ||
       this.hud.isCraftOpen()
     );
@@ -1390,6 +1394,7 @@ export class TownScene extends Phaser.Scene {
     this.beatBoard.destroy();
     this.openingIntro.destroy();
     this.storyBeatPanel.destroy();
+    this.caveFloorPicker.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
@@ -3104,7 +3109,18 @@ export class TownScene extends Phaser.Scene {
     );
   }
 
-  private leaveTo(kind: string): void {
+  private leaveTo(kind: string, floorChosen = false): void {
+    // Cave gate: pick a reached floor first (only when there is a choice)
+    if (kind === "cave" && !floorChosen) {
+      const floors = GameState.caveReachableFloors();
+      if (floors.length > 1) {
+        this.caveFloorPicker.show(floors, (floor) => {
+          GameState.setCaveEntryFloor(floor);
+          this.leaveTo("cave", true);
+        });
+        return;
+      }
+    }
     this.cancelPendingTownReloads();
     this.prompt.destroy();
     this.controls.destroy();
