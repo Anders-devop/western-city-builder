@@ -180,6 +180,8 @@ export class TownScene extends Phaser.Scene {
   private arrivalWagon: Phaser.GameObjects.Container | null = null;
   private arrivalCitizen: Phaser.GameObjects.Image | null = null;
   private arrivalHorse: Phaser.GameObjects.Image | null = null;
+  /** Driver on the wagon seat while the caravan rolls in. */
+  private arrivalDriver: Phaser.GameObjects.Image | null = null;
   /**
    * Temporary name floats (Anders clarity) — follow sprites in update.
    * Delete with TempNameLabel.ts when permanent identity ships.
@@ -1300,6 +1302,13 @@ export class TownScene extends Phaser.Scene {
       .setVisible(false);
     this.arrivalCitizen = citizen;
     attachWalkAnim(this, citizen, tex);
+    const driver = this.add
+      .image(entry.x, entry.y, "npc-trader")
+      .setDisplaySize(36, 47)
+      .setDepth(16)
+      .setTint(0x7a6a58)
+      .setVisible(false);
+    this.arrivalDriver = driver;
     this.attachTempFollowLabel(citizen, recipe.specialistName, -38);
 
     wagon.setData("entry", entry);
@@ -1339,6 +1348,8 @@ export class TownScene extends Phaser.Scene {
     this.arrivalHorse = null;
     this.arrivalCitizen?.destroy();
     this.arrivalCitizen = null;
+    this.arrivalDriver?.destroy();
+    this.arrivalDriver = null;
   }
 
   /** Drive caravan along road-prefer path from persisted wall-clock progress. */
@@ -1361,10 +1372,22 @@ export class TownScene extends Phaser.Scene {
       const pos = pointAlongPolyline(poly, t);
       this.arrivalWagon.setPosition(pos.x, pos.y).setVisible(true);
       this.arrivalHorse?.setVisible(false);
-      // Citizen rides with the team (on the path — not inside a footprint)
-      this.arrivalCitizen?.setPosition(pos.x - 6, pos.y - 4).setVisible(true);
+      // Driver sits on the wagon seat; the newcomer walks beside the wagon
+      // (side of travel, a little behind) with the usual walk animation.
+      const ahead = pointAlongPolyline(poly, Math.min(1, t + 0.02));
+      const behind = pointAlongPolyline(poly, Math.max(0, t - 0.02));
+      let hx = ahead.x - behind.x;
+      let hy = ahead.y - behind.y;
+      const len = Math.hypot(hx, hy) || 1;
+      hx /= len;
+      hy /= len;
+      this.arrivalDriver?.setPosition(pos.x, pos.y - 14).setVisible(true);
+      this.arrivalCitizen
+        ?.setPosition(pos.x - hx * 26 - hy * 40, pos.y - hy * 26 + hx * 40)
+        .setVisible(true);
       return;
     }
+    this.arrivalDriver?.setVisible(false);
 
     // Wagon parked on the building lot; citizen stands on porch — never footprint center
     this.arrivalWagon.setPosition(park.x, park.y).setVisible(true);
