@@ -48,6 +48,10 @@ export class JrpgPanel {
   private readonly nameText: Phaser.GameObjects.Text;
   private readonly maskGfx: Phaser.GameObjects.Graphics;
   private readonly tiles: TileObj[] = [];
+  /** Optional free space between the text and the buttons (e.g. an icon grid). */
+  private slotH = 0;
+  private slotRectNow = { x: 0, y: 0, w: 0, h: 0 };
+  private lastTiles: JrpgTile[] = [];
   private readonly w: number;
   private readonly x: number;
   private readonly screenH: number;
@@ -147,6 +151,7 @@ export class JrpgPanel {
 
   /** Lay the window out for the current body text and these choices. */
   setTiles(options: JrpgTile[]): void {
+    this.lastTiles = options;
     this.clearTiles();
     const n = options.length;
     const rows = Math.ceil(n / 2);
@@ -156,7 +161,8 @@ export class JrpgPanel {
 
     const bottom = this.screenH - SCREEN_MARGIN;
     const maxWindowH = this.screenH - HUD_SAFE_TOP - SCREEN_MARGIN - TAB_H;
-    const chromeH = PAD + BODY_TILE_GAP + tilesH + PAD;
+    const slotGap = this.slotH > 0 ? BODY_TILE_GAP : 0;
+    const chromeH = PAD + BODY_TILE_GAP + this.slotH + slotGap + tilesH + PAD;
     const bodyMax = Math.max(MIN_BODY_H, maxWindowH - chromeH);
     const bodyH = Math.min(bodyMax, Math.max(MIN_BODY_H, this.body.height));
     const winH = chromeH + bodyH;
@@ -205,7 +211,9 @@ export class JrpgPanel {
     this.maskGfx.fillRect(this.x + 6, bodyTop, this.w - 12, bodyH);
 
     // Tiles
-    const tilesTop = bodyTop + bodyH + BODY_TILE_GAP;
+    const slotTop = bodyTop + bodyH + BODY_TILE_GAP;
+    this.slotRectNow = { x: this.x + PAD, y: slotTop, w: inner, h: this.slotH };
+    const tilesTop = slotTop + this.slotH + slotGap;
     options.forEach((opt, i) => {
       const obj = this.tileAt(i);
       const row = Math.floor(i / 2);
@@ -225,6 +233,21 @@ export class JrpgPanel {
       this.styleTile(obj, opt.tone);
       obj.rect.on("pointerdown", () => opt.run());
     });
+  }
+
+  /** Reserve this much height between the text and the buttons. 0 = none. */
+  setSlotHeight(h: number): void {
+    this.slotH = Math.max(0, h);
+  }
+
+  /** Where the reserved slot sits, from the last layout. */
+  slotRect(): { x: number; y: number; w: number; h: number } {
+    return this.slotRectNow;
+  }
+
+  /** Re-lay the window with the current buttons (after the slot changes). */
+  relayout(): void {
+    this.setTiles(this.lastTiles);
   }
 
   private tileAt(i: number): TileObj {

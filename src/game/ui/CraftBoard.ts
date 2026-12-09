@@ -6,6 +6,7 @@
  */
 
 import Phaser from "phaser";
+import { JrpgPanel } from "./jrpgPanel";
 import { canAfford, formatMissingMaterials } from "../data/materials";
 import {
   CRAFT_HOME_IDS,
@@ -18,11 +19,8 @@ import {
 } from "../data/craftBench";
 import { GameState } from "../GameState";
 import {
-  BOARD_HEADER_H,
   Fonts,
-  SCREEN_MARGIN,
   Theme,
-  drawBoardChrome,
 } from "./theme";
 
 export type CraftBoardResult = "close" | "crafted";
@@ -43,8 +41,6 @@ interface CraftTileView {
   hit: Phaser.GameObjects.Rectangle;
 }
 
-/** Footer text rows only (Other / Back / Walk) — crafts are tiles. */
-const MAX_FOOTER = 3;
 const TILE_W = 88;
 const TILE_H = 84;
 const TILE_GAP_X = 12;
@@ -53,9 +49,8 @@ const TILE_COLS = 2;
 
 export class CraftBoard {
   private readonly scene: Phaser.Scene;
-  private root: Phaser.GameObjects.Container;
-  private body!: Phaser.GameObjects.Text;
-  private optionTexts: Phaser.GameObjects.Text[] = [];
+  private panel: JrpgPanel;
+  private body: Phaser.GameObjects.Text;
   private tiles: CraftTileView[] = [];
   private open = false;
   private onDone: ((result: CraftBoardResult) => void) | null = null;
@@ -65,101 +60,14 @@ export class CraftBoard {
   /** Opened from the pack — no smith, simple crafts on one page. */
   private portable = false;
 
-  private readonly panelW: number;
-  private readonly panelH: number;
-  private readonly panelX: number;
-  private readonly panelY: number;
-  private readonly cx: number;
-  private readonly cy: number;
-  private readonly gridTop: number;
-  private readonly footerTop: number;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-    const { width, height } = scene.scale;
-    const depth = 1100;
-    this.panelW = Math.min(width - SCREEN_MARGIN * 2, 340);
-    // Tall enough for body + 2×2 tiles + ≤2 footer rows on 390×780
-    this.panelH = Math.min(420, height - 160);
-    this.cx = width / 2;
-    this.cy = Math.min(height * 0.4, height - this.panelH / 2 - 96);
-    this.panelX = this.cx - this.panelW / 2;
-    this.panelY = this.cy - this.panelH / 2;
-    this.gridTop = this.panelY + BOARD_HEADER_H + 52;
-    this.footerTop = this.panelY + this.panelH - 36;
-
-    this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
-    this.root.setVisible(false);
-
-    const dim = scene.add
-      .rectangle(width / 2, height / 2, width, height, Theme.bg, 0.55)
-      .setInteractive()
-      .setScrollFactor(0);
-    dim.on("pointerdown", () => {
-      /* swallow */
-    });
-
-    const chrome = drawBoardChrome(scene, {
-      x: this.panelX,
-      y: this.panelY,
-      width: this.panelW,
-      height: this.panelH,
-      depth: 0,
-      scrollFactor: 0,
-      headerHeight: BOARD_HEADER_H,
-      alpha: 0.96,
-    });
-    chrome.setScrollFactor(0);
-
-    const panelHit = scene.add
-      .rectangle(this.cx, this.cy, this.panelW, this.panelH, Theme.bg, 0.001)
-      .setInteractive()
-      .setScrollFactor(0);
-
-    const title = scene.add
-      .text(this.panelX + 14, this.panelY + 7, "CRAFT", {
-        fontFamily: Fonts.display,
-        fontSize: "16px",
-        color: Theme.ink,
-      })
-      .setOrigin(0, 0)
-      .setScrollFactor(0);
-
-    this.body = scene.add
-      .text(this.panelX + 14, this.panelY + BOARD_HEADER_H + 8, "", {
-        fontFamily: Fonts.body,
-        fontSize: "13px",
-        color: Theme.ink,
-        lineSpacing: 4,
-        wordWrap: { width: this.panelW - 28 },
-      })
-      .setOrigin(0, 0)
-      .setScrollFactor(0);
-
-    this.root.add([dim, chrome, panelHit, title, this.body]);
-
+    this.panel = new JrpgPanel(scene, "CRAFT");
+    this.body = this.panel.body;
     // Pre-build up to 6 tile slots (2×3) — home uses 4, Other uses 1
     for (let i = 0; i < 6; i++) {
       this.tiles.push(this.makeTileSlot());
-    }
-
-    for (let i = 0; i < MAX_FOOTER; i++) {
-      const t = scene.add
-        .text(this.cx, this.footerTop, "", {
-          fontFamily: Fonts.body,
-          fontSize: "13px",
-          color: Theme.ink,
-          backgroundColor: Theme.panelRaisedCss,
-          padding: { x: 12, y: 7 },
-          align: "center",
-          wordWrap: { width: this.panelW - 40 },
-        })
-        .setOrigin(0.5)
-        .setScrollFactor(0)
-        .setVisible(false)
-        .setInteractive({ useHandCursor: true });
-      this.optionTexts.push(t);
-      this.root.add(t);
     }
   }
 
@@ -176,7 +84,7 @@ export class CraftBoard {
     this.open = true;
     this.lastResult = "close";
     this.selectedId = null;
-    this.root.setVisible(true);
+    this.panel.show();
     this.showHome();
   }
 
@@ -185,11 +93,11 @@ export class CraftBoard {
     this.onDone = null;
     this.clearOptions();
     this.hideTiles();
-    this.root.setVisible(false);
+    this.panel.hide();
   }
 
   destroy(): void {
-    this.root.destroy(true);
+    this.panel.destroy();
   }
 
   private makeTileSlot(): CraftTileView {
@@ -202,16 +110,17 @@ export class CraftBoard {
       .setStrokeStyle(2, Theme.accent, 0)
       .setScrollFactor(0);
     const icon = this.scene.add
-      .image(0, -10, "icon-craft-torch")
+      .image(0, -12, "icon-craft-torch")
       .setDisplaySize(40, 40)
       .setScrollFactor(0);
     const cost = this.scene.add
-      .text(0, 28, "", {
+      .text(0, 22, "", {
         fontFamily: Fonts.body,
-        fontSize: "11px",
+        fontSize: "10px",
+        lineSpacing: -2,
         color: Theme.inkMutedCss,
         align: "center",
-        wordWrap: { width: TILE_W - 8 },
+        wordWrap: { width: TILE_W - 6 },
       })
       .setOrigin(0.5)
       .setScrollFactor(0);
@@ -222,7 +131,7 @@ export class CraftBoard {
       .setScrollFactor(0);
     const root = this.scene.add.container(0, 0, [rim, plate, icon, cost, hit]);
     root.setVisible(false).setScrollFactor(0);
-    this.root.add(root);
+    this.panel.root.add(root);
     return { root, plate, rim, icon, cost, hit };
   }
 
@@ -236,7 +145,6 @@ export class CraftBoard {
           ? "Craft from your pack.\nYou can learn other recipes from the Smith or by finding blueprints."
           : "Craft from your pack.\nTap an item to make it.",
       );
-      this.renderTileGrid(this.portableRecipes());
       this.setOptions([
         {
           label: "› Close",
@@ -244,10 +152,10 @@ export class CraftBoard {
           muted: true,
         },
       ]);
+      this.renderTileGrid(this.portableRecipes());
       return;
     }
     this.body.setText("I turn Cave materials into tools.\nTap an item to craft it.");
-    this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
     this.setOptions([
       {
         label: "› See other items",
@@ -258,13 +166,13 @@ export class CraftBoard {
         run: () => this.finish(this.lastResult),
       },
     ]);
+    this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
   }
 
   private showOther(): void {
     this.page = "other";
     this.selectedId = null;
     this.body.setText("More items to craft.\nWall lanterns hang in the Cave. Tune-ups make your revolver better.");
-    this.renderTileGrid(this.otherRecipes());
     this.setOptions([
       {
         label: "› Back",
@@ -275,6 +183,7 @@ export class CraftBoard {
         run: () => this.finish(this.lastResult),
       },
     ]);
+    this.renderTileGrid(this.otherRecipes());
   }
 
   private renderTileGrid(recipes: CraftRecipe[]): void {
@@ -283,13 +192,12 @@ export class CraftBoard {
     const rows = Math.max(1, Math.ceil(recipes.length / cols));
     const gridW = cols * TILE_W + (cols - 1) * TILE_GAP_X;
     const gridH = rows * TILE_H + (rows - 1) * TILE_GAP_Y;
-    const originX = this.cx - gridW / 2 + TILE_W / 2;
-    // Keep grid between body and footer; center when Other has one tile
-    const maxGridBottom = this.footerTop - 40;
-    let top = this.gridTop;
-    if (top + gridH > maxGridBottom) {
-      top = Math.max(this.panelY + BOARD_HEADER_H + 44, maxGridBottom - gridH);
-    }
+    // Reserve room for the grid between the text and the buttons, then place it there
+    this.panel.setSlotHeight(gridH + 8);
+    this.panel.relayout();
+    const slot = this.panel.slotRect();
+    const originX = slot.x + slot.w / 2 - gridW / 2 + TILE_W / 2;
+    const top = slot.y + (slot.h - gridH) / 2;
 
     recipes.forEach((recipe, i) => {
       const slot = this.tiles[i];
@@ -406,48 +314,30 @@ export class CraftBoard {
       slot.hit.removeAllListeners("pointerdown");
       slot.rim.setStrokeStyle(2, Theme.accent, 0);
     }
+    if (this.panel.slotRect().h > 0) {
+      this.panel.setSlotHeight(0);
+      this.panel.relayout();
+    }
   }
 
   private setOptions(options: MenuOption[]): void {
-    this.clearOptions();
-    const rowH = 40;
-    const firstY = this.footerTop - (options.length - 1) * rowH;
-    options.forEach((opt, i) => {
-      const t = this.optionTexts[i];
-      if (!t) return;
-      t.setY(firstY + i * rowH);
-      t.setText(opt.label);
-      t.setVisible(true);
-      t.removeAllListeners("pointerdown");
-      t.on("pointerdown", () => opt.run());
-
-      if (opt.muted || opt.label.includes("Goodbye")) {
-        t.setStyle({
-          backgroundColor: Theme.bgCss,
-          color: Theme.inkMutedCss,
-          strokeThickness: 0,
-        });
-      } else if (opt.emphasize) {
-        t.setStyle({
-          backgroundColor: Theme.accentCss,
-          color: Theme.bgCss,
-          strokeThickness: 0,
-        });
-      } else {
-        t.setStyle({
-          backgroundColor: Theme.panelRaisedCss,
-          color: Theme.ink,
-          strokeThickness: 0,
-        });
-      }
-    });
+    this.panel.setTiles(
+      options.map((opt) => ({
+        label: opt.label,
+        tone: opt.muted
+          ? "muted"
+          : opt.emphasize
+            ? "emphasize"
+            : opt.label.includes("Goodbye")
+              ? "exit"
+              : "normal",
+        run: opt.run,
+      })),
+    );
   }
 
   private clearOptions(): void {
-    for (const t of this.optionTexts) {
-      t.setVisible(false);
-      t.removeAllListeners("pointerdown");
-    }
+    this.panel.clearTiles();
   }
 
   private finish(result: CraftBoardResult): void {
