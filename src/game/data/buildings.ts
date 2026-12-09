@@ -14,6 +14,7 @@ export type BuildingId =
   | "saloon"
   | "workshop"
   | "watchtower"
+  | "livery_stable"
   | "trading_post"
   | "maes_hut"
   | "rusts_cabin"
@@ -73,7 +74,8 @@ export type BenefitId =
   | "foremanHome"
   | "dwellingHome"
   | "playerHome"
-  | "caravanPad";
+  | "caravanPad"
+  | "horseStall";
 
 export interface Footprint {
   w: number;
@@ -141,6 +143,18 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "campfireRest",
     benefitText: "Sleep until morning, evening or night (full heal)",
     description: "The first thing Dustwell needs: a fire to rest by.",
+    unique: true,
+  },
+  livery_stable: {
+    id: "livery_stable",
+    kind: "building",
+    name: "Livery Stable",
+    color: 0x7a5a3a,
+    footprint: { w: 2, h: 1 },
+    recipe: { wood: 8, hide: 2 },
+    benefit: "horseStall",
+    benefitText: "Horses rest here once their caravan is taken apart",
+    description: "A stall and trough where horses stay after the wagons come apart.",
     unique: true,
   },
   stash: {

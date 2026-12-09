@@ -201,6 +201,8 @@ export class TownScene extends Phaser.Scene {
   private familyPanels = new Map<TownFamilyMember, JrpgPanel>();
   /** Open family line, if any. */
   private familyTalk: JrpgPanel | null = null;
+  /** Horse tied up after its caravan was dismantled (absent when none). */
+  private tiedHorse: Phaser.GameObjects.Image | null = null;
   /** Arrival self-intro: panel and the lines still to show. */
   private settlerPanel: JrpgPanel | null = null;
   private settlerLines: string[] = [];
@@ -1292,6 +1294,14 @@ export class TownScene extends Phaser.Scene {
     this.syncParkedCaravanVisuals();
 
     const toasts = GameState.tickLureConstruction();
+    // A caravan came apart for boards: puff of dust, toast, horse moves to its spot
+    const flair = GameState.takeDismantleFlair();
+    if (flair) {
+      const center = siteParkWorld(flair.gx, flair.gy, flair.w, flair.h);
+      playWorldBeatBurst(this, center.x, center.y, 0xc4a574);
+      this.hud.flash(flair.toast, 3200);
+      this.spawnTiedHorse();
+    }
     if (toasts.length === 0) return;
 
     const finished = toasts.filter((t) => GameState.isFinishToast(t));
@@ -1465,6 +1475,8 @@ export class TownScene extends Phaser.Scene {
     );
     const poly = arrivalWorldPolyline(arrival);
     const entry = poly[0] ?? { x: 0, y: 0 };
+    // The arrival horse takes over; the tied one waits until the wagon is gone
+    this.tiedHorse?.setVisible(false);
     const park = siteParkWorld(site.gx, site.gy, sw, sh);
     // Porch / south-edge stand — never footprint center (Anders outdoor mini critique)
     const porch = siteWorkerWorld(site.gx, site.gy, sw, sh);
@@ -1651,6 +1663,7 @@ export class TownScene extends Phaser.Scene {
       c.body.destroy();
     }
     this.parkedCaravans = [];
+    this.spawnTiedHorse();
     // Active arrival owns the rolling wagon — don't double-draw
     if (GameState.activeArrival()) return;
     for (const park of GameState.caravanParks()) {
@@ -1670,6 +1683,18 @@ export class TownScene extends Phaser.Scene {
     }
     // Mid-visit respawn (syncParkedCaravanVisuals) — keep carts off the UI cam
     if (this.parkedCaravans.length > 0) this.markTownWorldLayer();
+  }
+
+  /** Horse tied beside a finished house once its caravan came apart. */
+  private spawnTiedHorse(): void {
+    this.tiedHorse?.destroy();
+    this.tiedHorse = null;
+    const tie = GameState.horseSpot();
+    if (!tie || GameState.activeArrival()) return;
+    this.tiedHorse = this.add
+      .image((tie.gx + 0.5) * TILE, (tie.gy + 0.5) * TILE + 6, "jrpg-horse")
+      .setDepth(13);
+    this.markTownWorldLayer();
   }
 
   private syncParkedCaravanVisuals(): void {

@@ -214,6 +214,22 @@ const DRAW: Record<string, (g: G) => void> = {
     g.fillRect(52, 50, 10, 3);
     g.fillRect(54, 53, 6, 4);
   },
+  livery_stable: (g) => {
+    shadow(g, 32, 58, 52);
+    // wood frame with open front
+    g.fillStyle(WOOD, 1);
+    g.fillRect(6, 24, 52, 30);
+    g.fillStyle(WOOD_D, 1);
+    g.fillRect(12, 32, 40, 22);
+    // hay + trough
+    g.fillStyle(0xd8b860, 1);
+    g.fillRect(16, 46, 32, 8);
+    g.fillStyle(0x5a8ab0, 1);
+    g.fillRect(14, 54, 36, 4);
+    // roof
+    g.fillStyle(0x6b4f2a, 1);
+    g.fillRect(2, 16, 60, 8);
+  },
   watchtower: (g) => {
     shadow(g, 32, 58, 36);
     // legs + braces

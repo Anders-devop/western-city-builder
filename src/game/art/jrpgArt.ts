@@ -464,6 +464,26 @@ function stashLayers(wallG: G, d: Dim): void {
   r(wallG, Math.floor(gw / 2), gh - 10, 1, 1, PAL.outline);
 }
 
+/** Livery Stable wall: open front stall, hay and a water trough. */
+function stableLayers(wallG: G, roofG: G, d: Dim): void {
+  const { gw, gh } = d;
+  // Wood frame, open dark stall in the middle
+  box(wallG, 1, gh - 15, gw - 2, 14, PAL.wood);
+  r(wallG, 2, gh - 14, gw - 4, 1, PAL.woodHi);
+  r(wallG, 3, gh - 13, gw - 6, 10, PAL.outline);
+  // Hay in the stall
+  r(wallG, 4, gh - 6, gw - 8, 3, 0xd8b860);
+  r(wallG, 4, gh - 6, gw - 8, 1, 0xf0d890);
+  // Posts
+  r(wallG, 1, gh - 15, 2, 14, PAL.stoneLo);
+  r(wallG, gw - 3, gh - 15, 2, 14, PAL.stoneLo);
+  // Trough at the front
+  r(wallG, 3, gh - 3, gw - 6, 3, PAL.stoneLo);
+  r(wallG, 4, gh - 2, gw - 8, 1, 0x5a8ab0);
+  // Roof boards for the thatch-free look
+  r(roofG, 0, 0, gw, 1, PAL.outline);
+}
+
 /** Bake wall + roof layers for a placed building at its footprint size. */
 export function makeBuildingTextures(
   scene: Phaser.Scene,
@@ -490,6 +510,9 @@ export function makeBuildingTextures(
       waterTowerLayers(wg, rg, d);
     } else if (id === "stash") {
       stashLayers(wg, d);
+    } else if (id === "livery_stable") {
+      stableLayers(wg, rg, d);
+      roofLayer(rg, id, d, roof);
     } else {
       wallLayer(wg, id, d, wall);
       roofLayer(rg, id, d, roof);
