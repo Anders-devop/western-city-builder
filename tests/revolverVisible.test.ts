@@ -15,6 +15,7 @@ describe("revolver upgrade visibility", () => {
   });
 
   it("Mae's Marshal's plans tip names the Smith's next step", () => {
+    GameState.data.maeFindTipsShown = [];
     GameState.data.craft.revolverTier = 1;
     GameState.data.blueprints.unlocked = ["marshal_plans"];
     expect(GameState.blueprintMaeTip()).toMatch(/Next: you need a barrel sketch/);
