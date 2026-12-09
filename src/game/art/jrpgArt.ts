@@ -501,3 +501,128 @@ export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
     flower(8, 14, 0xffffff);
   });
 }
+
+// ───────────────────────── Gates and props ─────────────────────────
+
+/** Cave mine mouth and Forest path arch, one tile each (52×52). */
+export function makeGateTextures(scene: Phaser.Scene, tile: number): void {
+  const n = Math.round(tile / U);
+  const ground = (g: G, base: number, speck: number, seed: number) => {
+    r(g, 0, 0, n, n, base);
+    const rand = rng(seed);
+    for (let k = 0; k < 10; k++) r(g, Math.floor(rand() * n), Math.floor(rand() * n), 2, 1, speck);
+  };
+  const lantern = (g: G, x: number, y: number) => {
+    r(g, x - 3, y - 3, 7, 7, PAL.gold, 0.22); // glow
+    r(g, x, y - 3, 1, 2, PAL.outline);
+    r(g, x - 1, y - 1, 3, 4, PAL.outline);
+    r(g, x, y, 1, 2, PAL.gold);
+  };
+
+  bake(scene, "jrpg-gate-cave", tile, tile, (g) => {
+    ground(g, PAL.dust, PAL.dustLo, 3);
+    // rock face
+    r(g, 0, 0, n, 9, PAL.outline);
+    r(g, 1, 0, n - 2, 8, PAL.stoneLo);
+    r(g, 3, 1, 9, 2, PAL.stone);
+    r(g, 15, 2, 7, 2, PAL.stone);
+    r(g, 1, 7, n - 2, 1, PAL.outline);
+    // dark mouth
+    r(g, 5, 6, 16, n - 6, PAL.outline);
+    r(g, 6, 8, 14, n - 8, 0x1a1210);
+    r(g, 8, 10, 10, n - 10, 0x0f0a08);
+    // timber frame
+    for (const x of [3, 21]) {
+      r(g, x, 5, 3, n - 5, PAL.outline);
+      r(g, x + 1, 6, 1, n - 7, PAL.wood);
+      r(g, x + 1, 6, 1, 4, PAL.woodHi);
+    }
+    r(g, 2, 4, 22, 4, PAL.outline);
+    r(g, 3, 5, 20, 2, PAL.woodHi);
+    r(g, 3, 6, 20, 1, PAL.wood);
+    // rails + ties running out of the dark
+    for (let y = 12; y < n; y += 3) {
+      const inset = Math.max(0, Math.floor((y - 12) / 6));
+      r(g, 8 - inset, y, 10 + inset * 2, 1, PAL.woodLo);
+    }
+    r(g, 10, 10, 1, n - 10, PAL.stone);
+    r(g, 15, 10, 1, n - 10, PAL.stone);
+    r(g, 10, 10, 1, 3, PAL.stoneLo);
+    lantern(g, 4, 11);
+    lantern(g, 22, 11);
+    // rubble
+    r(g, 1, n - 4, 3, 2, PAL.stoneLo);
+    r(g, 23, n - 5, 2, 2, PAL.stone);
+  });
+
+  bake(scene, "jrpg-gate-forest", tile, tile, (g) => {
+    ground(g, 0x86914b, PAL.grassLo, 17);
+    // dark path into the trees
+    r(g, 9, 6, 8, n - 6, 0x2f4a2a);
+    r(g, 10, 9, 6, n - 9, PAL.dirt);
+    r(g, 11, 9, 4, n - 9, PAL.dust);
+    for (let y = 12; y < n; y += 4) r(g, 12, y, 2, 1, PAL.dustLo);
+    // arch of two trees whose canopies meet
+    const trunk = (x: number) => {
+      r(g, x, 10, 4, n - 10, PAL.outline);
+      r(g, x + 1, 11, 2, n - 12, PAL.wood);
+      r(g, x + 1, 11, 1, n - 12, PAL.woodHi);
+    };
+    trunk(5);
+    trunk(17);
+    const canopy = (x: number, y: number, w: number, h: number) => {
+      r(g, x - 1, y + 1, w + 2, h - 2, PAL.outline);
+      r(g, x, y, w, h, PAL.outline);
+      r(g, x + 1, y + 1, w - 2, h - 2, 0x4f7a3a);
+    };
+    canopy(1, 0, 14, 11);
+    canopy(11, 0, 14, 11);
+    canopy(6, 0, 14, 7);
+    r(g, 4, 2, 4, 1, 0x73a352);
+    r(g, 14, 1, 5, 1, 0x73a352);
+    r(g, 18, 5, 4, 1, 0x3a5e2c);
+    r(g, 3, 6, 5, 1, 0x3a5e2c);
+    // signpost on the right
+    r(g, 22, 15, 2, 10, PAL.outline);
+    r(g, 22, 16, 1, 8, PAL.wood);
+    r(g, 19, 14, 6, 4, PAL.outline);
+    r(g, 20, 15, 4, 2, PAL.woodHi);
+    r(g, 18, 15, 1, 2, PAL.outline);
+    // shadow and bushes
+    r(g, 1, n - 5, 4, 3, PAL.grassLo);
+    r(g, 2, n - 6, 3, 1, PAL.grass);
+  });
+}
+
+/** Wanted board prop: two posts, plank board, bandit poster and a star notice (40×44). */
+export function makeWantedBoardTexture(scene: Phaser.Scene): void {
+  bake(scene, "prop-wanted", 40, 44, (g) => {
+    r(g, 3, 19, 14, 2, 0x000000, 0.2);
+    for (const x of [3, 15]) {
+      r(g, x, 10, 3, 12, PAL.outline);
+      r(g, x + 1, 11, 1, 10, PAL.wood);
+    }
+    box(g, 1, 1, 18, 14, PAL.woodHi);
+    r(g, 2, 5, 16, 1, PAL.woodLo);
+    r(g, 2, 10, 16, 1, PAL.woodLo);
+    // big poster: bandit face
+    r(g, 3, 2, 8, 11, PAL.outline);
+    r(g, 4, 3, 6, 9, PAL.cream);
+    r(g, 4, 3, 6, 1, PAL.red); // WANTED bar
+    r(g, 4, 5, 6, 1, PAL.outline); // hat brim
+    r(g, 5, 4, 4, 1, PAL.outline); // hat crown
+    r(g, 5, 6, 4, 2, 0xd9a87a); // face
+    r(g, 5, 8, 4, 2, PAL.red); // bandana
+    r(g, 6, 6, 1, 1, PAL.outline);
+    r(g, 8, 6, 1, 1, PAL.outline);
+    r(g, 5, 11, 4, 1, PAL.woodLo); // reward scrawl
+    // small star notice
+    r(g, 12, 3, 5, 6, PAL.outline);
+    r(g, 13, 4, 3, 4, PAL.cream);
+    r(g, 14, 4, 1, 3, PAL.red);
+    r(g, 13, 5, 3, 1, PAL.red);
+    // torn scrap
+    r(g, 13, 10, 4, 3, PAL.cream);
+    r(g, 13, 10, 4, 1, PAL.outline);
+  });
+}

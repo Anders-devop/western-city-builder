@@ -1853,11 +1853,14 @@ export class TownScene extends Phaser.Scene {
       y,
       "tile-adobe",
     ) as Phaser.Physics.Arcade.Sprite;
-    zone.setDisplaySize(TILE, TILE).setTint(color).refreshBody();
+    zone.setDisplaySize(TILE, TILE).refreshBody();
+    zone.setVisible(false);
+    void color;
     zone.setData("kind", kind);
     zone.setData("gx", gx);
     zone.setData("gy", gy);
-    this.add.image(x, y, iconKey).setDisplaySize(34, 34).setDepth(4);
+    void iconKey;
+    this.add.image(x, y, `jrpg-gate-${kind}`).setDepth(1);
   }
 
   /**
