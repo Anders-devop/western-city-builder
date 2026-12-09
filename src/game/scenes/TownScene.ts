@@ -1263,6 +1263,8 @@ export class TownScene extends Phaser.Scene {
       // After the canyon beat, Mae's one-time tip points at the old mine
       const tip = GameState.takeMaeCanyonMineTip();
       if (tip) this.hud.flash(tip, 3200);
+      const stashTip = GameState.takeMaeStashTip();
+      if (stashTip) this.hud.flash(stashTip, 3600);
       return;
     }
     this.storyBeatPanel.show(beat, () => GameState.markStoryBeatSeen(beat.id));
@@ -2949,7 +2951,9 @@ export class TownScene extends Phaser.Scene {
         anchor = { gx: 5, gy: 5, w: 1, h: 1 };
       }
       c.member.setPlace("yard", anchor);
-      if (!paused) c.member.update(this.time.now, delta);
+      // Evening and night she sleeps by the fire: no wandering, same as Mae.
+      const asleep = period !== "day";
+      if (!paused && !asleep) c.member.update(this.time.now, delta);
     }
   }
 

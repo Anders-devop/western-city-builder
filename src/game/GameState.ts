@@ -1005,6 +1005,8 @@ function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
 
 /** storyBeatsSeen key for Mae's one-time canyon tip (no save field of its own). */
 const MAE_CANYON_MINE_TIP_ID = "mae_canyon_mine_tip";
+/** storyBeatsSeen key for Mae's one-time Stash tip. */
+const MAE_STASH_TIP_ID = "mae_stash_tip";
 
 function defaultWanted(): WantedSave {
   return {
@@ -6185,6 +6187,15 @@ class GameStateStore {
     if (!this.data.storyBeatsSeen.includes("beat4_canyon_boss")) return null;
     this.markStoryBeatSeen(id);
     return "Lars's men came out of the old mine past the canyon. Once the Widow is down, that's where to look next.";
+  }
+
+  /** Once, when the Stash first stands: Mae says builders draw from it. */
+  takeMaeStashTip(): string | null {
+    const id = MAE_STASH_TIP_ID;
+    if (this.data.storyBeatsSeen.includes(id)) return null;
+    if (!this.completedBuildings().includes("stash")) return null;
+    this.markStoryBeatSeen(id);
+    return "Keep spare materials in the Stash. Builders draw from it when you place something, so you don't have to carry it all.";
   }
 
   /** Mae tip naming the latest scrap find, or the next depth goal. */
