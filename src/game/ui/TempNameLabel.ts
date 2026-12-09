@@ -11,6 +11,7 @@ import { Fonts, Theme } from "./theme";
 
 /** Short building tags — catalog titles are too long for a sprite float. */
 export const TEMP_BUILDING_LABEL: Record<BuildingId, string> = {
+  water_tower: "Water Tower",
   campfire: "Campfire",
   stash: "Stash",
   well: "Well",

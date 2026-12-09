@@ -18,6 +18,7 @@ export const MENU_TIP: Record<PlaceableId, string> = {
   campfire: "Bed and full heal",
   stash: "+20 pack space",
   well: "Town water",
+  water_tower: "Water after dark",
   caravan_pad: "Builders park here",
   saloon: "+20 max HP",
   workshop: "+4 melee damage",

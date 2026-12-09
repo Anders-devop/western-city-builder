@@ -9,6 +9,7 @@ import type { BuildingId } from "./buildings";
 import type { Inventory } from "./materials";
 import {
   BARKEEPER_LURE,
+  RUST_LURE,
   SCOUT_LURE,
   SMITH_LURE,
   TRADER_LURE,
@@ -99,8 +100,26 @@ export const WATCHTOWER_T2: UpgradeRecipe = {
   settledToast: "The Watchtower is taller. Cave exit is easier to find!",
 };
 
+/** Rust's crew puts a roof over the Well (the "well house"). */
+export const WELL_T2: UpgradeRecipe = {
+  id: "upgrade_well_t2",
+  buildingId: "well",
+  fromTier: 1,
+  toTier: 2,
+  specialistName: "Rust",
+  requiresSpecialistId: RUST_LURE.id,
+  requiresStashMats: { wood: 6, ore: 2 },
+  maeHintLabel: "cover the Well",
+  benefitText: "Keeps the well water clean",
+  raisingToast: "Rust's crew is covering the Well…",
+  stageWallsToast: "Rust's crew is building the well house walls…",
+  stageRoofToast: "Rust's crew is putting a roof on the well house…",
+  settledToast: "The Well has a roof now. Rust's crew can store water.",
+};
+
 /** Active Tier-2 recipes Mae can coach this ship. */
 export const ACTIVE_UPGRADES: readonly UpgradeRecipe[] = [
+  WELL_T2,
   SALOON_T2,
   WORKSHOP_T2,
   TRADING_POST_T2,
