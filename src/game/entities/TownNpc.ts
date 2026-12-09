@@ -11,8 +11,8 @@ import { attachWalkAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import {
   footprintTiles,
-  MAP_H,
-  MAP_W,
+  mapH,
+  mapW,
   TILE,
 } from "../data/townGrid";
 import { preferDoorPorchTiles } from "../data/doorFacing";
@@ -246,8 +246,8 @@ export class TownNpc {
 
   private walkableCenterTiles(): Array<{ gx: number; gy: number }> {
     const out: Array<{ gx: number; gy: number }> = [];
-    for (let gy = 3; gy <= MAP_H - 4; gy++) {
-      for (let gx = 3; gx <= MAP_W - 4; gx++) {
+    for (let gy = 3; gy <= mapH() - 4; gy++) {
+      for (let gx = 3; gx <= mapW() - 4; gx++) {
         if (!isTownWanderTile(gx, gy)) continue;
         out.push({ gx, gy });
       }

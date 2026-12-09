@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { behindParkTile, type TownPathingPlacement } from "../src/game/systems/townPathing";
-import { MAP_H, MAP_W } from "../src/game/data/townGrid";
+import { mapH, mapW } from "../src/game/data/townGrid";
 
 function grid(fill: boolean): boolean[][] {
-  return Array.from({ length: MAP_H }, () => Array.from({ length: MAP_W }, () => fill));
+  return Array.from({ length: mapH() }, () => Array.from({ length: mapW() }, () => fill));
 }
 
 const site: TownPathingPlacement = {

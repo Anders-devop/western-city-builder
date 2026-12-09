@@ -42,8 +42,9 @@ import {
   type MaterialId,
 } from "../data/materials";
 import {
-  MAP_H,
-  MAP_W,
+  landTier,
+  mapH,
+  mapW,
   footprintTiles,
   isBorder,
   isReservedTownProp,
@@ -77,6 +78,8 @@ function formatCost(cost: Partial<Record<MaterialId, number>>): string {
 const GRID = 24;
 const GRID_OX = 48;
 /** Leave room for title + hint + single-line mats strip above the map */
+/** The map window keeps the start-map size; bigger land zooms to fit. */
+const VIEW_H = 11 * 24;
 const GRID_OY = 78;
 /** Ghost sits this many px above the finger while dragging (UI brief 48–64). */
 const DRAG_OFFSET_Y = 56;
@@ -106,9 +109,11 @@ const TAB_OF: Record<PlaceableDef["kind"], CatalogTab> = {
 let catalogTab: CatalogTab = "buildings";
 /** Build map zoom / pan (survive scene.restart). */
 let mapZoom = 1;
+/** Land step the saved zoom was set for. */
+let mapZoomFor = -1;
 let mapPanX = 0;
 let mapPanY = 0;
-const ZOOM_MIN = 1;
+const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
 let catalogScroll = 0;
 
@@ -308,12 +313,23 @@ export class BuildScene extends Phaser.Scene {
     this.mapLayer.sort("depth");
     const maskG = this.make.graphics({ x: 0, y: 0 });
     maskG.fillStyle(0xffffff, 1);
-    maskG.fillRect(0, GRID_OY, width, MAP_H * GRID);
+    maskG.fillRect(0, GRID_OY, width, VIEW_H);
     this.mapLayer.setMask(maskG.createGeometryMask());
+    // New land opened since the last visit: start zoomed out to fit it all
+    if (mapZoomFor !== landTier()) {
+      mapZoomFor = landTier();
+      mapZoom = Math.min(
+        1,
+        VIEW_H / (mapH() * GRID),
+        width / (mapW() * GRID),
+      );
+      mapPanX = 0;
+      mapPanY = 0;
+    }
     this.applyMapView();
     this.input.addPointer(1);
 
-    const gridBottom = GRID_OY + MAP_H * GRID;
+    const gridBottom = GRID_OY + VIEW_H;
     this.status = this.add
       .text(
         width / 2,
@@ -501,7 +517,7 @@ export class BuildScene extends Phaser.Scene {
       if (this.tapRotateArrow(q.x, q.y)) return;
       const gx = Math.floor((q.x - GRID_OX) / GRID);
       const gy = Math.floor((q.y - GRID_OY) / GRID);
-      if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return;
+      if (gx < 0 || gy < 0 || gx >= mapW() || gy >= mapH()) return;
 
       if (this.roadDrawMode()) {
         this.roadDrawing = true;
@@ -568,8 +584,8 @@ export class BuildScene extends Phaser.Scene {
         }
       }
       if (this.roadDrawing && p.id === this.dragPointerId) {
-        const gx = Phaser.Math.Clamp(Math.floor((q.x - GRID_OX) / GRID), 0, MAP_W - 1);
-        const gy = Phaser.Math.Clamp(Math.floor((q.y - GRID_OY) / GRID), 0, MAP_H - 1);
+        const gx = Phaser.Math.Clamp(Math.floor((q.x - GRID_OX) / GRID), 0, mapW() - 1);
+        const gy = Phaser.Math.Clamp(Math.floor((q.y - GRID_OY) / GRID), 0, mapH() - 1);
         const next = extendPathTo(this.roadPath, { gx, gy }, (c) =>
           this.roadCellOk(c),
         );
@@ -667,8 +683,8 @@ export class BuildScene extends Phaser.Scene {
       const hi = viewMin - contentMin * z;
       return Phaser.Math.Clamp(pan, lo, hi);
     };
-    mapPanX = fit(mapPanX, GRID_OX, MAP_W * GRID, 0, width);
-    mapPanY = fit(mapPanY, GRID_OY, MAP_H * GRID, GRID_OY, MAP_H * GRID);
+    mapPanX = fit(mapPanX, GRID_OX, mapW() * GRID, 0, width);
+    mapPanY = fit(mapPanY, GRID_OY, mapH() * GRID, GRID_OY, VIEW_H);
   }
 
   private applyMapView(): void {
@@ -990,7 +1006,7 @@ export class BuildScene extends Phaser.Scene {
       // Tap-to-place: jump ghost to the cell under the finger (no offset)
       const gx = Math.floor((p.x - GRID_OX) / GRID);
       const gy = Math.floor((p.y - GRID_OY) / GRID);
-      if (gx >= 0 && gy >= 0 && gx < MAP_W && gy < MAP_H) {
+      if (gx >= 0 && gy >= 0 && gx < mapW() && gy < mapH()) {
         this.ghostGx = gx;
         this.ghostGy = gy;
       }
@@ -1016,8 +1032,8 @@ export class BuildScene extends Phaser.Scene {
       // Aim is footprint center → top-left tile
       let gx = Math.round((aimX - GRID_OX) / GRID - w / 2);
       let gy = Math.round((aimY - GRID_OY) / GRID - h / 2);
-      gx = Phaser.Math.Clamp(gx, 0, MAP_W - w);
-      gy = Phaser.Math.Clamp(gy, 0, MAP_H - h);
+      gx = Phaser.Math.Clamp(gx, 0, mapW() - w);
+      gy = Phaser.Math.Clamp(gy, 0, mapH() - h);
       this.ghostGx = gx;
       this.ghostGy = gy;
     } else {
@@ -1037,8 +1053,8 @@ export class BuildScene extends Phaser.Scene {
     const cy = this.freeGhostCy ?? GRID_OY + (this.ghostGy + h / 2) * GRID;
     let gx = Math.round((cx - GRID_OX) / GRID - w / 2);
     let gy = Math.round((cy - GRID_OY) / GRID - h / 2);
-    gx = Phaser.Math.Clamp(gx, 0, MAP_W - w);
-    gy = Phaser.Math.Clamp(gy, 0, MAP_H - h);
+    gx = Phaser.Math.Clamp(gx, 0, mapW() - w);
+    gy = Phaser.Math.Clamp(gy, 0, mapH() - h);
     this.ghostGx = gx;
     this.ghostGy = gy;
   }
@@ -1131,8 +1147,8 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private drawTownGrid(): void {
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = 0; y < mapH(); y++) {
+      for (let x = 0; x < mapW(); x++) {
         const px = GRID_OX + x * GRID + GRID / 2;
         const py = GRID_OY + y * GRID + GRID / 2;
         let color = (x + y) % 2 === 0 ? 0xb89a6a : 0x8a6e45;
