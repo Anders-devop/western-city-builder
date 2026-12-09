@@ -23,7 +23,7 @@ import {
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
-import { ROADS, SCENERY, isSceneryId, type BuildingId } from "../data/buildings";
+import { SCENERY, isSceneryId, type BuildingId } from "../data/buildings";
 import {
   BARKEEPER_LURE,
   CAL_LURE,
@@ -280,13 +280,8 @@ export class TownScene extends Phaser.Scene {
         }
         continue;
       }
-      const def = ROADS[road.roadId];
-      const key =
-        def.variant === "corner" ? "jrpg-road-corner" : "jrpg-road";
-      this.add
-        .image(px, py, key)
-        .setDisplaySize(TILE - 2, TILE - 2)
-        .setAngle(road.rotation);
+      const mask = this.roadMaskAt(road.gx, road.gy);
+      this.add.image(px, py, `jrpg-roadm-${mask}`);
     }
 
     // Border fence
@@ -1394,6 +1389,41 @@ export class TownScene extends Phaser.Scene {
   }
 
   /** Wagons parked on site during construct, or rolling/idle behind after OPEN. */
+  /**
+   * Neighbour mask for the autotiled road at a tile: connects to adjacent road
+   * tiles, and a lone road end reaches into an adjacent building so paths lead
+   * to doors instead of stopping short.
+   */
+  private roadMaskAt(gx: number, gy: number): number {
+    const isRoad = (x: number, y: number) => {
+      const id = GameState.roadAt(x, y)?.roadId;
+      return !!id && !isSceneryId(id);
+    };
+    const dirs: Array<[number, number, number]> = [
+      [0, -1, 1],
+      [1, 0, 2],
+      [0, 1, 4],
+      [-1, 0, 8],
+    ];
+    let mask = 0;
+    for (const [dx, dy, bit] of dirs) if (isRoad(gx + dx, gy + dy)) mask |= bit;
+    const count = [1, 2, 4, 8].filter((b) => mask & b).length;
+    if (count <= 1) {
+      for (const [dx, dy, bit] of dirs) {
+        if (mask & bit) continue;
+        const nx = gx + dx;
+        const ny = gy + dy;
+        const hit = GameState.data.placements.some((p) => {
+          if (p.buildingId === "campfire") return false;
+          const { w, h } = GameState.footprintFor(p.buildingId, p.rotation);
+          return nx >= p.gx && nx < p.gx + w && ny >= p.gy && ny < p.gy + h;
+        });
+        if (hit) mask |= bit;
+      }
+    }
+    return mask;
+  }
+
   /** Invisible solid for props the player must not walk through. */
   private addPropBody(
     x: number,

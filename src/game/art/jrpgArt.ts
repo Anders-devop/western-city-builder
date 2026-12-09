@@ -1217,3 +1217,114 @@ export function attachStepAnim(
     scene.events.off(Phaser.Scenes.Events.UPDATE, onUpdate);
   });
 }
+
+// ───────────────────────── Autotiled roads ─────────────────────────
+
+export const ROAD_N = 1;
+export const ROAD_E = 2;
+export const ROAD_S = 4;
+export const ROAD_W = 8;
+
+/**
+ * Dirt-road autotile for a neighbour mask (N=1, E=2, S=4, W=8): a rounded
+ * junction plus an arm to each connected side. Arms always cross the tile edge
+ * at the same pixels, so neighbouring tiles join without seams; the sides get
+ * a little hand-made wobble in between. Transparent outside the road so the
+ * ground shows through and the edges fade into sand.
+ */
+export function makeRoadAutotiles(scene: Phaser.Scene, tile: number): void {
+  const n = Math.round(tile / U);
+  const lo = Math.floor((n - 12) / 2); // road spans [lo, lo+12)
+  const hi = lo + 12;
+  for (let mask = 0; mask < 16; mask++) {
+    bake(scene, `jrpg-roadm-${mask}`, tile, tile, (g) => {
+      const rand = rng(900 + mask);
+      const inShape: boolean[][] = Array.from({ length: n }, () => Array(n).fill(false));
+      const set = (x: number, y: number) => {
+        if (x >= 0 && y >= 0 && x < n && y < n) inShape[y]![x] = true;
+      };
+      // junction (bigger when the road is isolated or a dead end so it reads as a patch)
+      for (let y = lo; y < hi; y++) for (let x = lo; x < hi; x++) set(x, y);
+      // round corners that no arm leaves through
+      const clip = (cx: number, cy: number, dx: number, dy: number, open: boolean) => {
+        if (open) return;
+        inShape[cy]![cx] = false;
+        inShape[cy]![cx + dx] = false;
+        inShape[cy + dy]![cx] = false;
+      };
+      clip(lo, lo, 1, 1, !!(mask & ROAD_N) || !!(mask & ROAD_W));
+      clip(hi - 1, lo, -1, 1, !!(mask & ROAD_N) || !!(mask & ROAD_E));
+      clip(lo, hi - 1, 1, -1, !!(mask & ROAD_S) || !!(mask & ROAD_W));
+      clip(hi - 1, hi - 1, -1, -1, !!(mask & ROAD_S) || !!(mask & ROAD_E));
+      // arms with wobbly sides (exact width at the tile edge)
+      const wob = (len: number) => {
+        const out: number[] = [];
+        for (let i = 0; i < len; i++) out.push(i < 2 ? 0 : Math.floor(rand() * 3) - 1);
+        return out;
+      };
+      const arm = (dirMask: number, horizontal: boolean, start: number, end: number, step: number) => {
+        if (!(mask & dirMask)) return;
+        const w1 = wob(Math.abs(end - start));
+        let i = 0;
+        for (let p = start; p !== end; p += step, i++) {
+          const wv = w1[Math.abs(end - start) - 1 - i] ?? 0; // 0 at the tile edge
+          const a = lo + (wv > 0 ? 0 : wv);
+          const b = hi + (wv < 0 ? 0 : wv) - (wv > 0 ? 1 : 0);
+          for (let q = a; q < b; q++) {
+            if (horizontal) set(p, q);
+            else set(q, p);
+          }
+        }
+      };
+      arm(ROAD_N, false, lo, -1, -1);
+      arm(ROAD_S, false, hi, n, 1);
+      arm(ROAD_W, true, lo, -1, -1);
+      arm(ROAD_E, true, hi, n, 1);
+
+      const solid = (x: number, y: number) =>
+        x >= 0 && y >= 0 && x < n && y < n ? inShape[y]![x]! : false;
+      // fringe (soft darker sand just outside the road), then dirt, then rim
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          if (inShape[y]![x]) continue;
+          if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) {
+            if (x >= 0 && y >= 0 && x < n && y < n) r(g, x, y, 1, 1, PAL.dustLo, 0.55);
+          }
+        }
+      }
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          if (!inShape[y]![x]) continue;
+          const edge =
+            (x > 0 && !inShape[y]![x - 1]) ||
+            (x < n - 1 && !inShape[y]![x + 1]) ||
+            (y > 0 && !inShape[y - 1]![x]) ||
+            (y < n - 1 && !inShape[y + 1]![x]);
+          const v = rand();
+          const c = edge
+            ? PAL.dirtLo
+            : v < 0.12
+              ? 0xc49a60
+              : v < 0.2
+                ? PAL.dirtLo
+                : PAL.dirt;
+          r(g, x, y, 1, 1, c);
+        }
+      }
+      // wheel ruts along the arms (dotted, darker)
+      const rut = (x: number, y: number) => {
+        if (inShape[y]?.[x] && rand() < 0.75) r(g, x, y, 1, 1, PAL.dirtLo);
+      };
+      for (let t = 0; t < n; t++) {
+        if (mask & (ROAD_E | ROAD_W)) {
+          rut(t, lo + 3);
+          rut(t, hi - 4);
+        }
+        if (mask & (ROAD_N | ROAD_S)) {
+          rut(lo + 3, t);
+          rut(hi - 4, t);
+        }
+      }
+    });
+  }
+}
