@@ -2458,30 +2458,38 @@ export class TownScene extends Phaser.Scene {
       .setVisible(false);
   }
 
-  /** Smooth water channel down the east side, plus invisible walls on its tiles. */
+  /**
+   * Pixel-art stream down the east side: chunky 4px blocks in deep teal with
+   * light horizontal streaks and sandy shore pixels, plus invisible walls on
+   * its tiles. The centreline still winds; its edges snap to the 4px grid.
+   */
   private drawStream(): void {
     const rows = mapH();
     const g = this.add.graphics().setDepth(2);
-    const pts: { x: number; y: number }[] = [];
-    for (let py = 0; py <= (rows - 1) * TILE; py += 4) {
-      const gyf = py / TILE;
-      pts.push({ x: (streamXf(gyf) + 0.5) * TILE, y: py });
-    }
-    const stroke = (width: number, color: number) => {
-      g.lineStyle(width, color, 1);
-      g.beginPath();
-      pts.forEach((p, i) => (i === 0 ? g.moveTo(p.x, p.y) : g.lineTo(p.x, p.y)));
-      g.strokePath();
-    };
-    stroke(TILE * 1.05, 0xc8b07a); // sandy banks
-    stroke(TILE * 0.7, 0x3d7fae); // water
-    stroke(TILE * 0.14, 0x7fb4d6); // current
-    // reeds on both banks
-    for (let i = 0; i < pts.length; i += 40) {
-      const p = pts[i]!;
-      g.fillStyle(0x5f7a34, 1);
-      g.fillRect(p.x - TILE * 0.55, p.y - 3, 2, 8);
-      g.fillRect(p.x + TILE * 0.5, p.y + 2, 2, 8);
+    const B = 4;
+    const deep = 0x1d5e4a;
+    const mid = 0x2a7d5e;
+    const streak = 0xbfe3c0;
+    const shore = 0xd8b27a;
+    const sandLo = 0xc8a46a;
+    const half = TILE * 0.36;
+    for (let py = TILE; py < (rows - 1) * TILE; py += B) {
+      const cx = Math.round(((streamXf(py / TILE) + 0.5) * TILE) / B) * B;
+      const row = py / B;
+      for (let x = cx - TILE * 0.8; x <= cx + TILE * 0.8; x += B) {
+        const d = Math.abs(x + B / 2 - cx);
+        if (d < half - B) {
+          const c = (row * 3 + Math.floor(x / B)) % 7 === 0 ? mid : deep;
+          g.fillStyle(c, 1).fillRect(x, py, B, B);
+        } else if (d < half + B) {
+          g.fillStyle(shore, 1).fillRect(x, py, B, B);
+        } else if (d < half + TILE * 0.25 && (row + Math.floor(x / B)) % 5 === 0) {
+          g.fillStyle(sandLo, 1).fillRect(x, py, B, B);
+        }
+      }
+      if ((row * 5) % 9 === 0) {
+        g.fillStyle(streak, 0.85).fillRect(cx - half * 0.5 + (row % 3) * B, py, B * 3, B / 2);
+      }
     }
     // blocking walls on every stream tile
     for (let gy = 1; gy <= rows - 2; gy++) {
