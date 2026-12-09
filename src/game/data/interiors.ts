@@ -3,7 +3,7 @@
  * Keep this separate from BuildScene / placement math so rotate-relocate PRs stay clean.
  */
 
-import type { BuildingId } from "./buildings";
+import { BUILDINGS, type BuildingId } from "./buildings";
 import type { NpcJobId } from "../systems/npcRoutines";
 
 /** Soft D4 / bed verb on a prop — never rendered as a world label. */
@@ -50,6 +50,10 @@ export interface InteriorDef {
   props: InteriorProp[];
   /** Bedroom door (north wall of the main room). Absent = no owner (Stash). */
   back?: BackRoomDef;
+  /** Where the shop owner stands while working (tile in the main room). */
+  npcSpot?: { gx: number; gy: number };
+  /** Saloon customer seats (tiles in the main room). */
+  seats?: Array<{ gx: number; gy: number }>;
 }
 
 /** Enterable set: every building you can walk into (not Campfire, Well, Caravan pad, roads). */
@@ -76,30 +80,54 @@ export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "watchtower",
 ];
 
-/** Tile of the north door in the main room, and the south door in the back room. */
-export const BACK_DOOR_GX = 4;
-/** Where the bed sits in every back room. */
-export const BED_GX = 6;
-export const BED_GY = 2;
+/**
+ * Room size follows the outside footprint: 1 outdoor tile = about 3 interior
+ * tiles of floor (plus walls). 1 wide = 5 floor columns, 2 wide = 7; 1 deep =
+ * 4 floor rows, 2 deep = 7. Bedrooms share the width and are 3 rows deep.
+ */
+export function interiorRoomSize(
+  buildingId: BuildingId,
+  room: "front" | "back",
+): { w: number; h: number } {
+  const fp = BUILDINGS[buildingId].footprint;
+  const w = (fp.w >= 2 ? 7 : 5) + 2;
+  const h = room === "back" ? 5 : (fp.h >= 2 ? 7 : 4) + 2;
+  return { w, h };
+}
+
+/** Column of the doors: the middle of the room. */
+export function interiorDoorGx(roomW: number): number {
+  return Math.floor(roomW / 2);
+}
+
+/** Bed tile in a bedroom: top-right corner of the floor. */
+export function bedTile(buildingId: BuildingId): { gx: number; gy: number } {
+  return { gx: interiorRoomSize(buildingId, "back").w - 2, gy: 1 };
+}
 
 const rug = (gx: number, gy: number): InteriorProp => ({ gx, gy, label: "Rug", color: 0x8a3a2a, walk: true });
 const win = (gx: number): InteriorProp => ({ gx, gy: 1, label: "Window", color: 0x6aa8c8, walk: true });
 const p = (gx: number, gy: number, label: string, color = 0x6b4a2e): InteriorProp => ({ gx, gy, label, color });
+const wall = (gx: number, label: string): InteriorProp => ({ gx, gy: 1, label, color: 0x6b4a2e, walk: true });
 
-/** Shared bedroom dressing: window, rug, bedside table. */
-const bedroomExtras = (): InteriorProp[] => [
-  win(3),
-  rug(5, 4),
-  p(7, 2, "Nightstand"),
-];
-
-const bed = (color = 0x4a3828, verb?: InteriorPropVerb): InteriorProp => ({
-  gx: BED_GX,
-  gy: BED_GY,
-  label: "Bed",
-  color,
-  verb,
-});
+/** Bedroom: bed in the corner, nightstand, window, rug, one owner prop. */
+function bedroom(
+  id: EnterableBuildingId,
+  extra: string,
+  bedColor: number,
+  verb?: InteriorPropVerb,
+): InteriorProp[] {
+  const { w } = interiorRoomSize(id, "back");
+  const door = interiorDoorGx(w);
+  const b = bedTile(id);
+  return [
+    { gx: b.gx, gy: b.gy, label: "Bed", color: bedColor, verb },
+    p(b.gx - 1, 1, "Nightstand"),
+    win(2),
+    rug(door, 2),
+    p(1, 1, extra),
+  ];
+}
 
 export function isEnterable(buildingId: BuildingId): buildingId is EnterableBuildingId {
   return (ENTERABLE_BUILDINGS as readonly string[]).includes(buildingId);
@@ -111,23 +139,18 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Mae's Foreman Hut",
     blurb: "Spare crates, a coffee pot and dusty blueprints.",
     floorColor: 0x6a4e32,
-    // Keep clear of HUD blurb (top), the north door lane and the south door
     props: [
-      { gx: 2, gy: 4, label: "Desk", color: 0x5a3a22, verb: "desk" },
-      { gx: 6, gy: 4, label: "Crates", color: 0x7a5a38 },
-      { gx: 4, gy: 6, label: "Pot", color: 0x4a5560 },
-      p(2, 1, "Blueprints"),
-      win(6),
-      p(7, 6, "Stove"),
-      p(1, 7, "Crate"),
-      rug(4, 5),
+      wall(2, "Blueprints"), wall(3, "Blueprints"), win(6),
+      { gx: 2, gy: 3, label: "Desk", color: 0x5a3a22, verb: "desk" },
+      { gx: 6, gy: 3, label: "Crates", color: 0x7a5a38 },
+      p(3, 5, "Pot"), p(7, 5, "Stove"), p(1, 6, "Crate"), rug(4, 4),
     ],
     back: {
       owner: "mae",
       ownerName: "Mae",
       blurb: "A cot and a lantern. Mae turns in here.",
       floorColor: 0x5e442c,
-      props: [...bedroomExtras(), bed(0x3a3228), { gx: 2, gy: 2, label: "Footlocker", color: 0x6b4a2e }],
+      props: bedroom("maes_hut", "Footlocker", 0x3a3228),
     },
   },
   saloon: {
@@ -135,27 +158,23 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Frontier Saloon",
     blurb: "A quiet bar. The stories come out on busier nights.",
     floorColor: 0x5a3828,
-    // Sip soft-heal only — full Rest stays campfire / Homestead bed.
+    npcSpot: { gx: 2, gy: 2 },
+    seats: [{ gx: 5, gy: 3 }, { gx: 7, gy: 3 }],
     props: [
-      { gx: 2, gy: 4, label: "Bar", color: 0x3d2418, verb: "sip" },
-      { gx: 6, gy: 4, label: "Stools", color: 0x6b4030 },
-      { gx: 2, gy: 7, label: "Table set", color: 0x6b4030 },
-      p(2, 1, "Bottle shelf"),
-      p(3, 1, "Bottle shelf"),
-      win(6),
-      p(6, 6, "Table set"),
-      rug(4, 5),
-      { gx: 6, gy: 8, label: "Stage", color: 0x7a4e2a, walk: true },
-      { gx: 7, gy: 8, label: "Stage", color: 0x7a4e2a, walk: true },
-      p(7, 8, "Piano"),
-      p(7, 2, "Barrel"),
+      p(2, 1, "Bottle shelf"), p(3, 1, "Bottle shelf"), win(6), p(7, 1, "Barrel"),
+      { gx: 2, gy: 3, label: "Bar", color: 0x3d2418, verb: "sip" },
+      { gx: 6, gy: 3, label: "Stools", color: 0x6b4030 },
+      p(2, 5, "Table set"), p(6, 5, "Table set"), rug(4, 4),
+      { gx: 6, gy: 7, label: "Stage", color: 0x7a4e2a, walk: true },
+      { gx: 7, gy: 7, label: "Stage", color: 0x7a4e2a, walk: true },
+      p(7, 7, "Piano"),
     ],
     back: {
       owner: "barkeeper",
       ownerName: "The barkeeper",
       blurb: "A narrow bed behind the bar.",
       floorColor: 0x52301f,
-      props: [...bedroomExtras(), bed(0x4a2a22), { gx: 2, gy: 2, label: "Keg", color: 0x6b542e }],
+      props: bedroom("saloon", "Keg", 0x4a2a22),
     },
   },
   workshop: {
@@ -163,24 +182,19 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Tinker Workshop",
     blurb: "Heat, hammers and Cave ore waiting on the anvil.",
     floorColor: 0x4a3a28,
-    // Props only — Tip/Edge live on smith A Board (WES-116), not prop verbs.
+    npcSpot: { gx: 2, gy: 2 },
     props: [
-      { gx: 2, gy: 4, label: "Anvil", color: 0x5a5a62 },
-      { gx: 6, gy: 4, label: "Forge", color: 0x8a3a22 },
-      { gx: 4, gy: 6, label: "Bellows", color: 0x6b542e },
-      p(2, 1, "Tool rack"),
-      p(3, 1, "Tool rack"),
-      win(6),
-      p(7, 6, "Water trough"),
-      p(1, 7, "Coal sacks"),
-      p(6, 8, "Workbench"),
+      p(1, 1, "Tool rack"), p(2, 1, "Tool rack"), win(3),
+      p(6, 1, "Forge"), p(7, 1, "Bellows"),
+      p(1, 3, "Coal sacks"), p(2, 3, "Anvil"),
+      p(6, 3, "Workbench"), p(7, 3, "Water trough"),
     ],
     back: {
       owner: "smith",
       ownerName: "The smith",
       blurb: "A plain bed and a chest of tools.",
       floorColor: 0x423422,
-      props: [...bedroomExtras(), bed(0x3e2f22), { gx: 2, gy: 2, label: "Tool chest", color: 0x5a5a62 }],
+      props: bedroom("workshop", "Tool chest", 0x3e2f22),
     },
   },
   trading_post: {
@@ -188,25 +202,18 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     title: "Trading Post",
     blurb: "Hides on the rail and a scale on the counter.",
     floorColor: 0x5a4830,
-    // Props only — trader shop Board is on the NPC (WES-98), not a counter verb.
+    npcSpot: { gx: 2, gy: 2 },
     props: [
-      { gx: 2, gy: 4, label: "Counter", color: 0x6b4a28 },
-      { gx: 6, gy: 4, label: "Scale", color: 0x8a9098 },
-      { gx: 4, gy: 6, label: "Crates", color: 0x7a5a38 },
-      p(2, 1, "Shelves"),
-      p(3, 1, "Shelves"),
-      p(6, 1, "Shelves"),
-      p(7, 2, "Hides"),
-      p(7, 6, "Barrel"),
-      p(1, 7, "Crates"),
-      rug(5, 5),
+      p(1, 1, "Shelves"), p(2, 1, "Shelves"), p(6, 1, "Shelves"), p(7, 1, "Shelves"), win(5),
+      p(2, 3, "Counter"), p(3, 3, "Scale"),
+      p(1, 3, "Hides"), p(6, 3, "Barrel"), p(7, 3, "Crates"), rug(5, 2),
     ],
     back: {
       owner: "trader",
       ownerName: "The trader",
       blurb: "A bed tucked between stacked hides.",
       floorColor: 0x54422c,
-      props: [...bedroomExtras(), bed(0x4a3a2a), { gx: 2, gy: 2, label: "Hides", color: 0x7a5a38 }],
+      props: bedroom("trading_post", "Hides", 0x4a3a2a),
     },
   },
   stash: {
@@ -216,14 +223,8 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     floorColor: 0x5a4a32,
     // A shed: nobody lives here, so no back door.
     props: [
-      { gx: 2, gy: 4, label: "Shelves", color: 0x4a3820, verb: "browse" },
-      { gx: 6, gy: 5, label: "Barrel", color: 0x6b542e },
-      p(2, 1, "Shelves"),
-      p(3, 1, "Shelves"),
-      p(6, 1, "Shelves"),
-      p(1, 7, "Barrel"),
-      p(7, 7, "Crates"),
-      p(6, 8, "Crate"),
+      { gx: 1, gy: 1, label: "Shelves", color: 0x4a3820, verb: "browse" },
+      p(2, 1, "Shelves"), p(5, 1, "Barrel"), p(1, 3, "Crate"), p(5, 3, "Crates"),
     ],
   },
   rusts_cabin: {
@@ -232,20 +233,15 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "A table and dust on the windowsill.",
     floorColor: 0x5a4228,
     props: [
-      { gx: 2, gy: 1, label: "Stove", color: 0x3a3a40 },
-      p(3, 1, "Cupboard"),
-      win(6),
-      p(6, 5, "Table set"),
-      p(2, 6, "Armchair"),
-      rug(4, 6),
-      p(7, 8, "Crate"),
+      p(1, 1, "Stove"), p(2, 1, "Cupboard"), win(5),
+      p(1, 3, "Armchair"), p(5, 3, "Table set"), rug(3, 3),
     ],
     back: {
       owner: "rust",
       ownerName: "Rust",
       blurb: "A cot with a patched blanket.",
       floorColor: 0x503a24,
-      props: [...bedroomExtras(), bed(0x3a2a1c), { gx: 2, gy: 2, label: "Boots", color: 0x4a3820 }],
+      props: bedroom("rusts_cabin", "Boots", 0x3a2a1c),
     },
   },
   cals_cabin: {
@@ -254,20 +250,15 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "A stool and a scarf on a peg.",
     floorColor: 0x524028,
     props: [
-      p(2, 1, "Cupboard"),
-      { gx: 6, gy: 1, label: "Peg rack", color: 0x5a4830, walk: true },
-      win(7),
-      p(6, 5, "Table set"),
-      p(2, 6, "Armchair"),
-      rug(4, 6),
-      p(1, 8, "Crate"),
+      p(1, 1, "Cupboard"), wall(2, "Peg rack"), win(5),
+      p(1, 3, "Crate"), p(5, 3, "Table set"), rug(3, 3),
     ],
     back: {
       owner: "cal",
       ownerName: "Cal",
       blurb: "A bare cot by the window.",
       floorColor: 0x4a3822,
-      props: [...bedroomExtras(), bed(0x322818), { gx: 2, gy: 2, label: "Peg rack", color: 0x5a4830 }],
+      props: bedroom("cals_cabin", "Peg rack", 0x322818),
     },
   },
   homestead: {
@@ -276,14 +267,8 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "Your home. The bed is through the back door.",
     floorColor: 0x5c4630,
     props: [
-      { gx: 2, gy: 1, label: "Stove", color: 0x3a3a40 },
-      p(3, 1, "Cupboard"),
-      win(6),
-      p(6, 5, "Table set"),
-      { gx: 2, gy: 6, label: "Armchair", color: 0x6b4a2e },
-      { gx: 7, gy: 8, label: "Trunk", color: 0x5a4028 },
-      rug(4, 5),
-      p(7, 2, "Wardrobe"),
+      p(1, 1, "Cupboard"), p(2, 1, "Stove"), p(3, 1, "Cupboard"), win(6),
+      p(2, 4, "Armchair"), p(6, 4, "Table set"), p(7, 6, "Trunk"), rug(4, 4),
     ],
     back: {
       owner: "player",
@@ -291,7 +276,7 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
       blurb: "Your bed. Tap it to rest.",
       floorColor: 0x624a34,
       // Bed opens the same Rest picker as the campfire (floating A only).
-      props: [...bedroomExtras(), bed(0x4a3828, "rest"), { gx: 2, gy: 2, label: "Wardrobe", color: 0x5a4028 }],
+      props: bedroom("homestead", "Wardrobe", 0x4a3828, "rest"),
     },
   },
   watchtower: {
@@ -300,20 +285,15 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "A map table and a spyglass by the window.",
     floorColor: 0x4e4230,
     props: [
-      { gx: 2, gy: 4, label: "Map table", color: 0x6b4a2e },
-      p(6, 1, "Rifle rack"),
-      p(2, 1, "Spyglass"),
-      win(7),
-      p(6, 5, "Crate"),
-      p(1, 7, "Barrel"),
-      rug(4, 6),
+      p(1, 1, "Spyglass"), win(4), p(5, 1, "Rifle rack"),
+      p(1, 3, "Map table"), p(5, 3, "Crate"), p(5, 5, "Barrel"), rug(3, 5),
     ],
     back: {
       owner: "scout",
       ownerName: "The scout",
-      blurb: "A hammock-narrow bunk under the lantern.",
+      blurb: "A narrow bunk under the lantern.",
       floorColor: 0x463a2a,
-      props: [...bedroomExtras(), bed(0x3a4a2e), { gx: 2, gy: 2, label: "Lantern", color: 0x8a7a3a }],
+      props: bedroom("watchtower", "Lantern", 0x3a4a2e),
     },
   },
 };

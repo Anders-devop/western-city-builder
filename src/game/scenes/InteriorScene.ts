@@ -14,9 +14,9 @@ import { runInteraction, type InteractCand } from "../systems/interactPick";
 import Phaser from "phaser";
 import type { BuildingId } from "../data/buildings";
 import {
-  BACK_DOOR_GX,
-  BED_GX,
-  BED_GY,
+  bedTile,
+  interiorDoorGx,
+  interiorRoomSize,
   getInterior,
   INTERIORS,
   type EnterableBuildingId,
@@ -98,12 +98,7 @@ interface VerbProp {
   visual: Phaser.GameObjects.Image;
 }
 
-/** Fit a cozy room to the phone canvas without a huge black void. */
-const FRONT_W = 9;
-const FRONT_H = 11;
-/** Bedroom behind the main room: smaller, one door (south). */
-const BACK_W = 9;
-const BACK_H = 8;
+/** Room size follows the building footprint (data/interiors.ts interiorRoomSize). */
 const TILE = 40;
 
 /** Ignore A briefly after load so a held/double tap doesn't bounce straight out. */
@@ -141,8 +136,8 @@ export class InteriorScene extends Phaser.Scene {
   private actionUnlockAt = 0;
   private room: "front" | "back" = "front";
   private fromBedroom = false;
-  private mapW = FRONT_W;
-  private mapH = FRONT_H;
+  private mapW = 9;
+  private mapH = 9;
   /** North door (front) — leads to the bedroom. Back room: unused. */
   private backDoor: Phaser.Physics.Arcade.Image | null = null;
   private barkeeperSprite: Phaser.GameObjects.Image | null = null;
@@ -181,8 +176,9 @@ export class InteriorScene extends Phaser.Scene {
     this.returnY = data.returnY;
     this.room = data.room ?? "front";
     this.fromBedroom = !!data.fromBedroom;
-    this.mapW = this.room === "back" ? BACK_W : FRONT_W;
-    this.mapH = this.room === "back" ? BACK_H : FRONT_H;
+    const size = interiorRoomSize(this.buildingId, this.room);
+    this.mapW = size.w;
+    this.mapH = size.h;
     this.backDoor = null;
     this.sleeperSprite = null;
     this.barkeeperSprite = null;
@@ -249,7 +245,7 @@ export class InteriorScene extends Phaser.Scene {
     const hasBackDoor = !back && !!interior.back;
     const walls = this.physics.add.staticGroup();
     for (let x = 0; x < MAP_W; x++) {
-      if (!(hasBackDoor && x === BACK_DOOR_GX)) this.block(walls, ox, x, 0);
+      if (!(hasBackDoor && x === interiorDoorGx(MAP_W))) this.block(walls, ox, x, 0);
       if (x !== doorGx) this.block(walls, ox, x, MAP_H - 1);
     }
     for (let y = 1; y < MAP_H - 1; y++) {
@@ -296,7 +292,7 @@ export class InteriorScene extends Phaser.Scene {
 
     if (hasBackDoor) {
       this.backDoor = this.physics.add.staticImage(
-        ox + BACK_DOOR_GX * TILE + TILE / 2,
+        ox + interiorDoorGx(MAP_W) * TILE + TILE / 2,
         TILE / 2,
         interiorDoorKey(this),
       );
@@ -320,8 +316,9 @@ export class InteriorScene extends Phaser.Scene {
       !GameState.isSpecialistBusyOnJob(BARKEEPER_LURE.id) &&
       residentIsIndoors(true);
     if (this.barkeeperPresent) {
-      const bx = ox + 2.5 * TILE + TILE / 2;
-      const by = 3.4 * TILE + TILE / 2;
+      const spot = interior.npcSpot ?? { gx: 2, gy: 2 };
+      const bx = ox + spot.gx * TILE + TILE / 2;
+      const by = spot.gy * TILE + TILE / 2 - 6;
       this.barkeeperSprite = this.add
         .image(bx, by, "npc-builder")
         .setDisplaySize(40, 52)
@@ -338,8 +335,9 @@ export class InteriorScene extends Phaser.Scene {
       !GameState.isSpecialistBusyOnJob(SMITH_LURE.id) &&
       residentIsIndoors(true);
     if (this.smithPresent) {
-      const sx = ox + 2.5 * TILE + TILE / 2;
-      const sy = 4.5 * TILE + TILE / 2;
+      const spot = interior.npcSpot ?? { gx: 2, gy: 2 };
+      const sx = ox + spot.gx * TILE + TILE / 2;
+      const sy = spot.gy * TILE + TILE / 2 - 6;
       this.smithSprite = this.add
         .image(sx, sy, "npc-smith")
         .setDisplaySize(40, 52)
@@ -356,8 +354,9 @@ export class InteriorScene extends Phaser.Scene {
       !GameState.isSpecialistBusyOnJob(TRADER_LURE.id) &&
       residentIsIndoors(true);
     if (this.traderPresent) {
-      const tx = ox + 2.5 * TILE + TILE / 2;
-      const ty = 4.5 * TILE + TILE / 2;
+      const spot = interior.npcSpot ?? { gx: 2, gy: 2 };
+      const tx = ox + spot.gx * TILE + TILE / 2;
+      const ty = spot.gy * TILE + TILE / 2 - 6;
       this.traderSprite = this.add
         .image(tx, ty, "npc-trader")
         .setDisplaySize(40, 52)
@@ -375,7 +374,7 @@ export class InteriorScene extends Phaser.Scene {
     const spawnFromBedroom = this.fromBedroom && !back;
     this.player = new Player(
       this,
-      ox + (spawnFromBedroom ? BACK_DOOR_GX : doorGx) * TILE + TILE / 2,
+      ox + doorGx * TILE + TILE / 2,
       (spawnFromBedroom ? 2 : doorGy - 2) * TILE + TILE / 2,
     );
     this.attachTempFollowLabel(this.player, "You");
@@ -545,8 +544,8 @@ export class InteriorScene extends Phaser.Scene {
     const [key, tint] = tex[owner] ?? ["npc-builder", undefined];
     this.sleeperSprite = this.spawnBedSleeper(
       ox,
-      BED_GX,
-      BED_GY,
+      bedTile(this.buildingId).gx,
+      bedTile(this.buildingId).gy,
       key,
       ownerName.replace(/^The /, "").replace(/^./, (c) => c.toUpperCase()),
       tint,
@@ -618,12 +617,10 @@ export class InteriorScene extends Phaser.Scene {
     if (count <= 0) return;
 
     // Prefer seats that don't overlap Rust (3.6) / Cal (5.0) bar spots
-    const seats: Array<{ gx: number; gy: number }> = [
-      { gx: 6.4, gy: 5.2 },
-      { gx: 6.8, gy: 4.2 },
-    ];
+    const seats = getInterior(this.buildingId)?.seats ?? [];
     for (let i = 0; i < count; i++) {
-      const seat = seats[i]!;
+      const seat = seats[i];
+      if (!seat) break;
       const px = ox + seat.gx * TILE + TILE / 2;
       const py = seat.gy * TILE + TILE / 2;
       const sprite = this.add
