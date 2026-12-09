@@ -9,6 +9,7 @@
  * No permanent name tag — floating A marks talk when nearby.
  */
 
+import { attachWalkAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import {
   footprintTiles,
@@ -99,6 +100,7 @@ export class TownResident {
       .setDisplaySize(40, 52)
       .setDepth(6);
     if (tint != null) this.sprite.setTint(tint);
+    attachWalkAnim(scene, this.sprite, textureKey);
 
     this.stepper = new OutdoorGridStepper(start.gx, start.gy);
     this.idleUntil = scene.time.now + 400;

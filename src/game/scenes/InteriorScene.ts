@@ -577,7 +577,7 @@ export class InteriorScene extends Phaser.Scene {
       const py = seat.gy * TILE + TILE / 2;
       const sprite = this.add
         .image(px, py, "npc-passer")
-        .setDisplaySize(36, 40)
+        .setDisplaySize(36, 47)
         .setTint(i === 0 ? 0x8a7060 : 0x6a5a4a)
         .setDepth(7)
         .setAlpha(0);

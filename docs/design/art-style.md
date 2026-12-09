@@ -26,5 +26,8 @@ Chibi front-facing sprites (big head, hat, scarf, coat, boots), 1px outline, dra
 ## Cave
 Rock-block walls and speckled canyon floor (36 px tiles), iron-strapped chest, ladder exit, coyote and masked bandit sprites. Cave keys: `jrpg-cave-floor`, `jrpg-cave-wall`, `jrpg-exit`. Boss is a red-coated bandit king (`enemy-boss`). Forest ground uses `jrpg-forest-a/b`. Caravan pad and creek are baked per footprint. Build-menu pictures for buildings are composited from the Town building layers so they match exactly. Torch lighting is unchanged.
 
+## Walk animation
+Characters are baked as separate textures per direction (down, up, left; right = mirrored left) and frame (stand + two steps): `<key>`, `<key>~up0..2`, `<key>~left0..2`, `<key>~down1..2`. `attachWalkAnim` picks direction and a 4-beat step cycle from how the sprite actually moves, so it works for the player, townsfolk and anything else that moves with no per-scene code. Creatures use `attachStepAnim` (two frames + mirroring).
+
 ## Forest gate and gun
 The Forest exit is the same path-arch gate art as the Town (`jrpg-gate-forest`), placed at tile (1.5, 3.5) so it and its prompt stay clear of the HUD. The revolver works in the Forest as in the Cave: fire button, ammo, range and target ring (coyotes only; there are no walls to block shots).
