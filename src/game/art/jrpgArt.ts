@@ -355,6 +355,104 @@ function wellLayers(wallG: G, roofG: G, d: Dim): void {
   r(roofG, cx - 1, 11, 3, 2, PAL.outline);
 }
 
+/** Well with a roofed pump shed over it (Tier 2 "well house"). */
+function wellHouseLayers(wallG: G, roofG: G, d: Dim): void {
+  const { gw, gh } = d;
+  const cx = Math.floor(gw / 2);
+  // stone footing
+  r(wallG, 2, gh - 7, gw - 4, 6, PAL.outline);
+  r(wallG, 3, gh - 6, gw - 6, 4, PAL.stone);
+  r(wallG, 3, gh - 6, gw - 6, 1, PAL.stoneHi);
+  for (let x = 4; x < gw - 5; x += 4) r(wallG, x, gh - 4, 1, 2, PAL.stoneLo);
+  // shed body: plank back wall + side walls, open front onto the well
+  r(wallG, 3, gh - 19, gw - 6, 12, PAL.outline);
+  r(wallG, 4, gh - 18, gw - 8, 11, shade(PAL.wood, 0.7));
+  for (let y = gh - 18; y < gh - 8; y += 3) r(wallG, 4, y, gw - 8, 1, PAL.woodLo);
+  // open front: dark recess with a larger water pool showing under the roof
+  r(wallG, 7, gh - 14, gw - 14, 7, PAL.outline);
+  r(wallG, 8, gh - 13, gw - 16, 5, 0x1c1410);
+  r(wallG, 8, gh - 11, gw - 16, 4, PAL.water);
+  r(wallG, 8, gh - 11, gw - 16, 1, PAL.waterHi);
+  r(wallG, 9, gh - 10, 2, 1, PAL.waterHi);
+  // side posts
+  for (const x of [3, gw - 5]) {
+    r(wallG, x, gh - 19, 2, 12, PAL.outline);
+    r(wallG, x, gh - 18, 1, 11, PAL.woodHi);
+  }
+  // windlass: wooden drum across the opening with a crank handle on one side
+  r(wallG, 5, gh - 12, gw - 10, 2, PAL.outline);
+  r(wallG, 6, gh - 12, gw - 12, 1, PAL.woodHi);
+  r(wallG, gw - 8, gh - 13, 2, 4, PAL.outline);
+  r(wallG, gw - 7, gh - 13, 1, 3, PAL.woodLo);
+  r(wallG, gw - 9, gh - 14, 3, 2, PAL.outline);
+  r(wallG, gw - 8, gh - 14, 1, 1, PAL.gold);
+  // thinner pitched shingle roof: low cap, short eave, rope + bucket below
+  r(roofG, cx - 5, 0, 10, 2, PAL.outline);
+  r(roofG, cx - 4, 1, 8, 1, 0x7d5a3a);
+  r(roofG, 0, 2, gw, 7, PAL.outline);
+  r(roofG, 1, 3, gw - 2, 5, 0x7d5a3a);
+  r(roofG, 1, 3, gw - 2, 1, PAL.woodHi);
+  for (let y = 5, row = 0; y < 8; y += 2, row++) {
+    r(roofG, 1, y, gw - 2, 1, PAL.woodLo);
+    for (let x = 1 + (row % 2) * 2; x < gw - 2; x += 4) r(roofG, x, y + 1, 1, 1, PAL.woodLo);
+  }
+  r(roofG, 1, 9, gw - 2, 1, 0x000000, 0.28);
+  r(roofG, cx, 10, 1, 2, PAL.outline);
+  r(roofG, cx - 1, 12, 3, 2, PAL.outline);
+  r(roofG, cx, 12, 1, 1, PAL.woodHi);
+}
+
+/** Wooden water tower on stilts: braced legs, hooped tank, conical roof. */
+function waterTowerLayers(wallG: G, roofG: G, d: Dim): void {
+  const { gw, gh } = d;
+  const cx = Math.floor(gw / 2);
+  r(wallG, 3, gh - 2, gw - 6, 2, 0x000000, 0.22); // shadow
+  const legTop = 11;
+  const legBot = gh - 2;
+  // legs: splayed slightly at the base
+  const leg = (x: number, tx: number) => {
+    for (let y = legTop; y < legBot; y++) {
+      const f = (y - legTop) / (legBot - legTop);
+      const lx = Math.round(tx + (x - tx) * f);
+      r(wallG, lx, y, 2, 1, PAL.outline);
+      r(wallG, lx, y, 1, 1, PAL.wood);
+    }
+  };
+  leg(2, 5);
+  leg(gw - 4, gw - 7);
+  leg(cx - 1, cx - 1);
+  // cross braces
+  for (let i = 0; i < gw - 9; i++) {
+    const y = legTop + 2 + Math.floor((i * (legBot - legTop - 5)) / (gw - 9));
+    r(wallG, 5 + i, y, 1, 1, PAL.woodLo);
+    r(wallG, gw - 7 - i, y, 1, 1, PAL.woodLo);
+  }
+  r(wallG, 3, gh - 8, gw - 6, 1, PAL.woodLo);
+  // platform + barrel tank
+  r(wallG, 3, legTop - 1, gw - 6, 2, PAL.outline);
+  r(wallG, 4, legTop - 1, gw - 8, 1, PAL.woodHi);
+  const tx = 4, tw = gw - 8, ty = 3, th = legTop - ty - 1;
+  r(wallG, tx - 1, ty, tw + 2, th, PAL.outline);
+  r(wallG, tx, ty, tw, th, PAL.wood);
+  r(wallG, tx, ty, 2, th, PAL.woodHi);
+  r(wallG, tx + tw - 2, ty, 2, th, PAL.woodLo);
+  for (let x = tx + 3; x < tx + tw - 2; x += 3) r(wallG, x, ty, 1, th, PAL.woodLo);
+  for (const y of [ty + 1, ty + th - 2]) {
+    r(wallG, tx - 1, y, tw + 2, 1, PAL.outline);
+    r(wallG, tx, y, tw, 1, 0x6a6a6a);
+  }
+  // spout pipe + drip
+  r(wallG, gw - 5, legTop, 2, 4, PAL.outline);
+  r(wallG, gw - 4, legTop + 1, 1, 3, 0x6a6a6a);
+  r(wallG, gw - 4, legTop + 5, 1, 1, PAL.waterHi);
+  // conical roof (roof layer)
+  r(roofG, tx - 2, 2, tw + 4, 2, PAL.outline);
+  r(roofG, tx - 1, 2, tw + 2, 1, 0x7d5a3a);
+  r(roofG, tx, 0, tw, 2, PAL.outline);
+  r(roofG, tx + 1, 0, tw - 2, 1, 0x7d5a3a);
+  r(roofG, cx - 1, -1 + 1, 2, 1, PAL.outline);
+}
+
 function stashLayers(wallG: G, d: Dim): void {
   const { gw, gh } = d;
   box(wallG, 2, gh - 15, gw - 4, 14, PAL.wood);
@@ -374,18 +472,22 @@ export function makeBuildingTextures(
   hPx: number,
   wall: number,
   roof: number,
+  tier = 1,
 ): BuildingTextures {
   const d = dims(wPx, hPx);
   const tw = d.gw * U;
   const th = d.gh * U;
-  const tag = `${id}-${tw}x${th}-${wall.toString(16)}-${roof.toString(16)}`;
+  const tag = `${id}-t${tier}-${tw}x${th}-${wall.toString(16)}-${roof.toString(16)}`;
   const wallKey = `jrpg-bld-w-${tag}`;
   const roofKey = `jrpg-bld-r-${tag}`;
   if (!scene.textures.exists(wallKey) || !scene.textures.exists(roofKey)) {
     const wg = scene.make.graphics({ x: 0, y: 0 });
     const rg = scene.make.graphics({ x: 0, y: 0 });
     if (id === "well") {
-      wellLayers(wg, rg, d);
+      if (tier >= 2) wellHouseLayers(wg, rg, d);
+      else wellLayers(wg, rg, d);
+    } else if (id === "water_tower") {
+      waterTowerLayers(wg, rg, d);
     } else if (id === "stash") {
       stashLayers(wg, d);
     } else {

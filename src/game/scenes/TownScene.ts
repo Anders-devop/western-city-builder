@@ -411,6 +411,7 @@ export class TownScene extends Phaser.Scene {
         bh,
         colors.wall,
         colors.roof,
+        tier2 ? 2 : 1,
       );
       // Bottom-align so a building's base sits on its footprint's lower edge.
       const by = cy + bh / 2 - tex.heightPx / 2;
@@ -2299,6 +2300,7 @@ export class TownScene extends Phaser.Scene {
       art.placed.h,
       colors.wall,
       colors.roof,
+      GameState.buildingTierOf(placed),
     );
     art.wall.setTexture(tex.wallKey);
     art.roof.setTexture(tex.roofKey);
