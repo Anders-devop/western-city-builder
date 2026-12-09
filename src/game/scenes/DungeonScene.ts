@@ -1423,14 +1423,19 @@ export class DungeonScene extends Phaser.Scene {
       return;
     }
 
+    // Ore is the bottleneck: bandits give 2, coyotes sometimes give 1.
     const loot =
       kind === "bandit"
-        ? ({ ore: 1, scrap: 1, relics: Math.random() < 0.15 ? 1 : 0 } as Partial<
-            Record<MaterialId, number>
-          >)
-        : ({ hide: 1, herbs: Math.random() < 0.4 ? 1 : 0 } as Partial<
-            Record<MaterialId, number>
-          >);
+        ? ({
+            ore: 2,
+            scrap: 1,
+            relics: Math.random() < 0.15 ? 1 : 0,
+          } as Partial<Record<MaterialId, number>>)
+        : ({
+            hide: 1,
+            herbs: Math.random() < 0.4 ? 1 : 0,
+            ore: Math.random() < 0.4 ? 1 : 0,
+          } as Partial<Record<MaterialId, number>>);
     const gained = GameState.gainDungeonLoot(loot);
     if (Object.keys(gained).length > 0) GameAudio.lootSfx();
     const parts = (Object.keys(gained) as MaterialId[])
@@ -1445,8 +1450,8 @@ export class DungeonScene extends Phaser.Scene {
     chest.setTint(0x555555);
     GameAudio.play("chestOpen");
     const loot: Partial<Record<MaterialId, number>> = {
-      wood: 1 + Math.floor(Math.random() * 2),
-      ore: 1 + Math.floor(Math.random() * 2),
+      wood: 1,
+      ore: 2 + Math.floor(Math.random() * 2),
       scrap: Math.random() < 0.5 ? 2 : 1,
     };
     if (Math.random() < 0.25 + this.floor * 0.05) loot.relics = 1;
