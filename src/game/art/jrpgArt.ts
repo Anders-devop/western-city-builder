@@ -632,6 +632,7 @@ export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
 /** Cave mine mouth and Forest path arch, one tile each (52×52). */
 export function makeGateTextures(scene: Phaser.Scene, tile: number): void {
   const n = Math.round(tile / U);
+  const cx = Math.floor(n / 2);
   const ground = (g: G, base: number, speck: number, seed: number) => {
     r(g, 0, 0, n, n, base);
     const rand = rng(seed);
@@ -644,76 +645,79 @@ export function makeGateTextures(scene: Phaser.Scene, tile: number): void {
     r(g, x, y, 1, 2, PAL.gold);
   };
 
+  // Mine adit: a rough rock shoulder with a ragged top, a timber-framed mouth
+  // cut into it, rails running out, and spilled rubble in front.
   bake(scene, "jrpg-gate-cave", tile, tile, (g) => {
     ground(g, PAL.dust, PAL.dustLo, 3);
-    // rock face
-    r(g, 0, 0, n, 9, PAL.outline);
-    r(g, 1, 0, n - 2, 8, PAL.stoneLo);
-    r(g, 3, 1, 9, 2, PAL.stone);
-    r(g, 15, 2, 7, 2, PAL.stone);
-    r(g, 1, 7, n - 2, 1, PAL.outline);
-    // dark mouth
-    r(g, 5, 6, 16, n - 6, PAL.outline);
-    r(g, 6, 8, 14, n - 8, 0x1a1210);
-    r(g, 8, 10, 10, n - 10, 0x0f0a08);
-    // timber frame
-    for (const x of [3, 21]) {
+    const top = (x: number) => 1 + ((x * 5 + 2) % 4 === 0 ? 1 : 0) + (x <= 2 || x >= n - 3 ? 2 : 0);
+    for (let x = 0; x < n; x++) {
+      const t = top(x);
+      r(g, x, t, 1, 9 - t, PAL.stoneLo);
+      r(g, x, t, 1, 1, PAL.outline);
+      if (x % 3 === 1) r(g, x, t + 1, 1, 2, PAL.stone);
+    }
+    r(g, 4, 3, 3, 1, PAL.stone);
+    r(g, cx + 2, 4, 4, 1, PAL.stone);
+    // mouth: widens as it goes down, dark at the back
+    for (let y = 6; y < n; y++) {
+      const hw = Math.min(6, 2 + Math.floor((y - 6) * 0.7));
+      r(g, cx - hw - 1, y, 2 * hw + 2, 1, PAL.outline);
+      r(g, cx - hw, y, 2 * hw, 1, y < 10 ? 0x1a1210 : 0x0f0a08);
+    }
+    // timber frame: two posts and a lintel
+    for (const x of [cx - 8, cx + 6]) {
       r(g, x, 5, 3, n - 5, PAL.outline);
       r(g, x + 1, 6, 1, n - 7, PAL.wood);
       r(g, x + 1, 6, 1, 4, PAL.woodHi);
     }
-    r(g, 2, 4, 22, 4, PAL.outline);
-    r(g, 3, 5, 20, 2, PAL.woodHi);
-    r(g, 3, 6, 20, 1, PAL.wood);
+    r(g, cx - 9, 4, 20, 2, PAL.outline);
+    r(g, cx - 8, 5, 18, 1, PAL.woodHi);
+    r(g, cx - 8, 6, 18, 1, PAL.wood);
     // rails + ties running out of the dark
-    for (let y = 12; y < n; y += 3) {
-      const inset = Math.max(0, Math.floor((y - 12) / 6));
-      r(g, 8 - inset, y, 10 + inset * 2, 1, PAL.woodLo);
-    }
-    r(g, 10, 10, 1, n - 10, PAL.stone);
-    r(g, 15, 10, 1, n - 10, PAL.stone);
-    r(g, 10, 10, 1, 3, PAL.stoneLo);
-    lantern(g, 4, 11);
-    lantern(g, 22, 11);
-    // rubble
+    r(g, cx - 3, 11, 1, n - 11, PAL.stone);
+    r(g, cx + 3, 11, 1, n - 11, PAL.stone);
+    for (let y = 12; y < n; y += 3) r(g, cx - 4, y, 9, 1, PAL.woodLo);
+    lantern(g, cx - 10, 10);
+    lantern(g, cx + 9, 10);
+    // rubble, and a few ore flecks in the spill
     r(g, 1, n - 4, 3, 2, PAL.stoneLo);
-    r(g, 23, n - 5, 2, 2, PAL.stone);
+    r(g, 2, n - 3, 2, 1, PAL.stone);
+    r(g, n - 4, n - 5, 3, 2, PAL.stone);
+    r(g, n - 3, n - 3, 2, 1, PAL.stoneLo);
+    r(g, cx - 5, n - 3, 1, 1, PAL.gold);
+    r(g, cx + 4, n - 2, 1, 1, PAL.gold);
   });
 
+  // Forest trail: pines on the hillside with a gap where the trail climbs in,
+  // a sign on the right, and a few stones along the verge.
   bake(scene, "jrpg-gate-forest", tile, tile, (g) => {
     ground(g, 0x86914b, PAL.grassLo, 17);
-    // dark path into the trees
-    r(g, 9, 6, 8, n - 6, 0x2f4a2a);
-    r(g, 10, 9, 6, n - 9, PAL.dirt);
-    r(g, 11, 9, 4, n - 9, PAL.dust);
-    for (let y = 12; y < n; y += 4) r(g, 12, y, 2, 1, PAL.dustLo);
-    // arch of two trees whose canopies meet
-    const trunk = (x: number) => {
-      r(g, x, 10, 4, n - 10, PAL.outline);
-      r(g, x + 1, 11, 2, n - 12, PAL.wood);
-      r(g, x + 1, 11, 1, n - 12, PAL.woodHi);
-    };
-    trunk(5);
-    trunk(17);
-    const canopy = (x: number, y: number, w: number, h: number) => {
-      r(g, x - 1, y + 1, w + 2, h - 2, PAL.outline);
+    // pinyon/juniper: dark, ragged conifer clumps on the hillside
+    const bush = (x: number, y: number, w: number, h: number) => {
+      if (w <= 0 || h <= 0) return;
       r(g, x, y, w, h, PAL.outline);
-      r(g, x + 1, y + 1, w - 2, h - 2, 0x4f7a3a);
+      r(g, x + 1, y + 1, w - 2, h - 2, 0x2f4a2a);
+      for (let k = 1; k < w - 2; k += 3) r(g, x + k, y + 1, 1, h - 3, 0x3f6035);
+      for (let k = 2; k < w - 2; k += 4) r(g, x + k, y + h - 3, 1, 1, 0x1f3320);
     };
-    canopy(1, 0, 14, 11);
-    canopy(11, 0, 14, 11);
-    canopy(6, 0, 14, 7);
-    r(g, 4, 2, 4, 1, 0x73a352);
-    r(g, 14, 1, 5, 1, 0x73a352);
-    r(g, 18, 5, 4, 1, 0x3a5e2c);
-    r(g, 3, 6, 5, 1, 0x3a5e2c);
-    // signpost on the right
-    r(g, 22, 15, 2, 10, PAL.outline);
-    r(g, 22, 16, 1, 8, PAL.wood);
-    r(g, 19, 14, 6, 4, PAL.outline);
-    r(g, 20, 15, 4, 2, PAL.woodHi);
-    r(g, 18, 15, 1, 2, PAL.outline);
-    // shadow and bushes
+    // thicket across the top, with the trail gap cx-3..cx+3
+    bush(0, 0, cx - 3, 8);
+    bush(cx + 4, 0, n - cx - 4, 8);
+    bush(1, 7, cx - 5, 3);
+    bush(cx + 5, 7, n - cx - 6, 3);
+    // trail climbs up into the pines: dark needle edge, dirt, lighter centre
+    r(g, cx - 3, 8, 7, n - 8, PAL.dirt);
+    r(g, cx - 2, 8, 5, n - 8, PAL.dust);
+    for (let y = 10; y < n; y += 4) r(g, cx - 1, y, 3, 1, PAL.dustLo);
+    // signpost on the right, board pointing back along the trail
+    r(g, cx + 6, 16, 2, n - 17, PAL.outline);
+    r(g, cx + 6, 17, 1, n - 19, PAL.wood);
+    r(g, cx + 4, 12, 8, 5, PAL.outline);
+    r(g, cx + 5, 13, 6, 3, PAL.woodHi);
+    r(g, cx + 6, 14, 3, 1, PAL.wood);
+    // verge stones and a bush at the bottom
+    r(g, cx - 6, n - 6, 2, 2, PAL.stoneLo);
+    r(g, cx + 4, n - 9, 2, 1, PAL.stone);
     r(g, 1, n - 5, 4, 3, PAL.grassLo);
     r(g, 2, n - 6, 3, 1, PAL.grass);
   });
@@ -1381,17 +1385,61 @@ export function makeCreekTexture(
       r(g, 1, gh - 9, 3, 2, PAL.stoneLo);
       return;
     }
-    r(g, 1, 1, gw - 2, gh - 2, PAL.water);
-    r(g, 1, 1, 2, gh - 2, 0x2d6288); // shaded west bank edge
-    for (let k = 0; k < 14; k++) {
-      const x = 3 + Math.floor(rand() * (gw - 9));
-      const y = 2 + Math.floor(rand() * (gh - 4));
-      r(g, x, y, 4, 1, PAL.waterHi);
-      r(g, x + 1, y + 1, 2, 1, 0x5a9ac4);
+    // Sandy banks, then a channel that winds left and right down the strip.
+    r(g, 1, 1, gw - 2, gh - 2, 0xc8b07a);
+    const mid = (y: number) => Math.floor((gw - 2) / 2 + Math.sin(y * 0.55) * 2.2);
+    const half = (y: number) => 4 + (Math.sin(y * 0.9 + 1.3) > 0.35 ? 1 : 0);
+    for (let y = 1; y < gh - 1; y++) {
+      const c = mid(y);
+      const h = half(y);
+      r(g, c - h, y, 2 * h + 1, 1, PAL.water);
+      r(g, c - h, y, 1, 1, 0x2d6288); // shaded bank edge
+      r(g, c + h, y, 1, 1, 0x5a9ac4);
+      r(g, c - h - 1, y, 1, 1, 0x9a8a5e); // wet sand
     }
-    // stones on the bank
+    // current ripples inside the channel
+    for (let k = 0; k < 12; k++) {
+      const y = 2 + Math.floor(rand() * (gh - 4));
+      const h = half(y);
+      const x = mid(y) - h + 1 + Math.floor(rand() * Math.max(1, 2 * h - 3));
+      r(g, x, y, 3, 1, PAL.waterHi);
+    }
+    // reeds on both banks, following the bend
+    for (let y = 3; y < gh - 3; y += 4) {
+      const lx = mid(y) - half(y) - 2;
+      const rx = mid(y) + half(y) + 2;
+      if (lx >= 1) {
+        r(g, lx, y - 2, 1, 4, 0x5f7a34);
+        r(g, lx, y - 3, 1, 1, 0xa6b062);
+      }
+      if (rx <= gw - 2) {
+        r(g, rx, y - 1, 1, 4, 0x5f7a34);
+        r(g, rx, y - 2, 1, 1, 0xa6b062);
+      }
+    }
+    // rocky banks and riparian tufts (willow, cottonwood) in dry country
     r(g, 1, 6, 2, 2, PAL.stone);
     r(g, 1, gh - 9, 3, 2, PAL.stoneLo);
+    for (let y = 5; y < gh - 4; y += 9) {
+      const rx = mid(y) + half(y) + 3;
+      if (rx <= gw - 3) {
+        r(g, rx, y, 2, 2, PAL.stone);
+        r(g, rx + 1, y - 1, 2, 2, 0x7d9a4a);
+        r(g, rx, y - 2, 3, 2, 0x6a8a3e);
+      }
+    }
+    // small plank dock jutting out from the east bank
+    const yd = Math.floor(gh * 0.55);
+    if (yd + 2 < gh - 1) {
+      const c = mid(yd);
+      const h = half(yd);
+      const x0 = c + h - 3;
+      r(g, x0, yd, 5, 2, PAL.outline);
+      r(g, x0, yd, 5, 1, PAL.wood);
+      r(g, x0, yd + 1, 5, 1, PAL.woodLo);
+      r(g, x0 + 1, yd, 1, 2, PAL.woodLo);
+      r(g, x0 + 3, yd, 1, 2, PAL.woodLo);
+    }
   });
 }
 
