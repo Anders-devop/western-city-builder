@@ -52,9 +52,21 @@ import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
 import { TownResident } from "../entities/TownResident";
+import { TownFamilyMember } from "../entities/TownFamilyMember";
+import {
+  FAMILIES,
+  type FamilyDef,
+  type FamilyMemberDef,
+} from "../data/families";
+import {
+  familyPlace,
+  type FamilyHomeState,
+} from "../systems/families";
+import { JrpgPanel } from "../ui/jrpgPanel";
 import { buildAdvice } from "../systems/buildAdvisor";
 import {
   arrivalSegmentProgress,
+  arrivalVisualBeat,
   arrivalWorldPolyline,
   caravanParkWorld,
   pointAlongPolyline,
@@ -167,6 +179,12 @@ export class TownScene extends Phaser.Scene {
   private mae!: TownNpc;
   /** Settled residents (barkeeper porch / Rust cabin) with Mae-parity routines. */
   private residents: TownResident[] = [];
+  /** Resident families (spouse + kids) — data/families.ts. */
+  private families: Array<{ def: FamilyDef; members: TownFamilyMember[] }> = [];
+  /** One bottom panel per family member, created with the scene (UI cam). */
+  private familyPanels = new Map<TownFamilyMember, JrpgPanel>();
+  /** Open family line, if any. */
+  private familyTalk: JrpgPanel | null = null;
   /** Worker silhouettes while a site is under construction. */
   private builders: Phaser.GameObjects.Image[] = [];
   /** Night campfire sleep mats / blankets / sleepers (no permanent labels). */
@@ -457,6 +475,7 @@ export class TownScene extends Phaser.Scene {
     this.mae = new TownNpc(this);
     this.attachTempFollowLabel(this.mae.sprite, "Mae", -40);
     this.spawnSettledResidents();
+    this.spawnFamilies();
     this.spawnConstructionWorkers();
     this.spawnNightCampSleepers();
     this.spawnArrivalActors();
@@ -989,6 +1008,7 @@ export class TownScene extends Phaser.Scene {
 
   private townMenusOpen(): boolean {
     return (
+      this.familyTalk !== null ||
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
       this.rustDialogue.isOpen() ||
@@ -2222,6 +2242,10 @@ export class TownScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    // A family line closes on the next action press (before menus gate input)
+    if (this.familyTalk && this.controls.consumeAction()) {
+      this.closeFamilyTalk();
+    }
     const menuOpen = this.townMenusOpen();
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
@@ -2229,6 +2253,7 @@ export class TownScene extends Phaser.Scene {
       r.setPaused(menuOpen);
       r.update(this.time.now, delta);
     }
+    this.updateFamilies();
     // Temp name floats track Mae / residents / site workers / you
     syncTempNameFollowers(this.tempNameFollowers);
     this.refreshPeriodChrome();
@@ -2387,6 +2412,16 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
+    // Resident family (spouse / kids) — outdoors beside the cabin or on site
+    const nearFamily = this.families
+      .flatMap((f) => f.members)
+      .find((m) => m.isNear(this.player.x, this.player.y));
+    if (nearFamily) {
+      this.prompt.showAt(nearFamily.sprite.x, nearFamily.sprite.y, -40, "talk");
+      if (this.controls.consumeAction()) this.talkToFamily(nearFamily);
+      return;
+    }
+
     // Wanted board before gates — Cave jobs should win when both are adjacent
     if (nearBoard) {
       this.prompt.showAt(this.wantedBoardPos.x, this.wantedBoardPos.y, -40, "read");
@@ -2445,6 +2480,80 @@ export class TownScene extends Phaser.Scene {
       }
       this.hud.refresh();
     });
+  }
+
+  /** Build family members for every FAMILIES entry; placement is set each frame. */
+  private spawnFamilies(): void {
+    for (const p of this.familyPanels.values()) p.destroy();
+    this.familyPanels.clear();
+    this.familyTalk = null;
+    for (const f of this.families) for (const m of f.members) m.destroy();
+    this.families = FAMILIES.map((def) => {
+      const make = (
+        role: "spouse" | "kid",
+        m: FamilyMemberDef,
+      ) => {
+        const member = new TownFamilyMember(
+          this,
+          { name: m.name, role, textureKey: m.textureKey, tint: m.tint, lines: m.lines },
+          0,
+          0,
+        );
+        this.familyPanels.set(member, new JrpgPanel(this, m.name));
+        return member;
+      };
+      const members = [
+        make("spouse", def.spouse),
+        ...def.kids.map((k) => make("kid", k)),
+      ];
+      return { def, members };
+    });
+  }
+
+  /** Place each family from the cabin build state, Day clock and caravan beat. */
+  private updateFamilies(): void {
+    const arrival = GameState.activeArrival();
+    const period = getTownPeriod();
+    for (const f of this.families) {
+      const home = GameState.data.placements.find(
+        (p) => p.buildingId === f.def.homeBuildingId,
+      );
+      const homeState: FamilyHomeState = !home
+        ? "none"
+        : (home.phase ?? "complete") === "complete"
+          ? "complete"
+          : "building";
+      const caravanBeat =
+        arrival && home && arrival.placementId === home.id
+          ? arrivalVisualBeat(arrival)
+          : null;
+      const place = familyPlace({ home: homeState, period, caravanBeat });
+      const anchor =
+        home
+          ? (() => {
+              const { w, h } = GameState.footprintFor(home.buildingId, home.rotation);
+              return { gx: home.gx, gy: home.gy, w, h };
+            })()
+          : null;
+      for (const m of f.members) m.setPlace(place, anchor);
+    }
+  }
+
+  private talkToFamily(member: TownFamilyMember): void {
+    this.prompt.hide();
+    this.closeFamilyTalk();
+    const panel = this.familyPanels.get(member);
+    if (!panel) return;
+    const line =
+      member.lines[Math.floor(Math.random() * member.lines.length)] ?? "";
+    panel.body.setText(line);
+    panel.show();
+    this.familyTalk = panel;
+  }
+
+  private closeFamilyTalk(): void {
+    this.familyTalk?.hide();
+    this.familyTalk = null;
   }
 
   private talkToResident(resident: TownResident): void {
