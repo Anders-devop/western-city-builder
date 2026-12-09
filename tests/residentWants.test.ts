@@ -96,9 +96,9 @@ describe("data-driven wants (D10)", () => {
     expect(isWantMet(def, { placements: [site], roads: [road(9, 10)] })).toBe(false);
   });
 
-  it("near_cave_gate: a finished well within 3 tiles of the Cave gate (5,9)", () => {
+  it("near_cave_gate: a finished well within 3 tiles of the Cave gate (5,1)", () => {
     const def = wantById(RUST_GATE_WANT_ID)!;
-    expect(isWantMet(def, { placements: [p(1, "well", 5, 6)], roads: [] })).toBe(true);
+    expect(isWantMet(def, { placements: [p(1, "well", 5, 3)], roads: [] })).toBe(true);
     expect(isWantMet(def, { placements: [p(1, "well", 12, 2)], roads: [] })).toBe(false);
     expect(wantShortage(def, { placements: [], roads: [] })).toMatch(/no/i);
     const zone = wantZoneTilesFor(def, { placements: [], roads: [] });
