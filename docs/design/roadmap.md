@@ -73,6 +73,7 @@ Why: each of these costs a whole subsystem and a lot of art, and none of them is
 ## Phase 3. Chapter 2 and a second place (4 to 6 weeks)
 
 **Goal:** prove the chapter structure repeats. Only start if Phase 1's gate passed.
+- **Train station idea (Anders, later quest line):** a station built in Dustwell is the first step toward linking to other towns. Each later quest opens one connection. Design only for now; ties into the "one town or a network" decision below.
 
 - **Second frontier stop** (suggested: a mining camp or river crossing), small and quickly rebuilt (4 to 6 buildings), with its own palette and residents. Dustwell remains reachable by a travel menu (map screen, not an overworld).
 - **Second biome Cave** with new tileset, 3 new enemies, a new milestone boss, and a new material that matters back in Dustwell.
