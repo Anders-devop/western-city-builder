@@ -924,7 +924,8 @@ export class BuildScene extends Phaser.Scene {
   private drawRoadPreview(): void {
     const g = this.ghostGfx;
     const plan = GameState.roadPathPlan(this.roadPath);
-    const afford = canAfford(GameState.data.inventory, plan.cost);
+    // Pack plus Stash, same as GameState.payBuildCost
+    const afford = canAfford(GameState.buildMats(), plan.cost);
     const newKeys = new Set(plan.tiles.map((t) => `${t.gx},${t.gy}`));
     for (const t of this.roadPath) {
       const isNew = newKeys.has(`${t.gx},${t.gy}`);
@@ -1448,7 +1449,8 @@ export class BuildScene extends Phaser.Scene {
    */
   private drawCatalog(startY: number): void {
     const { width, height } = this.scale;
-    const inv = GameState.data.inventory;
+    // Cards glow by pack plus Stash, same as the buy check
+    const inv = GameState.buildMats();
 
     if (this.selected) {
       catalogTab = TAB_OF[getPlaceable(this.selected).kind];
@@ -1866,7 +1868,7 @@ export class BuildScene extends Phaser.Scene {
 
     const freeMove = this.relocating;
     const recipe = GameState.placementRecipe(placeableId);
-    const afford = freeMove || canAfford(GameState.data.inventory, recipe);
+    const afford = freeMove || canAfford(GameState.buildMats(), recipe);
     const sitePlace =
       !freeMove &&
       def.kind === "building" &&
@@ -1879,7 +1881,7 @@ export class BuildScene extends Phaser.Scene {
     const nameBit = sitePlace
       ? `${menuName(def.id, def.name)} site`
       : menuName(def.id, def.name);
-    const need = missingMaterials(GameState.data.inventory, recipe)
+    const need = missingMaterials(GameState.buildMats(), recipe)
       .map((m) => `${m.short} ${MATERIALS[m.id].name}`)
       .join(", ");
 
