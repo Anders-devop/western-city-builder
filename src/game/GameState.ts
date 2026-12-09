@@ -7,6 +7,11 @@
 
 import { storyLineForThreshold } from "./data/storyBeats";
 import {
+  nextStoryBeatScene,
+  type BeatFacts,
+  type StoryBeatScene,
+} from "./data/storyBeatScenes";
+import {
   BUILDINGS,
   effectiveRecipe,
   getPlaceable,
@@ -188,7 +193,12 @@ import {
   type RustWantState,
 } from "./systems/residentWants";
 import { planRoadPath, type PlannedRoadTile } from "./systems/roadPath";
-import { wantById, type WantDef, type WantPerkId } from "./data/wants";
+import {
+  RUST_WATER_WANT_ID,
+  wantById,
+  type WantDef,
+  type WantPerkId,
+} from "./data/wants";
 import {
   assertSaveShape,
   decodeSaveString,
@@ -444,6 +454,8 @@ export interface SaveData {
    * Absent on older saves → score 0; recomputed on town enter.
    */
   prosperity: ProsperitySave;
+  /** Story beat cutscene ids already played (data/storyBeatScenes.ts). */
+  storyBeatsSeen: string[];
 }
 
 /** Workshop crafts — watch / torch / short buffs / wall lanterns (WES-99). */
@@ -854,6 +866,7 @@ function defaultSave(): SaveData {
     caravanPolicy: DEFAULT_CARAVAN_POLICY,
     craft: defaultCraftBuffs(),
     prosperity: defaultProsperity(),
+    storyBeatsSeen: [],
   };
 }
 
@@ -1224,6 +1237,13 @@ class GameStateStore {
         prosperity: normalizeProsperity(
           (v2 as SaveData & { prosperity?: unknown }).prosperity,
         ),
+        storyBeatsSeen: Array.isArray(
+          (v2 as SaveData & { storyBeatsSeen?: unknown }).storyBeatsSeen,
+        )
+          ? (v2 as SaveData & { storyBeatsSeen: unknown[] }).storyBeatsSeen.filter(
+              (s): s is string => typeof s === "string",
+            )
+          : [],
       };
       this.grandfatherBlueprintUnlocks();
       this.recomputeMaxHp();
@@ -1575,6 +1595,27 @@ class GameStateStore {
 
   currentProsperityTier(): ProsperityTier {
     return prosperityTier(this.prosperityScore());
+  }
+
+  /** Facts the story beat cutscenes read from. */
+  private storyBeatFacts(): BeatFacts {
+    return {
+      prosperity: this.data.prosperity.score,
+      milestonesClaimed: this.data.dungeon.milestonesClaimed,
+      waterWishDone: this.tableWantState(RUST_WATER_WANT_ID).rewarded === true,
+    };
+  }
+
+  /** The next story beat cutscene to play, or null. */
+  nextStoryBeat(): StoryBeatScene | null {
+    return nextStoryBeatScene(this.data.storyBeatsSeen, this.storyBeatFacts());
+  }
+
+  /** Mark a story beat cutscene as played so it never repeats. */
+  markStoryBeatSeen(id: string): void {
+    if (this.data.storyBeatsSeen.includes(id)) return;
+    this.data.storyBeatsSeen = [...this.data.storyBeatsSeen, id];
+    this.save();
   }
 
   /**

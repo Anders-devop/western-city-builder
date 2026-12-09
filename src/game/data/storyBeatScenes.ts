@@ -1,0 +1,92 @@
+/**
+ * Chapter 1 story beat cutscenes (docs/design/story-chapter-1.md).
+ * Each beat is a short, skippable JRPG panel played once when its state is met.
+ * Beat 1 is the caravan intro (OpeningIntro), so it is not listed here.
+ * Beats 3 and 8 wait on state the game does not track yet (a forage-trip
+ * counter and the Lars Larsen boss); their `when` stays false until then.
+ */
+
+export interface BeatFacts {
+  prosperity: number;
+  milestonesClaimed: readonly number[];
+  waterWishDone: boolean;
+}
+
+export interface StoryBeatScene {
+  id: string;
+  title: string;
+  lines: readonly string[];
+  when: (facts: BeatFacts) => boolean;
+}
+
+export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
+  {
+    id: "beat2_first_fire",
+    title: "First Fire",
+    lines: [
+      "The saloon lamps are lit again.",
+      "Folks keep asking about the well. It has gone quiet.",
+    ],
+    when: (f) => f.prosperity >= 20,
+  },
+  {
+    id: "beat3_rider_trail",
+    title: "The Rider's Trail",
+    lines: [],
+    when: () => false,
+  },
+  {
+    id: "beat4_canyon_boss",
+    title: "The Canyon",
+    lines: [
+      "Lars Larsen's lieutenant has fallen at the bottom of the canyon.",
+      "The mine's second floor is open now.",
+    ],
+    when: (f) => f.milestonesClaimed.includes(9),
+  },
+  {
+    id: "beat5_water_returns",
+    title: "Water, Partly",
+    lines: [
+      "The well coughed up water this morning.",
+      "An hour of it, anyway. The town is watching.",
+    ],
+    when: (f) => f.prosperity >= 40,
+  },
+  {
+    id: "beat6_water_tower",
+    title: "The Water Tower",
+    lines: [
+      "The water crew's last wish is done.",
+      "Water is stored for the night now. The town can stay awake.",
+    ],
+    when: (f) => f.waterWishDone,
+  },
+  {
+    id: "beat7_mine_secret",
+    title: "The Mine's Secret",
+    lines: [
+      "The mine feeds the spring's pipe.",
+      "Lars Larsen means to close it.",
+    ],
+    when: (f) => f.milestonesClaimed.includes(11),
+  },
+  {
+    id: "beat8_final_dive",
+    title: "The Final Dive",
+    lines: [],
+    when: () => false,
+  },
+];
+
+/** The first beat not yet seen whose state is met, or null. */
+export function nextStoryBeatScene(
+  seen: readonly string[],
+  facts: BeatFacts,
+): StoryBeatScene | null {
+  return (
+    STORY_BEAT_SCENES.find(
+      (b) => b.lines.length > 0 && !seen.includes(b.id) && b.when(facts),
+    ) ?? null
+  );
+}
