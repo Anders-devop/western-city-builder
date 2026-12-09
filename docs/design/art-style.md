@@ -1,0 +1,21 @@
+# Dustwell art style: Western JRPG
+
+Original top-down pixel look in the spirit of 16-bit JRPGs, themed for a dusty frontier town. Not modelled on any specific game's art.
+
+## Rules
+- **Art pixel grid:** 1 art pixel = 2 screen pixels (`U` in `src/game/art/jrpgArt.ts`). A town tile (52 px) is 26 art pixels. Never scale baked art by a non-integer factor in the Town.
+- **Perspective:** top-down 3/4. Buildings show a shingled roof on top and the front wall below; the base sits on the footprint's lower edge. Characters are seen from slightly above.
+- **Light:** from the top-left. Highlights on top/left edges, darker on bottom/right.
+- **Outline:** one art pixel of dark brown (`PAL.outline`) around every object. No pure black except soft ground shadows.
+- **Palette:** warm sand ground, wood browns, grey stone, a few saturated accents (brick red, gold window light, water blue). Building wall/roof colours come from the paint palette and are shaded automatically (`shade()`).
+- **No image files:** art is baked with Phaser graphics at boot, so it ships with the code and works in Vercel previews.
+- **One building, one look:** the Build-menu icon, the building site ghost and the walking Town view should read as the same building (silhouette + signature detail).
+
+## Signature details
+Saloon: hanging sign + barrel. Workshop: chimney + anvil. Trading Post: striped awning + crates. Homestead: porch rail + flower box. Watchtower: lattice walls + lantern. Well: stone ring + little roof. Stash: iron-strapped chest.
+
+## Rollout
+1. Town ground, roads, fence, buildings, doors, scenery (this PR).
+2. Player and residents sprites.
+3. Cave tiles and enemies.
+4. Build-menu icons aligned to the Town look.

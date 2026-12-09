@@ -14,6 +14,7 @@
  * D6 Wanted scrap board (near Cave) pins soft canyon jobs.
  */
 
+import { makeBuildingTextures } from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
@@ -102,8 +103,10 @@ import {
 
 /** Live wall/roof fills so town paint can update without a full scene restart. */
 interface BuildingArt {
-  wall: Phaser.GameObjects.Rectangle;
-  roof: Phaser.GameObjects.Rectangle;
+  wall: Phaser.GameObjects.Image;
+  roof: Phaser.GameObjects.Image;
+  /** Footprint size in px, needed to re-bake the layers after a repaint. */
+  placed: { id: BuildingId; w: number; h: number };
 }
 
 /** Natural light pool used to punch holes in the night/evening wash. */
@@ -241,10 +244,8 @@ export class TownScene extends Phaser.Scene {
     // Ground
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
-        const key = (x + y) % 2 === 0 ? "tile-dust" : "tile-dirt";
-        this.add
-          .image(x * TILE + TILE / 2, y * TILE + TILE / 2, key)
-          .setDisplaySize(TILE, TILE);
+        const v = (x * 7 + y * 13 + ((x * y) % 5)) % 3;
+        this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, `jrpg-ground-${v}`);
       }
     }
 
@@ -269,7 +270,7 @@ export class TownScene extends Phaser.Scene {
       }
       const def = ROADS[road.roadId];
       const key =
-        def.variant === "corner" ? "tile-road-corner" : "tile-road";
+        def.variant === "corner" ? "jrpg-road-corner" : "jrpg-road";
       this.add
         .image(px, py, key)
         .setDisplaySize(TILE - 2, TILE - 2)
@@ -361,22 +362,31 @@ export class TownScene extends Phaser.Scene {
       const colors = resolveBuildingColors(placed.buildingId, placed.paintId);
       const bw = w * TILE - 8;
       const bh = h * TILE - 8;
+      const tex = makeBuildingTextures(
+        this,
+        placed.buildingId,
+        bw,
+        bh,
+        colors.wall,
+        colors.roof,
+      );
+      // Bottom-align so a building's base sits on its footprint's lower edge.
+      const by = cy + bh / 2 - tex.heightPx / 2;
       const wall = this.add
-        .rectangle(cx, cy, bw, bh, colors.wall, wallAlpha)
-        .setStrokeStyle(
-          stakedOnly ? 2 : tier2 ? 4 : 3,
-          stroke,
-          stakedOnly ? 0.75 : 1,
-        )
+        .image(cx, by, tex.wallKey)
+        .setAlpha(wallAlpha)
         .setDepth(3);
-      // Roof band — Georama paint reads as walls + roof, not a flat chip
-      const roofH = Math.max(12, Math.round(bh * 0.34));
       const roof = this.add
-        .rectangle(cx, cy - bh / 2 + roofH / 2, bw - 2, roofH, colors.roof, roofAlpha)
-        .setStrokeStyle(1, 0x1a1410, roofAlpha > 0 ? 0.35 : 0)
+        .image(cx, by, tex.roofKey)
+        .setAlpha(roofAlpha)
         .setDepth(4)
         .setVisible(roofAlpha > 0.01);
-      this.buildingArt.set(placed.id, { wall, roof });
+      void stroke;
+      this.buildingArt.set(placed.id, {
+        wall,
+        roof,
+        placed: { id: placed.buildingId, w: bw, h: bh },
+      });
 
       if (stakedOnly) {
         // Ghost preview of the finished place — stake reward beat (no text tag)
@@ -393,8 +403,11 @@ export class TownScene extends Phaser.Scene {
           placed.rotation,
         );
         this.add
-          .rectangle(door.x, door.y, door.slabW, door.slabH, 0x1a1410, 0.85)
-          .setStrokeStyle(1, 0xc4a574, 0.9)
+          .image(
+            door.x,
+            door.y,
+            door.slabW > door.slabH ? "jrpg-door-h" : "jrpg-door-v",
+          )
           .setDepth(5);
       }
 
@@ -526,8 +539,8 @@ export class TownScene extends Phaser.Scene {
     cy: number,
     w: number,
     h: number,
-    wall: Phaser.GameObjects.Rectangle,
-    roof: Phaser.GameObjects.Rectangle,
+    wall: Phaser.GameObjects.Image,
+    roof: Phaser.GameObjects.Image,
   ): void {
     const bw = w * TILE - 8;
     const bh = h * TILE - 8;
@@ -1820,7 +1833,7 @@ export class TownScene extends Phaser.Scene {
 
   private placeWall(gx: number, gy: number): void {
     const img = this.walls
-      .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
+      .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "jrpg-fence")
       .setDisplaySize(TILE, TILE)
       .refreshBody();
     void img;
@@ -2003,8 +2016,16 @@ export class TownScene extends Phaser.Scene {
     const art = this.buildingArt.get(placementId);
     if (!placed || !art) return;
     const colors = resolveBuildingColors(placed.buildingId, placed.paintId);
-    art.wall.setFillStyle(colors.wall, art.wall.alpha);
-    art.roof.setFillStyle(colors.roof, art.roof.alpha);
+    const tex = makeBuildingTextures(
+      this,
+      art.placed.id,
+      art.placed.w,
+      art.placed.h,
+      colors.wall,
+      colors.roof,
+    );
+    art.wall.setTexture(tex.wallKey);
+    art.roof.setTexture(tex.roofKey);
   }
 
   /** Wooden post + paper scraps — readable without a letter tag. */
