@@ -169,15 +169,15 @@ export class BuildScene extends Phaser.Scene {
     // Menu chrome: short tool hint stays; title is first-visit intro only
     this.hint = this.add
       .text(
-        width / 2,
-        20,
-        "Choose a building from the list below the map, or tap a placed building to rotate, move or paint it",
+        width / 2 - 4,
+        24,
+        "Pick a building below, or tap a placed one to rotate, move or paint it",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
           color: Theme.inkMutedCss,
           align: "center",
-          wordWrap: { width: width - 20 },
+          wordWrap: { width: 236 },
         },
       )
       .setOrigin(0.5)
@@ -289,16 +289,24 @@ export class BuildScene extends Phaser.Scene {
     // Catalog below the second action row (≥44px taps + gap)
     this.drawCatalog(row2Y + 48);
 
+    // Back to town: small arrow-only button in the top-left of the header
+    // strip, so it no longer sits on top of the bottom catalog/action buttons.
+    const backX = SCREEN_MARGIN + 24;
+    const backY = 24;
     const back = this.add
-      .text(width / 2, height - 22, "← BACK TO TOWN", {
+      .circle(backX, backY, 20, Theme.panelRaised, 0.95)
+      .setStrokeStyle(2, Theme.accent, 1)
+      .setDepth(5)
+      .setInteractive(new Phaser.Geom.Circle(20, 20, 24), Phaser.Geom.Circle.Contains);
+    this.add
+      .text(backX, backY - 1, "←", {
         fontFamily: Fonts.body,
-        fontSize: "14px",
+        fontSize: "24px",
         color: Theme.ink,
-        backgroundColor: Theme.dangerCss,
-        padding: { x: 12, y: 7 },
+        fontStyle: "bold",
       })
       .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
+      .setDepth(6);
     back.on("pointerdown", () => {
       GameState.clearPlaceUndo();
       this.scene.start("Town");
