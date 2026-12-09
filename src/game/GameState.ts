@@ -189,6 +189,11 @@ import {
 import { planRoadPath, type PlannedRoadTile } from "./systems/roadPath";
 import { wantById, type WantDef, type WantPerkId } from "./data/wants";
 import {
+  assertSaveShape,
+  decodeSaveString,
+  encodeSaveString,
+} from "./systems/saveTransfer";
+import {
   computeProsperity,
   defaultProsperity,
   formatMaeTownReport,
@@ -218,6 +223,7 @@ import {
 } from "./systems/roadsMatter";
 
 const SAVE_KEY = "western-city-builder-v1";
+const SAVE_BACKUP_KEY = "western-city-builder-v1-backup";
 
 /** Lure C: scaffold → constructing → finished landmark. */
 export type BuildPhase = "site" | "constructing" | "complete";
@@ -1481,6 +1487,32 @@ class GameStateStore {
   reset(): void {
     this.data = defaultSave();
     this.save();
+  }
+
+  /** Phase 0: portable copy of the current town, as a paste-able text string. */
+  exportSaveString(): string {
+    this.save();
+    return encodeSaveString(JSON.stringify(this.data));
+  }
+
+  /**
+   * Phase 0: replace the local save with a pasted string. The old save is kept
+   * under SAVE_BACKUP_KEY first, so a bad paste can be undone by hand.
+   * Throws a readable Error and changes nothing when the text is not valid.
+   */
+  importSaveString(text: string): void {
+    const json = decodeSaveString(text);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(json);
+    } catch {
+      throw new Error("The save text is damaged.");
+    }
+    assertSaveShape(parsed);
+    const previous = localStorage.getItem(SAVE_KEY);
+    if (previous) localStorage.setItem(SAVE_BACKUP_KEY, previous);
+    localStorage.setItem(SAVE_KEY, json);
+    this.load();
   }
 
   // --- WES-87 Soft prosperity ------------------------------------------------
