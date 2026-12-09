@@ -90,10 +90,6 @@ export class RustDialogue {
     this.body.setText("What else do you need?");
     this.setOptions([
       {
-        label: "› Heard anything about the Cave?",
-        run: () => this.showCanyon(),
-      },
-      {
         label: "› Any work around town?",
         run: () => this.showWork(),
       },
@@ -139,6 +135,10 @@ export class RustDialogue {
         run: () => this.showTradeHome(),
       });
     }
+    opts.push({
+      label: "› Heard anything about the Cave?",
+      run: () => this.showCanyon(),
+    });
     opts.push({
       label: "› More…",
       run: () => this.showTopics(),
