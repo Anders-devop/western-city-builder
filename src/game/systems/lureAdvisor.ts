@@ -7,7 +7,6 @@ import { type LureRecipe } from "../data/lureRecipes";
 import {
   MATERIALS,
   canAfford,
-  formatMissingMaterials,
   type Inventory,
   type MaterialId,
 } from "../data/materials";
@@ -151,9 +150,9 @@ export function evaluateLure(recipe: LureRecipe): LureStatus {
         ? "A new home brings a new neighbor, who sits on the porch by day and sleeps at home in the evening."
         : `They've moved in. The ${bName} is open.`
     : phase === "constructing"
-      ? `They're building the ${bName} now. Stay in town and watch.`
+      ? `The ${recipe.specialistName.toLowerCase()} is building the ${bName} now. Stay in town and watch.`
       : arriving
-        ? `A wagon is arriving for the ${bName}. It will stop at the site.`
+        ? `A wagon is on its way for the ${bName}. It'll pull up at the site.`
         : pickStillShort(recipe, {
               hasSite: hasSite && phase !== "complete",
               buildingRows,
@@ -175,23 +174,32 @@ function pickStillShort(
   },
 ): string {
   const bName = BUILDINGS[recipe.builds].name;
+  const who = `a ${recipe.specialistName.toLowerCase()}`;
   if (!state.hasSite) {
-    return `Place the ${bName} site from the Build menu.`;
+    return `A ${bName} would bring ${who} to Dustwell. Lay down a site for one and see who turns up.`;
   }
   const missingBldg = state.buildingRows.find((r) => !r.met);
   if (missingBldg) {
-    return `You still need a ${missingBldg.label}.`;
+    return `${who[0]!.toUpperCase()}${who.slice(1)} won't settle without a ${missingBldg.label} close by. I'd start there.`;
   }
   if (!state.popMet) {
-    return "The town is too quiet. It needs more residents.";
+    return `Dustwell's too quiet for ${who} yet. Folks want company before they move in.`;
   }
   if (!state.matsMet) {
-    const short = formatMissingMaterials(state.inv, recipe.requiresStashMats);
-    return short
-      ? `The site is placed. You still need ${short} in your pack to finish it.`
-      : "Carry more materials in your pack. The builder uses them to finish.";
+    const mats = recipe.requiresStashMats;
+    const names = (Object.keys(mats) as MaterialId[])
+      .filter((k) => (state.inv[k] ?? 0) < (mats[k] ?? 0))
+      .map((k) => MATERIALS[k].name.toLowerCase());
+    return names.length > 0
+      ? `The site's down. The builder will want some ${joinNames(names)} on hand to finish it.`
+      : "The site's down. Keep your pack stocked and the builder will finish it.";
   }
-  return "They're on their way. Watch the site.";
+  return "They're on their way. Keep an eye on the site.";
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 export interface LureBoardPage {
@@ -224,21 +232,8 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
   }
 
   const status = evaluateLure(recipe);
-  // Tight lines — one page must fit Mae's Board body under the choice band.
-  const lines = [
-    "These people might move in:",
-    `${recipe.specialistName} → ${BUILDINGS[recipe.builds].name}`,
-  ];
-  for (const row of status.rows) {
-    const mark = row.met ? "✓" : "✗";
-    const extra = row.detail ? `  ${row.detail}` : "";
-    lines.push(`${mark} ${row.label}${extra}`);
-  }
-  lines.push(
-    status.settled
-      ? status.stillShort
-      : `Still needed: ${status.stillShort}`,
-  );
+  // Mae just says it: no checklist, no counts.
+  const text = status.stillShort;
 
   const next =
     pageCount > 1 ? lures[(i + 1) % pageCount]!.specialistName : null;
@@ -248,7 +243,7 @@ export function formatLureBoardPage(pageIndex: number): LureBoardPage {
       : null;
 
   return {
-    text: lines.join("\n"),
+    text,
     pageIndex: i,
     pageCount,
     specialistName: recipe.specialistName,
