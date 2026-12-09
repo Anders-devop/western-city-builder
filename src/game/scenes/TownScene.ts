@@ -2363,19 +2363,7 @@ export class TownScene extends Phaser.Scene {
         addTalk(nearRegular.sprite, -42, () => this.talkToResident(nearRegular));
     };
 
-    if (atFire) {
-      // Rest is always an option beside the fire; people and the board first
-      addPeople();
-      addBoard();
-      const firePos = this.campfireWorldPos();
-      if (firePos)
-        cands.push({
-          x: firePos.x,
-          y: firePos.y,
-          lift: -40,
-          act: () => this.openCampfireRest(),
-        });
-    } else {
+    const addDoor = () => {
       const enterable = this.nearestEnterableBuilding();
       if (enterable) {
         const door = this.doorWorldPos(enterable);
@@ -2389,6 +2377,27 @@ export class TownScene extends Phaser.Scene {
           },
         });
       }
+    };
+
+    if (atFire) {
+      // Rest is always an option beside the fire; people and the board first
+      addPeople();
+      addBoard();
+      const firePos = this.campfireWorldPos();
+      if (firePos)
+        cands.push({
+          x: firePos.x,
+          y: firePos.y,
+          // Higher than the other badges: the "Campfire" name label sits
+          // just above the fire and the badge used to cover it.
+          lift: -64,
+          act: () => this.openCampfireRest(),
+        });
+      // A door you are facing must stay usable beside the fire. Listed last so
+      // with no facing the fire still wins, as before.
+      addDoor();
+    } else {
+      addDoor();
       addPeople();
       const nearFamily = this.families
         .flatMap((f) => f.members)

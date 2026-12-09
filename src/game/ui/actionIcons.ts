@@ -6,7 +6,7 @@
  * - talk:     speech bubble — an NPC or board can be talked to
  * - read:     open book — the Wanted board and anything else you read
  * - enter:    doorway with arrow — change scene (house, Forest, Cave, back out)
- * - interact: chest — doors, chests, campfire, gates, pickups, anything else
+ * - interact: open hand — chests, campfire, pickups, anything you touch
  */
 
 import Phaser from "phaser";
@@ -97,12 +97,13 @@ export function drawActionIcon(
     return;
   }
 
-  // interact — treasure chest
-  g.fillRoundedRect(-10, -9, 20, 8, { tl: 5, tr: 5, bl: 0, br: 0 });
-  g.fillRect(-10, -1, 20, 11);
+  // interact — open hand (reach out and touch)
+  g.fillRoundedRect(-6, -1, 12, 11, 4); // palm
+  g.fillRoundedRect(-6, -9, 3, 12, 1.5); // index
+  g.fillRoundedRect(-2.5, -11, 3, 14, 1.5); // middle
+  g.fillRoundedRect(1, -10, 3, 13, 1.5); // ring
+  g.fillRoundedRect(4.5, -7, 3, 10, 1.5); // little
+  g.fillRoundedRect(-11, 1, 7, 3.5, 1.7); // thumb
   g.fillStyle(detail, 1);
-  g.fillRect(-10, -2, 20, 2); // lid seam
-  g.fillRect(-2, -3, 4, 6); // lock plate
-  g.fillStyle(fill, 1);
-  g.fillRect(-1, -1, 2, 3); // lock keyhole
+  g.fillRect(-4, 6, 8, 1.2); // wrist crease
 }
