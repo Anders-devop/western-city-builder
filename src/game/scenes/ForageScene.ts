@@ -129,11 +129,10 @@ export class ForageScene extends Phaser.Scene {
 
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
-        const key = (x * 3 + y) % 5 === 0 ? "tile-forage" : "tile-dust";
+        const key = (x * 3 + y) % 5 === 0 ? "jrpg-forest-b" : "jrpg-forest-a";
         this.add
           .image(x * TILE + TILE / 2, y * TILE + TILE / 2, key)
-          .setDisplaySize(TILE, TILE)
-          .setAlpha(0.95);
+          .setDisplaySize(TILE, TILE);
       }
     }
 

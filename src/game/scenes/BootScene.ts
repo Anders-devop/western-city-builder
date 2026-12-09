@@ -2,8 +2,13 @@
  * Boot: load save, generate placeholder textures, jump into Town.
  */
 
+import { BUILDINGS } from "../data/buildings";
+import { resolveBuildingColors } from "../data/buildingPaint";
 import {
+  makeBossTexture,
+  makeBuildingMenuIcons,
   makeCaveTextures,
+  makeForestGroundTextures,
   makeCharacterTextures,
   makeDoorTextures,
   makeFenceTexture,
@@ -504,6 +509,29 @@ export class BootScene extends Phaser.Scene {
     makeDoorTextures(this);
     makeCharacterTextures(this);
     makeCaveTextures(this);
+    makeBossTexture(this);
+    makeForestGroundTextures(this);
+    makeBuildingMenuIcons(
+      this,
+      (
+        [
+          "saloon",
+          "workshop",
+          "watchtower",
+          "trading_post",
+          "maes_hut",
+          "rusts_cabin",
+          "cals_cabin",
+          "homestead",
+          "well",
+          "stash",
+        ] as const
+      ).map((id) => {
+        const { w, h } = BUILDINGS[id].footprint;
+        const c = resolveBuildingColors(id, undefined);
+        return { id, w, h, wall: c.wall, roof: c.roof };
+      }),
+    );
     makeGateTextures(this, TILE);
     makeWantedBoardTexture(this);
     this.makeRoadTextures();

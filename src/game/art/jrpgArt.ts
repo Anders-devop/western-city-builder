@@ -856,3 +856,143 @@ export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
     r(g, 5, -0, 4, 1, PAL.outline);
   });
 }
+
+// ───────────────────────── Boss, Forest, pad, creek, menu icons ─────────────────────────
+
+/** Bandit-king boss (48×48): big red coat, gold-trimmed hat, star badge. */
+export function makeBossTexture(scene: Phaser.Scene): void {
+  bake(scene, "enemy-boss", 48, 48, (g) => {
+    r(g, 3, 21, 18, 3, 0x000000, 0.25);
+    // boots
+    for (const x of [6, 13]) r(g, x, 19, 6, 5, PAL.outline);
+    // coat
+    r(g, 3, 9, 18, 12, PAL.outline);
+    r(g, 4, 10, 16, 10, 0x8b2020);
+    r(g, 4, 10, 2, 10, 0xa83a3a);
+    r(g, 18, 10, 2, 10, 0x6a1818);
+    r(g, 11, 10, 2, 10, 0x6a1818);
+    r(g, 4, 17, 16, 1, PAL.outline); // belt
+    r(g, 11, 17, 2, 2, PAL.gold);
+    // star badge
+    r(g, 6, 12, 4, 4, PAL.outline);
+    r(g, 7, 12, 2, 4, PAL.gold);
+    r(g, 6, 13, 4, 2, PAL.gold);
+    // arms
+    for (const x of [0, 21]) {
+      r(g, x, 10, 3, 9, PAL.outline);
+      r(g, x + (x === 0 ? 1 : 0), 11, 2, 6, 0x8b2020);
+      r(g, x, 17, 3, 3, PAL.outline);
+      r(g, x + 1, 17, 1, 2, 0xd9a87a);
+    }
+    // head + bandana
+    r(g, 6, 3, 12, 8, PAL.outline);
+    r(g, 7, 4, 10, 6, 0xd9a87a);
+    r(g, 7, 7, 10, 3, PAL.red);
+    r(g, 9, 5, 2, 2, PAL.outline);
+    r(g, 13, 5, 2, 2, PAL.outline);
+    r(g, 9, 5, 1, 1, 0xffe08a);
+    r(g, 13, 5, 1, 1, 0xffe08a);
+    // hat with gold band and horns
+    r(g, 3, 2, 18, 3, PAL.outline);
+    r(g, 4, 3, 16, 1, 0x3a2a22);
+    r(g, 7, -0, 10, 3, PAL.outline);
+    r(g, 8, 0, 8, 2, 0x3a2a22);
+    r(g, 8, 2, 8, 1, PAL.gold);
+    r(g, 4, 0, 2, 3, PAL.gold);
+    r(g, 18, 0, 2, 3, PAL.gold);
+  });
+}
+
+/** Forest ground tiles (40px): meadow grass with tufts, and a dry-grass variant. */
+export function makeForestGroundTextures(scene: Phaser.Scene, tile = 40): void {
+  const n = Math.round(tile / U);
+  const make = (key: string, base: number, hi: number, lo: number, seed: number, flowers: boolean) =>
+    bake(scene, key, tile, tile, (g) => {
+      const rand = rng(seed);
+      r(g, 0, 0, n, n, base);
+      for (let k = 0; k < 12; k++) r(g, Math.floor(rand() * (n - 1)), Math.floor(rand() * (n - 1)), 1, 1, hi);
+      for (let k = 0; k < 8; k++) {
+        const x = 1 + Math.floor(rand() * (n - 4));
+        const y = 2 + Math.floor(rand() * (n - 5));
+        r(g, x, y, 1, 3, lo);
+        r(g, x + 1, y + 1, 1, 2, lo);
+        r(g, x + 2, y, 1, 3, lo);
+      }
+      if (flowers) {
+        for (const c of [0xf2d27a, 0xe36a8c, 0xffffff]) {
+          r(g, 1 + Math.floor(rand() * (n - 2)), 1 + Math.floor(rand() * (n - 2)), 1, 1, c);
+        }
+      }
+    });
+  make("jrpg-forest-a", 0x8f9a52, 0xa6b062, 0x6f7a3a, 51, true);
+  make("jrpg-forest-b", 0xc9b872, 0xd9c98a, 0x9a8a4a, 63, false);
+}
+
+/** Caravan pad ground: plank platform with wheel ruts, sized to the footprint. */
+export function makeCaravanPadTexture(scene: Phaser.Scene, wPx: number, hPx: number): string {
+  const gw = Math.ceil(wPx / U);
+  const gh = Math.ceil(hPx / U);
+  return bake(scene, `jrpg-pad-${gw}x${gh}`, gw * U, gh * U, (g) => {
+    r(g, 0, 0, gw, gh, PAL.outline);
+    r(g, 1, 1, gw - 2, gh - 2, 0x8a7a5e);
+    for (let y = 2; y < gh - 2; y += 4) {
+      r(g, 1, y, gw - 2, 1, 0x6e5f46);
+      r(g, 1, y + 1, gw - 2, 1, 0x9a8a6c);
+    }
+    // wheel ruts
+    r(g, 4, 3, 2, gh - 6, 0x5a4a34);
+    r(g, gw - 6, 3, 2, gh - 6, 0x5a4a34);
+    // corner nails
+    for (const [x, y] of [[2, 2], [gw - 3, 2], [2, gh - 3], [gw - 3, gh - 3]] as const) {
+      r(g, x, y, 1, 1, PAL.stoneHi);
+    }
+  });
+}
+
+/** Creek strip along the east fence: water with ripples and sandy banks. */
+export function makeCreekTexture(scene: Phaser.Scene, wPx: number, hPx: number): string {
+  const gw = Math.ceil(wPx / U);
+  const gh = Math.ceil(hPx / U);
+  return bake(scene, `jrpg-creek-${gw}x${gh}`, gw * U, gh * U, (g) => {
+    const rand = rng(77);
+    r(g, 0, 0, gw, gh, PAL.outline);
+    r(g, 1, 1, gw - 2, gh - 2, PAL.water);
+    r(g, 1, 1, 2, gh - 2, 0x2d6288); // shaded west bank edge
+    for (let k = 0; k < 14; k++) {
+      const x = 3 + Math.floor(rand() * (gw - 9));
+      const y = 2 + Math.floor(rand() * (gh - 4));
+      r(g, x, y, 4, 1, PAL.waterHi);
+      r(g, x + 1, y + 1, 2, 1, 0x5a9ac4);
+    }
+    // stones on the bank
+    r(g, 1, 6, 2, 2, PAL.stone);
+    r(g, 1, gh - 9, 3, 2, PAL.stoneLo);
+  });
+}
+
+/** Build-menu pictures of the real Town buildings so a building looks the same everywhere. */
+export function makeBuildingMenuIcons(
+  scene: Phaser.Scene,
+  entries: { id: BuildingId; w: number; h: number; wall: number; roof: number }[],
+): void {
+  for (const e of entries) {
+    const key = `pic-${e.id}`;
+    if (scene.textures.exists(key)) continue;
+    const tex = makeBuildingTextures(scene, e.id, e.w * 52 - 8, e.h * 52 - 8, e.wall, e.roof);
+    const canvas = scene.textures.createCanvas(key, 64, 64);
+    if (!canvas) continue;
+    const ctx = canvas.getContext();
+    ctx.imageSmoothingEnabled = false;
+    const k = Math.min(58 / tex.widthPx, 54 / tex.heightPx);
+    const dw = Math.round(tex.widthPx * k);
+    const dh = Math.round(tex.heightPx * k);
+    const dx = Math.round((64 - dw) / 2);
+    const dy = 60 - dh;
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(dx + 2, 58, dw - 4, 4);
+    for (const kk of [tex.wallKey, tex.roofKey]) {
+      ctx.drawImage(scene.textures.get(kk).getSourceImage() as CanvasImageSource, dx, dy, dw, dh);
+    }
+    canvas.refresh();
+  }
+}

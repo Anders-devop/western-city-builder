@@ -14,7 +14,11 @@
  * D6 Wanted scrap board (near Cave) pins soft canyon jobs.
  */
 
-import { makeBuildingTextures } from "../art/jrpgArt";
+import {
+  makeBuildingTextures,
+  makeCaravanPadTexture,
+  makeCreekTexture,
+} from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
@@ -1199,13 +1203,8 @@ export class TownScene extends Phaser.Scene {
     const bw = w * TILE - 8;
     const bh = h * TILE - 8;
     this.add
-      .rectangle(cx, cy, bw, bh, 0x7a6a52, 0.95)
-      .setStrokeStyle(3, 0xc4a574, 0.9)
+      .image(cx, cy, makeCaravanPadTexture(this, bw, bh))
       .setDepth(3);
-    // Inner packed-dirt band
-    this.add
-      .rectangle(cx, cy + 4, bw - 16, bh - 20, 0x6a5a42, 0.85)
-      .setDepth(4);
     // Hitch post on the entrance / approach face
     const hitch = doorWorldMark(gx, gy, w, h, rotation);
     this.add
@@ -2048,12 +2047,9 @@ export class TownScene extends Phaser.Scene {
     const rows = FISHING_CREEK.gyMax - FISHING_CREEK.gyMin + 1;
     const y = (FISHING_CREEK.gyMin + rows / 2) * TILE;
     this.creekPos = { x, y };
-    this.add.rectangle(x, y, TILE - 6, rows * TILE - 6, 0x2f6f8f, 1).setDepth(5);
-    for (let i = 0; i < rows; i++) {
-      this.add
-        .rectangle(x, (FISHING_CREEK.gyMin + i) * TILE + TILE / 2, TILE - 22, 3, 0x9fd3e6, 0.7)
-        .setDepth(6);
-    }
+    this.add
+      .image(x, y, makeCreekTexture(this, TILE - 6, rows * TILE - 6))
+      .setDepth(5);
     this.bobber = this.add.circle(x - 22, y, 5, 0xd9503a, 1).setDepth(7).setVisible(false);
     this.fishBang = this.add
       .text(x - 22, y - 24, "!", {
