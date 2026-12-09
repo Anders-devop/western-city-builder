@@ -3202,9 +3202,26 @@ class GameStateStore {
   restAtCampfire(): {
     healedTo: number;
     clearedStatus: string | null;
+    /** True when the night rest healed only half (no water tower yet). */
+    dry?: boolean;
   } | null {
     if (!this.hasCampfire()) return null;
+    // Without the water tower the town is dry at night: half the missing HP.
+    if (getTownPeriod() === "night" && !this.townHasWater()) {
+      this.recomputeMaxHp();
+      const clearedStatus = this.data.status;
+      const missing = Math.max(0, this.data.maxHp - this.data.hp);
+      this.data.hp = Math.min(this.data.maxHp, this.data.hp + Math.ceil(missing / 2));
+      this.data.status = null;
+      this.save();
+      return { healedTo: this.data.hp, clearedStatus, dry: true };
+    }
     return this.fullRestHeal();
+  }
+
+  /** The drought is fixed once the water tower stands. */
+  droughtFixed(): boolean {
+    return this.completedBuildings().includes("water_tower");
   }
 
   /**

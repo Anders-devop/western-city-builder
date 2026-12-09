@@ -178,9 +178,11 @@ export function restWakeToast(
   maxHp: number,
   gained: number,
   clearedStatus: string | null,
+  dry = false,
 ): string {
+  const dryBit = dry ? " · no water, rested poorly" : "";
   const statusBit = clearedStatus ? ` · cleared ${clearedStatus}` : "";
   const healBit =
     gained > 0 ? ` · HP ${healedTo}/${maxHp} (+${gained})` : ` · HP ${healedTo}/${maxHp}`;
-  return `Slept until ${townPeriodLabel(period).toLowerCase()}${healBit}${statusBit}`;
+  return `Slept until ${townPeriodLabel(period).toLowerCase()}${healBit}${statusBit}${dryBit}`;
 }
