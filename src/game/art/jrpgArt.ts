@@ -814,9 +814,9 @@ export function makeGateTextures(scene: Phaser.Scene, tile: number): void {
     bush(cx + 4, 0, n - cx - 4, 8);
     bush(1, 7, cx - 5, 3);
     bush(cx + 5, 7, n - cx - 6, 3);
-    // trail climbs up into the pines: dark needle edge, dirt, lighter centre
-    r(g, cx - 3, 8, 7, n - 8, PAL.dirt);
-    r(g, cx - 2, 8, 5, n - 8, PAL.dust);
+    // trail runs from the ridge down into town: dark edge, dirt, lighter centre
+    r(g, cx - 3, 0, 7, n, PAL.dirt);
+    r(g, cx - 2, 0, 5, n, PAL.dust);
     for (let y = 10; y < n; y += 4) r(g, cx - 1, y, 3, 1, PAL.dustLo);
     // signpost on the right, board pointing back along the trail
     r(g, cx + 6, 16, 2, n - 17, PAL.outline);
@@ -1534,7 +1534,7 @@ export function makeCreekTexture(
     // Sandy banks, then a channel that winds left and right down the strip.
     r(g, 1, 1, gw - 2, gh - 2, 0xc8b07a);
     // Wider bends: the channel swings about 4 art px either side of centre.
-    const mid = (y: number) => Math.floor((gw - 2) / 2 + Math.sin(y * 0.8) * 4);
+    const mid = (y: number) => Math.floor((gw - 2) / 2 + Math.sin(y * 0.32) * 4);
     const half = (y: number) => 3 + (Math.sin(y * 0.9 + 1.3) > 0.35 ? 1 : 0);
     for (let y = 1; y < gh - 1; y++) {
       const c = mid(y);
