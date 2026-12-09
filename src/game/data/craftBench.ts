@@ -15,14 +15,17 @@ export type CraftRecipeId =
   | "torch"
   | "nail_kit"
   | "whetstone"
-  | "wall_lantern";
+  | "wall_lantern"
+  | "revolver_t2"
+  | "revolver_t3";
 
 export type CraftEffectId =
   | "pocketWatch"
   | "torch"
   | "nailKit"
   | "whetstone"
-  | "wallLantern";
+  | "wallLantern"
+  | "revolver";
 
 export interface CraftRecipe {
   id: CraftRecipeId;
@@ -55,7 +58,17 @@ export const CRAFT_PORTABLE_IDS: CraftRecipeId[] = [
 ];
 
 /** › Other crafts — wall lantern kit (Cave mounts). */
-export const CRAFT_OTHER_IDS: CraftRecipeId[] = ["wall_lantern"];
+export const CRAFT_OTHER_IDS: CraftRecipeId[] = [
+  "wall_lantern",
+  "revolver_t2",
+  "revolver_t3",
+];
+
+/** Smith revolver tune-ups, in order. */
+export const REVOLVER_RECIPE_TIER: Partial<Record<CraftRecipeId, 2 | 3>> = {
+  revolver_t2: 2,
+  revolver_t3: 3,
+};
 
 /**
  * v1 recipes. Watch + torch teach time + Cave light;
@@ -108,6 +121,24 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     toast: "Wall lantern ready. Hang it in the Cave.",
     effectLine: "Press A next to a Cave wall to hang it (lasts 4 floors)",
     cost: { wood: 1, scrap: 2, ore: 1 },
+  },
+  {
+    id: "revolver_t2",
+    effect: "revolver",
+    title: "Rifled barrel",
+    blurb: "The Smith rifles your revolver's barrel. Shots hit harder.",
+    toast: "Revolver tuned. Shots hit harder.",
+    effectLine: "Permanent. Revolver damage 6 to 8",
+    cost: { ore: 4, scrap: 3, relics: 1 },
+  },
+  {
+    id: "revolver_t3",
+    effect: "revolver",
+    title: "Long cylinder",
+    blurb: "A longer cylinder holds 8 shots and the barrel hits harder still. Needs the rifled barrel first.",
+    toast: "Revolver tuned. It holds 8 shots now.",
+    effectLine: "Permanent. Damage 10, 8 shots per reload",
+    cost: { ore: 6, scrap: 4, relics: 2 },
   },
 ];
 
@@ -166,6 +197,9 @@ export function craftIconKey(id: CraftRecipeId): string {
       return "icon-craft-whetstone";
     case "wall_lantern":
       return "icon-craft-wall-lantern";
+    case "revolver_t2":
+    case "revolver_t3":
+      return "icon-craft-revolver";
   }
 }
 

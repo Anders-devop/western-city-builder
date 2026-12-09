@@ -571,6 +571,21 @@ export class BootScene extends Phaser.Scene {
       g.destroy();
     }
 
+    // Revolver — barrel + grip + cylinder
+    if (!this.textures.exists("icon-craft-revolver")) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      g.fillStyle(0x3a4048, 1);
+      g.fillRect(6, 12, 24, 7);
+      g.fillStyle(0x7a848e, 1);
+      g.fillCircle(24, 18, 7);
+      g.fillStyle(0x4a3828, 1);
+      g.fillRect(24, 20, 7, 14);
+      g.fillStyle(0xd4a05a, 1);
+      g.fillCircle(24, 18, 2);
+      g.generateTexture("icon-craft-revolver", 40, 40);
+      g.destroy();
+    }
+
     // Wall lantern — bracket + warm lamp (matches Cave mount language)
     if (!this.textures.exists("icon-craft-wall-lantern")) {
       const g = this.make.graphics({ x: 0, y: 0 });

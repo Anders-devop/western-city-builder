@@ -34,6 +34,12 @@ import { InteractPrompt } from "../ui/InteractPrompt";
 import { BeatBoard } from "../ui/BeatBoard";
 import { Theme } from "../ui/theme";
 import {
+  REVOLVER_FIRE_COOLDOWN_MS,
+  REVOLVER_RANGE,
+  REVOLVER_RELOAD_MS,
+  pickRevolverTarget,
+} from "../data/revolver";
+import {
   generateDungeon,
   type DungeonMap,
   type Tile,
@@ -81,6 +87,11 @@ export class DungeonScene extends Phaser.Scene {
   private hintHoldUntil = 0;
   private hintArrow?: Phaser.GameObjects.Triangle;
   private attackCooldown = 0;
+  /** D8b revolver runtime: shots left, cooldowns, facing. */
+  private gunAmmo = 0;
+  private gunCooldown = 0;
+  private gunReload = 0;
+  private facing = new Phaser.Math.Vector2(0, 1);
   private choiceRoot?: Phaser.GameObjects.Container;
   /** Edge-trigger toast when EXIT is boss-locked (no sticky HUD label). */
   private bossBlockToasted = false;
@@ -274,6 +285,10 @@ export class DungeonScene extends Phaser.Scene {
     this.spawnWallLanterns();
 
     this.controls = new TouchControls(this);
+    this.controls.enableFire();
+    this.gunAmmo = GameState.revolver().cylinder;
+    this.gunCooldown = 0;
+    this.gunReload = 0;
     const streak = GameState.data.dungeon.continueStreak;
     const bonusPct = continueLootBonusPercent(streak);
     this.bossBlockToasted = false;
@@ -532,7 +547,10 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-    this.player.move(this.controls.getMoveVector(), 155);
+    const mv = this.controls.getMoveVector();
+    if (mv.x !== 0 || mv.y !== 0) this.facing.set(mv.x, mv.y);
+    this.updateRevolver(dt);
+    this.player.move(mv, 155);
     this.hud.refresh();
     this.chasePlayer(dt);
     this.updateHintArrow();
@@ -1192,6 +1210,71 @@ export class DungeonScene extends Phaser.Scene {
       this.exit.y,
     );
     this.hintArrow.setRotation(angle);
+  }
+
+  /** D8b: tick reload / cooldown and fire on the fire button (or F). */
+  private updateRevolver(dt: number): void {
+    const gun = GameState.revolver();
+    this.gunCooldown = Math.max(0, this.gunCooldown - dt);
+    if (this.gunReload > 0) {
+      this.gunReload -= dt;
+      if (this.gunReload <= 0) {
+        this.gunReload = 0;
+        this.gunAmmo = gun.cylinder;
+      }
+    }
+    const pressed = this.controls.consumeFire();
+    if (pressed && this.gunReload <= 0 && this.gunCooldown <= 0 && this.gunAmmo > 0) {
+      this.fireRevolver(gun.damage);
+    }
+    this.controls.setFireLabel(
+      this.gunReload > 0 ? "..." : `${this.gunAmmo}/${gun.cylinder}`,
+      this.gunReload > 0,
+    );
+  }
+
+  private fireRevolver(damage: number): void {
+    const targets: Phaser.Physics.Arcade.Sprite[] = [];
+    this.enemies.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (e.active && e.visible) targets.push(e);
+      return true;
+    });
+    const idx = pickRevolverTarget(
+      this.player.x,
+      this.player.y,
+      this.facing.x,
+      this.facing.y,
+      targets,
+      REVOLVER_RANGE,
+    );
+    if (idx < 0) return; // nothing in range: no shot wasted
+    const e = targets[idx];
+    this.gunAmmo -= 1;
+    this.gunCooldown = REVOLVER_FIRE_COOLDOWN_MS;
+    if (this.gunAmmo <= 0) this.gunReload = REVOLVER_RELOAD_MS;
+    GameAudio.swingSfx();
+
+    const tracer = this.add
+      .line(0, 0, this.player.x, this.player.y, e.x, e.y, 0xf0d9b5, 0.8)
+      .setOrigin(0, 0)
+      .setLineWidth(2)
+      .setDepth(11);
+    this.tweens.add({
+      targets: tracer,
+      alpha: 0,
+      duration: 120,
+      onComplete: () => tracer.destroy(),
+    });
+
+    const hp = (e.getData("hp") as number) - damage;
+    e.setData("hp", hp);
+    e.setTintFill(0xffffff);
+    GameAudio.hitSfx();
+    this.time.delayedCall(80, () => {
+      if (e.active) e.clearTint();
+    });
+    if (hp <= 0) this.killEnemy(e);
   }
 
   private swingAttack(): void {

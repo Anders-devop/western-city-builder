@@ -86,6 +86,7 @@ import {
 } from "./data/regularSoftTrade";
 import {
   CRAFT_PORTABLE_IDS,
+  REVOLVER_RECIPE_TIER,
   WALL_LANTERN_CAP,
   WALL_LANTERN_FULL_FUEL,
   craftRecipeById,
@@ -93,6 +94,11 @@ import {
   type CraftRecipeId,
   type WallLanternMount,
 } from "./data/craftBench";
+import {
+  clampRevolverTier,
+  revolverStats,
+  type RevolverTier,
+} from "./data/revolver";
 import {
   BARKEEPER_OFFERS,
   CONSUMABLES,
@@ -415,6 +421,8 @@ export interface CraftBuffSave {
    * found as blueprints (`learnCraftRecipe`).
    */
   learned: CraftRecipeId[];
+  /** Revolver tier 1-3 (owned from the start; Smith tunes it up). */
+  revolverTier: number;
   /** Pack count of unplaced Cave wall-lantern kits. */
   wallLanternKits: number;
   /** Placed Cave wall mounts (persist; fuel pauses in Town). */
@@ -791,6 +799,7 @@ function defaultCraftBuffs(): CraftBuffSave {
     torchReady: false,
     nailKitReady: false,
     whetstoneReady: false,
+    revolverTier: 1,
     learned: ["torch"],
     wallLanternKits: 0,
     wallLanterns: [],
@@ -856,6 +865,7 @@ function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
     torchReady: !!c.torchReady,
     nailKitReady: !!c.nailKitReady,
     whetstoneReady: !!c.whetstoneReady,
+    revolverTier: clampRevolverTier(c.revolverTier),
     learned,
     wallLanternKits: kits,
     wallLanterns: normalizeWallLanterns(c.wallLanterns),
@@ -5616,6 +5626,17 @@ class GameStateStore {
     return false;
   }
 
+  /** Current revolver stats (D8b). */
+  revolver(): RevolverTier {
+    return revolverStats(this.data.craft.revolverTier);
+  }
+
+  /** Whether a revolver tune-up recipe is the next one in line. */
+  revolverRecipeAvailable(id: CraftRecipeId): boolean {
+    const target = REVOLVER_RECIPE_TIER[id];
+    return target !== undefined && this.data.craft.revolverTier === target - 1;
+  }
+
   wallLanternKitCount(): number {
     return this.data.craft.wallLanternKits;
   }
@@ -5688,6 +5709,16 @@ class GameStateStore {
       return { ok: false, message: "You already own a pocket watch." };
     }
 
+    if (recipe.effect === "revolver") {
+      const target = REVOLVER_RECIPE_TIER[id] ?? 1;
+      if (this.data.craft.revolverTier >= target) {
+        return { ok: false, message: "Your revolver already has that." };
+      }
+      if (this.data.craft.revolverTier < target - 1) {
+        return { ok: false, message: "Do the rifled barrel first." };
+      }
+    }
+
     if (!canAfford(this.data.inventory, recipe.cost)) {
       return {
         ok: false,
@@ -5696,6 +5727,9 @@ class GameStateStore {
     }
 
     this.data.inventory = payCost(this.data.inventory, recipe.cost);
+    if (recipe.effect === "revolver") {
+      this.data.craft.revolverTier = REVOLVER_RECIPE_TIER[id] ?? 1;
+    }
     if (recipe.effect === "pocketWatch") this.data.craft.hasPocketWatch = true;
     if (recipe.effect === "torch") this.data.craft.torchReady = true;
     if (recipe.effect === "nailKit") this.data.craft.nailKitReady = true;

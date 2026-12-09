@@ -264,8 +264,8 @@ export class CraftBoard {
   private showOther(): void {
     this.page = "other";
     this.selectedId = null;
-    this.body.setText("More items to craft.\nWall lanterns can be hung inside the Cave.");
-    this.renderTileGrid(craftRecipesFor(CRAFT_OTHER_IDS));
+    this.body.setText("More items to craft.\nWall lanterns hang in the Cave. Tune-ups make your revolver better.");
+    this.renderTileGrid(this.otherRecipes());
     this.setOptions([
       {
         label: "› Back",
@@ -388,8 +388,18 @@ export class CraftBoard {
       this.renderTileGrid(this.portableRecipes());
       return;
     }
-    const ids = this.page === "other" ? CRAFT_OTHER_IDS : CRAFT_HOME_IDS;
-    this.renderTileGrid(craftRecipesFor(ids));
+    if (this.page === "other") {
+      this.renderTileGrid(this.otherRecipes());
+      return;
+    }
+    this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
+  }
+
+  /** Other page: only the next revolver tune-up shows (hide done / locked tiers). */
+  private otherRecipes(): CraftRecipe[] {
+    return craftRecipesFor(CRAFT_OTHER_IDS).filter(
+      (r) => r.effect !== "revolver" || GameState.revolverRecipeAvailable(r.id),
+    );
   }
 
   private hideTiles(): void {
