@@ -18,7 +18,9 @@ export type CraftRecipeId =
   | "wall_lantern"
   | "revolver_t2"
   | "revolver_t3"
-  | "revolver_t4";
+  | "revolver_t4"
+  | "outfit_t2"
+  | "outfit_t3";
 
 export type CraftEffectId =
   | "pocketWatch"
@@ -26,7 +28,8 @@ export type CraftEffectId =
   | "nailKit"
   | "whetstone"
   | "wallLantern"
-  | "revolver";
+  | "revolver"
+  | "outfit";
 
 export interface CraftRecipe {
   id: CraftRecipeId;
@@ -152,6 +155,24 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     effectLine: "Permanent. Damage 12, 8 shots per reload",
     cost: { ore: 8, scrap: 5, relics: 3 },
   },
+  {
+    id: "outfit_t2",
+    effect: "outfit",
+    title: "Patched coat",
+    blurb: "The tailor sews your coat from hide and patches it with ore rivets. Adds a little toughness.",
+    toast: "The tailor patched your coat. You feel tougher.",
+    effectLine: "Permanent. +10 max HP",
+    cost: { hide: 3, ore: 1 },
+  },
+  {
+    id: "outfit_t3",
+    effect: "outfit",
+    title: "Trail duster",
+    blurb: "A long duster lined with hide, for Cave nights. Needs the patched coat first.",
+    toast: "The tailor finished your trail duster.",
+    effectLine: "Permanent. +20 max HP",
+    cost: { hide: 5, ore: 2, scrap: 1 },
+  },
 ];
 
 /** Full fuel floors after place / refill (generous). */
@@ -213,6 +234,9 @@ export function craftIconKey(id: CraftRecipeId): string {
     case "revolver_t3":
     case "revolver_t4":
       return "icon-craft-revolver";
+    case "outfit_t2":
+    case "outfit_t3":
+      return "icon-craft-outfit";
   }
 }
 

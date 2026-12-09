@@ -459,6 +459,8 @@ export interface CraftBuffSave {
   learned: CraftRecipeId[];
   /** Revolver tier 1-3 (owned from the start; Smith tunes it up). */
   revolverTier: number;
+  /** Tailor outfit tier 1-3 (patched coat, trail duster). */
+  outfitTier: number;
   /** Pack count of unplaced Cave wall-lantern kits. */
   wallLanternKits: number;
   /** Placed Cave wall mounts (persist; fuel pauses in Town). */
@@ -843,6 +845,7 @@ function defaultCraftBuffs(): CraftBuffSave {
     nailKitReady: false,
     whetstoneReady: false,
     revolverTier: 1,
+    outfitTier: 1,
     learned: ["torch"],
     wallLanternKits: 0,
     wallLanterns: [],
@@ -909,6 +912,7 @@ function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
     nailKitReady: !!c.nailKitReady,
     whetstoneReady: !!c.whetstoneReady,
     revolverTier: clampRevolverTier(c.revolverTier),
+    outfitTier: Math.min(3, Math.max(1, Math.floor(Number(c.outfitTier) || 1))),
     learned,
     wallLanternKits: kits,
     wallLanterns: normalizeWallLanterns(c.wallLanterns),
@@ -3039,6 +3043,8 @@ class GameStateStore {
       // T1 +20 · T2 +35 (not instant max — room for a later T3)
       bonus = this.buildingTier("saloon") >= 2 ? 35 : 20;
     }
+    // Tailor's outfit: patched coat +10, trail duster +20 (tiers 2 and 3)
+    bonus += [0, 10, 20][this.data.craft.outfitTier - 1] ?? 0;
     this.data.maxHp = base + bonus;
   }
 
@@ -6158,6 +6164,15 @@ class GameStateStore {
       return { ok: false, message: "You already own a pocket watch." };
     }
 
+    if (recipe.effect === "outfit") {
+      const target = id === "outfit_t3" ? 3 : 2;
+      if (this.data.craft.outfitTier >= target) {
+        return { ok: false, message: "You already have that outfit." };
+      }
+      if (this.data.craft.outfitTier < target - 1) {
+        return { ok: false, message: "Patch the coat first." };
+      }
+    }
     if (recipe.effect === "revolver") {
       const target = REVOLVER_RECIPE_TIER[id] ?? 2;
       if (this.data.craft.revolverTier >= target) {
@@ -6187,6 +6202,10 @@ class GameStateStore {
     this.data.inventory = payCost(this.data.inventory, recipe.cost);
     if (recipe.effect === "revolver") {
       this.data.craft.revolverTier = REVOLVER_RECIPE_TIER[id] ?? 2;
+    }
+    if (recipe.effect === "outfit") {
+      this.data.craft.outfitTier = id === "outfit_t3" ? 3 : 2;
+      this.recomputeMaxHp();
     }
     if (recipe.effect === "pocketWatch") this.data.craft.hasPocketWatch = true;
     if (recipe.effect === "torch") this.data.craft.torchReady = true;
