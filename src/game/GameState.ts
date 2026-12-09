@@ -303,6 +303,11 @@ export interface LureSave {
    */
   caravanParks: CaravanParkSave[];
   /**
+   * Where the horse is tied after its caravan came apart for boards
+   * (beside the finished house, off the road). Absent / null = no horse out.
+   */
+  horseTie?: { gx: number; gy: number } | null;
+  /**
    * Wall-clock ms when Night last froze job windows.
    * Absent / cleared outside Night — construction does not advance at Night.
    */
@@ -580,6 +585,13 @@ function normalizeArrival(raw: unknown): LureArrivalSave | null {
   };
 }
 
+function normalizeHorseTie(raw: unknown): { gx: number; gy: number } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { gx?: unknown; gy?: unknown };
+  if (typeof r.gx !== "number" || typeof r.gy !== "number") return null;
+  return { gx: r.gx, gy: r.gy };
+}
+
 function normalizeCaravanParks(raw: unknown): CaravanParkSave[] {
   if (!Array.isArray(raw)) return [];
   const out: CaravanParkSave[] = [];
@@ -754,6 +766,9 @@ function normalizeLure(raw: Partial<LureSave> | undefined): LureSave {
     ),
     caravanParks: normalizeCaravanParks(
       (raw as LureSave & { caravanParks?: unknown }).caravanParks,
+    ),
+    horseTie: normalizeHorseTie(
+      (raw as LureSave & { horseTie?: unknown }).horseTie,
     ),
     ...(nightFrozenAtMs != null ? { nightFrozenAtMs } : {}),
   };
@@ -4031,6 +4046,35 @@ class GameStateStore {
     this.save();
   }
 
+  /**
+   * Finished house: the caravan is taken apart for boards (wood to the stash)
+   * and the horse is tied off-road beside the house. Without a free spot the
+   * horse stays out of sight. A Livery Stable will take the horse later.
+   */
+  private dismantleCaravan(site: PlacedBuilding): void {
+    const parks = this.data.lure.caravanParks ?? [];
+    if (!parks.some((p) => p.placementId === site.id)) return;
+    this.data.lure.caravanParks = parks.filter((p) => p.placementId !== site.id);
+    this.gainMaterials({ wood: 3 });
+    const { w, h } = this.footprintFor(site.buildingId, site.rotation);
+    const tie = planBehindPark(
+      {
+        id: site.id,
+        buildingId: site.buildingId,
+        gx: site.gx,
+        gy: site.gy,
+        rotation: site.rotation,
+        phase: site.phase,
+        w,
+        h,
+      },
+      this.pathingPlacements(),
+      this.data.roads,
+    );
+    this.data.lure.horseTie = tie ? { gx: tie.gx, gy: tie.gy } : null;
+    this.save();
+  }
+
   /** Advance behind-park tweens to idle `behind`. */
   tickCaravanParks(nowMs: number = Date.now()): boolean {
     let changed = false;
@@ -4287,8 +4331,8 @@ class GameStateStore {
     }
     this.recomputeMaxHp();
     this.data.hp = Math.min(this.data.hp, this.data.maxHp);
-    // WES-108: roll caravan from on-site park to behind the building
-    this.beginCaravanBehindPark(site.id);
+    // The caravan comes apart for boards; the horse ties up beside the house
+    this.dismantleCaravan(site);
     this.recomputeProsperity({ persist: false });
   }
 
