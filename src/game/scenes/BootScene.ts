@@ -37,7 +37,7 @@ import {
   setTownPeriodOverride,
   type MoonPhase,
 } from "../systems/townTime";
-import { APP_VERSION } from "../../version";
+import { APP_VERSION, APP_VERSION_NOTES } from "../../version";
 import { Fonts, Theme } from "../ui/theme";
 
 export class BootScene extends Phaser.Scene {
@@ -168,6 +168,15 @@ export class BootScene extends Phaser.Scene {
           color: Theme.inkMutedCss,
         },
       )
+      .setOrigin(0.5);
+
+    this.add
+      .text(width / 2, height / 2 + 28, APP_VERSION_NOTES, {
+        fontFamily: Fonts.body,
+        fontSize: "12px",
+        color: Theme.inkMutedCss,
+        align: "center",
+      })
       .setOrigin(0.5);
 
     const seeded = matsParam && Number.parseInt(matsParam, 10) > 0;
