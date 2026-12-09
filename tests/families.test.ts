@@ -4,22 +4,26 @@ import { FAMILIES, familyForResident } from "../src/game/data/families";
 
 describe("familyPlace", () => {
   it("hidden until the cabin is placed", () => {
-    expect(familyPlace({ home: "none", period: "day", caravanBeat: null })).toBe("hidden");
+    expect(familyPlace({ home: "none", period: "day", constructing: false, caravanBeat: null })).toBe("hidden");
   });
   it("outside by day once the cabin is finished, indoors otherwise", () => {
-    expect(familyPlace({ home: "complete", period: "day", caravanBeat: null })).toBe("yard");
-    expect(familyPlace({ home: "complete", period: "evening", caravanBeat: null })).toBe("hidden");
-    expect(familyPlace({ home: "complete", period: "night", caravanBeat: null })).toBe("hidden");
+    expect(familyPlace({ home: "complete", period: "day", constructing: false, caravanBeat: null })).toBe("yard");
+    expect(familyPlace({ home: "complete", period: "evening", constructing: false, caravanBeat: null })).toBe("hidden");
+    expect(familyPlace({ home: "complete", period: "night", constructing: false, caravanBeat: null })).toBe("hidden");
   });
   it("helps and plays on site while building", () => {
-    expect(familyPlace({ home: "building", period: "day", caravanBeat: "park_site" })).toBe("site");
-    expect(familyPlace({ home: "building", period: "day", caravanBeat: "done" })).toBe("site");
+    expect(familyPlace({ home: "building", period: "day", constructing: true, caravanBeat: "park_site" })).toBe("site");
+    expect(familyPlace({ home: "building", period: "day", constructing: true, caravanBeat: "done" })).toBe("site");
+  });
+  it("stays hidden while the caravan rides in, even if the cabin is placed", () => {
+    expect(familyPlace({ home: "building", period: "day", constructing: false, caravanBeat: "enter" })).toBe("hidden");
+    expect(familyPlace({ home: "building", period: "day", constructing: false, caravanBeat: null })).toBe("hidden");
   });
   it("stays inside the wagon while the caravan rolls in", () => {
-    expect(familyPlace({ home: "building", period: "day", caravanBeat: "enter" })).toBe("hidden");
+    expect(familyPlace({ home: "building", period: "day", constructing: true, caravanBeat: "enter" })).toBe("hidden");
   });
   it("sleeps at night during construction", () => {
-    expect(familyPlace({ home: "building", period: "night", caravanBeat: "hold_night" })).toBe("hidden");
+    expect(familyPlace({ home: "building", period: "night", constructing: true, caravanBeat: "hold_night" })).toBe("hidden");
   });
 });
 

@@ -14,6 +14,8 @@ export type FamilyHomeState = "none" | "building" | "complete";
 export interface FamilyPlaceInput {
   home: FamilyHomeState;
   period: TownPeriod;
+  /** A construct job is running on this cabin (builder crew has started). */
+  constructing: boolean;
   /** Beat of the caravan only when it is carrying this home's build; else null. */
   caravanBeat: ArrivalVisualBeat | null;
 }
@@ -23,7 +25,9 @@ export function familyPlace(input: FamilyPlaceInput): FamilyPlace {
   if (input.home === "complete") {
     return input.period === "day" ? "yard" : "hidden";
   }
+  // Cabin placed but the caravan is still riding in: nobody is out yet.
   if (input.caravanBeat === "enter") return "hidden";
+  if (input.caravanBeat === null && !input.constructing) return "hidden";
   if (input.period === "night") return "hidden";
   return "site";
 }

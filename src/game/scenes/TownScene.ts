@@ -2503,7 +2503,15 @@ export class TownScene extends Phaser.Scene {
         arrival && home && arrival.placementId === home.id
           ? arrivalVisualBeat(arrival)
           : null;
-      const place = familyPlace({ home: homeState, period, caravanBeat });
+      const constructing =
+        !!home &&
+        GameState.data.lure.jobs.some((j) => j.placementId === home.id);
+      const place = familyPlace({
+        home: homeState,
+        period,
+        constructing,
+        caravanBeat,
+      });
       const anchor =
         home
           ? (() => {
