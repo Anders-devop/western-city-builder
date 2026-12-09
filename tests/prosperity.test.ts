@@ -73,3 +73,12 @@ describe("prosperity", () => {
     expect(n.toastedTiers).toEqual([20, 40]);
   });
 });
+
+import { townRankLabel } from "../src/game/systems/prosperity";
+describe("townRankLabel", () => {
+  it("shows a rounded score and its tier name", () => {
+    expect(townRankLabel(0)).toBe("Town 0 · Dust");
+    expect(townRankLabel(44.6)).toBe("Town 44 · Settled");
+    expect(townRankLabel(150)).toBe("Town 100 · Flourishing");
+  });
+});

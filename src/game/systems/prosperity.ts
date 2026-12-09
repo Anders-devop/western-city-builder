@@ -152,6 +152,12 @@ export function prosperityTier(score: number): ProsperityTier {
   return PROSPERITY_TIERS[0]!;
 }
 
+/** Phase 0 Town Rank HUD label, e.g. "Town 45 · Settled". Pure, for tests. */
+export function townRankLabel(score: number): string {
+  const s = clampScore(score);
+  return `Town ${s} · ${prosperityTier(s).name}`;
+}
+
 function isComplete(placed: PlacedBuilding | undefined): boolean {
   if (!placed) return false;
   return (placed.phase ?? "complete") === "complete";
