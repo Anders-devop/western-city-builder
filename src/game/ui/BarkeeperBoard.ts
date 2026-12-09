@@ -13,6 +13,7 @@ import {
 } from "../data/barkeeperTrade";
 import { canAfford, formatMissingMaterials } from "../data/materials";
 import { GameState } from "../GameState";
+import { residentTownHint } from "../systems/prosperity";
 import { PORCH_LANTERN_TAX } from "../systems/residentWants";
 import {
   BOARD_HEADER_H,
@@ -185,11 +186,42 @@ export class BarkeeperBoard {
       });
     }
     opts.push({
-      label: "› Walk away",
+      label: "› More…",
+      run: () => this.showTopics(),
+    });
+    opts.push({
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  /** Phase 0: other questions, so the bar menu stays short. */
+  private showTopics(): void {
+    this.body.setText("What else do you need?");
+    this.setOptions([
+      {
+        label: "› How's the town?",
+        run: () => this.showTownHint(),
+      },
+      { label: "› Back", run: () => this.showHome() },
+      {
+        label: "› Goodbye",
+        run: () => this.finish(this.lastResult),
+      },
+    ]);
+  }
+
+  private showTownHint(): void {
+    GameState.recomputeProsperity({ persist: true });
+    this.body.setText(residentTownHint("barkeeper", GameState.prosperityScore()));
+    this.setOptions([
+      { label: "› Back", run: () => this.showTopics() },
+      {
+        label: "› Goodbye",
+        run: () => this.finish(this.lastResult),
+      },
+    ]);
   }
 
   private showAsk(): void {
@@ -205,9 +237,8 @@ export class BarkeeperBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -219,9 +250,8 @@ export class BarkeeperBoard {
       );
       this.setOptions([
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -246,9 +276,8 @@ export class BarkeeperBoard {
                 run: () => this.finish("wantAccepted"),
               },
               {
-                label: "› Walk away",
+                label: "› Goodbye",
                 run: () => this.finish("wantAccepted"),
-                muted: true,
               },
             ]);
           },
@@ -278,9 +307,8 @@ export class BarkeeperBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish("close"),
-          muted: true,
         },
       ]);
       return;
@@ -303,9 +331,8 @@ export class BarkeeperBoard {
           this.body.setText(`${msg}.`);
           this.setOptions([
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish("rewarded"),
-              muted: true,
             },
           ]);
         },
@@ -320,9 +347,8 @@ export class BarkeeperBoard {
         this.body.setText(`${msg}.`);
         this.setOptions([
           {
-            label: "› Walk away",
+            label: "› Goodbye",
             run: () => this.finish("rewarded"),
-            muted: true,
           },
         ]);
       },
@@ -335,9 +361,8 @@ export class BarkeeperBoard {
           this.body.setText(`${msg}`);
           this.setOptions([
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish("close"),
-              muted: true,
             },
           ]);
         },
@@ -360,9 +385,8 @@ export class BarkeeperBoard {
                 this.body.setText(`${msg}.`);
                 this.setOptions([
                   {
-                    label: "› Walk away",
+                    label: "› Goodbye",
                     run: () => this.finish("rewarded"),
-                    muted: true,
                   },
                 ]);
               },
@@ -378,17 +402,15 @@ export class BarkeeperBoard {
                 this.body.setText(`${msg}.`);
                 this.setOptions([
                   {
-                    label: "› Walk away",
+                    label: "› Goodbye",
                     run: () => this.finish("rewarded"),
-                    muted: true,
                   },
                 ]);
               },
             },
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish("close"),
-              muted: true,
             },
           );
           this.setOptions(shortOpts.slice(0, MAX_CHOICES));
@@ -440,9 +462,8 @@ export class BarkeeperBoard {
               run: () => this.showHome(),
             },
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish("bought"),
-              muted: true,
             },
           ]);
         },
@@ -453,9 +474,8 @@ export class BarkeeperBoard {
       run: () => this.showHome(),
     });
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts);
   }
@@ -473,7 +493,7 @@ export class BarkeeperBoard {
       t.removeAllListeners("pointerdown");
       t.on("pointerdown", () => opt.run());
 
-      if (opt.muted || opt.label.includes("Walk away") || opt.label.includes("Not now")) {
+      if (opt.muted || opt.label.includes("Goodbye") || opt.label.includes("Not now")) {
         t.setStyle({
           backgroundColor: Theme.bgCss,
           color: Theme.inkMutedCss,

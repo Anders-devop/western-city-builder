@@ -15,6 +15,7 @@ import {
   type TraderDeal,
 } from "../data/traderShop";
 import { GameState } from "../GameState";
+import { residentTownHint } from "../systems/prosperity";
 import {
   BOARD_HEADER_H,
   Fonts,
@@ -175,16 +176,69 @@ export class TraderBoard {
       `Fair scales, fair trades.\n${fair}\n\n${lines}`,
     );
 
-    const opts: MenuOption[] = TRADER_DEALS.map((deal) => ({
+    // Phase 0: first two deals here; the rest sit behind "More deals…" so
+    // the menu keeps room for More… and Goodbye.
+    const opts: MenuOption[] = TRADER_DEALS.slice(0, 2).map((deal) => ({
       label: `› ${deal.title}`,
       run: () => this.showDeal(deal),
     }));
+    if (TRADER_DEALS.length > 2) {
+      opts.push({
+        label: "› More…",
+        run: () => this.showMoreDeals(),
+      });
+    }
     opts.push({
-      label: "› Walk away",
+      label: "› More…",
+      run: () => this.showTopics(),
+    });
+    opts.push({
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  private showMoreDeals(): void {
+    this.body.setText("What else do you need?");
+    const opts: MenuOption[] = TRADER_DEALS.slice(2).map((deal) => ({
+      label: `› ${deal.title}`,
+      run: () => this.showDeal(deal),
+    }));
+    opts.push({ label: "› Back", run: () => this.showHome() });
+    opts.push({
+      label: "› Goodbye",
+      run: () => this.finish(this.lastResult),
+    });
+    this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  /** Phase 0: other questions, so the trade menu stays short. */
+  private showTopics(): void {
+    this.body.setText("What else do you need?");
+    this.setOptions([
+      {
+        label: "› How's the town?",
+        run: () => this.showTownHint(),
+      },
+      { label: "› Back", run: () => this.showHome() },
+      {
+        label: "› Goodbye",
+        run: () => this.finish(this.lastResult),
+      },
+    ]);
+  }
+
+  private showTownHint(): void {
+    GameState.recomputeProsperity({ persist: true });
+    this.body.setText(residentTownHint("trader", GameState.prosperityScore()));
+    this.setOptions([
+      { label: "› Back", run: () => this.showTopics() },
+      {
+        label: "› Goodbye",
+        run: () => this.finish(this.lastResult),
+      },
+    ]);
   }
 
   private showDeal(deal: TraderDeal): void {
@@ -231,9 +285,8 @@ export class TraderBoard {
               run: () => this.showHome(),
             },
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish("traded"),
-              muted: true,
             },
           ]);
         },
@@ -252,9 +305,8 @@ export class TraderBoard {
               run: () => this.showHome(),
             },
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish(this.lastResult),
-              muted: true,
             },
           ]);
         },
@@ -265,9 +317,8 @@ export class TraderBoard {
       run: () => this.showHome(),
     });
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
@@ -286,9 +337,7 @@ export class TraderBoard {
       t.on("pointerdown", () => opt.run());
 
       if (
-        opt.muted ||
-        opt.label.includes("Walk away") ||
-        opt.label.includes("Not enough materials")
+        opt.muted || opt.label.includes("Not enough materials")
       ) {
         t.setStyle({
           backgroundColor: Theme.bgCss,

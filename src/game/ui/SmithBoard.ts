@@ -7,6 +7,7 @@
 import Phaser from "phaser";
 import { formatMissingMaterials } from "../data/materials";
 import { GameState } from "../GameState";
+import { residentTownHint } from "../systems/prosperity";
 import {
   canSmithEdgeThisPeriod,
   canSmithTipThisPeriod,
@@ -185,12 +186,43 @@ export class SmithBoard {
         run: () => this.showEdge(),
       },
       {
-        label: "› Walk away",
+        label: "› More…",
+        run: () => this.showTopics(),
+      },
+      {
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ];
     this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  /** Phase 0: other questions, so the forge menu stays short. */
+  private showTopics(): void {
+    this.body.setText("What else do you need?");
+    this.setOptions([
+      {
+        label: "› How's the town?",
+        run: () => this.showTownHint(),
+      },
+      { label: "› Back", run: () => this.showHome() },
+      {
+        label: "› Goodbye",
+        run: () => this.finish(this.lastResult),
+      },
+    ]);
+  }
+
+  private showTownHint(): void {
+    GameState.recomputeProsperity({ persist: true });
+    this.body.setText(residentTownHint("smith", GameState.prosperityScore()));
+    this.setOptions([
+      { label: "› Back", run: () => this.showTopics() },
+      {
+        label: "› Goodbye",
+        run: () => this.finish(this.lastResult),
+      },
+    ]);
   }
 
   private openCraft(): void {
@@ -214,9 +246,8 @@ export class SmithBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -229,9 +260,8 @@ export class SmithBoard {
         run: () => this.showHome(),
       },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish("tipped"),
-        muted: true,
       },
     ]);
   }
@@ -245,9 +275,8 @@ export class SmithBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -264,9 +293,8 @@ export class SmithBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -302,9 +330,8 @@ export class SmithBoard {
                 run: () => this.showEdge(),
               },
               {
-                label: "› Walk away",
+                label: "› Goodbye",
                 run: () => this.finish(this.lastResult),
-                muted: true,
               },
             ]);
           },
@@ -316,9 +343,8 @@ export class SmithBoard {
       run: () => this.showHome(),
     });
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
@@ -333,9 +359,8 @@ export class SmithBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -350,9 +375,8 @@ export class SmithBoard {
         run: () => this.showHome(),
       },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish("edged"),
-        muted: true,
       },
     ]);
   }
@@ -372,7 +396,7 @@ export class SmithBoard {
 
       if (
         opt.muted ||
-        opt.label.includes("Walk away") ||
+        opt.label.includes("Goodbye") ||
         opt.label.includes("Need ") ||
         opt.label.includes("later")
       ) {

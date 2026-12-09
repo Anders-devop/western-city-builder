@@ -174,9 +174,8 @@ export class WantedBoard {
       run: () => this.showJobDetail(job),
     }));
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish("close"),
-      muted: true,
     });
     this.setOptions(opts);
   }
@@ -214,9 +213,8 @@ export class WantedBoard {
         run: () => this.showOfferList(),
       },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ]);
   }
@@ -261,9 +259,8 @@ export class WantedBoard {
               run: () => this.showOfferList(),
             },
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish("turned_in"),
-              muted: true,
             },
           ]);
         },
@@ -277,9 +274,8 @@ export class WantedBoard {
       },
     });
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts);
   }
@@ -297,7 +293,7 @@ export class WantedBoard {
       t.removeAllListeners("pointerdown");
       t.on("pointerdown", () => opt.run());
 
-      if (opt.muted || opt.label.includes("Walk away")) {
+      if (opt.muted || opt.label.includes("Goodbye")) {
         t.setStyle({
           backgroundColor: Theme.bgCss,
           color: Theme.inkMutedCss,

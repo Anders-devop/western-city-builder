@@ -421,7 +421,7 @@ export function formatMaeTownReport(
  * Phase 0: townsfolk hint at the town's standing in their own words.
  * No digits and no tier names, so the Town Rank stays hidden.
  */
-export type TownHintResident = "cal" | "rust";
+export type TownHintResident = "cal" | "rust" | "barkeeper" | "smith" | "trader";
 
 const RESIDENT_TOWN_HINTS: Record<
   TownHintResident,
@@ -440,6 +440,27 @@ const RESIDENT_TOWN_HINTS: Record<
     settled: "It's a town now. People have their roads and their corners, and they keep them tidy.",
     bustling: "Lively out there. You can hear the hammering from my porch most hours.",
     flourishing: "Dustwell's humming. I wouldn't have bet on this when you first came in.",
+  },
+  barkeeper: {
+    dust: "Slow night so far. Bring me a few more travelers and I'll have stock to sell.",
+    stirring: "Little more business than last week. Folks are stopping for a drink now.",
+    settled: "Good crowd tonight. The saloon feels like it belongs to the town.",
+    bustling: "Busy as a payday. I'm pouring as fast as I can and loving it.",
+    flourishing: "Best run this saloon has ever had. Dustwell's doing right by us.",
+  },
+  smith: {
+    dust: "Not much call for iron yet. Build a few things and the anvil will ring more.",
+    stirring: "Ore's coming in now and folks want their tools fixed. Good sign.",
+    settled: "Steady work at the forge. The town's got its own shape and it needs tools.",
+    bustling: "Hammer's hot from dawn. Half of Dustwell wants something mended.",
+    flourishing: "Dustwell's forge has never run this hot. Proud to be part of it.",
+  },
+  trader: {
+    dust: "Thin pickings out here. Get a few more buildings up and the wagons will come.",
+    stirring: "Caravans are stopping by now and then. Keep the road busy.",
+    settled: "Good trade this week. Folks have goods to move and coin to spend.",
+    bustling: "Wagons in and out all day. This town draws traders from far off.",
+    flourishing: "Best market on the trail, and I've seen a few. Dustwell's on the map now.",
   },
 };
 

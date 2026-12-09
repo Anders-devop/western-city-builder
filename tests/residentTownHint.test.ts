@@ -10,7 +10,7 @@ describe("residentTownHint", () => {
   });
 
   it("never prints a digit or a tier name", () => {
-    for (const r of ["cal", "rust"] as const) {
+    for (const r of ["cal", "rust", "barkeeper", "smith", "trader"] as const) {
       for (const s of [0, 25, 45, 65, 90]) {
         const line = residentTownHint(r, s);
         expect(line).not.toMatch(/\d/);
