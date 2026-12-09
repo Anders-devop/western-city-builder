@@ -472,6 +472,8 @@ export interface SaveData {
   riderMapFound: boolean;
   /** Free water tower earned from the water crew wish; the player places it. */
   towerToken: boolean;
+  /** Find tips Mae has already given once (blueprint scrap ids). */
+  maeFindTipsShown: string[];
   /** Highest land step opened (0 = start map). Only ever grows. */
   landTier?: number;
   /** One-shot "new land" line for the next Town visit. */
@@ -898,6 +900,7 @@ function defaultSave(): SaveData {
     forageTrips: 0,
     riderMapFound: false,
     towerToken: false,
+    maeFindTipsShown: [],
     landTier: 0,
     landNotice: null,
   };
@@ -1282,6 +1285,13 @@ class GameStateStore {
             ? (v2 as SaveData).landNotice
             : null,
         towerToken: (v2 as SaveData & { towerToken?: unknown }).towerToken === true,
+        maeFindTipsShown: Array.isArray(
+          (v2 as SaveData & { maeFindTipsShown?: unknown }).maeFindTipsShown,
+        )
+          ? (v2 as SaveData & { maeFindTipsShown: unknown[] }).maeFindTipsShown.filter(
+              (s): s is string => typeof s === "string",
+            )
+          : [],
         forageTrips: normalizeCount(
           (v2 as SaveData & { forageTrips?: unknown }).forageTrips,
         ),
@@ -6134,21 +6144,24 @@ class GameStateStore {
     ) {
       return `You have the plans and the materials for ${craftRecipeById(tune)?.title ?? "a revolver upgrade"}. Visit the Smith to upgrade your revolver.`;
     }
-    const live = this.data.blueprints.unlocked.filter(
-      (id) => !this.scrapTipDone(id as BlueprintScrapId),
-    );
-    if (live.length > 0) {
-      const lastId = live[live.length - 1]!;
-      const last = BLUEPRINT_SCRAPS[lastId];
-      if (last) {
-        // Revolver plans: say what the Smith still needs, in the same words the Smith uses.
-        const next = this.nextRevolverTuneId();
-        const reason = next ? this.revolverLockReason(next) : null;
-        if (reason && (lastId === "cylinder_plans" || lastId === "marshal_plans")) {
-          return `${last.maeTip} Next: ${reason.replace(/^Locked: /, "")}`;
-        }
-        return last.maeTip;
+    // Each find gets one tip from Mae, then it is dropped (newest find first).
+    const shown = this.data.maeFindTipsShown;
+    const fresh = this.data.blueprints.unlocked
+      .filter((id) => !this.scrapTipDone(id as BlueprintScrapId))
+      .filter((id) => !shown.includes(id))
+      .reverse();
+    const pick = fresh.find((id) => BLUEPRINT_SCRAPS[id as BlueprintScrapId]);
+    if (pick) {
+      const last = BLUEPRINT_SCRAPS[pick as BlueprintScrapId];
+      // Saved with the next save; a read like this should not write storage itself.
+      this.data.maeFindTipsShown = [...shown, pick];
+      // Revolver plans: say what the Smith still needs, in the same words the Smith uses.
+      const next = this.nextRevolverTuneId();
+      const reason = next ? this.revolverLockReason(next) : null;
+      if (reason && (pick === "cylinder_plans" || pick === "marshal_plans")) {
+        return `${last.maeTip} Next: ${reason.replace(/^Locked: /, "")}`;
       }
+      return last.maeTip;
     }
     const next = this.nextBlueprintGoal();
     if (!next) return null;
