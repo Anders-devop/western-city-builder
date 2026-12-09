@@ -227,7 +227,39 @@ export class NpcDialogue {
         run: () => this.finish("close"),
       },
     );
-    this.setOptions(capChoices(opts));
+    this.setOptions(capChoices(this.groupExtras(opts)));
+  }
+
+  /**
+   * When the greeting has more rows than the Board holds, tuck the rarer
+   * asks under "More…" instead of silently dropping them (they used to
+   * disappear once Upgrade and Tear-down unlocked).
+   */
+  private groupExtras(opts: MenuOption[]): MenuOption[] {
+    if (opts.length <= MAX_CHOICES) return opts;
+    const isExtra = (l: string): boolean =>
+      l.includes("Who might move in") ||
+      l.includes("Upgrade a building") ||
+      l.includes("Tear a building down") ||
+      l.includes("How do I play");
+    const extras = opts.filter((o) => isExtra(o.label));
+    const core = opts.filter((o) => !isExtra(o.label));
+    if (extras.length === 0) return opts;
+    const exit = core.find((o) => isExitChoice(o.label));
+    const main = core.filter((o) => o !== exit);
+    const more: MenuOption = {
+      label: "› More…",
+      run: () => this.showMore(extras),
+    };
+    return exit ? [...main, more, exit] : [...main, more];
+  }
+
+  private showMore(extras: MenuOption[]): void {
+    this.body.setText("Mae: Anything else on your mind?");
+    this.setOptions([
+      ...extras,
+      { label: "› Back", run: () => this.showGreeting() },
+    ]);
   }
 
   /**
