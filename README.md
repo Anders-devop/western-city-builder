@@ -118,3 +118,14 @@ The Game Designer agent owns concepts and priority; implementers own PRs; Anders
 - `npm run dev` — hot-reload development server
 - `npm run build` — typecheck + production bundle into `dist/`
 - `npm run preview` — serve the production bundle
+
+## Phone testing: dev branch and Pages
+
+Work lands in `dev` first. Every merge into `dev` publishes the game to GitHub Pages, so you can test on your phone at one fixed link.
+
+- Feature PRs target `dev`.
+- `.github/workflows/pages-dev.yml` runs tests, builds, and deploys `dev` to Pages.
+- `vercel.json` tells Vercel to build only `main`, so PRs no longer use Vercel builds.
+- When `dev` works, open a PR from `dev` to `main`. That merge is the release and gives one Vercel deploy.
+
+One-time setup in GitHub: Settings → Pages → Source: "GitHub Actions". Pages on a private repo needs a paid plan, so the repo must be public.
