@@ -62,7 +62,11 @@ import {
   siteWorkerWorld,
 } from "../systems/caravanArrival";
 import { firstReadyLure } from "../systems/lureAdvisor";
-import { dayJobToast, jobIdForRecipe } from "../systems/npcRoutines";
+import {
+  dayJobToast,
+  homeBuildingForRecipe,
+  jobIdForRecipe,
+} from "../systems/npcRoutines";
 import { nearestTownWalkableTile } from "../systems/townWalkability";
 import {
   getTownPeriod,
@@ -811,8 +815,9 @@ export class TownScene extends Phaser.Scene {
 
   /**
    * Night campfire sleep — mats + blankets + sleeper silhouettes.
-   * Unhoused specialists + construction crew only (WES-144).
-   * Housed Regulars (Rust/Cal) + Mae sleep in beds at home — never here.
+   * Only residents without a finished home building + generic builders.
+   * Anyone with a Saloon / Workshop / Post / Tower / cabin sleeps in that
+   * building's back room instead (Interior scene).
    * Floating A Rest unchanged.
    */
   private spawnNightCampSleepers(): void {
@@ -836,12 +841,10 @@ export class TownScene extends Phaser.Scene {
       sleepers.push({ name, tex, tint });
     };
 
-    /** Housed Regulars stay in cabin beds — never campfire mats. */
+    /** Residents with a finished home building sleep in its back room, not here. */
     const skipsHomeBed = (recipeId: string): boolean => {
-      if (recipeId === RUST_LURE.id && GameState.isRustSettled()) return true;
-      if (recipeId === CAL_LURE.id && GameState.isCalSettled()) return true;
-      // TODO Vera: skip when Vera cabin settled
-      return false;
+      const home = homeBuildingForRecipe(recipeId);
+      return !!home && GameState.completedBuildings().includes(home);
     };
 
     // Construction crew first (would otherwise be on scaffolds)
@@ -895,7 +898,8 @@ export class TownScene extends Phaser.Scene {
     if (
       GameState.isSpecialistSettled(SCOUT_LURE.id) &&
       !GameState.isSpecialistBusyOnJob(SCOUT_LURE.id) &&
-      GameState.completedBuildings().includes("watchtower")
+      GameState.completedBuildings().includes("watchtower") &&
+      !skipsHomeBed(SCOUT_LURE.id)
     ) {
       push(SCOUT_LURE.specialistName, "npc-builder", 0x6a7a48, SCOUT_LURE.id);
     }

@@ -1,25 +1,35 @@
 /**
  * Indoor rooms for enterable town buildings.
+ * Every building with an owner has a north door to a bedroom (data/interiors.ts
+ * `back`); `room: "back"` renders it. The owner sleeps there per
+ * systems/npcRoutines.ts ownerSleepsAtHome: Mae / Rust / Cal Evening+Night,
+ * barkeeper / smith / trader / scout Night. Shop owners work in the main room
+ * Day+Evening. The Homestead bed (bedroom) opens the same Rest picker as the campfire.
  * D4 soft verbs: Stash shelves browse, Mae desk tip, Saloon bar sip.
- * Homestead bed: same Rest picker as campfire (sleep until period + full heal).
- * Mae's hut: Eve+Night she sleeps in cot (soft silhouette); daytime desk still works.
- * Saloon: barkeeper Day+Eve indoors (Day open / Eve closing); Night at fire if unhoused.
- * Passers Eve/Night OK; housed Regulars sleep at home (not at bar).
- * Cabins / hut: Eve+Night bed sleepers — toast on talk, no Board while asleep.
- * Workshop / Trading Post: smith/trader Day+Eve indoors (WES-98 / WES-99 Boards).
- * Schedules: systems/npcRoutines.ts — one Citizen routines table (WES-144).
+ * Passers Eve/Night in the Saloon; housed Regulars sleep at home.
  * NPC talk / barkeeper + trader + craft Boards beat prop A (prefs / D4 UI).
  */
 
 import Phaser from "phaser";
 import type { BuildingId } from "../data/buildings";
 import {
+  BACK_DOOR_GX,
+  BED_GX,
+  BED_GY,
   getInterior,
+  type BackRoomDef,
+  type BackRoomOwner,
+  type InteriorDef,
   type InteriorPropVerb,
 } from "../data/interiors";
 import { GameState } from "../GameState";
+import {
+  interiorDoorKey,
+  interiorFloorKey,
+  interiorPropKey,
+  interiorWallKey,
+} from "../art/interiorArt";
 import { Player } from "../entities/Player";
-import { buildAdvice } from "../systems/buildAdvisor";
 import {
   maeDeskTipToast,
   stashBrowseToast,
@@ -29,21 +39,14 @@ import {
   BARKEEPER_LURE,
   CAL_LURE,
   RUST_LURE,
+  SCOUT_LURE,
   SMITH_LURE,
   TRADER_LURE,
 } from "../data/lureRecipes";
 import {
-  isUpgradeRecipeId,
-  upgradeById,
-} from "../data/upgradeRecipes";
-import {
-  TILE as TOWN_TILE,
-} from "../data/townGrid";
-import {
   BED_SLEEP_TALK_TOAST,
-  housedNpcSleepsInBed,
-  rustRoutineIndoors,
-  calRoutineIndoors,
+  ownerSleepsAtHome,
+  type NpcJobId,
   workplaceIsOperating,
   WORKPLACE_CLOSING_TOAST,
 } from "../systems/npcRoutines";
@@ -51,7 +54,6 @@ import {
   getTownPeriod,
   getTownPeriodLook,
   interiorWashAlpha,
-  maeIsIndoors,
   PERIOD_OVERLAY_DEPTH,
   residentIsIndoors,
   sleepUntilPeriod,
@@ -86,12 +88,15 @@ interface VerbProp {
   x: number;
   y: number;
   /** Soft accent pulse target (color rect). */
-  visual: Phaser.GameObjects.Rectangle;
+  visual: Phaser.GameObjects.Image;
 }
 
 /** Fit a cozy room to the phone canvas without a huge black void. */
-const MAP_W = 9;
-const MAP_H = 11;
+const FRONT_W = 9;
+const FRONT_H = 11;
+/** Bedroom behind the main room: smaller, one door (south). */
+const BACK_W = 9;
+const BACK_H = 8;
 const TILE = 40;
 
 /** Ignore A briefly after load so a held/double tap doesn't bounce straight out. */
@@ -102,6 +107,10 @@ export interface InteriorEnterData {
   /** World pixels in Town to restore on exit */
   returnX: number;
   returnY: number;
+  /** "back" = the bedroom behind the north door. Default "front". */
+  room?: "front" | "back";
+  /** Arriving from the bedroom door: spawn by the north door instead of the south. */
+  fromBedroom?: boolean;
 }
 
 export class InteriorScene extends Phaser.Scene {
@@ -123,22 +132,20 @@ export class InteriorScene extends Phaser.Scene {
   private returnX = 0;
   private returnY = 0;
   private actionUnlockAt = 0;
-  private maeSprite: Phaser.GameObjects.Image | null = null;
-  private maePresent = false;
+  private room: "front" | "back" = "front";
+  private fromBedroom = false;
+  private mapW = FRONT_W;
+  private mapH = FRONT_H;
+  /** North door (front) — leads to the bedroom. Back room: unused. */
+  private backDoor: Phaser.Physics.Arcade.Image | null = null;
   private barkeeperSprite: Phaser.GameObjects.Image | null = null;
   private barkeeperPresent = false;
   private smithSprite: Phaser.GameObjects.Image | null = null;
   private smithPresent = false;
   private traderSprite: Phaser.GameObjects.Image | null = null;
   private traderPresent = false;
-  private rustSprite: Phaser.GameObjects.Image | null = null;
-  private rustPresent = false;
-  private calSprite: Phaser.GameObjects.Image | null = null;
-  private calPresent = false;
-  /** True when a present housed NPC is in bed (toast talk, soft pose). */
-  private maeAsleep = false;
-  private rustAsleep = false;
-  private calAsleep = false;
+  /** Owner asleep in the bedroom (back room only). */
+  private sleeperSprite: Phaser.GameObjects.Image | null = null;
   private passerSprites: Phaser.GameObjects.Image[] = [];
   /** Temp clarity name floats (Anders) — sync in update. */
   private tempNameFollowers: TempNameFollow[] = [];
@@ -165,21 +172,18 @@ export class InteriorScene extends Phaser.Scene {
     this.buildingId = data.buildingId;
     this.returnX = data.returnX;
     this.returnY = data.returnY;
-    this.maeSprite = null;
-    this.maePresent = false;
+    this.room = data.room ?? "front";
+    this.fromBedroom = !!data.fromBedroom;
+    this.mapW = this.room === "back" ? BACK_W : FRONT_W;
+    this.mapH = this.room === "back" ? BACK_H : FRONT_H;
+    this.backDoor = null;
+    this.sleeperSprite = null;
     this.barkeeperSprite = null;
     this.barkeeperPresent = false;
     this.smithSprite = null;
     this.smithPresent = false;
     this.traderSprite = null;
     this.traderPresent = false;
-    this.rustSprite = null;
-    this.rustPresent = false;
-    this.calSprite = null;
-    this.calPresent = false;
-    this.maeAsleep = false;
-    this.rustAsleep = false;
-    this.calAsleep = false;
     this.passerSprites = [];
     this.tempNameFollowers = [];
     this.verbProps = [];
@@ -201,30 +205,44 @@ export class InteriorScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor("#1a120c");
     this.actionUnlockAt = this.time.now + ACTION_LOCK_MS;
 
+    const back = this.room === "back" ? interior.back : undefined;
+    if (this.room === "back" && !back) {
+      // No bedroom here (Stash): fall back to the main room
+      this.scene.restart({
+        buildingId: this.buildingId,
+        returnX: this.returnX,
+        returnY: this.returnY,
+      });
+      return;
+    }
+    const roomFloor = back ? back.floorColor : interior.floorColor;
+    const roomProps = back ? back.props : interior.props;
+    const MAP_W = this.mapW;
+    const MAP_H = this.mapH;
+
     const offsetX = Math.max(0, (this.scale.width - MAP_W * TILE) / 2);
     const ox = offsetX;
 
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
-        const shade =
-          (x + y) % 2 === 0 ? interior.floorColor : interior.floorColor - 0x0c0c0c;
         this.add
-          .rectangle(
+          .image(
             ox + x * TILE + TILE / 2,
             y * TILE + TILE / 2,
-            TILE - 2,
-            TILE - 2,
-            shade,
+            interiorFloorKey(this, roomFloor, (x + y) % 2 === 1),
           )
-          .setStrokeStyle(1, 0x000000, 0.2);
+          .setDisplaySize(TILE, TILE);
       }
     }
 
+    // Front room: south door = out to town, north door = bedroom (if any).
+    // Back room: south door = back to the main room.
     const doorGx = Math.floor(MAP_W / 2);
     const doorGy = MAP_H - 1;
+    const hasBackDoor = !back && !!interior.back;
     const walls = this.physics.add.staticGroup();
     for (let x = 0; x < MAP_W; x++) {
-      this.block(walls, ox, x, 0);
+      if (!(hasBackDoor && x === BACK_DOOR_GX)) this.block(walls, ox, x, 0);
       if (x !== doorGx) this.block(walls, ox, x, MAP_H - 1);
     }
     for (let y = 1; y < MAP_H - 1; y++) {
@@ -232,7 +250,7 @@ export class InteriorScene extends Phaser.Scene {
       this.block(walls, ox, MAP_W - 1, y);
     }
 
-    for (const prop of interior.props) {
+    for (const prop of roomProps) {
       const px = ox + prop.gx * TILE + TILE / 2;
       const py = prop.gy * TILE + TILE / 2;
       walls
@@ -241,10 +259,10 @@ export class InteriorScene extends Phaser.Scene {
         .setVisible(false)
         .refreshBody();
       const visual = this.add
-        .rectangle(px, py, TILE - 14, TILE - 14, prop.color)
-        .setStrokeStyle(2, 0xf0d9b5, 0.85)
+        .image(px, py, interiorPropKey(this, prop.label, prop.color))
+        .setDisplaySize(TILE, TILE)
         .setDepth(3);
-      // No permanent prop name tags — color blocks only
+      // No permanent prop name tags — art only
       if (prop.verb) {
         this.verbProps.push({ verb: prop.verb, x: px, y: py, visual });
       }
@@ -253,7 +271,7 @@ export class InteriorScene extends Phaser.Scene {
     // Temp short room name (Anders clarity) — not Board chrome
     placeTempNameLabel(
       this,
-      ox + (MAP_W / 2) * TILE,
+      ox + (hasBackDoor ? 2 : MAP_W / 2) * TILE,
       1.2 * TILE,
       TEMP_BUILDING_LABEL[this.buildingId] ?? this.buildingId,
       0,
@@ -262,35 +280,32 @@ export class InteriorScene extends Phaser.Scene {
     this.exitZone = this.physics.add.staticImage(
       ox + doorGx * TILE + TILE / 2,
       doorGy * TILE + TILE / 2,
-      "exit",
+      interiorDoorKey(this),
     );
-    this.exitZone.setDisplaySize(28, 28).refreshBody();
+    this.exitZone.setDisplaySize(TILE, TILE).refreshBody();
     // Door icon only — floating A marks talk / leave when in range
 
-    // Mae: Eve+Night in hut — soft bed sleep (never outdoor sprite then)
-    this.maePresent =
-      this.buildingId === "maes_hut" && maeIsIndoors(true);
-    this.maeAsleep =
-      this.maePresent && housedNpcSleepsInBed("mae", true);
-    if (this.maePresent) {
-      if (this.maeAsleep) {
-        const bed = this.spawnBedSleeper(ox, 6, 7, "npc-builder", "Mae");
-        this.maeSprite = bed;
-      } else {
-        const mx = ox + 4 * TILE + TILE / 2;
-        const my = 7 * TILE + TILE / 2;
-        this.maeSprite = this.add
-          .image(mx, my, "npc-builder")
-          .setDisplaySize(40, 52)
-          .setDepth(8);
-        this.attachTempFollowLabel(this.maeSprite, "Mae");
-      }
+    if (hasBackDoor) {
+      this.backDoor = this.physics.add.staticImage(
+        ox + BACK_DOOR_GX * TILE + TILE / 2,
+        TILE / 2,
+        interiorDoorKey(this),
+      );
+      this.backDoor.setDisplaySize(TILE, TILE).refreshBody();
+    }
+
+    // Owner asleep in the bedroom (Mae / Rust / Cal Eve+Night; shop owners and
+    // the scout at Night; the Homestead bed is yours, nobody sleeps there).
+    if (back && back.owner !== "player") {
+      this.spawnOwnerSleeper(ox, back.owner, back.ownerName);
     }
 
     // Barkeeper: Day+Eve inside Saloon when settled (Day open / Eve closing).
-    // Night → campfire mats if unhoused. Busy on site job → outdoors only.
+    // Night: asleep in the back room. Busy on site job → outdoors only.
     // Stand slightly behind the bar so Sip (bar prop) and trade stay separate A targets.
+    const front = !back;
     this.barkeeperPresent =
+      front &&
       this.buildingId === "saloon" &&
       GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
       !GameState.isSpecialistBusyOnJob(BARKEEPER_LURE.id) &&
@@ -308,6 +323,7 @@ export class InteriorScene extends Phaser.Scene {
 
     // Smith: Day+Eve inside Workshop at the anvil when settled (not on a job)
     this.smithPresent =
+      front &&
       this.buildingId === "workshop" &&
       GameState.isSpecialistSettled(SMITH_LURE.id) &&
       !GameState.isSpecialistBusyOnJob(SMITH_LURE.id) &&
@@ -325,6 +341,7 @@ export class InteriorScene extends Phaser.Scene {
 
     // Trader: Day+Eve at counter when settled — hide if busy on site job
     this.traderPresent =
+      front &&
       this.buildingId === "trading_post" &&
       GameState.isSpecialistSettled(TRADER_LURE.id) &&
       !GameState.isSpecialistBusyOnJob(TRADER_LURE.id) &&
@@ -340,52 +357,17 @@ export class InteriorScene extends Phaser.Scene {
       this.attachTempFollowLabel(this.traderSprite, "Trader");
     }
 
-    // WES-144: housed Regulars sleep in cabin beds Eve+Night (not Saloon bar)
-    const rustHome = GameState.isRustSettled();
-    this.rustPresent =
-      this.buildingId === "rusts_cabin" &&
-      rustHome &&
-      !GameState.isSpecialistBusyOnJob(RUST_LURE.id) &&
-      rustRoutineIndoors(true);
-    this.rustAsleep = this.rustPresent;
-    if (this.rustPresent) {
-      this.rustSprite = this.spawnBedSleeper(
-        ox,
-        2,
-        4,
-        "npc-rust",
-        "Rust",
-        0xb89060,
-      );
-    }
-
-    const calHome = GameState.isCalSettled();
-    this.calPresent =
-      this.buildingId === "cals_cabin" &&
-      calHome &&
-      !GameState.isSpecialistBusyOnJob(CAL_LURE.id) &&
-      calRoutineIndoors(true);
-    this.calAsleep = this.calPresent;
-    if (this.calPresent) {
-      this.calSprite = this.spawnBedSleeper(
-        ox,
-        2,
-        4,
-        "npc-cal",
-        "Cal",
-        0xa87858,
-      );
-    }
-
     // Passers-by: Saloon Eve/Night — housed Regulars are home asleep
-    if (this.buildingId === "saloon") {
+    if (front && this.buildingId === "saloon") {
       this.spawnPassersBy(ox);
     }
 
+    // Arrive just inside the door you came through
+    const spawnFromBedroom = this.fromBedroom && !back;
     this.player = new Player(
       this,
-      ox + doorGx * TILE + TILE / 2,
-      (doorGy - 2) * TILE + TILE / 2,
+      ox + (spawnFromBedroom ? BACK_DOOR_GX : doorGx) * TILE + TILE / 2,
+      (spawnFromBedroom ? 2 : doorGy - 2) * TILE + TILE / 2,
     );
     this.attachTempFollowLabel(this.player, "You");
     this.physics.add.collider(this.player, walls);
@@ -426,80 +408,136 @@ export class InteriorScene extends Phaser.Scene {
     followPlayerCentered(this, this.player);
 
     this.time.delayedCall(ACTION_LOCK_MS, () => {
-      if (this.maeAsleep) {
-        this.hud.flash("Mae is asleep");
-      } else if (this.maePresent) {
-        this.hud.flash(`Mae is home · ${townPeriodLabel()}`);
-      } else if (this.buildingId === "maes_hut" && !maeIsIndoors(true)) {
-        this.hud.flash("Mae is out. Come back in the evening or at night.");
-      } else if (this.rustAsleep) {
-        this.hud.flash("Rust is asleep");
-      } else if (this.calAsleep) {
-        this.hud.flash("Cal is asleep");
-      } else if (this.barkeeperPresent) {
-        this.hud.flash(
-          workplaceIsOperating()
-            ? `The barkeeper is behind the bar · ${townPeriodLabel()}`
-            : WORKPLACE_CLOSING_TOAST,
-        );
-      } else if (this.smithPresent) {
-        this.hud.flash(
-          workplaceIsOperating()
-            ? `The smith is at the forge · ${townPeriodLabel()}`
-            : WORKPLACE_CLOSING_TOAST,
-        );
-      } else if (this.traderPresent) {
-        this.hud.flash(
-          workplaceIsOperating()
-            ? `The trader is at the counter · ${townPeriodLabel()}`
-            : WORKPLACE_CLOSING_TOAST,
-        );
-      } else if (
-        this.buildingId === "saloon" &&
-        GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
-        GameState.isSpecialistBusyOnJob(BARKEEPER_LURE.id)
-      ) {
-        this.hud.flash("The barkeeper is outside working on an upgrade.");
-      } else if (
-        this.buildingId === "saloon" &&
-        GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
-        !residentIsIndoors(true)
-      ) {
-        this.hud.flash("The barkeeper is asleep by the campfire.");
-      } else if (
-        this.buildingId === "workshop" &&
-        GameState.isSpecialistSettled(SMITH_LURE.id) &&
-        GameState.isSpecialistBusyOnJob(SMITH_LURE.id)
-      ) {
-        this.hud.flash("The smith is outside working on a building.");
-      } else if (
-        this.buildingId === "workshop" &&
-        GameState.isSpecialistSettled(SMITH_LURE.id) &&
-        !residentIsIndoors(true)
-      ) {
-        this.hud.flash("The smith is asleep by the campfire.");
-      } else if (
-        this.buildingId === "trading_post" &&
-        GameState.isSpecialistSettled(TRADER_LURE.id) &&
-        GameState.isSpecialistBusyOnJob(TRADER_LURE.id)
-      ) {
-        this.hud.flash("The trader is outside working on a building.");
-      } else if (
-        this.buildingId === "trading_post" &&
-        GameState.isSpecialistSettled(TRADER_LURE.id) &&
-        !residentIsIndoors(true)
-      ) {
-        this.hud.flash("The trader is asleep by the campfire.");
-      } else if (this.buildingId === "rusts_cabin" && GameState.isRustSettled()) {
-        this.hud.flash("Rust is outside.");
-      } else if (this.buildingId === "cals_cabin" && GameState.isCalSettled()) {
-        this.hud.flash("Cal is outside.");
-      } else if (this.buildingId === "homestead") {
-        this.hud.flash("Your home. Tap the bed to rest.");
-      } else if (this.passerSprites.length > 0) {
-        this.hud.flash("A customer is at the bar…");
-      }
+      const line = this.entryFlash(interior, back);
+      if (line) this.hud.flash(line);
     });
+  }
+
+  /** Is the owner of this building asleep in its bedroom right now? */
+  private ownerAsleep(owner: BackRoomOwner): boolean {
+    if (owner === "player") return false;
+    switch (owner) {
+      case "mae":
+        return ownerSleepsAtHome("mae", true);
+      case "rust":
+        return (
+          GameState.isRustSettled() &&
+          !GameState.isSpecialistBusyOnJob(RUST_LURE.id) &&
+          ownerSleepsAtHome("rust", true)
+        );
+      case "cal":
+        return (
+          GameState.isCalSettled() &&
+          !GameState.isSpecialistBusyOnJob(CAL_LURE.id) &&
+          ownerSleepsAtHome("cal", true)
+        );
+      case "barkeeper":
+        return this.shopOwnerAsleep(BARKEEPER_LURE.id, "barkeeper");
+      case "smith":
+        return this.shopOwnerAsleep(SMITH_LURE.id, "smith");
+      case "trader":
+        return this.shopOwnerAsleep(TRADER_LURE.id, "trader");
+      case "scout":
+        return this.shopOwnerAsleep(SCOUT_LURE.id, "scout");
+    }
+  }
+
+  private shopOwnerAsleep(recipeId: string, job: NpcJobId): boolean {
+    return (
+      GameState.isSpecialistSettled(recipeId) &&
+      !GameState.isSpecialistBusyOnJob(recipeId) &&
+      ownerSleepsAtHome(job, true)
+    );
+  }
+
+  /** One soft line on arrival — what the room tells you about its owner. */
+  private entryFlash(interior: InteriorDef, back: BackRoomDef | undefined): string | null {
+    if (back) {
+      if (back.owner === "player") return back.blurb;
+      return this.ownerAsleep(back.owner)
+        ? `${back.ownerName} is asleep`
+        : "The bed is made.";
+    }
+    const owner = interior.back?.owner;
+    if (owner && owner !== "player" && this.ownerAsleep(owner)) {
+      return `${interior.back!.ownerName} is asleep in the back room`;
+    }
+    switch (this.buildingId) {
+      case "maes_hut":
+        return "Mae is out. Come back in the evening or at night.";
+      case "rusts_cabin":
+        return GameState.isRustSettled() ? "Rust is outside." : null;
+      case "cals_cabin":
+        return GameState.isCalSettled() ? "Cal is outside." : null;
+      case "homestead":
+        return "Your home. The bed is through the back door.";
+      case "saloon":
+        if (this.barkeeperPresent) {
+          return workplaceIsOperating()
+            ? `The barkeeper is behind the bar · ${townPeriodLabel()}`
+            : WORKPLACE_CLOSING_TOAST;
+        }
+        if (
+          GameState.isSpecialistSettled(BARKEEPER_LURE.id) &&
+          GameState.isSpecialistBusyOnJob(BARKEEPER_LURE.id)
+        ) {
+          return "The barkeeper is outside working on an upgrade.";
+        }
+        return this.passerSprites.length > 0 ? "A customer is at the bar…" : null;
+      case "workshop":
+        if (this.smithPresent) {
+          return workplaceIsOperating()
+            ? `The smith is at the forge · ${townPeriodLabel()}`
+            : WORKPLACE_CLOSING_TOAST;
+        }
+        return GameState.isSpecialistSettled(SMITH_LURE.id) &&
+          GameState.isSpecialistBusyOnJob(SMITH_LURE.id)
+          ? "The smith is outside working on a building."
+          : null;
+      case "trading_post":
+        if (this.traderPresent) {
+          return workplaceIsOperating()
+            ? `The trader is at the counter · ${townPeriodLabel()}`
+            : WORKPLACE_CLOSING_TOAST;
+        }
+        return GameState.isSpecialistSettled(TRADER_LURE.id) &&
+          GameState.isSpecialistBusyOnJob(TRADER_LURE.id)
+          ? "The trader is outside working on a building."
+          : null;
+      case "watchtower":
+        return GameState.isSpecialistSettled(SCOUT_LURE.id)
+          ? "The scout is up on watch."
+          : null;
+      default:
+        return null;
+    }
+  }
+
+  /** Owner tucked into the bed, if it is their sleeping hour. */
+  private spawnOwnerSleeper(
+    ox: number,
+    owner: BackRoomOwner,
+    ownerName: string,
+  ): void {
+    if (!this.ownerAsleep(owner)) return;
+    const tex: Record<string, [string, number | undefined]> = {
+      mae: ["npc-builder", undefined],
+      rust: ["npc-rust", 0xb89060],
+      cal: ["npc-cal", 0xa87858],
+      barkeeper: ["npc-builder", 0xc4a070],
+      smith: ["npc-smith", 0xa88868],
+      trader: ["npc-trader", 0xb89868],
+      scout: ["npc-builder", 0x6a7a48],
+    };
+    const [key, tint] = tex[owner] ?? ["npc-builder", undefined];
+    this.sleeperSprite = this.spawnBedSleeper(
+      ox,
+      BED_GX,
+      BED_GY,
+      key,
+      ownerName.replace(/^The /, "").replace(/^./, (c) => c.toUpperCase()),
+      tint,
+    );
   }
 
   /**
@@ -655,24 +693,17 @@ export class InteriorScene extends Phaser.Scene {
     gy: number,
   ): void {
     walls
-      .create(ox + gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
+      .create(
+        ox + gx * TILE + TILE / 2,
+        gy * TILE + TILE / 2,
+        interiorWallKey(this),
+      )
       .setDisplaySize(TILE, TILE)
       .refreshBody();
   }
 
   private actionReady(): boolean {
     return this.time.now >= this.actionUnlockAt;
-  }
-
-  private isNearMae(): boolean {
-    if (!this.maePresent || !this.maeSprite) return false;
-    const d = Phaser.Math.Distance.Between(
-      this.player.x,
-      this.player.y,
-      this.maeSprite.x,
-      this.maeSprite.y,
-    );
-    return d < 56;
   }
 
   private isNearBarkeeper(): boolean {
@@ -704,28 +735,6 @@ export class InteriorScene extends Phaser.Scene {
       this.player.y,
       this.traderSprite.x,
       this.traderSprite.y,
-    );
-    return d < 56;
-  }
-
-  private isNearRust(): boolean {
-    if (!this.rustPresent || !this.rustSprite) return false;
-    const d = Phaser.Math.Distance.Between(
-      this.player.x,
-      this.player.y,
-      this.rustSprite.x,
-      this.rustSprite.y,
-    );
-    return d < 56;
-  }
-
-  private isNearCal(): boolean {
-    if (!this.calPresent || !this.calSprite) return false;
-    const d = Phaser.Math.Distance.Between(
-      this.player.x,
-      this.player.y,
-      this.calSprite.x,
-      this.calSprite.y,
     );
     return d < 56;
   }
@@ -765,47 +774,22 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
-    // Talk to Mae indoors before desk / OUT when both are close
-    if (this.isNearMae() && this.maeSprite) {
-      this.prompt.showAt(this.maeSprite.x, this.maeSprite.y, -42, "talk");
-      if (this.controls.consumeAction()) {
-        if (this.maeAsleep) {
+    // Sleeping owner (bedroom): soft toast only — no Board while asleep
+    if (this.sleeperSprite) {
+      const d = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        this.sleeperSprite.x,
+        this.sleeperSprite.y,
+      );
+      if (d < 56) {
+        this.prompt.showAt(this.sleeperSprite.x, this.sleeperSprite.y, -28, "talk");
+        if (this.controls.consumeAction()) {
+          this.prompt.hide();
           this.hud.flash(BED_SLEEP_TALK_TOAST);
-          return;
         }
-        this.openBuilderTalk();
+        return;
       }
-      return;
-    }
-
-    // Bed sleepers: soft toast only — no Regular Board while asleep (WES-144)
-    if (this.isNearRust() && this.rustSprite) {
-      this.prompt.showAt(this.rustSprite.x, this.rustSprite.y, -28, "talk");
-      if (this.controls.consumeAction()) {
-        this.prompt.hide();
-        if (this.rustAsleep) {
-          this.hud.flash(BED_SLEEP_TALK_TOAST);
-          return;
-        }
-        this.rustDialogue.show((result) => {
-          if (result === "traded") this.hud.refresh();
-        });
-      }
-      return;
-    }
-    if (this.isNearCal() && this.calSprite) {
-      this.prompt.showAt(this.calSprite.x, this.calSprite.y, -28, "talk");
-      if (this.controls.consumeAction()) {
-        this.prompt.hide();
-        if (this.calAsleep) {
-          this.hud.flash(BED_SLEEP_TALK_TOAST);
-          return;
-        }
-        this.calDialogue.show((result) => {
-          if (result === "traded") this.hud.refresh();
-        });
-      }
-      return;
     }
 
     // Barkeeper Board vs Bar Sip: closer target wins so Sip stays reachable
@@ -904,6 +888,22 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
+    if (this.backDoor) {
+      const dBack = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        this.backDoor.x,
+        this.backDoor.y,
+      );
+      if (dBack < 44) {
+        this.prompt.showAt(this.backDoor.x, this.backDoor.y, 34, "enter");
+        if (this.controls.consumeAction()) {
+          this.goToRoom("back");
+        }
+        return;
+      }
+    }
+
     const dist = Phaser.Math.Distance.Between(
       this.player.x,
       this.player.y,
@@ -914,7 +914,8 @@ export class InteriorScene extends Phaser.Scene {
     if (close) {
       this.prompt.showAt(this.exitZone.x, this.exitZone.y, -34, "enter");
       if (this.controls.consumeAction()) {
-        this.leaveToTown();
+        if (this.room === "back") this.goToRoom("front");
+        else this.leaveToTown();
       }
     } else {
       this.prompt.hide();
@@ -1026,79 +1027,24 @@ export class InteriorScene extends Phaser.Scene {
   }
 
   /** Brief accent pulse on use (D4 motion note). */
-  private pulseProp(visual: Phaser.GameObjects.Rectangle): void {
+  private pulseProp(visual: Phaser.GameObjects.Image): void {
     this.tweens.killTweensOf(visual);
-    const base = visual.fillColor;
-    visual.setFillStyle(Theme.accent, 1);
+    visual.setTint(Theme.accent);
     this.tweens.add({
       targets: visual,
-      scaleX: 1.08,
-      scaleY: 1.08,
+      scaleX: visual.scaleX * 1.08,
+      scaleY: visual.scaleY * 1.08,
       duration: 140,
       yoyo: true,
       ease: "Sine.easeOut",
       onComplete: () => {
-        visual.setScale(1);
-        visual.setFillStyle(base, 1);
+        visual.setDisplaySize(TILE, TILE);
+        visual.clearTint();
       },
     });
   }
 
-  private openBuilderTalk(): void {
-    this.prompt.hide();
-    GameState.markCoachMae();
-    if (GameState.data.tutorial.firstForestReturn) {
-      GameState.markCoachReturnMae();
-    }
-    const advice = buildAdvice();
-    // Tear-down sorts by town tile — interior pixels aren't the yard grid
-    const host = GameState.data.placements.find(
-      (p) => p.buildingId === this.buildingId,
-    );
-    const playerGx =
-      host?.gx ?? Math.floor(this.returnX / TOWN_TILE);
-    const playerGy =
-      host?.gy ?? Math.floor(this.returnY / TOWN_TILE);
-    this.dialogue.show(
-      advice,
-      (result) => {
-        if (result === "build") {
-          GameState.markCoachReturnMae();
-          this.prompt.destroy();
-          this.controls.destroy();
-          this.dialogue.destroy();
-          this.rustDialogue.destroy();
-          this.calDialogue.destroy();
-          this.barkeeperBoard.destroy();
-          this.traderBoard.destroy();
-          this.smithBoard.destroy();
-          this.restMenu.destroy();
-          this.beatBoard.destroy();
-          this.scene.start("Build");
-          return;
-        }
-        if (result === "upgrade") {
-          // Mats handed over indoors — toast then yard so scaffold reads
-          const job = GameState.data.lure.jobs.find(
-            (j) => j.kind === "upgrade" || isUpgradeRecipeId(j.recipeId),
-          );
-          const recipe = job ? upgradeById(job.recipeId) : null;
-          this.hud.flash(recipe?.raisingToast ?? "Upgrade in progress…");
-          this.time.delayedCall(450, () => this.leaveToTown());
-          return;
-        }
-        if (result === "demolish") {
-          // Soft sell-back can remove this hut — leave before Interior dangles
-          const toast = this.dialogue.consumeDemolishToast();
-          if (toast) this.hud.flash(toast);
-          this.time.delayedCall(450, () => this.leaveToTown());
-        }
-      },
-      { playerGx, playerGy },
-    );
-  }
-
-  private leaveToTown(): void {
+  private destroyUi(): void {
     this.prompt.destroy();
     this.controls.destroy();
     this.dialogue.destroy();
@@ -1109,6 +1055,22 @@ export class InteriorScene extends Phaser.Scene {
     this.smithBoard.destroy();
     this.restMenu.destroy();
     this.beatBoard.destroy();
+  }
+
+  /** Walk through the bedroom door (front ↔ back). */
+  private goToRoom(room: "front" | "back"): void {
+    this.destroyUi();
+    this.scene.start("Interior", {
+      buildingId: this.buildingId,
+      returnX: this.returnX,
+      returnY: this.returnY,
+      room,
+      fromBedroom: room === "front",
+    } satisfies InteriorEnterData);
+  }
+
+  private leaveToTown(): void {
+    this.destroyUi();
     this.scene.start("Town", {
       spawnX: this.returnX,
       spawnY: this.returnY,

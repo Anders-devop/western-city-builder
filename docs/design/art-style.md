@@ -31,3 +31,6 @@ Characters are baked as separate textures per direction (down, up, left; right =
 
 ## Forest gate and gun
 The Forest exit is the same path-arch gate art as the Town (`jrpg-gate-forest`), placed at tile (1.5, 3.5) so it and its prompt stay clear of the HUD. The revolver works in the Forest as in the Cave: fire button, ammo, range and target ring (coyotes only; there are no walls to block shots).
+
+## Interiors
+Rooms use `src/game/art/interiorArt.ts`: plank floors per room colour, plank wall blocks, a wooden door tile (south door out, north door to the bedroom) and one 20×20 art-pixel sprite per prop label (bed, bar, anvil, forge, shelves, ...). Beds carry pillow and blanket; the owner's sleeper silhouette lies on top at night. Add a new prop by adding its label to `PROPS`.

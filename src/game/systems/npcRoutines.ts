@@ -2,10 +2,11 @@
  * Job × time-of-day presence — Citizen routines (WES-144).
  *
  * One table owns the fantasy:
- * - Indoor-native ops (barkeeper / smith / trader): Day + Evening indoors
- *   (Day = open/operating; Evening = closing up). Night = campfire mats if unhoused.
+ * - Indoor-native ops (barkeeper / smith / trader): Day + Evening at work indoors
+ *   (Day = open/operating; Evening = closing up). Night = asleep in the back
+ *   room of their own building (north door). Campfire mats only without a roof.
  * - Housed citizens (Mae hut, Rust/Cal cabins): Day outdoors; Eve+Night bed at home.
- * - Scout: outdoor watch Day/Eve; Night campfire if unhoused.
+ * - Scout: outdoor watch Day/Eve; Night asleep in the Watchtower back room.
  *
  * Closing = start of Evening (town period). Soft-trade / Vera consume helpers —
  * do not rewrite this period table.
@@ -51,7 +52,7 @@ export interface NpcJobRoutine {
   /**
    * Indoor hangout when byPeriod says indoors.
    * Ops: workplace. Housed Regulars: own cabin/hut (bed sleep).
-   * Scout has no enterable tower — hangout stays the watchtower yard.
+   * Scout: the watchtower (back-room bunk at Night).
    */
   hangoutId: BuildingId;
   /** Presence by period. */
@@ -85,8 +86,8 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Barkeeper",
     dayAnchorId: "saloon",
     hangoutId: "saloon",
-    // Day open indoors; Eve closing up indoors; Night campfire if unhoused
-    byPeriod: { day: "indoors", evening: "indoors", night: "outdoors" },
+    // Day open; Eve closing up; Night asleep in the back room
+    byPeriod: { day: "indoors", evening: "indoors", night: "indoors" },
     outdoorWanderRadius: 3,
     textureKey: "npc-builder",
     tint: 0xc4a070,
@@ -96,7 +97,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Smith",
     dayAnchorId: "workshop",
     hangoutId: "workshop",
-    byPeriod: { day: "indoors", evening: "indoors", night: "outdoors" },
+    byPeriod: { day: "indoors", evening: "indoors", night: "indoors" },
     outdoorWanderRadius: 2,
     textureKey: "npc-smith",
     tint: 0xa88868,
@@ -106,7 +107,7 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Trader",
     dayAnchorId: "trading_post",
     hangoutId: "trading_post",
-    byPeriod: { day: "indoors", evening: "indoors", night: "outdoors" },
+    byPeriod: { day: "indoors", evening: "indoors", night: "indoors" },
     outdoorWanderRadius: 2,
     textureKey: "npc-trader",
     tint: 0xb89868,
@@ -138,8 +139,8 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
     label: "Scout",
     dayAnchorId: "watchtower",
     hangoutId: "watchtower",
-    // Outdoor watch job — not indoor-native; Night campfire if unhoused
-    byPeriod: { day: "outdoors", evening: "outdoors", night: "outdoors" },
+    // Outdoor watch Day/Eve; Night asleep in the tower's back room
+    byPeriod: { day: "outdoors", evening: "outdoors", night: "indoors" },
     outdoorWanderRadius: 2,
     textureKey: "npc-builder",
     tint: 0x6a7a48,
@@ -157,10 +158,14 @@ const INDOOR_NATIVE_JOBS: ReadonlySet<NpcJobId> = new Set([
   "trader",
 ]);
 
-/** Lure recipe → home building for bed-sleep Regulars. */
+/** Lure recipe → building whose back room holds that resident's bed. */
 const RECIPE_HOME_BUILDING: Partial<Record<string, BuildingId>> = {
   [RUST_LURE.id]: "rusts_cabin",
   [CAL_LURE.id]: "cals_cabin",
+  [BARKEEPER_LURE.id]: "saloon",
+  [SMITH_LURE.id]: "workshop",
+  [TRADER_LURE.id]: "trading_post",
+  [SCOUT_LURE.id]: "watchtower",
   // TODO Vera: [VERA_LURE.id]: "veras_cabin"
 };
 
@@ -300,6 +305,32 @@ export function calRoutineIndoors(
   _hasSaloon = true,
 ): boolean {
   return housedNpcSleepsInBed("cal", hasHome);
+}
+
+/**
+ * Owner is asleep in their building's back room right now.
+ * - Housed (Mae, Rust, Cal): Evening + Night.
+ * - Shop owners and the scout: Night only (Evening they are closing up / on watch).
+ * `hasHome` = the building exists and the resident lives there.
+ */
+export function ownerSleepsAtHome(
+  jobId: NpcJobId,
+  hasHome: boolean,
+  period: TownPeriod = getTownPeriod(),
+): boolean {
+  if (!hasHome) return false;
+  if (HOUSED_BED_JOBS.has(jobId)) return isBedSleepPeriod(period);
+  return period === "night";
+}
+
+/** Same as ownerSleepsAtHome, looked up by lure recipe id. */
+export function recipeOwnerSleepsAtHome(
+  recipeId: string,
+  hasHome: boolean,
+  period: TownPeriod = getTownPeriod(),
+): boolean {
+  const job = jobIdForRecipe(recipeId);
+  return job ? ownerSleepsAtHome(job, hasHome, period) : false;
 }
 
 /** Soft toast when the player tries to talk to a bed sleeper. */
