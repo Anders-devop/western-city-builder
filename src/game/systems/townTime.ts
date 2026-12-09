@@ -197,10 +197,10 @@ export function townPeriodLabel(period: TownPeriod = getTownPeriod()): string {
  * Without a hut she has nowhere to go — always treated as outdoors.
  * Schedule source of truth: systems/npcRoutines.ts (WES-89).
  */
-export function maeIsIndoors(hasMaeHut: boolean): boolean {
+export function maeIsIndoors(_hasMaeHut: boolean): boolean {
   // Lazy import avoided — keep townTime free of circular pulls by inlining Mae rule
   // (must stay identical to NPC_JOB_ROUTINES.mae).
-  if (!hasMaeHut) return false;
+  // Evening and night: Mae sleeps out of sight, with or without a hut.
   const p = getTownPeriod();
   return p === "evening" || p === "night";
 }

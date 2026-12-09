@@ -91,10 +91,10 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     id: "torch",
     effect: "torch",
     title: "Torch",
-    blurb: "Made from wood, scrap metal and ore. Lights the Cave for one trip. Without it the Cave is pitch black.",
+    blurb: "Made from wood and herbs from the forest. Lights the Cave for one trip. Without it the Cave is pitch black.",
     toast: "Torch ready. Take it into the Cave.",
     effectLine: "Lights one Cave trip (used up when you leave)",
-    cost: { wood: 2, scrap: 2, ore: 1 },
+    cost: { wood: 2, herbs: 2 },
   },
   {
     id: "nail_kit",
