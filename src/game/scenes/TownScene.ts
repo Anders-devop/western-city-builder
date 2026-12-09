@@ -196,6 +196,8 @@ export class TownScene extends Phaser.Scene {
   /** True while the creek shows its dry bed (until the water tower stands). */
   private creekDrained = true;
   private nextDroughtCheck = 0;
+  /** Next time a due story beat is checked while the town is idle. */
+  private nextBeatCheckAt = 0;
   private bobber?: Phaser.GameObjects.Arc;
   private fishBang?: Phaser.GameObjects.Text;
   private mae!: TownNpc;
@@ -2538,6 +2540,11 @@ export class TownScene extends Phaser.Scene {
       this.advanceSettlerIntro();
     }
     const menuOpen = this.townMenusOpen();
+    // Story beats: a due beat plays as soon as no menu is open (retries, so it is never missed)
+    if (!menuOpen && this.time.now >= this.nextBeatCheckAt) {
+      this.nextBeatCheckAt = this.time.now + 1500;
+      this.maybeShowStoryBeat();
+    }
     if (!menuOpen && !this.settlerPanel) {
       const lines = takeSettlerIntro(this.settlerName());
       if (lines) this.startSettlerIntro(lines);
