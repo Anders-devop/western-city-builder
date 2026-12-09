@@ -194,6 +194,10 @@ export class NpcDialogue {
       run: () => this.showTownReport(),
     });
     opts.push({
+      label: "› Save or load",
+      run: () => this.showSaveMenu(),
+    });
+    opts.push({
       label: "› What should I build next?",
       run: () => this.showSuggestion(),
     });
@@ -241,7 +245,8 @@ export class NpcDialogue {
       l.includes("Who might move in") ||
       l.includes("Upgrade a building") ||
       l.includes("Tear a building down") ||
-      l.includes("How do I play");
+      l.includes("How do I play") ||
+      l.includes("Save or load");
     const extras = opts.filter((o) => isExtra(o.label));
     const core = opts.filter((o) => !isExtra(o.label));
     if (extras.length === 0) return opts;
@@ -252,6 +257,43 @@ export class NpcDialogue {
       run: () => this.showMore(extras),
     };
     return exit ? [...main, more, exit] : [...main, more];
+  }
+
+  /** Phase 0 save safety: copy the town out, or paste one in. */
+  private showSaveMenu(): void {
+    this.body.setText(
+      "Copy your town to keep it safe, or paste a saved town to load it.",
+    );
+    this.setOptions([
+      {
+        label: "› Copy save",
+        run: () => {
+          const text = GameState.exportSaveString();
+          window.prompt("Copy this text and keep it somewhere safe:", text);
+          this.body.setText("Saved. Keep that text somewhere safe.");
+        },
+      },
+      {
+        label: "› Paste save",
+        run: () => {
+          const text = window.prompt("Paste a saved town here:");
+          if (!text || !text.trim()) return;
+          try {
+            GameState.importSaveString(text);
+          } catch (err) {
+            this.body.setText(
+              err instanceof Error ? err.message : "That save did not load.",
+            );
+            return;
+          }
+          this.body.setText("Your saved town is loaded. Reloading Dustwell.");
+          this.setOptions([]);
+          window.setTimeout(() => window.location.reload(), 600);
+        },
+      },
+      { label: "› Back", run: () => this.showGreeting() },
+      { label: "› Goodbye", run: () => this.finish("close") },
+    ]);
   }
 
   private showMore(extras: MenuOption[]): void {
