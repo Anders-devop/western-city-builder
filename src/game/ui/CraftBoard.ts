@@ -403,10 +403,11 @@ export class CraftBoard {
     this.renderTileGrid(this.homeRecipes());
   }
 
-  /** Home page: the usual crafts plus the next revolver upgrade (locked or ready). */
+  /** Home page: the usual crafts, plus the next revolver upgrade once its plan is held. */
   private homeRecipes(): CraftRecipe[] {
     const next = GameState.nextRevolverTuneId();
-    return craftRecipesFor(next ? [...CRAFT_HOME_IDS, next] : CRAFT_HOME_IDS);
+    const show = next && GameState.revolverRecipeAvailable(next) ? next : null;
+    return craftRecipesFor(show ? [...CRAFT_HOME_IDS, show] : CRAFT_HOME_IDS);
   }
 
   /** Other page: wall lantern, axe and pickaxe. Revolver upgrades live on Home. */
