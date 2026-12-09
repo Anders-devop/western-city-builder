@@ -16,7 +16,7 @@ The player takes a job from the town's settling office: resettle Dustwell. The o
 
 ## Beats (eight, for a 3 to 4 hour chapter)
 
-Each beat is tied to a town milestone, not to a cutscene. Story text is short: one or two lines of talk, then the player goes back to building. Beat 1 is the caravan arrival (shipped in PR 197).
+Each beat is tied to a town milestone and plays as a short, skippable cutscene: a JRPG bottom panel, one or two lines, tap Next or Skip, then the player goes back to building. Code: `src/game/data/storyBeatScenes.ts` (lines and triggers) and `src/game/ui/StoryBeatPanel.ts`. Played ids are saved in `storyBeatsSeen`. Beat 1 is the caravan arrival (shipped in PR 197). Beats 3 and 8 stay silent until the game tracks a forage-trip count and the Lars Larsen boss.
 
 | # | Beat | Trigger (milestone) | What changes |
 |---|------|---------------------|--------------|

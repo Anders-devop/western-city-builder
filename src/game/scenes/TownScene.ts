@@ -15,6 +15,7 @@
  */
 
 import { OpeningIntro } from "../ui/OpeningIntro";
+import { StoryBeatPanel } from "../ui/StoryBeatPanel";
 import { OPENING_INTRO_KEY } from "../data/openingIntro";
 import { runInteraction, type InteractCand } from "../systems/interactPick";
 import {
@@ -176,6 +177,7 @@ export class TownScene extends Phaser.Scene {
   /** Ephemeral finish / morning Board (auto-clears — no permanent labels). */
   private beatBoard!: BeatBoard;
   private openingIntro!: OpeningIntro;
+  private storyBeatPanel!: StoryBeatPanel;
   /** True while the opening caravan cutscene owns the player and Mae. */
   private introActive = false;
   private maeTween: Phaser.Tweens.Tween | null = null;
@@ -545,6 +547,7 @@ export class TownScene extends Phaser.Scene {
     this.paintPicker = new PaintPicker(this);
     this.beatBoard = new BeatBoard(this);
     this.openingIntro = new OpeningIntro(this);
+    this.storyBeatPanel = new StoryBeatPanel(this);
     // Once per new save: a fresh town (nothing built) that has not seen the arrival yet.
     if (this.isFreshTown() && GameState.consumeSceneIntro(OPENING_INTRO_KEY)) {
       this.introActive = true;
@@ -578,6 +581,9 @@ export class TownScene extends Phaser.Scene {
         this.hud.flash(prosper.toasts[0]!);
       });
     }
+
+    // Story beat cutscene: one per beat, after the town settles in
+    this.time.delayedCall(1400, () => this.maybeShowStoryBeat());
 
     // Roads matter: once-per-period Mae tip + comfort heal when landmarks share roads
     this.queueRoadsMatterPayoff(700);
@@ -1195,6 +1201,7 @@ export class TownScene extends Phaser.Scene {
       this.paintPicker.isOpen() ||
       this.beatBoard.isOpen() ||
       this.openingIntro.isOpen() ||
+      this.storyBeatPanel.isOpen() ||
       this.introActive ||
       this.hud.isCraftOpen()
     );
@@ -1209,6 +1216,14 @@ export class TownScene extends Phaser.Scene {
    * Soft roads-matter payoff — Mae tip + once-per-period +5 HP when linked.
    * Staggered so it doesn't stack under prosperity / enter toasts.
    */
+  /** Play the next story beat cutscene, if one is due and nothing else is open. */
+  private maybeShowStoryBeat(): void {
+    if (this.openingIntro.isOpen() || this.storyBeatPanel.isOpen()) return;
+    const beat = GameState.nextStoryBeat();
+    if (!beat) return;
+    this.storyBeatPanel.show(beat, () => GameState.markStoryBeatSeen(beat.id));
+  }
+
   private queueRoadsMatterPayoff(delayMs: number): void {
     this.time.delayedCall(delayMs, () => {
       const payoff = GameState.tryRoadsMatterPayoff();
@@ -1360,6 +1375,7 @@ export class TownScene extends Phaser.Scene {
     this.paintPicker.destroy();
     this.beatBoard.destroy();
     this.openingIntro.destroy();
+    this.storyBeatPanel.destroy();
     this.prompt.destroy();
     this.scene.start("Town", {
       skipHeal: true,
