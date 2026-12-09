@@ -843,8 +843,9 @@ export class TownScene extends Phaser.Scene {
     };
 
     // Construction crew first (would otherwise be on scaffolds)
+    // Anyone on a site job sleeps by the fire, even if their own building is
+    // finished (e.g. Smith upgrading the Workshop): they are away from home.
     for (const job of GameState.data.lure.jobs) {
-      if (skipsHomeBed(job.recipeId)) continue;
       const isUpgrade =
         job.kind === "upgrade" || isUpgradeRecipeId(job.recipeId);
       const upgrade = isUpgrade ? upgradeById(job.recipeId) : null;
