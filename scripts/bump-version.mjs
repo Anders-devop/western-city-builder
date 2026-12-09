@@ -1,4 +1,4 @@
-// Bumps the minor version on every push to dev and sets the title-screen note
+// Bumps the patch version on every push to dev and sets the title-screen note
 // from the commit that was just pushed. Run by .github/workflows/pages-dev.yml.
 // Skips commits that are themselves version bumps, so it cannot loop.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ const versionFile = "src/version.ts";
 const src = readFileSync(versionFile, "utf8");
 const current = src.match(/APP_VERSION = "(\d+)\.(\d+)\.(\d+)"/);
 if (!current) throw new Error("APP_VERSION not found in " + versionFile);
-const next = `${current[1]}.${Number(current[2]) + 1}.0`;
+const next = `${current[1]}.${current[2]}.${Number(current[3]) + 1}`;
 
 // Use the PR title without the trailing "(#123)" that squash merges add.
 // Plain merge commits ("Merge pull request #N from branch") have no useful title.
