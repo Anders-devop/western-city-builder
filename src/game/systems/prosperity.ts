@@ -417,6 +417,39 @@ export function formatMaeTownReport(
   return lines.join("\n\n");
 }
 
+/**
+ * Phase 0: townsfolk hint at the town's standing in their own words.
+ * No digits and no tier names, so the Town Rank stays hidden.
+ */
+export type TownHintResident = "cal" | "rust";
+
+const RESIDENT_TOWN_HINTS: Record<
+  TownHintResident,
+  Record<ProsperityTierId, string>
+> = {
+  cal: {
+    dust: "Honest answer? Still mostly dirt out there. A few walls and a path would go a long way.",
+    stirring: "It's coming along. I can see neighbors starting to wander over to the porch.",
+    settled: "Feels like a proper place now. Folks have somewhere to go in the evening.",
+    bustling: "Busy as a fair day. Half the town is out on the road and nobody's complaining.",
+    flourishing: "Best it's ever looked. You should be proud of this one, partner.",
+  },
+  rust: {
+    dust: "Still a campsite with ambitions. Build a few things and folks will start to stay.",
+    stirring: "Something's stirring. More faces at the well than there were a while back.",
+    settled: "It's a town now. People have their roads and their corners, and they keep them tidy.",
+    bustling: "Lively out there. You can hear the hammering from my porch most hours.",
+    flourishing: "Dustwell's humming. I wouldn't have bet on this when you first came in.",
+  },
+};
+
+export function residentTownHint(
+  resident: TownHintResident,
+  score: number,
+): string {
+  return RESIDENT_TOWN_HINTS[resident][prosperityTier(score).id];
+}
+
 /** Outdoor toast when a tier threshold is newly crossed upward. */
 export function prosperityTierToast(threshold: number): string {
   switch (threshold) {
