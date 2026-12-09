@@ -1372,19 +1372,9 @@ export class TownScene extends Phaser.Scene {
       const pos = pointAlongPolyline(poly, t);
       this.arrivalWagon.setPosition(pos.x, pos.y).setVisible(true);
       this.arrivalHorse?.setVisible(false);
-      // Driver sits on the wagon seat; the newcomer walks beside the wagon
-      // (side of travel, a little behind) with the usual walk animation.
-      const ahead = pointAlongPolyline(poly, Math.min(1, t + 0.02));
-      const behind = pointAlongPolyline(poly, Math.max(0, t - 0.02));
-      let hx = ahead.x - behind.x;
-      let hy = ahead.y - behind.y;
-      const len = Math.hypot(hx, hy) || 1;
-      hx /= len;
-      hy /= len;
+      // Only the driver is visible; the family rides inside the wagon.
       this.arrivalDriver?.setPosition(pos.x, pos.y - 14).setVisible(true);
-      this.arrivalCitizen
-        ?.setPosition(pos.x - hx * 26 - hy * 40, pos.y - hy * 26 + hx * 40)
-        .setVisible(true);
+      this.arrivalCitizen?.setVisible(false);
       return;
     }
     this.arrivalDriver?.setVisible(false);
