@@ -1462,6 +1462,27 @@ export function makeForestGroundTextures(scene: Phaser.Scene, tile = 40): void {
   make("jrpg-forest-b", 0xc9b872, 0xd9c98a, 0x9a8a4a, 63, false);
 }
 
+/** Foothill ridge on the north edge: grey rock with pinyon/juniper clumps. */
+export function makeRidgeTexture(scene: Phaser.Scene, tile: number): string {
+  const key = `jrpg-ridge-${tile}`;
+  if (scene.textures.exists(key)) return key;
+  const n = Math.round(tile / U);
+  return bake(scene, key, tile, tile, (g) => {
+    const rand = rng(91);
+    r(g, 0, 0, n, n, 0x9a8a6a);
+    r(g, 0, 0, n, Math.floor(n * 0.6), PAL.stoneLo);
+    for (let k = 0; k < 18; k++) r(g, Math.floor(rand() * (n - 2)), Math.floor(rand() * (n - 2)), 2, 1, PAL.stone);
+    for (let k = 0; k < 4; k++) r(g, Math.floor(rand() * (n - 4)), Math.floor(rand() * (n / 2)), 3, 1, PAL.outline);
+    // pine clumps along the lower half
+    for (const x of [2, n - 8]) {
+      r(g, x, n - 10, 6, 6, PAL.outline);
+      r(g, x + 1, n - 9, 4, 4, 0x2f4a2a);
+      r(g, x + 2, n - 8, 1, 2, 0x3f6035);
+      r(g, x + 2, n - 4, 2, 4, PAL.wood);
+    }
+  });
+}
+
 /** Caravan pad ground: plank platform with wheel ruts, sized to the footprint. */
 export function makeCaravanPadTexture(scene: Phaser.Scene, wPx: number, hPx: number): string {
   const gw = Math.ceil(wPx / U);

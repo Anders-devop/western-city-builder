@@ -25,6 +25,7 @@ import {
   attachWalkAnim,
   makeCaravanPadTexture,
   makeCreekTexture,
+  makeRidgeTexture,
 } from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
@@ -2202,7 +2203,12 @@ export class TownScene extends Phaser.Scene {
     const px = gx * TILE + TILE / 2;
     const py = gy * TILE + TILE / 2;
     const v = (gx * 7 + gy * 13 + ((gx * gy) % 5)) % 3;
-    this.add.image(px, py, `jrpg-ground-${v}`);
+    if (gy === 0) {
+      // North edge: the foothill ridge, so the hill side reads as hills.
+      this.add.image(px, py, makeRidgeTexture(this, TILE)).setDepth(py / 1000);
+    } else {
+      this.add.image(px, py, `jrpg-ground-${v}`);
+    }
     const onCreek =
       gx === FISHING_CREEK.gx &&
       gy >= FISHING_CREEK.gyMin &&
