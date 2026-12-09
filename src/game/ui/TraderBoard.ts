@@ -7,13 +7,11 @@
 
 import Phaser from "phaser";
 import { JrpgPanel } from "./jrpgPanel";
-import { canAfford, formatMissingMaterials, MATERIAL_ICON } from "../data/materials";
+import { canAfford, MATERIAL_ICON } from "../data/materials";
 import {
   TRADER_DEALS,
   discountedShopPay,
-  formatTradeCost,
   formatTradeGain,
-  payWasDiscounted,
   type TraderDeal,
 } from "../data/traderShop";
 import { GameState } from "../GameState";
@@ -136,26 +134,20 @@ export class TraderBoard {
 
   private showDeal(deal: TraderDeal): void {
     this.grid.hide();
-    const basePay = deal.pay;
-    const pay = discountedShopPay(basePay, this.discountSteps());
-    const discounted = payWasDiscounted(basePay, pay);
-    const payTxt = formatTradeCost(pay);
+    const pay = discountedShopPay(deal.pay, this.discountSteps());
     const getTxt = formatTradeGain(deal.get);
     const afford = canAfford(GameState.data.inventory, pay);
-    const fairLine = discounted
-      ? `Discounted price (normally ${formatTradeCost(basePay)}).`
-      : "Standard price.";
 
     this.body.setText(
-      `${deal.title}\n\n${deal.blurb}\n\nPay: ${payTxt}\nGet: ${getTxt}\n${fairLine}\n\n${
-        afford ? "You have the materials." : "You don't have the materials for this one."
+      `${deal.title}\n\n${deal.blurb}\n\nYou get: ${getTxt}\n\n${
+        afford ? "You have what it takes." : "You don't have the materials for this one."
       }`,
     );
 
     const opts: MenuOption[] = [];
     if (afford) {
       opts.push({
-        label: deal.kind === "sell" ? `› Sell for ${getTxt}` : `› Pay ${payTxt}`,
+        label: deal.kind === "sell" ? "› Sell" : "› Trade",
         emphasize: true,
         run: () => {
           const result = GameState.tradeAtTrader(deal.id);
@@ -166,7 +158,7 @@ export class TraderBoard {
           }
           this.lastResult = "traded";
           this.body.setText(
-            `Trade complete.\n\nGave: ${formatTradeCost(result.paid)}\nGot: ${formatTradeGain(result.gained)}`,
+            `Trade complete.\n\nYou got: ${formatTradeGain(result.gained)}`,
           );
           this.setOptions([
             { label: "› Trade again", run: () => this.showShop() },
@@ -179,9 +171,7 @@ export class TraderBoard {
         label: "› Not enough materials",
         muted: true,
         run: () => {
-          this.body.setText(
-            `You still need:\n\n${formatMissingMaterials(GameState.data.inventory, pay)}`,
-          );
+          this.body.setText("You don't have the materials for this one.");
           this.setOptions([
             { label: "› See other trades", run: () => this.showShop() },
             { label: "› Goodbye", run: () => this.finish(this.lastResult) },
