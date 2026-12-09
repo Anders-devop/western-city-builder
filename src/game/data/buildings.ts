@@ -30,7 +30,8 @@ export type SceneryId =
   | "scenery_cactus"
   | "scenery_boulder"
   | "scenery_pond"
-  | "scenery_flowers";
+  | "scenery_flowers"
+  | "scenery_grave";
 
 export type PlaceableId = BuildingId | RoadId | SceneryId;
 
@@ -421,6 +422,19 @@ export const SCENERY: Record<SceneryId, SceneryDef> = {
     glyph: "*",
     texture: "scenery-flowers",
     blocks: false,
+  }),
+  // June's wish chain (data/campResidents.ts): only in the Build menu once
+  // she has copied her brother's map (see isSceneryLocked in GameState).
+  scenery_grave: scenery({
+    id: "scenery_grave",
+    name: "Grave marker",
+    color: 0x8a6a44,
+    recipe: { wood: 2 },
+    benefitText: "A quiet marker. Blocks the way",
+    description: "A wooden cross and a ring of stones.",
+    glyph: "+",
+    texture: "scenery-grave",
+    blocks: true,
   }),
 };
 

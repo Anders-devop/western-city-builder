@@ -225,6 +225,8 @@ export interface WantWorld {
   /** Real road tiles only (never scenery). */
   roads: readonly WantRoadTile[];
   scenery?: readonly WantSceneryTile[];
+  /** Story beat 3: the rider's map has been picked up. */
+  riderMapFound?: boolean;
 }
 
 function firstComplete(
@@ -319,6 +321,12 @@ export function wantShortage(def: WantDef, world: WantWorld): string {
         ? ""
         : `It's too far from the Cave gate (${d} tiles; it must be within ${c.radius}).`;
     }
+    case "rider_map":
+      return world.riderMapFound ? "" : "You haven't found the rider's map yet.";
+    case "scenery_placed": {
+      const has = (world.scenery ?? []).some((s) => s.id === c.scenery);
+      return has ? "" : `There's no ${SCENERY[c.scenery].name.toLowerCase()} yet.`;
+    }
   }
 }
 
@@ -329,7 +337,12 @@ export function isWantMet(def: WantDef, world: WantWorld): boolean {
 /** Whether the resident's anchor exists, i.e. the want can be shown at all. */
 export function wantAnchorReady(def: WantDef, world: WantWorld): boolean {
   const c = def.condition;
-  if (c.type === "near_cave_gate") return true;
+  if (
+    c.type === "near_cave_gate" ||
+    c.type === "rider_map" ||
+    c.type === "scenery_placed"
+  )
+    return true;
   return !!firstComplete(world.placements, c.anchor);
 }
 
@@ -354,6 +367,8 @@ export function wantZoneTilesFor(
     }
     return out;
   }
+  // No place to glow: anywhere in town counts
+  if (c.type === "rider_map" || c.type === "scenery_placed") return [];
   const anchor = firstComplete(world.placements, c.anchor);
   if (!anchor) return [];
   return layoutWantRingTiles(

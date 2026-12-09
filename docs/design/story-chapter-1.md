@@ -46,7 +46,7 @@ The spring runs. Lanterns go up on every porch. The saloon plays the music at fu
 Each resident gets 2 to 3 wishes that follow the chapter:
 
 - **Water crew lead**: wants a well house (beat 4), then a water tower as the reward for their last wish.
-- **The rider's sister**: wants her brother's map copied (beat 3), then a grave marker.
+- **The rider's sister** (June, shipped): arrives once the rider's map is found, camps by the campfire, wants her brother Wes's map copied (beat 3), then a grave marker (unlocks the Grave marker under Scenery). Camp residents are data: `src/game/data/campResidents.ts` plus her rows in `wants.ts`.
 - **The schoolteacher**: wants a bell (beat 2), then a room for the children (beat 5).
 
 Wishes stay data-driven (`src/game/data/wants.ts`). This phase adds content, not new wish systems.

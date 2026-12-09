@@ -66,8 +66,10 @@ import {
 } from "../data/families";
 import {
   familyPlace,
+  familyTilesAround,
   type FamilyHomeState,
 } from "../systems/families";
+import { isTownWanderTile } from "../systems/townWalkability";
 import { JrpgPanel } from "../ui/jrpgPanel";
 import { queueSettlerIntro, takeSettlerIntro } from "../data/settlerIntros";
 import { buildAdvice } from "../systems/buildAdvisor";
@@ -119,6 +121,12 @@ import { SmithBoard } from "../ui/SmithBoard";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
+import {
+  campIntroKey,
+  type CampResidentDef,
+} from "../data/campResidents";
+import { campTalk, type CampTalk } from "../systems/campResidents";
+import { wantById } from "../data/wants";
 import { TraderBoard } from "../ui/TraderBoard";
 import { StashBoard } from "../ui/StashBoard";
 import { WantedBoard } from "../ui/WantedBoard";
@@ -209,6 +217,16 @@ export class TownScene extends Phaser.Scene {
   private familyPanels = new Map<TownFamilyMember, JrpgPanel>();
   /** Open family line, if any. */
   private familyTalk: JrpgPanel | null = null;
+  /** Houseless residents camped by the fire (data/campResidents.ts). */
+  private campResidents: Array<{ def: CampResidentDef; member: TownFamilyMember }> = [];
+  /** Open camp resident talk: panel and the lines still to show. */
+  private campTalk: {
+    panel: JrpgPanel;
+    def: CampResidentDef;
+    lines: string[];
+    index: number;
+    talk: CampTalk;
+  } | null = null;
   /** Horse tied up after its caravan was dismantled (absent when none). */
   private tiedHorse: Phaser.GameObjects.Image | null = null;
   /** Arrival self-intro: panel and the lines still to show. */
@@ -521,6 +539,7 @@ export class TownScene extends Phaser.Scene {
     this.attachTempFollowLabel(this.mae.sprite, "Mae", -40);
     this.spawnSettledResidents();
     this.spawnFamilies();
+    this.spawnCampResidents();
     this.spawnConstructionWorkers();
     if (isBedSleepPeriod(getTownPeriod())) this.ensureMaeCampfireAtDusk();
     this.spawnNightCampSleepers();
@@ -1204,6 +1223,7 @@ export class TownScene extends Phaser.Scene {
   private townMenusOpen(): boolean {
     return (
       this.familyTalk !== null ||
+      this.campTalk !== null ||
       this.settlerPanel !== null ||
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
@@ -2536,6 +2556,9 @@ export class TownScene extends Phaser.Scene {
     if (this.familyTalk && this.controls.consumeAction()) {
       this.closeFamilyTalk();
     }
+    if (this.campTalk && this.controls.consumeAction()) {
+      this.advanceCampTalk();
+    }
     if (this.settlerPanel && this.controls.consumeAction()) {
       this.advanceSettlerIntro();
     }
@@ -2556,6 +2579,7 @@ export class TownScene extends Phaser.Scene {
       r.update(this.time.now, delta);
     }
     this.updateFamilies(this.time.now, delta);
+    this.updateCampResidents(menuOpen, delta);
     // Temp name floats track Mae / residents / site workers / you
     syncTempNameFollowers(this.tempNameFollowers);
     this.refreshPeriodChrome();
@@ -2706,6 +2730,11 @@ export class TownScene extends Phaser.Scene {
         .find((m) => m.isNear(this.player.x, this.player.y));
       if (nearFamily)
         addTalk(nearFamily.sprite, -40, () => this.talkToFamily(nearFamily));
+      const nearCamp = this.campResidents.find((c) =>
+        c.member.isNear(this.player.x, this.player.y),
+      );
+      if (nearCamp)
+        addTalk(nearCamp.member.sprite, -42, () => this.openCampTalk(nearCamp.def));
       addBoard();
       if (this.nearFishingCreek())
         cands.push({
@@ -2860,6 +2889,149 @@ export class TownScene extends Phaser.Scene {
         if (!this.townMenusOpen()) m.update(time, delta);
       }
     }
+  }
+
+  // ── Camp residents (data/campResidents.ts) ─────────────────────────
+
+  private spawnCampResidents(): void {
+    for (const c of this.campResidents) c.member.destroy();
+    this.campResidents = GameState.campResidentsHere().map((def) => {
+      const member = new TownFamilyMember(
+        this,
+        { name: def.name, role: "spouse", textureKey: def.textureKey, lines: [] },
+        0,
+        0,
+      );
+      this.attachTempFollowLabel(member.sprite, def.name, -40);
+      return { def, member };
+    });
+  }
+
+  /**
+   * Routine: by day near their haunt (e.g. June at Wes's marker) when it
+   * stands, otherwise by the fire; evening and night always by the fire.
+   */
+  private updateCampResidents(paused: boolean, delta: number): void {
+    // Someone may arrive mid-visit (map found, then back to town)
+    if (this.campResidents.length !== GameState.campResidentsHere().length) {
+      this.spawnCampResidents();
+    }
+    const fire = GameState.campfirePlacement();
+    const period = getTownPeriod();
+    for (const c of this.campResidents) {
+      let anchor: { gx: number; gy: number; w: number; h: number } | null = null;
+      const haunt =
+        period === "day" && c.def.dayHaunt
+          ? GameState.sceneryPieces().find((r) => r.roadId === c.def.dayHaunt)
+          : undefined;
+      // A haunt boxed in by buildings falls back to the fire
+      if (
+        haunt &&
+        familyTilesAround(haunt.gx, haunt.gy, 1, 1, 1, isTownWanderTile).length > 0
+      ) {
+        anchor = { gx: haunt.gx, gy: haunt.gy, w: 1, h: 1 };
+      } else if (fire) {
+        const { w, h } = GameState.footprintFor(fire.buildingId, fire.rotation);
+        anchor = { gx: fire.gx, gy: fire.gy, w, h };
+      } else {
+        // No fire yet: she waits where the caravan stopped, by Mae's camp
+        anchor = { gx: 5, gy: 5, w: 1, h: 1 };
+      }
+      c.member.setPlace("yard", anchor);
+      if (!paused) c.member.update(this.time.now, delta);
+    }
+  }
+
+  private openCampTalk(def: CampResidentDef): void {
+    this.prompt.hide();
+    this.closeCampTalk();
+    const talk = campTalk(def, {
+      introSeen: GameState.isStoryBeatSeen(campIntroKey(def.id)),
+      wants: GameState.campWantViews(def),
+      roll: Math.random(),
+    });
+    if (talk.marksIntro) GameState.markStoryBeatSeen(campIntroKey(def.id));
+    // Wish already done: they notice right away and the lines say thanks
+    if (talk.action?.kind === "complete") this.finishCampWant(talk.action.wantId);
+    this.campTalk = {
+      panel: new JrpgPanel(this, def.name),
+      def,
+      lines: talk.lines,
+      index: 0,
+      talk,
+    };
+    this.campTalk.panel.show();
+    this.showCampLine();
+  }
+
+  private showCampLine(): void {
+    const t = this.campTalk;
+    if (!t) return;
+    const last = t.index >= t.lines.length - 1;
+    t.panel.body.setText(t.lines[t.index] ?? "");
+    const act = t.talk.action;
+    if (last && act?.kind === "accept") {
+      t.panel.setTiles([
+        { label: act.label, tone: "normal", run: () => this.acceptCampWant(act.wantId) },
+        { label: "Not now", tone: "exit", run: () => this.closeCampTalk() },
+      ]);
+      return;
+    }
+    t.panel.setTiles([
+      {
+        label: last ? "Okay" : "Next",
+        tone: last ? "exit" : "normal",
+        run: () => this.advanceCampTalk(),
+      },
+    ]);
+  }
+
+  private advanceCampTalk(): void {
+    const t = this.campTalk;
+    if (!t) return;
+    if (t.index >= t.lines.length - 1) {
+      // The accept choice needs a tap; a bare action press means "not now"
+      this.closeCampTalk();
+      return;
+    }
+    t.index += 1;
+    this.showCampLine();
+  }
+
+  private acceptCampWant(wantId: string): void {
+    const t = this.campTalk;
+    if (!t) return;
+    const def = wantById(wantId);
+    const res = GameState.acceptTableWant(wantId);
+    let line: string;
+    if (res === "busy") {
+      line = "Sounds like you've got your hands full. Ask me again when you've helped the others.";
+    } else if (def && GameState.isTableWantMet(def)) {
+      // e.g. the map is already in your pack: she copies it on the spot
+      this.finishCampWant(wantId);
+      line = def.ready;
+    } else {
+      line = def?.accepted ?? "";
+    }
+    t.talk = { ...t.talk, action: null };
+    t.lines = [line];
+    t.index = 0;
+    this.showCampLine();
+  }
+
+  private finishCampWant(wantId: string): void {
+    GameState.completeTableWant(wantId);
+    const toast = GameState.takePendingWishToast();
+    if (toast) this.time.delayedCall(300, () => this.hud.flash(toast));
+    this.hud.refresh();
+  }
+
+  private closeCampTalk(): void {
+    const t = this.campTalk;
+    this.campTalk = null;
+    t?.panel.clearTiles();
+    t?.panel.hide();
+    t?.panel.destroy();
   }
 
   private talkToFamily(member: TownFamilyMember): void {

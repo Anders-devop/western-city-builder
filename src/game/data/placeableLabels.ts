@@ -36,6 +36,7 @@ export const MENU_TIP: Record<PlaceableId, string> = {
   scenery_boulder: "Big rock",
   scenery_pond: "Still water",
   scenery_flowers: "Walk over it",
+  scenery_grave: "For Wes",
 };
 
 export function menuName(id: PlaceableId, fallback: string): string {

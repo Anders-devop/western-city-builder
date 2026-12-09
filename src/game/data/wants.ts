@@ -15,7 +15,7 @@ import type { BuildingId, SceneryId } from "./buildings";
 import type { Inventory } from "./materials";
 import type { BlueprintScrapId } from "./blueprintScraps";
 
-export type WantResident = "barkeeper" | "rust" | "cal";
+export type WantResident = "barkeeper" | "rust" | "cal" | "june";
 
 export type WantCondition =
   /** Finished `anchor` has a finished one of `targets` within `radius` tiles. */
@@ -37,7 +37,11 @@ export type WantCondition =
       anchor: BuildingId;
       scenery: SceneryId;
       radius: number;
-    };
+    }
+  /** The dead rider's map has been picked up in Forage (story beat 3). */
+  | { type: "rider_map" }
+  /** At least one `scenery` piece stands anywhere in town. */
+  | { type: "scenery_placed"; scenery: SceneryId };
 
 export type WantReward =
   /** Flavor only (the original porch lantern / stool). */
@@ -78,6 +82,8 @@ export interface WantDef {
   done: string;
   /** Menu label for the ask (table-only wants). */
   menuLabel?: string;
+  /** Player's answer on the accept tile (camp residents). Default "Sure". */
+  reply?: string;
   /** Only askable once this want has been rewarded (wish chains). */
   after?: string;
 }
@@ -90,6 +96,8 @@ export const RUST_GATE_WANT_ID = "want_rust_well_by_gate" as const;
 export const RUST_SHADE_WANT_ID = "want_rust_shade_tree" as const;
 export const RUST_WELL_WANT_ID = "want_rust_well_by_cabin" as const;
 export const RUST_WATER_WANT_ID = "want_rust_water_crew" as const;
+export const JUNE_MAP_WANT_ID = "want_june_copy_map" as const;
+export const JUNE_GRAVE_WANT_ID = "want_june_grave_marker" as const;
 
 export const WANTS: readonly WantDef[] = [
   {
@@ -258,6 +266,43 @@ export const WANTS: readonly WantDef[] = [
     ready: "Now that's some shade. Here, take these.",
     waiting: "No tree near my cabin yet. Keep it within 2 tiles.",
     done: "Best seat in town, right under that tree.",
+  },
+  // ── June, the rider's sister (Chapter 1 beat 3) ──
+  {
+    id: JUNE_MAP_WANT_ID,
+    resident: "june",
+    menuLabel: "› Show her the map",
+    reply: "Here, take it",
+    zoneColor: 0xc8a060,
+    condition: { type: "rider_map" },
+    reward: {
+      type: "cosmetic",
+      toast: "June copied the map. Grave markers are now under Scenery in the Build menu.",
+    },
+    ask: "That map in your pack was Wes's. Could I copy it? It's the last thing he drew.",
+    accepted: "Thank you. Let me have it by the fire, I'll only be a minute.",
+    ready: "There. Every line, just like he drew it. Keep the real one, you'll need it down there.",
+    waiting: "I'd know his hand anywhere. Bring the map by when you have it.",
+    done: "I keep the copy by my bedroll. Wes always drew the trail a little crooked.",
+  },
+  {
+    id: JUNE_GRAVE_WANT_ID,
+    resident: "june",
+    menuLabel: "› A marker for Wes?",
+    reply: "I'll put one up",
+    zoneColor: 0xc8a060,
+    after: JUNE_MAP_WANT_ID,
+    condition: { type: "scenery_placed", scenery: "scenery_grave" },
+    reward: {
+      type: "materials",
+      loot: { ore: 2, herbs: 2 },
+      toast: "June gave you what was left in Wes's saddlebag.",
+    },
+    ask: "Wes deserves a marker somewhere folks walk by. Would you put one up in town?",
+    accepted: "Anywhere in town is fine. Somewhere he can see the road.",
+    ready: "That's a good spot. He'd like the view. Here, these were in his saddlebag.",
+    waiting: "There's no marker for him yet. Mae can help you put one up.",
+    done: "I sit by him in the mornings. It feels less like I lost him out there.",
   },
 ];
 
