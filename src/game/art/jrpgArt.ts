@@ -895,6 +895,23 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     skin: 0xd0a07a, hat: 0x8a7050, band: 0x5a4030, coat: 0x8a8070, scarf: 0x7a5c3a,
     pants: 0x4a3a2c,
   });
+  // Resident families (data/families.ts): spouses in bonnets + long skirts, kids smaller.
+  makeCharacterTexture(scene, "npc-spouse-a", 40, 52, {
+    skin: 0xd9a87a, hat: 0x8a3a3a, band: 0xe8d8b0, coat: 0x9a5a6a, scarf: 0xe8d8b0,
+    pants: 0x5a3a4a, hair: 0x6a3a22,
+  });
+  makeCharacterTexture(scene, "npc-spouse-b", 40, 52, {
+    skin: 0xe0b48a, hat: 0x3a5a6a, band: 0xd4a05a, coat: 0x7a8a9a, scarf: 0xd4a05a,
+    pants: 0x3a3a4a, hair: 0x2a1c12,
+  });
+  makeCharacterTexture(scene, "npc-kid-a", 26, 38, {
+    skin: 0xd9a87a, hat: 0x6b542e, band: 0x3a2a1a, coat: 0x6a8a4a, scarf: 0xb85c38,
+    pants: 0x3a3028, hair: 0x4a2c18,
+  });
+  makeCharacterTexture(scene, "npc-kid-b", 26, 38, {
+    skin: 0xe6b890, hat: 0xc8a878, band: 0x8a3a2a, coat: 0xb8a070, scarf: 0x3a6aa8,
+    pants: 0x4a4a5a, hair: 0xa8602a,
+  });
 }
 
 // ───────────────────────── Cave ─────────────────────────
