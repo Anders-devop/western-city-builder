@@ -1128,8 +1128,13 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     pants: 0x3d2a1a,
   });
   makeCharacterTexture(scene, "npc-rust", 40, 52, {
-    skin: 0xc79a70, hat: 0x4a3220, band: 0xd4a05a, coat: 0x7a5c3a, scarf: 0xc45a48,
-    pants: 0x2e2118, brim: 1,
+    skin: 0xc79a70, hat: 0x2a2a2a, band: 0xc45a48, coat: 0x9a4a2a, scarf: 0xe8c070,
+    pants: 0x2e2118, brim: 2,
+  });
+  // Mae: grey hair under a plum bonnet, plum shawl, blue apron (campfire keeper).
+  makeCharacterTexture(scene, "npc-mae", 40, 52, {
+    skin: 0xe2b896, hat: 0x6a3a6a, band: 0x3a6aa8, coat: 0x7a4a6a, scarf: 0x3a6aa8,
+    pants: 0x3a3048, apron: 0x3a6aa8, hair: 0x9a9a9a,
   });
   makeCharacterTexture(scene, "npc-cal", 40, 52, {
     skin: 0xe0b48a, hat: 0x6b542e, band: 0x4a3420, coat: 0x5f7a52, scarf: 0xd4a05a,
