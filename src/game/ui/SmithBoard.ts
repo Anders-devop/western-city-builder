@@ -186,13 +186,12 @@ export class SmithBoard {
         run: () => this.showEdge(),
       },
       {
-        label: "› Ask about other things",
+        label: "› More…",
         run: () => this.showTopics(),
       },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ];
     this.setOptions(opts.slice(0, MAX_CHOICES));
@@ -200,7 +199,7 @@ export class SmithBoard {
 
   /** Phase 0: other questions, so the forge menu stays short. */
   private showTopics(): void {
-    this.body.setText("Ask me something else.");
+    this.body.setText("What else do you need?");
     this.setOptions([
       {
         label: "› How's the town?",
@@ -208,9 +207,8 @@ export class SmithBoard {
       },
       { label: "› Back", run: () => this.showHome() },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ]);
   }
@@ -221,9 +219,8 @@ export class SmithBoard {
     this.setOptions([
       { label: "› Back", run: () => this.showTopics() },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ]);
   }
@@ -249,9 +246,8 @@ export class SmithBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -264,9 +260,8 @@ export class SmithBoard {
         run: () => this.showHome(),
       },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish("tipped"),
-        muted: true,
       },
     ]);
   }
@@ -280,9 +275,8 @@ export class SmithBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -299,9 +293,8 @@ export class SmithBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -337,9 +330,8 @@ export class SmithBoard {
                 run: () => this.showEdge(),
               },
               {
-                label: "› Walk away",
+                label: "› Goodbye",
                 run: () => this.finish(this.lastResult),
-                muted: true,
               },
             ]);
           },
@@ -351,9 +343,8 @@ export class SmithBoard {
       run: () => this.showHome(),
     });
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
@@ -368,9 +359,8 @@ export class SmithBoard {
           run: () => this.showHome(),
         },
         {
-          label: "› Walk away",
+          label: "› Goodbye",
           run: () => this.finish(this.lastResult),
-          muted: true,
         },
       ]);
       return;
@@ -385,9 +375,8 @@ export class SmithBoard {
         run: () => this.showHome(),
       },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish("edged"),
-        muted: true,
       },
     ]);
   }
@@ -407,7 +396,7 @@ export class SmithBoard {
 
       if (
         opt.muted ||
-        opt.label.includes("Walk away") ||
+        opt.label.includes("Goodbye") ||
         opt.label.includes("Need ") ||
         opt.label.includes("later")
       ) {

@@ -88,7 +88,7 @@ export class CalDialogue {
 
   /** Phase 0: one door to the other questions, so the talk menu stays short. */
   private showTopics(): void {
-    this.body.setText("What do you want to hear about?");
+    this.body.setText("What else do you need?");
     this.setOptions([
       {
         label: "› Heard anything about the Cave?",
@@ -141,7 +141,7 @@ export class CalDialogue {
       });
     }
     opts.push({
-      label: "› Ask about other things",
+      label: "› More…",
       run: () => this.showTopics(),
     });
     opts.push({

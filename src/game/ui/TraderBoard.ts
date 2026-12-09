@@ -177,47 +177,45 @@ export class TraderBoard {
     );
 
     // Phase 0: first two deals here; the rest sit behind "More deals…" so
-    // the menu keeps room for Ask about other things and Walk away.
+    // the menu keeps room for More… and Goodbye.
     const opts: MenuOption[] = TRADER_DEALS.slice(0, 2).map((deal) => ({
       label: `› ${deal.title}`,
       run: () => this.showDeal(deal),
     }));
     if (TRADER_DEALS.length > 2) {
       opts.push({
-        label: "› More deals…",
+        label: "› More…",
         run: () => this.showMoreDeals(),
       });
     }
     opts.push({
-      label: "› Ask about other things",
+      label: "› More…",
       run: () => this.showTopics(),
     });
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
   private showMoreDeals(): void {
-    this.body.setText("More to trade.");
+    this.body.setText("What else do you need?");
     const opts: MenuOption[] = TRADER_DEALS.slice(2).map((deal) => ({
       label: `› ${deal.title}`,
       run: () => this.showDeal(deal),
     }));
     opts.push({ label: "› Back", run: () => this.showHome() });
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
   /** Phase 0: other questions, so the trade menu stays short. */
   private showTopics(): void {
-    this.body.setText("Ask me something else.");
+    this.body.setText("What else do you need?");
     this.setOptions([
       {
         label: "› How's the town?",
@@ -225,9 +223,8 @@ export class TraderBoard {
       },
       { label: "› Back", run: () => this.showHome() },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ]);
   }
@@ -238,9 +235,8 @@ export class TraderBoard {
     this.setOptions([
       { label: "› Back", run: () => this.showTopics() },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ]);
   }
@@ -289,9 +285,8 @@ export class TraderBoard {
               run: () => this.showHome(),
             },
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish("traded"),
-              muted: true,
             },
           ]);
         },
@@ -310,9 +305,8 @@ export class TraderBoard {
               run: () => this.showHome(),
             },
             {
-              label: "› Walk away",
+              label: "› Goodbye",
               run: () => this.finish(this.lastResult),
-              muted: true,
             },
           ]);
         },
@@ -323,9 +317,8 @@ export class TraderBoard {
       run: () => this.showHome(),
     });
     opts.push({
-      label: "› Walk away",
+      label: "› Goodbye",
       run: () => this.finish(this.lastResult),
-      muted: true,
     });
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
@@ -344,9 +337,7 @@ export class TraderBoard {
       t.on("pointerdown", () => opt.run());
 
       if (
-        opt.muted ||
-        opt.label.includes("Walk away") ||
-        opt.label.includes("Not enough materials")
+        opt.muted || opt.label.includes("Not enough materials")
       ) {
         t.setStyle({
           backgroundColor: Theme.bgCss,

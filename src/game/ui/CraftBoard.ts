@@ -254,9 +254,8 @@ export class CraftBoard {
         run: () => this.showOther(),
       },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ]);
   }
@@ -272,9 +271,8 @@ export class CraftBoard {
         run: () => this.showHome(),
       },
       {
-        label: "› Walk away",
+        label: "› Goodbye",
         run: () => this.finish(this.lastResult),
-        muted: true,
       },
     ]);
   }
@@ -423,7 +421,7 @@ export class CraftBoard {
       t.removeAllListeners("pointerdown");
       t.on("pointerdown", () => opt.run());
 
-      if (opt.muted || opt.label.includes("Walk away")) {
+      if (opt.muted || opt.label.includes("Goodbye")) {
         t.setStyle({
           backgroundColor: Theme.bgCss,
           color: Theme.inkMutedCss,
