@@ -5,6 +5,7 @@
  * Save v2: free Georama placements (buildings + roads) instead of fixed Vacant plots.
  */
 
+import { storyLineForThreshold } from "./data/storyBeats";
 import {
   BUILDINGS,
   effectiveRecipe,
@@ -1569,7 +1570,7 @@ class GameStateStore {
     if (opts?.persist !== false) this.save();
     return {
       score: next,
-      toasts: fresh.map((t) => prosperityTierToast(t)),
+      toasts: fresh.map((t) => storyLineForThreshold(t) ?? prosperityTierToast(t)),
     };
   }
 
