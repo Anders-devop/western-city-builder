@@ -27,6 +27,7 @@ export class InteractPrompt {
   private kind: ActionKind | null = null;
   private targetX = 0;
   private targetY = 0;
+  private alternates: { x: number; y: number }[] = [];
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -85,8 +86,14 @@ export class InteractPrompt {
   }
 
   /** World point on/near the shown target or its badge (generous for thumbs). */
+  /** Other in-reach targets (badge points) a tap may also pick. */
+  setAlternates(points: { x: number; y: number }[]): void {
+    this.alternates = points;
+  }
+
   hitTest(wx: number, wy: number): boolean {
     if (!this.shown) return false;
+    if (this.alternates.some((a) => Math.hypot(wx - a.x, wy - a.y) <= 44)) return true;
     return (
       Math.hypot(wx - this.root.x, wy - this.root.y) <= 44 ||
       Math.hypot(wx - this.targetX, wy - this.targetY) <= 44
@@ -94,6 +101,7 @@ export class InteractPrompt {
   }
 
   hide(): void {
+    this.alternates = [];
     this.controls?.setContext(null);
     if (!this.shown) return;
     this.shown = false;

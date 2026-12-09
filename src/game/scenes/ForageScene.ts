@@ -7,6 +7,7 @@
  * and that hole stops spawning (persisted in save).
  */
 
+import { runInteraction, type InteractCand } from "../systems/interactPick";
 import { attachStepAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import {
@@ -829,14 +830,14 @@ export class ForageScene extends Phaser.Scene {
       return true;
     });
 
+    const cands: InteractCand[] = [];
     const distHome = Phaser.Math.Distance.Between(
       this.player.x,
       this.player.y,
       this.homePortal.x,
       this.homePortal.y,
     );
-    const atPortal = distHome < 48;
-    if (atPortal) {
+    if (distHome < 48) {
       // NW portal sits under the HP/pack HUD when the camera clamps to the
       // top edge (playtest: A at ~screen y=26). Anchor to the player and
       // clamp so the badge clears HUD_SAFE_TOP (#36 hotfix on main).
@@ -845,48 +846,46 @@ export class ForageScene extends Phaser.Scene {
       const abovePlayer = -40;
       const minScreenY = HUD_SAFE_TOP + 18;
       const offsetY = Math.max(abovePlayer, minScreenY - playerScreenY);
-      this.prompt.showAt(this.player.x, this.player.y, offsetY, "enter");
-      if (this.controls.consumeAction()) {
-        if (GameState.totalItems() > this.entryPackTotal) {
-          GameState.markFirstForestReturn();
-        }
-        this.leaveToTown();
-      }
-      return;
+      cands.push({
+        x: this.player.x,
+        y: this.player.y,
+        lift: offsetY,
+        kind: "enter",
+        act: () => {
+          if (GameState.totalItems() > this.entryPackTotal) {
+            GameState.markFirstForestReturn();
+          }
+          this.leaveToTown();
+        },
+      });
     }
 
+    const swing = () => {
+      if (this.attackCooldown <= 0) this.swingAttack();
+    };
     const foe = this.nearestCoyoteInReach();
-    if (foe) {
-      this.prompt.showAt(foe.x, foe.y, -32, "attack");
-      if (this.controls.consumeAction()) {
-        if (this.attackCooldown <= 0) this.swingAttack();
-      }
-      return;
-    }
-
+    if (foe) cands.push({ x: foe.x, y: foe.y, lift: -32, kind: "attack", act: swing });
     const den = this.nearestDenInReach();
-    if (den) {
-      this.prompt.showAt(den.x, den.y, -30, "attack");
-      if (this.controls.consumeAction()) {
-        if (this.attackCooldown <= 0) this.swingAttack();
-      }
-      return;
-    }
-
+    if (den) cands.push({ x: den.x, y: den.y, lift: -30, kind: "attack", act: swing });
     const nearestPickup = this.nearestPickupInReach(40);
     if (nearestPickup) {
-      this.prompt.showAt(nearestPickup.x, nearestPickup.y, -28);
+      cands.push({
+        x: nearestPickup.x,
+        y: nearestPickup.y,
+        lift: -28,
+        act: () => this.collect(nearestPickup),
+      });
+    }
+
+    if (cands.length === 0) {
+      this.prompt.hide();
       if (this.controls.consumeAction()) {
-        this.collect(nearestPickup);
+        if (this.attackCooldown <= 0 && this.coyotes.countActive(true) > 0) {
+          this.swingAttack();
+        }
       }
       return;
     }
-
-    this.prompt.hide();
-    if (this.controls.consumeAction()) {
-      if (this.attackCooldown <= 0 && this.coyotes.countActive(true) > 0) {
-        this.swingAttack();
-      }
-    }
+    runInteraction(this.controls, this.prompt, this.player, cands);
   }
 }

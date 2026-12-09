@@ -73,6 +73,7 @@ export class TouchControls {
   private readonly deadZone = 10;
   /** Distance that maps to full stick magnitude / max arrow length. */
   private readonly fullMag = 56;
+  private tapWorld: { x: number; y: number; at: number } | null = null;
   private downAt = 0;
   private downX = 0;
   private downY = 0;
@@ -269,6 +270,7 @@ export class TouchControls {
     const cam = this.scene.cameras.main;
     const w = cam.getWorldPoint(p.x, p.y);
     if (this.tapTargets?.hitTest(w.x, w.y)) {
+      this.tapWorld = { x: w.x, y: w.y, at: this.scene.time.now };
       this.walkGoal = null;
       this.actionJust = true;
       return;
@@ -381,6 +383,14 @@ export class TouchControls {
     }
     if (v.length() > 1) v.normalize();
     return v;
+  }
+
+  /** World point of the tap that triggered the current action (once). */
+  takeTapWorld(): { x: number; y: number } | null {
+    const t = this.tapWorld;
+    this.tapWorld = null;
+    if (!t || this.scene.time.now - t.at > 400) return null;
+    return t;
   }
 
   consumeAction(): boolean {

@@ -8,6 +8,8 @@ import { attachWalkAnim } from "../art/jrpgArt";
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   invulnUntil = 0;
+  /** Unit vector of the last direction walked (default: down/south). */
+  facing = new Phaser.Math.Vector2(0, 1);
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     ensureTextures(scene);
@@ -24,6 +26,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   move(dir: Phaser.Math.Vector2, speed = 160): void {
+    if (dir.x !== 0 || dir.y !== 0) this.facing.copy(dir).normalize();
     this.setVelocity(dir.x * speed, dir.y * speed);
   }
 

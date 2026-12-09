@@ -10,6 +10,7 @@
  * NPC talk / barkeeper + trader + craft Boards beat prop A (prefs / D4 UI).
  */
 
+import { runInteraction, type InteractCand } from "../systems/interactPick";
 import Phaser from "phaser";
 import type { BuildingId } from "../data/buildings";
 import {
@@ -776,153 +777,149 @@ export class InteriorScene extends Phaser.Scene {
       return;
     }
 
+    const cands: InteractCand[] = [];
+    const distTo = (o: { x: number; y: number }) =>
+      Phaser.Math.Distance.Between(this.player.x, this.player.y, o.x, o.y);
+
     // Sleeping owner (bedroom): soft toast only — no Board while asleep
-    if (this.sleeperSprite) {
-      const d = Phaser.Math.Distance.Between(
-        this.player.x,
-        this.player.y,
-        this.sleeperSprite.x,
-        this.sleeperSprite.y,
-      );
-      if (d < 56) {
-        this.prompt.showAt(this.sleeperSprite.x, this.sleeperSprite.y, -28, "talk");
-        if (this.controls.consumeAction()) {
+    if (this.sleeperSprite && distTo(this.sleeperSprite) < 56) {
+      cands.push({
+        x: this.sleeperSprite.x,
+        y: this.sleeperSprite.y,
+        lift: -28,
+        kind: "talk",
+        act: () => {
           this.prompt.hide();
           this.hud.flash(BED_SLEEP_TALK_TOAST);
-        }
-        return;
-      }
-    }
-
-    // Barkeeper Board vs Bar Sip: closer target wins so Sip stays reachable
-    // on the rail while trade stays on the barkeeper (behind the bar).
-    // Soft verbs also cover Homestead bed Rest (floating A only).
-    const nearVerb = this.nearestVerbProp();
-    const nearBarkeeper = this.isNearBarkeeper() && this.barkeeperSprite;
-    if (nearBarkeeper && this.barkeeperSprite) {
-      const dBark = Phaser.Math.Distance.Between(
-        this.player.x,
-        this.player.y,
-        this.barkeeperSprite.x,
-        this.barkeeperSprite.y,
-      );
-      const dVerb = nearVerb
-        ? Phaser.Math.Distance.Between(
-            this.player.x,
-            this.player.y,
-            nearVerb.x,
-            nearVerb.y,
-          )
-        : Number.POSITIVE_INFINITY;
-      if (dBark <= dVerb) {
-        this.prompt.showAt(this.barkeeperSprite.x, this.barkeeperSprite.y, -42, "talk");
-        if (this.controls.consumeAction()) {
-          this.prompt.hide();
-          this.barkeeperBoard.show((result) => {
-            if (result === "bought") {
-              this.hud.flash("Pack updated. Use food and drinks from your backpack.");
-            } else if (result === "rewarded") {
-              this.hud.flash("Porch lantern hung");
-            }
-            this.hud.refresh();
-          });
-        }
-        return;
-      }
-    }
-
-    // Soft verbs (Desk / Shelves / Bar Sip / Bed Rest) — floating A only
-    if (nearVerb) {
-      this.prompt.showAt(nearVerb.x, nearVerb.y, -36);
-      if (this.controls.consumeAction()) {
-        this.runSoftVerb(nearVerb);
-      }
-      return;
-    }
-
-    // Smith Board at the anvil (Workshop Eve/Night) — Craft + Tip + Edge
-    if (this.isNearSmith() && this.smithSprite) {
-      this.prompt.showAt(this.smithSprite.x, this.smithSprite.y, -42, "talk");
-      if (this.controls.consumeAction()) {
-        this.prompt.hide();
-        if (!GameState.canOpenCraftBench()) {
-          this.hud.flash("The smith is away. Come back when the Workshop is open.");
-          return;
-        }
-        this.smithBoard.show((result) => {
-          if (result === "crafted") {
-            this.hud.flash("Tools ready");
-            // Soft forge flash — no permanent prop label
-            if (this.smithSprite?.active) {
-              const spr = this.smithSprite;
-              spr.setTintFill(0xf0d9b5);
-              this.time.delayedCall(120, () => {
-                if (spr.active) spr.clearTint();
-              });
-            }
-          } else if (result === "tipped") {
-            this.hud.flash("Smith's tip");
-          } else if (result === "edged") {
-            this.hud.flash("Sharpened");
-          }
-          this.hud.refresh();
-        });
-      }
-      return;
-    }
-
-    // Trader shop Board at the counter (Trading Post Eve) — WES-98
-    if (this.isNearTrader() && this.traderSprite) {
-      this.prompt.showAt(this.traderSprite.x, this.traderSprite.y, -42, "talk");
-      if (this.controls.consumeAction()) {
-        this.prompt.hide();
-        if (!GameState.canOpenTraderShop()) {
-          this.hud.flash("The trader is away. Come back when the Trading Post is open.");
-          return;
-        }
-        this.traderBoard.show((result) => {
-          if (result === "traded") {
-            this.hud.flash("Pack updated");
-          }
-          this.hud.refresh();
-        });
-      }
-      return;
-    }
-
-    if (this.backDoor) {
-      const dBack = Phaser.Math.Distance.Between(
-        this.player.x,
-        this.player.y,
-        this.backDoor.x,
-        this.backDoor.y,
-      );
-      if (dBack < 44) {
-        this.prompt.showAt(this.backDoor.x, this.backDoor.y, 34, "enter");
-        if (this.controls.consumeAction()) {
-          this.goToRoom("back");
-        }
-        return;
-      }
-    }
-
-    const dist = Phaser.Math.Distance.Between(
-      this.player.x,
-      this.player.y,
-      this.exitZone.x,
-      this.exitZone.y,
-    );
-    const close = dist < 44;
-    if (close) {
-      this.prompt.showAt(this.exitZone.x, this.exitZone.y, -34, "enter");
-      if (this.controls.consumeAction()) {
-        if (this.room === "back") this.goToRoom("front");
-        else this.leaveToTown();
-      }
+        },
+      });
     } else {
-      this.prompt.hide();
-      this.controls.consumeAction();
+      // Barkeeper Board vs Bar Sip: closer target is listed first so Sip stays
+      // reachable on the rail while trade stays on the barkeeper (behind the
+      // bar). Facing overrides when both are in reach.
+      const nearVerb = this.nearestVerbProp();
+      const bark =
+        this.isNearBarkeeper() && this.barkeeperSprite
+          ? this.barkeeperSprite
+          : null;
+      const barkCand: InteractCand | null = bark
+        ? {
+            x: bark.x,
+            y: bark.y,
+            lift: -42,
+            kind: "talk",
+            act: () => {
+              this.prompt.hide();
+              this.barkeeperBoard.show((result) => {
+                if (result === "bought") {
+                  this.hud.flash("Pack updated. Use food and drinks from your backpack.");
+                } else if (result === "rewarded") {
+                  this.hud.flash("Porch lantern hung");
+                }
+                this.hud.refresh();
+              });
+            },
+          }
+        : null;
+      const verbCand: InteractCand | null = nearVerb
+        ? {
+            x: nearVerb.x,
+            y: nearVerb.y,
+            lift: -36,
+            act: () => this.runSoftVerb(nearVerb),
+          }
+        : null;
+      if (barkCand && verbCand) {
+        if (distTo(bark!) <= distTo(nearVerb!)) cands.push(barkCand, verbCand);
+        else cands.push(verbCand, barkCand);
+      } else {
+        if (barkCand) cands.push(barkCand);
+        if (verbCand) cands.push(verbCand);
+      }
+
+      // Smith Board at the anvil (Workshop Eve/Night) — Craft + Tip + Edge
+      if (this.isNearSmith() && this.smithSprite) {
+        const smithSprite = this.smithSprite;
+        cands.push({
+          x: smithSprite.x,
+          y: smithSprite.y,
+          lift: -42,
+          kind: "talk",
+          act: () => {
+            this.prompt.hide();
+            if (!GameState.canOpenCraftBench()) {
+              this.hud.flash("The smith is away. Come back when the Workshop is open.");
+              return;
+            }
+            this.smithBoard.show((result) => {
+              if (result === "crafted") {
+                this.hud.flash("Tools ready");
+                // Soft forge flash — no permanent prop label
+                if (smithSprite.active) {
+                  smithSprite.setTintFill(0xf0d9b5);
+                  this.time.delayedCall(120, () => {
+                    if (smithSprite.active) smithSprite.clearTint();
+                  });
+                }
+              } else if (result === "tipped") {
+                this.hud.flash("Smith's tip");
+              } else if (result === "edged") {
+                this.hud.flash("Sharpened");
+              }
+              this.hud.refresh();
+            });
+          },
+        });
+      }
+
+      // Trader shop Board at the counter (Trading Post Eve) — WES-98
+      if (this.isNearTrader() && this.traderSprite) {
+        cands.push({
+          x: this.traderSprite.x,
+          y: this.traderSprite.y,
+          lift: -42,
+          kind: "talk",
+          act: () => {
+            this.prompt.hide();
+            if (!GameState.canOpenTraderShop()) {
+              this.hud.flash("The trader is away. Come back when the Trading Post is open.");
+              return;
+            }
+            this.traderBoard.show((result) => {
+              if (result === "traded") {
+                this.hud.flash("Pack updated");
+              }
+              this.hud.refresh();
+            });
+          },
+        });
+      }
+
+      if (this.backDoor && distTo(this.backDoor) < 44) {
+        cands.push({
+          x: this.backDoor.x,
+          y: this.backDoor.y,
+          lift: 34,
+          kind: "enter",
+          act: () => this.goToRoom("back"),
+        });
+      }
+
+      if (distTo(this.exitZone) < 44) {
+        cands.push({
+          x: this.exitZone.x,
+          y: this.exitZone.y,
+          lift: -34,
+          kind: "enter",
+          act: () => {
+            if (this.room === "back") this.goToRoom("front");
+            else this.leaveToTown();
+          },
+        });
+      }
     }
+
+    runInteraction(this.controls, this.prompt, this.player, cands);
   }
 
   private nearestVerbProp(): VerbProp | null {
