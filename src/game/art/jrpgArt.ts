@@ -626,3 +626,373 @@ export function makeWantedBoardTexture(scene: Phaser.Scene): void {
     r(g, 13, 10, 4, 1, PAL.outline);
   });
 }
+
+// ───────────────────────── Characters ─────────────────────────
+
+export interface CharLook {
+  skin: number;
+  hat: number;
+  /** Hat band colour. */
+  band: number;
+  coat: number;
+  /** Bandana / scarf at the neck. */
+  scarf: number;
+  pants: number;
+  /** Extra brim width in art pixels per side (0 default). */
+  brim?: number;
+  /** Draw a tall crown (trader). */
+  tall?: boolean;
+  /** Leather apron over the coat (smith). */
+  apron?: number;
+  /** Holster + gun belt (player). */
+  gun?: boolean;
+  /** Hair colour (no hat on top of ears). */
+  hair?: number;
+}
+
+/**
+ * Chibi front-facing JRPG sprite: big head, short body, dark outline, top-left
+ * light. `wPx`/`hPx` must be multiples of U.
+ */
+export function makeCharacterTexture(
+  scene: Phaser.Scene,
+  key: string,
+  wPx: number,
+  hPx: number,
+  look: CharLook,
+): void {
+  bake(scene, key, wPx, hPx, (g) => {
+    const W = wPx / U;
+    const H = hPx / U;
+    const cx = Math.floor(W / 2);
+    const bodyW = 10;
+    const bx = cx - bodyW / 2;
+    const footY = H - 3;
+    // soft ground shadow
+    r(g, cx - 6, H - 2, 12, 2, 0x000000, 0.22);
+    // boots
+    for (const x of [cx - 4, cx + 1]) {
+      r(g, x, footY, 4, 3, PAL.outline);
+      r(g, x + 1, footY, 2, 2, shade(look.pants, 0.7));
+    }
+    // legs
+    r(g, cx - 4, footY - 3, 8, 3, PAL.outline);
+    r(g, cx - 3, footY - 3, 6, 2, look.pants);
+    r(g, cx, footY - 3, 1, 2, shade(look.pants, 0.75));
+    // body / coat
+    const by = footY - 10;
+    r(g, bx, by, bodyW, 8, PAL.outline);
+    r(g, bx + 1, by + 1, bodyW - 2, 6, look.coat);
+    r(g, bx + 1, by + 1, 1, 6, shade(look.coat, 1.2));
+    r(g, bx + bodyW - 2, by + 1, 1, 6, shade(look.coat, 0.8));
+    r(g, cx, by + 1, 1, 6, shade(look.coat, 0.75)); // front seam
+    if (look.apron !== undefined) {
+      r(g, cx - 3, by + 2, 6, 6, PAL.outline);
+      r(g, cx - 2, by + 3, 4, 4, look.apron);
+    }
+    if (look.gun) {
+      r(g, bx + 1, by + 5, bodyW - 2, 1, PAL.outline);
+      r(g, bx + bodyW - 1, by + 4, 2, 4, PAL.outline); // holster
+      r(g, bx + bodyW, by + 5, 1, 2, PAL.woodLo);
+      r(g, cx - 1, by + 5, 2, 1, PAL.gold); // buckle
+    }
+    // arms + hands
+    for (const x of [bx - 2, bx + bodyW]) {
+      r(g, x, by + 1, 2, 6, PAL.outline);
+      r(g, x + (x < bx ? 0 : 0), by + 2, 2, 4, look.coat);
+      r(g, x, by + 6, 2, 2, PAL.outline);
+      r(g, x, by + 6, 2, 1, look.skin);
+    }
+    // scarf
+    r(g, cx - 3, by - 1, 6, 2, PAL.outline);
+    r(g, cx - 2, by - 1, 4, 1, look.scarf);
+    r(g, cx - 1, by, 2, 1, shade(look.scarf, 0.8));
+    // head
+    const hy = by - 8;
+    r(g, cx - 5, hy, 10, 8, PAL.outline);
+    r(g, cx - 4, hy + 1, 8, 6, look.skin);
+    r(g, cx - 4, hy + 1, 8, 1, shade(look.skin, 1.1));
+    r(g, cx + 3, hy + 2, 1, 5, shade(look.skin, 0.85));
+    // eyes + mouth
+    r(g, cx - 2, hy + 3, 1, 2, PAL.outline);
+    r(g, cx + 1, hy + 3, 1, 2, PAL.outline);
+    r(g, cx - 1, hy + 6, 2, 1, shade(look.skin, 0.7));
+    if (look.hair !== undefined) {
+      r(g, cx - 5, hy + 1, 1, 4, look.hair);
+      r(g, cx + 4, hy + 1, 1, 4, look.hair);
+    }
+    // hat
+    const brim = look.brim ?? 0;
+    const crownH = look.tall ? 4 : 3;
+    r(g, cx - 7 - brim, hy - 1, 14 + brim * 2, 3, PAL.outline);
+    r(g, cx - 6 - brim, hy, 12 + brim * 2, 1, look.hat);
+    r(g, cx - 6 - brim, hy - 1, 3, 1, shade(look.hat, 1.2));
+    r(g, cx - 4, hy - 1 - crownH, 8, crownH + 1, PAL.outline);
+    r(g, cx - 3, hy - crownH, 6, crownH, look.hat);
+    r(g, cx - 3, hy - crownH, 2, crownH - 1, shade(look.hat, 1.2));
+    r(g, cx - 3, hy - 2, 6, 1, look.band);
+    r(g, cx - 3, hy - crownH, 6, 1, shade(look.hat, 0.85)); // dent
+  });
+}
+
+/** Player + town NPC sprites. Keys match the legacy block-art keys so they replace it. */
+export function makeCharacterTextures(scene: Phaser.Scene): void {
+  const SK = 0xe0b48a;
+  makeCharacterTexture(scene, "player", 32, 52, {
+    skin: SK, hat: 0xd8c08a, band: 0x8a3a2a, coat: 0x8a6a3a, scarf: 0x3a6aa8,
+    pants: 0x4a4e6a, gun: true,
+  });
+  makeCharacterTexture(scene, "npc-builder", 40, 52, {
+    skin: 0xd9a87a, hat: 0x5a3a22, band: 0xd4a017, coat: 0x6b4f2a, scarf: 0xb85c38,
+    pants: 0x3d2a1a,
+  });
+  makeCharacterTexture(scene, "npc-rust", 40, 52, {
+    skin: 0xc79a70, hat: 0x4a3220, band: 0xd4a05a, coat: 0x7a5c3a, scarf: 0xc45a48,
+    pants: 0x2e2118, brim: 1,
+  });
+  makeCharacterTexture(scene, "npc-cal", 40, 52, {
+    skin: 0xe0b48a, hat: 0x6b542e, band: 0x4a3420, coat: 0x5f7a52, scarf: 0xd4a05a,
+    pants: 0x4a3a2a, hair: 0xa8602a,
+  });
+  makeCharacterTexture(scene, "npc-smith", 40, 52, {
+    skin: 0xb88a68, hat: 0x3a3a44, band: 0x8a9098, coat: 0x6a5a4a, scarf: 0x2a2a32,
+    pants: 0x2e2a28, apron: 0x3d3430, hair: 0x2a1c12,
+  });
+  makeCharacterTexture(scene, "npc-trader", 40, 52, {
+    skin: 0xd9a87a, hat: 0x2c3e5a, band: 0xd4a017, coat: 0x4a6a8a, scarf: 0xeadcb8,
+    pants: 0x2c3040, tall: true,
+  });
+  makeCharacterTexture(scene, "npc-passer", 40, 52, {
+    skin: 0xd0a07a, hat: 0x8a7050, band: 0x5a4030, coat: 0x8a8070, scarf: 0x7a5c3a,
+    pants: 0x4a3a2c,
+  });
+}
+
+// ───────────────────────── Cave ─────────────────────────
+
+/** Cave floor + rock wall tiles (36px dungeon tile), chest, exit ladder, enemies. */
+export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
+  const n = Math.round(tile / U);
+  bake(scene, "jrpg-cave-floor", tile, tile, (g) => {
+    const rand = rng(41);
+    r(g, 0, 0, n, n, 0x6b4e3a);
+    for (let k = 0; k < 14; k++) r(g, Math.floor(rand() * (n - 1)), Math.floor(rand() * (n - 1)), 1, 1, 0x7d5d46);
+    for (let k = 0; k < 9; k++) r(g, Math.floor(rand() * (n - 2)), Math.floor(rand() * (n - 1)), 2, 1, 0x5a4030);
+    // a pebble
+    r(g, 5, 11, 3, 2, 0x4a3828);
+    r(g, 5, 11, 2, 1, 0x8a8074);
+  });
+  bake(scene, "jrpg-cave-wall", tile, tile, (g) => {
+    r(g, 0, 0, n, n, PAL.outline);
+    const block = (x: number, y: number, w: number, h: number, c: number) => {
+      r(g, x, y, w, h, c);
+      r(g, x, y, w, 1, shade(c, 1.25));
+      r(g, x, y, 1, h, shade(c, 1.12));
+      r(g, x, y + h - 1, w, 1, shade(c, 0.7));
+    };
+    block(1, 1, 8, 7, 0x4e4038);
+    block(10, 1, 7, 5, 0x584a40);
+    block(1, 9, 5, 8, 0x584a40);
+    block(7, 9, 10, 8, 0x4a3c34);
+    block(10, 7, 7, 1, 0x3a2e28);
+  });
+  bake(scene, "chest", 24, 24, (g) => {
+    r(g, 1, 10, 10, 2, 0x000000, 0.25);
+    box(g, 1, 4, 10, 7, PAL.wood);
+    box(g, 1, 2, 10, 4, PAL.woodHi);
+    r(g, 2, 3, 8, 1, shade(PAL.woodHi, 1.2));
+    r(g, 3, 2, 1, 9, PAL.stoneLo);
+    r(g, 8, 2, 1, 9, PAL.stoneLo);
+    r(g, 5, 6, 2, 3, PAL.gold);
+    r(g, 6, 7, 1, 1, PAL.outline);
+  });
+  bake(scene, "jrpg-exit", 28, 28, (g) => {
+    r(g, 1, 1, 12, 12, PAL.outline);
+    r(g, 2, 2, 10, 10, 0xf2e6b0); // daylight above
+    r(g, 4, 4, 6, 8, 0xffffff, 0.5);
+    for (const x of [3, 10]) r(g, x, 1, 1, 13, PAL.wood);
+    for (let y = 3; y < 13; y += 3) r(g, 3, y, 8, 1, PAL.woodHi);
+    r(g, 1, 12, 12, 2, PAL.outline);
+  });
+  bake(scene, "enemy-coyote", 28, 28, (g) => {
+    r(g, 1, 11, 12, 2, 0x000000, 0.22);
+    // tail
+    r(g, 0, 4, 3, 4, PAL.outline);
+    r(g, 1, 4, 2, 3, 0xb08050);
+    // body
+    r(g, 2, 5, 8, 6, PAL.outline);
+    r(g, 3, 6, 6, 4, 0x9a6840);
+    r(g, 3, 6, 6, 1, 0xb88858);
+    // legs
+    for (const x of [3, 8]) r(g, x, 10, 2, 3, PAL.outline);
+    // head + ears + snout
+    r(g, 9, 3, 5, 6, PAL.outline);
+    r(g, 10, 4, 3, 4, 0xa87848);
+    r(g, 9, 1, 2, 3, PAL.outline);
+    r(g, 12, 1, 2, 3, PAL.outline);
+    r(g, 13, 6, 1, 2, PAL.outline);
+    r(g, 12, 5, 1, 1, 0xffe08a); // eye
+    r(g, 13, 6, 1, 1, PAL.red);
+  });
+  bake(scene, "enemy-bandit", 28, 28, (g) => {
+    r(g, 3, 12, 8, 2, 0x000000, 0.22);
+    // boots + legs
+    for (const x of [4, 8]) r(g, x, 11, 3, 3, PAL.outline);
+    r(g, 4, 9, 6, 3, PAL.outline);
+    r(g, 5, 9, 4, 2, 0x2a2a32);
+    // coat
+    r(g, 3, 5, 8, 6, PAL.outline);
+    r(g, 4, 6, 6, 4, 0x6b3030);
+    r(g, 4, 6, 1, 4, 0x8a4040);
+    // head with mask
+    r(g, 4, 1, 6, 5, PAL.outline);
+    r(g, 5, 2, 4, 3, 0xd9a87a);
+    r(g, 5, 4, 4, 2, PAL.red); // bandana mask
+    r(g, 5, 3, 1, 1, PAL.outline);
+    r(g, 8, 3, 1, 1, PAL.outline);
+    // hat
+    r(g, 2, 1, 10, 2, PAL.outline);
+    r(g, 3, 1, 8, 1, 0x3a2a22);
+    r(g, 5, -0, 4, 1, PAL.outline);
+  });
+}
+
+// ───────────────────────── Boss, Forest, pad, creek, menu icons ─────────────────────────
+
+/** Bandit-king boss (48×48): big red coat, gold-trimmed hat, star badge. */
+export function makeBossTexture(scene: Phaser.Scene): void {
+  bake(scene, "enemy-boss", 48, 48, (g) => {
+    r(g, 3, 21, 18, 3, 0x000000, 0.25);
+    // boots
+    for (const x of [6, 13]) r(g, x, 19, 6, 5, PAL.outline);
+    // coat
+    r(g, 3, 9, 18, 12, PAL.outline);
+    r(g, 4, 10, 16, 10, 0x8b2020);
+    r(g, 4, 10, 2, 10, 0xa83a3a);
+    r(g, 18, 10, 2, 10, 0x6a1818);
+    r(g, 11, 10, 2, 10, 0x6a1818);
+    r(g, 4, 17, 16, 1, PAL.outline); // belt
+    r(g, 11, 17, 2, 2, PAL.gold);
+    // star badge
+    r(g, 6, 12, 4, 4, PAL.outline);
+    r(g, 7, 12, 2, 4, PAL.gold);
+    r(g, 6, 13, 4, 2, PAL.gold);
+    // arms
+    for (const x of [0, 21]) {
+      r(g, x, 10, 3, 9, PAL.outline);
+      r(g, x + (x === 0 ? 1 : 0), 11, 2, 6, 0x8b2020);
+      r(g, x, 17, 3, 3, PAL.outline);
+      r(g, x + 1, 17, 1, 2, 0xd9a87a);
+    }
+    // head + bandana
+    r(g, 6, 3, 12, 8, PAL.outline);
+    r(g, 7, 4, 10, 6, 0xd9a87a);
+    r(g, 7, 7, 10, 3, PAL.red);
+    r(g, 9, 5, 2, 2, PAL.outline);
+    r(g, 13, 5, 2, 2, PAL.outline);
+    r(g, 9, 5, 1, 1, 0xffe08a);
+    r(g, 13, 5, 1, 1, 0xffe08a);
+    // hat with gold band and horns
+    r(g, 3, 2, 18, 3, PAL.outline);
+    r(g, 4, 3, 16, 1, 0x3a2a22);
+    r(g, 7, -0, 10, 3, PAL.outline);
+    r(g, 8, 0, 8, 2, 0x3a2a22);
+    r(g, 8, 2, 8, 1, PAL.gold);
+    r(g, 4, 0, 2, 3, PAL.gold);
+    r(g, 18, 0, 2, 3, PAL.gold);
+  });
+}
+
+/** Forest ground tiles (40px): meadow grass with tufts, and a dry-grass variant. */
+export function makeForestGroundTextures(scene: Phaser.Scene, tile = 40): void {
+  const n = Math.round(tile / U);
+  const make = (key: string, base: number, hi: number, lo: number, seed: number, flowers: boolean) =>
+    bake(scene, key, tile, tile, (g) => {
+      const rand = rng(seed);
+      r(g, 0, 0, n, n, base);
+      for (let k = 0; k < 12; k++) r(g, Math.floor(rand() * (n - 1)), Math.floor(rand() * (n - 1)), 1, 1, hi);
+      for (let k = 0; k < 8; k++) {
+        const x = 1 + Math.floor(rand() * (n - 4));
+        const y = 2 + Math.floor(rand() * (n - 5));
+        r(g, x, y, 1, 3, lo);
+        r(g, x + 1, y + 1, 1, 2, lo);
+        r(g, x + 2, y, 1, 3, lo);
+      }
+      if (flowers) {
+        for (const c of [0xf2d27a, 0xe36a8c, 0xffffff]) {
+          r(g, 1 + Math.floor(rand() * (n - 2)), 1 + Math.floor(rand() * (n - 2)), 1, 1, c);
+        }
+      }
+    });
+  make("jrpg-forest-a", 0x8f9a52, 0xa6b062, 0x6f7a3a, 51, true);
+  make("jrpg-forest-b", 0xc9b872, 0xd9c98a, 0x9a8a4a, 63, false);
+}
+
+/** Caravan pad ground: plank platform with wheel ruts, sized to the footprint. */
+export function makeCaravanPadTexture(scene: Phaser.Scene, wPx: number, hPx: number): string {
+  const gw = Math.ceil(wPx / U);
+  const gh = Math.ceil(hPx / U);
+  return bake(scene, `jrpg-pad-${gw}x${gh}`, gw * U, gh * U, (g) => {
+    r(g, 0, 0, gw, gh, PAL.outline);
+    r(g, 1, 1, gw - 2, gh - 2, 0x8a7a5e);
+    for (let y = 2; y < gh - 2; y += 4) {
+      r(g, 1, y, gw - 2, 1, 0x6e5f46);
+      r(g, 1, y + 1, gw - 2, 1, 0x9a8a6c);
+    }
+    // wheel ruts
+    r(g, 4, 3, 2, gh - 6, 0x5a4a34);
+    r(g, gw - 6, 3, 2, gh - 6, 0x5a4a34);
+    // corner nails
+    for (const [x, y] of [[2, 2], [gw - 3, 2], [2, gh - 3], [gw - 3, gh - 3]] as const) {
+      r(g, x, y, 1, 1, PAL.stoneHi);
+    }
+  });
+}
+
+/** Creek strip along the east fence: water with ripples and sandy banks. */
+export function makeCreekTexture(scene: Phaser.Scene, wPx: number, hPx: number): string {
+  const gw = Math.ceil(wPx / U);
+  const gh = Math.ceil(hPx / U);
+  return bake(scene, `jrpg-creek-${gw}x${gh}`, gw * U, gh * U, (g) => {
+    const rand = rng(77);
+    r(g, 0, 0, gw, gh, PAL.outline);
+    r(g, 1, 1, gw - 2, gh - 2, PAL.water);
+    r(g, 1, 1, 2, gh - 2, 0x2d6288); // shaded west bank edge
+    for (let k = 0; k < 14; k++) {
+      const x = 3 + Math.floor(rand() * (gw - 9));
+      const y = 2 + Math.floor(rand() * (gh - 4));
+      r(g, x, y, 4, 1, PAL.waterHi);
+      r(g, x + 1, y + 1, 2, 1, 0x5a9ac4);
+    }
+    // stones on the bank
+    r(g, 1, 6, 2, 2, PAL.stone);
+    r(g, 1, gh - 9, 3, 2, PAL.stoneLo);
+  });
+}
+
+/** Build-menu pictures of the real Town buildings so a building looks the same everywhere. */
+export function makeBuildingMenuIcons(
+  scene: Phaser.Scene,
+  entries: { id: BuildingId; w: number; h: number; wall: number; roof: number }[],
+): void {
+  for (const e of entries) {
+    const key = `pic-${e.id}`;
+    if (scene.textures.exists(key)) continue;
+    const tex = makeBuildingTextures(scene, e.id, e.w * 52 - 8, e.h * 52 - 8, e.wall, e.roof);
+    const canvas = scene.textures.createCanvas(key, 64, 64);
+    if (!canvas) continue;
+    const ctx = canvas.getContext();
+    ctx.imageSmoothingEnabled = false;
+    const k = Math.min(58 / tex.widthPx, 54 / tex.heightPx);
+    const dw = Math.round(tex.widthPx * k);
+    const dh = Math.round(tex.heightPx * k);
+    const dx = Math.round((64 - dw) / 2);
+    const dy = 60 - dh;
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(dx + 2, 58, dw - 4, 4);
+    for (const kk of [tex.wallKey, tex.roofKey]) {
+      ctx.drawImage(scene.textures.get(kk).getSourceImage() as CanvasImageSource, dx, dy, dw, dh);
+    }
+    canvas.refresh();
+  }
+}

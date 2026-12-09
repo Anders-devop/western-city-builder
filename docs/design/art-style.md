@@ -19,3 +19,9 @@ Saloon: hanging sign + barrel. Workshop: chimney + anvil. Trading Post: striped 
 2. Player and residents sprites.
 3. Cave tiles and enemies.
 4. Build-menu icons aligned to the Town look.
+
+## Characters
+Chibi front-facing sprites (big head, hat, scarf, coat, boots), 1px outline, drawn by `makeCharacterTexture`. Player 32×52, townsfolk 40×52. Each resident has a distinct hat/coat colour and one prop (smith apron, trader tall hat, player gun belt). Player hitbox stays 20×20 at the sprite centre.
+
+## Cave
+Rock-block walls and speckled canyon floor (36 px tiles), iron-strapped chest, ladder exit, coyote and masked bandit sprites. Cave keys: `jrpg-cave-floor`, `jrpg-cave-wall`, `jrpg-exit`. Boss is a red-coated bandit king (`enemy-boss`). Forest ground uses `jrpg-forest-a/b`. Caravan pad and creek are baked per footprint. Build-menu pictures for buildings are composited from the Town building layers so they match exactly. Torch lighting is unchanged.

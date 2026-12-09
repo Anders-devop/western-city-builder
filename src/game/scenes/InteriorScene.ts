@@ -281,7 +281,7 @@ export class InteriorScene extends Phaser.Scene {
         const my = 7 * TILE + TILE / 2;
         this.maeSprite = this.add
           .image(mx, my, "npc-builder")
-          .setDisplaySize(40, 44)
+          .setDisplaySize(40, 52)
           .setDepth(8);
         this.attachTempFollowLabel(this.maeSprite, "Mae");
       }
@@ -300,7 +300,7 @@ export class InteriorScene extends Phaser.Scene {
       const by = 3.4 * TILE + TILE / 2;
       this.barkeeperSprite = this.add
         .image(bx, by, "npc-builder")
-        .setDisplaySize(40, 44)
+        .setDisplaySize(40, 52)
         .setTint(0xc4a070)
         .setDepth(8);
       this.attachTempFollowLabel(this.barkeeperSprite, "Barkeeper");
@@ -317,7 +317,7 @@ export class InteriorScene extends Phaser.Scene {
       const sy = 4.5 * TILE + TILE / 2;
       this.smithSprite = this.add
         .image(sx, sy, "npc-smith")
-        .setDisplaySize(40, 44)
+        .setDisplaySize(40, 52)
         .setTint(0xa88868)
         .setDepth(8);
       this.attachTempFollowLabel(this.smithSprite, "Smith");
@@ -334,7 +334,7 @@ export class InteriorScene extends Phaser.Scene {
       const ty = 4.5 * TILE + TILE / 2;
       this.traderSprite = this.add
         .image(tx, ty, "npc-trader")
-        .setDisplaySize(40, 44)
+        .setDisplaySize(40, 52)
         .setTint(0xb89868)
         .setDepth(8);
       this.attachTempFollowLabel(this.traderSprite, "Trader");

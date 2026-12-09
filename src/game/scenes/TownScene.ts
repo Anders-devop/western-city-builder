@@ -14,7 +14,11 @@
  * D6 Wanted scrap board (near Cave) pins soft canyon jobs.
  */
 
-import { makeBuildingTextures } from "../art/jrpgArt";
+import {
+  makeBuildingTextures,
+  makeCaravanPadTexture,
+  makeCreekTexture,
+} from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
@@ -769,7 +773,7 @@ export class TownScene extends Phaser.Scene {
       // Full outdoor size on porch/south edge — never a mini inside the footprint.
       const worker = this.add
         .image(cx, cy, tex)
-        .setDisplaySize(40, 44)
+        .setDisplaySize(40, 52)
         .setDepth(12)
         .setTint(tint);
       this.tweens.add({
@@ -1200,13 +1204,8 @@ export class TownScene extends Phaser.Scene {
     const bw = w * TILE - 8;
     const bh = h * TILE - 8;
     this.add
-      .rectangle(cx, cy, bw, bh, 0x7a6a52, 0.95)
-      .setStrokeStyle(3, 0xc4a574, 0.9)
+      .image(cx, cy, makeCaravanPadTexture(this, bw, bh))
       .setDepth(3);
-    // Inner packed-dirt band
-    this.add
-      .rectangle(cx, cy + 4, bw - 16, bh - 20, 0x6a5a42, 0.85)
-      .setDepth(4);
     // Hitch post on the entrance / approach face
     const hitch = doorWorldMark(gx, gy, w, h, rotation);
     this.add
@@ -1268,7 +1267,7 @@ export class TownScene extends Phaser.Scene {
           : 0x8a5a38;
     const citizen = this.add
       .image(porch.x, porch.y, tex)
-      .setDisplaySize(40, 44)
+      .setDisplaySize(40, 52)
       .setDepth(15)
       .setTint(tint)
       .setVisible(false);
@@ -1832,12 +1831,32 @@ export class TownScene extends Phaser.Scene {
     return { x: 5.5 * TILE, y: 8 * TILE };
   }
 
+  /**
+   * Town edge: no fence. Open desert with boulders, cacti and trees that
+   * block the way (invisible collider underneath, same as before).
+   */
   private placeWall(gx: number, gy: number): void {
-    const img = this.walls
-      .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "jrpg-fence")
+    const px = gx * TILE + TILE / 2;
+    const py = gy * TILE + TILE / 2;
+    const v = (gx * 7 + gy * 13 + ((gx * gy) % 5)) % 3;
+    this.add.image(px, py, `jrpg-ground-${v}`);
+    const onCreek =
+      gx === FISHING_CREEK.gx &&
+      gy >= FISHING_CREEK.gyMin &&
+      gy <= FISHING_CREEK.gyMax;
+    if (!onCreek) {
+      const kinds = ["scenery-boulder", "scenery-cactus", "scenery-tree"];
+      const kind = kinds[(gx * 5 + gy * 3 + ((gx + gy) % 2)) % 3]!;
+      this.add
+        .image(px, py, kind)
+        .setDisplaySize(TILE, TILE)
+        .setDepth(py / 1000 + 0.2);
+    }
+    this.walls
+      .create(px, py, "tile-wall")
       .setDisplaySize(TILE, TILE)
+      .setVisible(false)
       .refreshBody();
-    void img;
   }
 
   private makePortal(
@@ -2049,12 +2068,9 @@ export class TownScene extends Phaser.Scene {
     const rows = FISHING_CREEK.gyMax - FISHING_CREEK.gyMin + 1;
     const y = (FISHING_CREEK.gyMin + rows / 2) * TILE;
     this.creekPos = { x, y };
-    this.add.rectangle(x, y, TILE - 6, rows * TILE - 6, 0x2f6f8f, 1).setDepth(5);
-    for (let i = 0; i < rows; i++) {
-      this.add
-        .rectangle(x, (FISHING_CREEK.gyMin + i) * TILE + TILE / 2, TILE - 22, 3, 0x9fd3e6, 0.7)
-        .setDepth(6);
-    }
+    this.add
+      .image(x, y, makeCreekTexture(this, TILE - 6, rows * TILE - 6))
+      .setDepth(5);
     this.bobber = this.add.circle(x - 22, y, 5, 0xd9503a, 1).setDepth(7).setVisible(false);
     this.fishBang = this.add
       .text(x - 22, y - 24, "!", {

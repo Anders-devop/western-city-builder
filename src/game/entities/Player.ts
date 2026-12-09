@@ -16,8 +16,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setCollideWorldBounds(true);
     this.setDepth(10);
     const body = this.body as Phaser.Physics.Arcade.Body;
+    // Same 20×20 hitbox, centred on the 32×52 sprite so gameplay is unchanged
     body.setSize(20, 20);
-    body.setOffset(6, 6);
+    body.setOffset(6, 16);
   }
 
   move(dir: Phaser.Math.Vector2, speed = 160): void {

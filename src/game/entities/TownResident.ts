@@ -96,7 +96,7 @@ export class TownResident {
 
     this.sprite = scene.add
       .image(x, y, textureKey)
-      .setDisplaySize(40, 44)
+      .setDisplaySize(40, 52)
       .setDepth(6);
     if (tint != null) this.sprite.setTint(tint);
 
