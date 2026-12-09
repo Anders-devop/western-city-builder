@@ -716,6 +716,24 @@ export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
     flower(16, 11, 0x9a82e6);
     flower(8, 14, 0xffffff);
   });
+  // June's marker for her brother: wooden cross in a ring of stones.
+  bake(scene, "scenery-grave", px, px, (g) => {
+    r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);
+    r(g, cx - 8, n - 8, 17, 3, PAL.dirtLo);
+    for (const sx of [cx - 9, cx - 5, cx + 3, cx + 7]) {
+      r(g, sx, n - 9, 3, 3, PAL.outline);
+      r(g, sx, n - 9, 2, 2, PAL.stoneHi);
+    }
+    r(g, cx - 2, 4, 5, n - 11, PAL.outline);
+    r(g, cx - 1, 5, 3, n - 13, PAL.wood);
+    r(g, cx - 1, 5, 1, n - 13, PAL.woodHi);
+    r(g, cx - 7, 8, 15, 5, PAL.outline);
+    r(g, cx - 6, 9, 13, 3, PAL.wood);
+    r(g, cx - 6, 9, 13, 1, PAL.woodHi);
+    // a few wildflowers left at the foot
+    r(g, cx - 4, n - 11, 1, 2, PAL.gold);
+    r(g, cx + 4, n - 11, 1, 2, 0xe36a8c);
+  });
 }
 
 // ───────────────────────── Gates and props ─────────────────────────
@@ -1242,6 +1260,11 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
   makeCharacterTexture(scene, "npc-spouse-b", 40, 52, {
     skin: 0xe0b48a, hat: 0x3a5a6a, band: 0xd4a05a, coat: 0x7a8a9a, scarf: 0xd4a05a,
     pants: 0x3a3a4a, hair: 0x2a1c12,
+  });
+  // June, the rider's sister (data/campResidents.ts): dusty trail clothes, red bandana.
+  makeCharacterTexture(scene, "npc-june", 40, 52, {
+    skin: 0xe6b890, hat: 0x6a4a2e, band: 0xb83a2a, coat: 0x8a7a5a, scarf: 0xb83a2a,
+    pants: 0x4a3a2c, hair: 0x7a3a1a,
   });
   // Builder's hammer (handle bottom = grip; swings around it while building).
   bake(scene, "jrpg-hammer", 16, 20, (g) => {

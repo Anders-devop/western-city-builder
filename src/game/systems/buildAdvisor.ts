@@ -22,6 +22,7 @@ const RESIDENT_NAME: Record<WantResident, string> = {
   barkeeper: "The barkeeper",
   rust: "Rust",
   cal: "Cal",
+  june: "June",
 };
 
 /**

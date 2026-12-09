@@ -1487,6 +1487,8 @@ export class BuildScene extends Phaser.Scene {
       (b) =>
         TAB_OF[b.kind] === catalogTab &&
         b.id !== "road_corner" &&
+        // wish-unlocked scenery (June's grave marker) stays hidden until earned
+        !GameState.isSceneryLocked(b.id) &&
         // one-of-a-kind buildings vanish from the menu once built
         !(b.unique && GameState.ownedBuildings().includes(b.id as never)),
     ).sort((a, b) => Number(b.kind === "road") - Number(a.kind === "road"));

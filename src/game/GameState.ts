@@ -201,11 +201,19 @@ import {
 } from "./systems/residentWants";
 import { planRoadPath, type PlannedRoadTile } from "./systems/roadPath";
 import {
+  JUNE_MAP_WANT_ID,
   RUST_WATER_WANT_ID,
+  tableWantsFor,
   wantById,
   type WantDef,
   type WantPerkId,
 } from "./data/wants";
+import {
+  CAMP_RESIDENTS,
+  campResidentById,
+  type CampResidentDef,
+} from "./data/campResidents";
+import type { CampWantView } from "./systems/campResidents";
 import {
   assertSaveShape,
   decodeSaveString,
@@ -2504,6 +2512,7 @@ class GameStateStore {
         gy: r.gy,
         id: r.roadId,
       })),
+      riderMapFound: this.data.riderMapFound,
     };
   }
 
@@ -2524,10 +2533,43 @@ class GameStateStore {
 
   /** Asking is allowed once the resident's anchor building is finished. */
   canAskTableWant(def: WantDef): boolean {
+    const camp = campResidentById(def.resident);
+    if (camp && !this.isCampResidentHere(camp)) return false;
     if (def.resident === "rust" && !this.isRustSettled()) return false;
     if (def.resident === "cal" && !this.isCalSettled()) return false;
     if (def.after && !this.tableWantState(def.after).rewarded) return false;
     return wantAnchorReady(def, this.wantWorld());
+  }
+
+  // ── Camp residents (data/campResidents.ts) ─────────────────────────
+
+  isCampResidentHere(def: CampResidentDef): boolean {
+    return def.arrives({ riderMapFound: this.data.riderMapFound });
+  }
+
+  campResidentsHere(): CampResidentDef[] {
+    return CAMP_RESIDENTS.filter((d) => this.isCampResidentHere(d));
+  }
+
+  /** Their wish rows with live state, in table order. */
+  campWantViews(def: CampResidentDef): CampWantView[] {
+    return tableWantsFor(def.id).map((w) => {
+      const st = this.tableWantState(w.id);
+      return {
+        def: w,
+        status: st.status,
+        rewarded: st.rewarded === true,
+        met: this.isTableWantMet(w),
+      };
+    });
+  }
+
+  /** Scenery that a wish has to unlock before it shows in the Build menu. */
+  isSceneryLocked(id: string): boolean {
+    if (id === "scenery_grave") {
+      return this.tableWantState(JUNE_MAP_WANT_ID).rewarded !== true;
+    }
+    return false;
   }
 
   isTableWantMet(def: WantDef): boolean {
