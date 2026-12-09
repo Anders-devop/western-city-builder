@@ -1345,3 +1345,110 @@ export function makeRoadAutotiles(scene: Phaser.Scene, tile: number): void {
     });
   }
 }
+
+/**
+ * Western building-site art for all buildings, sized to the footprint.
+ * Stage 0 stone footing + corner posts + rope, 1 timber frame with some
+ * boards, 2 boarded walls, rafters, half-shingled roof, tarp and ladder.
+ * Texture is footprint wide and 10 art-px taller (headroom for roofs/posts).
+ */
+export function makeConstructionTexture(
+  scene: Phaser.Scene,
+  stage: number,
+  wPx: number,
+  bodyHPx: number,
+): { key: string; heightPx: number } {
+  const st = Math.max(0, Math.min(2, stage));
+  const heightPx = bodyHPx + 20;
+  const key = `jrpg-site-${st}-${Math.round(wPx)}x${Math.round(bodyHPx)}`;
+  bake(scene, key, Math.round(wPx), heightPx, (g) => {
+    const W = Math.floor(wPx / U);
+    const H = Math.floor(heightPx / U);
+    const top = 10; // body starts below headroom
+    const bh = H - top;
+    const rand = rng(W * 31 + bh * 7 + st);
+    // sawdust / dirt apron
+    r(g, 0, top + 2, W, bh - 2, PAL.dirt, 0.55);
+    for (let i = 0; i < W * 2; i++) {
+      r(g, Math.floor(rand() * W), top + 2 + Math.floor(rand() * (bh - 2)), 1, 1, PAL.dirtLo, 0.7);
+    }
+    const ix = 3;
+    const bx = ix, bw = W - ix * 2;
+    const by = top + 4, bbh = bh - 6;
+    // stone footing ring
+    r(g, bx, by + bbh - 3, bw, 3, PAL.stone, 1);
+    r(g, bx, by + bbh - 1, bw, 1, PAL.outline, 0.6);
+    for (let x = bx + 3; x < bx + bw; x += 5) r(g, x, by + bbh - 3, 1, 2, PAL.outline, 0.35);
+    if (st === 0) {
+      // open footing with dirt inside + plank stack + sawhorse
+      r(g, bx, by + 2, 2, bbh - 4, PAL.stone, 1);
+      r(g, bx + bw - 2, by + 2, 2, bbh - 4, PAL.stone, 1);
+      r(g, bx, by + 2, bw, 2, PAL.stone, 1);
+      r(g, bx + 2, by + 4, bw - 4, bbh - 8, PAL.dirtLo, 0.9);
+      for (const px of [bx, bx + bw - 2]) {
+        r(g, px, top - 4, 2, bbh + 2, PAL.woodLo, 1);
+        r(g, px, top - 4, 1, bbh + 2, PAL.woodHi, 1);
+      }
+      r(g, bx, top - 3, bw, 1, 0xd9c9a3, 1); // rope
+      r(g, bx, top + 5, bw, 1, 0xd9c9a3, 0.8);
+      const sx = bx + 4, sy = by + bbh - 8;
+      r(g, sx, sy, 8, 2, PAL.woodHi, 1);
+      r(g, sx, sy + 2, 8, 1, PAL.woodLo, 1);
+      r(g, sx + 1, sy - 2, 6, 2, PAL.wood, 1);
+    } else {
+      // timber frame
+      r(g, bx, by, bw, 2, PAL.woodLo, 1); // top plate
+      r(g, bx, by + bbh - 5, bw, 2, PAL.woodLo, 1); // sill
+      const studStep = Math.max(5, Math.floor(bw / Math.max(2, Math.round(bw / 7))));
+      for (let x = bx; x <= bx + bw - 2; x += studStep) {
+        r(g, x, by, 2, bbh - 3, PAL.wood, 1);
+        r(g, x, by, 1, bbh - 3, PAL.woodHi, 1);
+      }
+      r(g, bx + bw - 2, by, 2, bbh - 3, PAL.wood, 1);
+      // diagonal brace
+      for (let i = 0; i < Math.min(bw, bbh) - 6; i++) {
+        r(g, bx + 2 + i, by + 2 + Math.floor((i * (bbh - 8)) / Math.max(1, bw - 6)), 1, 1, PAL.woodLo, 1);
+      }
+    }
+    if (st >= 1) {
+      // board walls: stage 1 left third, stage 2 whole wall
+      const boarded = st === 1 ? Math.floor(bw / 3) : bw;
+      for (let y = by + 2; y < by + bbh - 5; y += 3) {
+        r(g, bx, y, boarded, 2, y % 6 === 0 ? PAL.wood : PAL.woodHi, 1);
+        r(g, bx, y + 2, boarded, 1, PAL.woodLo, 1);
+      }
+      if (st === 1) {
+        // plank pile on the right
+        const sx = bx + bw - 10, sy = by + bbh - 9;
+        r(g, sx, sy, 9, 2, PAL.woodHi, 1);
+        r(g, sx, sy + 2, 9, 1, PAL.woodLo, 1);
+        r(g, sx + 1, sy - 2, 7, 2, PAL.wood, 1);
+      }
+    }
+    if (st === 2) {
+      // rafters + half shingled roof + tarp
+      const roofY = top - 6;
+      r(g, bx - 1, roofY + 6, bw + 2, 3, PAL.woodLo, 1);
+      for (let x = bx; x < bx + bw; x += 4) {
+        r(g, x, roofY + 2, 1, 6, PAL.wood, 1);
+      }
+      r(g, bx, roofY + 1, bw, 1, PAL.woodHi, 1); // ridge pole
+      const half = Math.floor(bw / 2);
+      for (let y = roofY + 3; y < roofY + 9; y += 2) {
+        r(g, bx + half, y, bw - half, 2, 0x7d5a3a, 1);
+        r(g, bx + half, y + 1, bw - half, 1, PAL.woodLo, 1);
+      }
+      r(g, bx + 1, roofY + 3, Math.floor(half * 0.6), 5, 0xe6dcc0, 0.9); // tarp
+      r(g, bx + 1, roofY + 7, Math.floor(half * 0.6), 1, 0xb9ac8a, 1);
+      // ladder
+      const lx = bx + bw + 0, ly = top + 2;
+      r(g, lx - 1, ly, 1, bbh, PAL.woodLo, 1);
+      r(g, lx + 1, ly, 1, bbh, PAL.woodLo, 1);
+      for (let y = ly + 2; y < ly + bbh - 2; y += 3) r(g, lx - 1, y, 3, 1, PAL.woodHi, 1);
+    }
+    // outline
+    g.lineStyle(U, PAL.outline, 0.55);
+    g.strokeRect(bx * U, by * U, bw * U, bbh * U);
+  });
+  return { key, heightPx };
+}

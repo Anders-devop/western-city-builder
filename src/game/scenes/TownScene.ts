@@ -17,6 +17,7 @@
 import { runInteraction, type InteractCand } from "../systems/interactPick";
 import {
   makeBuildingTextures,
+  makeConstructionTexture,
   attachWalkAnim,
   makeCaravanPadTexture,
   makeCreekTexture,
@@ -419,7 +420,15 @@ export class TownScene extends Phaser.Scene {
       if (stakedOnly) {
         // Ghost preview of the finished place — stake reward beat (no text tag)
         this.drawStakeGhost(cx, cy, w, h, wall, roof);
-      } else if (constructing || upgrading) {
+      } else if (constructing && !upgrading) {
+        // Western building site: same phased art for every building
+        wall.setVisible(false);
+        roof.setVisible(false);
+        const siteArt = makeConstructionTexture(this, stage, bw, bh);
+        this.add
+          .image(cx, cy + bh / 2 - siteArt.heightPx / 2, siteArt.key)
+          .setDepth(4);
+      } else if (upgrading) {
         this.drawScaffoldExtras(cx, cy, w, h, stage);
       } else if (isEnterable(placed.buildingId)) {
         // Door mark follows rotation (catalog south at 0°) — floating A when in range
