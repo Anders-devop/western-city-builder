@@ -6094,11 +6094,9 @@ class GameStateStore {
     ) {
       return `You have the plans and the materials for ${craftRecipeById(tune)?.title ?? "a revolver upgrade"}. Visit the Smith to upgrade your revolver.`;
     }
-    // Revolver plans the Smith has already used no longer get a tip.
-    const spent = (id: string) =>
-      (id === "cylinder_plans" && this.data.craft.revolverTier >= 3) ||
-      (id === "marshal_plans" && this.data.craft.revolverTier >= 4);
-    const live = this.data.blueprints.unlocked.filter((id) => !spent(id));
+    const live = this.data.blueprints.unlocked.filter(
+      (id) => !this.scrapTipDone(id as BlueprintScrapId),
+    );
     if (live.length > 0) {
       const lastId = live[live.length - 1]!;
       const last = BLUEPRINT_SCRAPS[lastId];
@@ -6120,9 +6118,30 @@ class GameStateStore {
     return `Cave Floor ${next.floor} hides ${next.title.toLowerCase()}. Blueprint scraps unlock new things to build.`;
   }
 
+  /**
+   * A find's tip stops once what it unlocks is used: the Watchtower built,
+   * the Watchtower upgraded, or the revolver tier it gives reached.
+   */
+  private scrapTipDone(id: BlueprintScrapId): boolean {
+    switch (id) {
+      case "tower_plans":
+        return this.buildingTier("watchtower") >= 1;
+      case "tower_glass":
+        return this.buildingTier("watchtower") >= 2;
+      case "cylinder_plans":
+        return this.data.craft.revolverTier >= 3;
+      case "marshal_plans":
+        return this.data.craft.revolverTier >= 4;
+      default:
+        return false;
+    }
+  }
+
   /** Wanted board tip — names a find or points at the next milestone scrap. */
   blueprintWantedTip(): string {
-    const unlocked = this.data.blueprints.unlocked;
+    const unlocked = this.data.blueprints.unlocked.filter(
+      (id) => !this.scrapTipDone(id as BlueprintScrapId),
+    );
     if (unlocked.length > 0) {
       const lastId = unlocked[unlocked.length - 1]!;
       const last = BLUEPRINT_SCRAPS[lastId];
