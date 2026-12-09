@@ -61,7 +61,7 @@ Ship as separate small PRs, in this order:
 |---|------|-------|-------|
 | 1 | Weapon growth + revolver | `concepts/D8b-weapon-and-revolver.md` | In PR #136 |
 | 2 | Data-driven resident wants (replace hardcoded want ids) | `concepts/D10-wants-data-driven.md` | Briefed |
-| 3 | Fishing | `concepts/D9-fishing.md` | Briefed |
+| 3 | Fishing | `concepts/D9-fishing.md` | In PR |
 | 4 | Environment pieces (trees, water) for wishes and scenery | not briefed | Concept |
 | 5 | Depth beyond floor 7 (floors 9 / 11, next milestones) | not briefed | Concept |
 | 6 | More discovery-gated blueprint scraps | not briefed | Concept |

@@ -24,6 +24,20 @@ export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
  */
 export const WANTED_BOARD_TILE = { gx: 7, gy: 8 } as const;
 
+/**
+ * D9 fishing creek — water strip on the east border (never buildable).
+ * Stand on the column beside it (gx = MAP_W - 2) within the row range and press A.
+ */
+export const FISHING_CREEK = { gx: MAP_W - 1, gyMin: 4, gyMax: 6 } as const;
+
+export function isNearFishingCreek(gx: number, gy: number): boolean {
+  return (
+    gx >= FISHING_CREEK.gx - 1 &&
+    gy >= FISHING_CREEK.gyMin - 1 &&
+    gy <= FISHING_CREEK.gyMax + 1
+  );
+}
+
 export function isReservedPortal(gx: number, gy: number): boolean {
   return RESERVED_PORTALS.some((p) => p.gx === gx && p.gy === gy);
 }

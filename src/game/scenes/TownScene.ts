@@ -38,6 +38,8 @@ import {
   MAP_W,
   TILE,
   WANTED_BOARD_TILE,
+  FISHING_CREEK,
+  isNearFishingCreek,
   footprintTiles,
 } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
@@ -87,6 +89,7 @@ import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
 import { WantedBoard } from "../ui/WantedBoard";
+import { FishingSession, rollCatch } from "../systems/fishing";
 import { Theme } from "../ui/theme";
 import {
   TEMP_BUILDING_LABEL,
@@ -141,6 +144,11 @@ export class TownScene extends Phaser.Scene {
   private buildingArt = new Map<number, BuildingArt>();
   /** World anchor for the Wanted scrap board (no permanent label). */
   private wantedBoardPos = { x: 0, y: 0 };
+  /** D9 fishing */
+  private fishing = new FishingSession();
+  private creekPos = { x: 0, y: 0 };
+  private bobber?: Phaser.GameObjects.Arc;
+  private fishBang?: Phaser.GameObjects.Text;
   private mae!: TownNpc;
   /** Settled residents (barkeeper porch / Rust cabin) with Mae-parity routines. */
   private residents: TownResident[] = [];
@@ -399,6 +407,7 @@ export class TownScene extends Phaser.Scene {
 
     // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
     this.placeWantedBoard();
+    this.placeFishingCreek();
 
     // Immigrant wants v1 — porch lantern prop (no catalog / no label)
     this.placePorchLantern();
@@ -1988,6 +1997,93 @@ export class TownScene extends Phaser.Scene {
     this.add.image(x, y, "prop-wanted").setDisplaySize(40, 44).setDepth(4);
   }
 
+  /** Water strip over the east fence + a bobber used while casting. */
+  private placeFishingCreek(): void {
+    this.fishing = new FishingSession();
+    const x = FISHING_CREEK.gx * TILE + TILE / 2;
+    const rows = FISHING_CREEK.gyMax - FISHING_CREEK.gyMin + 1;
+    const y = (FISHING_CREEK.gyMin + rows / 2) * TILE;
+    this.creekPos = { x, y };
+    this.add.rectangle(x, y, TILE - 6, rows * TILE - 6, 0x2f6f8f, 1).setDepth(5);
+    for (let i = 0; i < rows; i++) {
+      this.add
+        .rectangle(x, (FISHING_CREEK.gyMin + i) * TILE + TILE / 2, TILE - 22, 3, 0x9fd3e6, 0.7)
+        .setDepth(6);
+    }
+    this.bobber = this.add.circle(x - 22, y, 5, 0xd9503a, 1).setDepth(7).setVisible(false);
+    this.fishBang = this.add
+      .text(x - 22, y - 24, "!", {
+        fontFamily: "monospace",
+        fontSize: "22px",
+        color: "#ffe9a8",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5)
+      .setDepth(8)
+      .setVisible(false);
+  }
+
+  private nearFishingCreek(): boolean {
+    return isNearFishingCreek(
+      Math.floor(this.player.x / TILE),
+      Math.floor(this.player.y / TILE),
+    );
+  }
+
+  private stopFishingVisuals(): void {
+    this.bobber?.setVisible(false).setY(this.creekPos.y);
+    this.fishBang?.setVisible(false);
+  }
+
+  /** Runs each frame while a line is in the water. Returns true if it used the frame. */
+  private updateFishing(delta: number, moving: boolean): boolean {
+    if (!this.fishing.active) return false;
+    if (moving || !this.nearFishingCreek()) {
+      this.fishing.cancel();
+      this.stopFishingVisuals();
+      this.hud.flash("You reeled the line in.");
+      return false;
+    }
+    this.prompt.showAt(this.creekPos.x, this.creekPos.y, -44, "interact");
+    const ev = this.fishing.update(delta);
+    if (ev === "bite") {
+      this.bobber?.setY(this.creekPos.y + 6);
+      this.fishBang?.setVisible(true);
+    }
+    if (ev === "missed") {
+      this.stopFishingVisuals();
+      this.hud.flash("It got away.");
+      return true;
+    }
+    const pressed = this.controls.consumeAction();
+    if (pressed) {
+      const res = this.fishing.press();
+      this.stopFishingVisuals();
+      if (res === "tooEarly") {
+        this.hud.flash("Too early. The fish spooked.");
+      } else if (res === "caught") {
+        const fish = rollCatch(getTownPeriod());
+        if (GameState.addFishCatch(fish)) {
+          this.hud.flash(
+            fish.kind === "food"
+              ? `You caught ${fish.label}. It's food in your pack.`
+              : `You pulled up ${fish.label}.`,
+          );
+        } else {
+          this.hud.flash("Your pack is full. You let it go.");
+        }
+        this.hud.refresh();
+      }
+    }
+    return true;
+  }
+
+  private startFishing(): void {
+    this.fishing.cast();
+    this.bobber?.setPosition(this.creekPos.x - 22, this.creekPos.y).setVisible(true);
+    this.hud.flash("Line in. Wait for the bite, then press A.");
+  }
+
   private nearWantedBoard(): boolean {
     const pgx = Math.floor(this.player.x / TILE);
     const pgy = Math.floor(this.player.y / TILE);
@@ -2057,6 +2153,8 @@ export class TownScene extends Phaser.Scene {
     this.hud.refresh();
 
     const actionReady = this.time.now >= this.actionUnlockAt;
+
+    if (this.updateFishing(delta, move.x !== 0 || move.y !== 0)) return;
 
     const onFire = this.onCampfireTile();
     const besideFire = this.nearCampfire();
@@ -2169,6 +2267,13 @@ export class TownScene extends Phaser.Scene {
       if (this.controls.consumeAction()) {
         this.openWantedBoard();
       }
+      return;
+    }
+
+    // D9 fishing — creek on the east edge
+    if (this.nearFishingCreek()) {
+      this.prompt.showAt(this.creekPos.x, this.creekPos.y, -44, "interact");
+      if (this.controls.consumeAction()) this.startFishing();
       return;
     }
 
