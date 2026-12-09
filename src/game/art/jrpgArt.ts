@@ -1271,9 +1271,15 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     pants: 0x3a3a4a, hair: 0x2a1c12,
   });
   // June, the rider's sister (data/campResidents.ts): dusty trail clothes, red bandana.
+  // June: straw bonnet with blue band, rust dress, cream collar (Wes's sister, camp).
   makeCharacterTexture(scene, "npc-june", 40, 52, {
-    skin: 0xe6b890, hat: 0x6a4a2e, band: 0xb83a2a, coat: 0x8a7a5a, scarf: 0xb83a2a,
-    pants: 0x4a3a2c, hair: 0x7a3a1a,
+    skin: 0xe6b890, hat: 0xd8c8a0, band: 0x3a6aa8, coat: 0x9a5a3a, scarf: 0xf0e0c0,
+    pants: 0x5a3a2a, hair: 0x7a3a1a,
+  });
+  // Barkeeper: black waistcoat, white shirt and bow, white apron, dark bowler.
+  makeCharacterTexture(scene, "npc-barkeep", 40, 52, {
+    skin: 0xd9a87a, hat: 0x222222, band: 0xd4a017, coat: 0x2a2a30, scarf: 0xe8e0d0,
+    pants: 0x3a3028, apron: 0xe8e0d0, hair: 0x3a2a1a,
   });
   // Builder's hammer (handle bottom = grip; swings around it while building).
   bake(scene, "jrpg-hammer", 16, 20, (g) => {
