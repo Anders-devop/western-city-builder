@@ -252,8 +252,8 @@ export interface SleepAdvanceReport {
 export interface PlacedBuilding {
   id: number;
   buildingId: BuildingId;
-  /** Who raised it. Missing = the player. "mae" = Mae built it herself at dusk. */
-  builtBy?: "player" | "mae";
+  /** Who raised it. Missing = the player. "mae" = Mae built it at dusk; "reward" = a free wish reward. */
+  builtBy?: "player" | "mae" | "reward";
   /** Top-left tile of the footprint */
   gx: number;
   gy: number;
@@ -336,6 +336,8 @@ export interface PlaceOptions {
   ignorePlacementId?: number;
   /** Skip collision against this existing road placement id */
   ignoreRoadId?: number;
+  /** Placed by a free wish reward (the water tower is only placeable this way). */
+  fromReward?: boolean;
 }
 
 export interface DungeonProgress {
@@ -2393,11 +2395,54 @@ class GameStateStore {
       this.unlockBlueprintScrap(def.reward.scrap);
     } else if (def.reward.type === "materials") {
       this.gainMaterials(def.reward.loot);
+    } else if (def.reward.type === "building") {
+      this.placeRewardBuilding(def.reward.building, def.reward.near);
     }
     this.recomputeProsperity({ persist: false });
     this.pendingWishToast = def.reward.toast;
     this.save();
     return def.reward.toast;
+  }
+
+  /**
+   * Free building from a wish reward: first open spot in a ring around the
+   * anchor. Skips silently if the map has no room (the reward still counts).
+   */
+  private placeRewardBuilding(buildingId: BuildingId, nearId: BuildingId): void {
+    if (this.data.placements.some((p) => p.buildingId === buildingId)) return;
+    const anchor = this.data.placements.find((p) => p.buildingId === nearId);
+    if (!anchor) return;
+    for (let r = 1; r <= 4; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const gx = anchor.gx + dx;
+          const gy = anchor.gy + dy;
+          if (!inBounds(gx, gy) || isBorder(gx, gy) || isReservedTownProp(gx, gy)) continue;
+          if (this.canPlace(buildingId, gx, gy, { fromReward: true }) !== null) continue;
+          this.data.placements.push({
+            id: this.data.nextPlacementId++,
+            buildingId,
+            gx,
+            gy,
+            rotation: 0,
+            phase: "complete",
+            builtBy: "reward",
+          });
+          return;
+        }
+      }
+    }
+  }
+
+  /**
+   * Water for the town at this time. The well covers the day; the water tower
+   * covers the night. Nothing in the game reads this yet (see PR notes).
+   */
+  townHasWater(nowMs: number = Date.now()): boolean {
+    const built = this.completedBuildings();
+    if (getTownPeriod(nowMs) === "night") return built.includes("water_tower");
+    return built.includes("well") || built.includes("water_tower");
   }
 
   /** True when a satisfied table want granted this perk. */
@@ -3311,6 +3356,9 @@ class GameStateStore {
     gy: number,
     options: PlaceOptions = {},
   ): string | null {
+    if (placeableId === "water_tower" && !options.fromReward) {
+      return "Rust's crew raises the water tower after the well by his cabin.";
+    }
     const def = getPlaceable(placeableId);
     const rotation = normalizeRotation(options.rotation ?? 0);
     const { w, h } = this.footprintFor(placeableId, rotation);

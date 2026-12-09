@@ -45,7 +45,14 @@ export type WantReward =
   /** A small gift of materials (limited by pack space). */
   | { type: "materials"; loot: Partial<Inventory>; toast: string }
   /** Small permanent resident perk, read via GameState.hasWantPerk. */
-  | { type: "perk"; perk: WantPerkId; toast: string };
+  | { type: "perk"; perk: WantPerkId; toast: string }
+  /** A free building, placed next to the resident's home (no materials). */
+  | {
+      type: "building";
+      building: "water_tower";
+      near: "rusts_cabin";
+      toast: string;
+    };
 
 export type WantPerkId = "cal_bonus_swap";
 
@@ -77,6 +84,7 @@ export const CAL_WANT_ID = "want_cal_well_nearby" as const;
 export const CAL_ROAD_WANT_ID = "want_cal_road_to_porch" as const;
 export const RUST_GATE_WANT_ID = "want_rust_well_by_gate" as const;
 export const RUST_SHADE_WANT_ID = "want_rust_shade_tree" as const;
+export const RUST_WATER_WANT_ID = "want_rust_water_crew" as const;
 
 export const WANTS: readonly WantDef[] = [
   {
@@ -176,6 +184,31 @@ export const WANTS: readonly WantDef[] = [
     ready: "Good spot for a well. Here's that scrap I promised.",
     waiting: "Still no well near the Cave gate. Keep it within 3 tiles.",
     done: "The well by the gate is a good call. Cave runners thank you.",
+  },
+  // ── Water crew: a well by Rust's cabin → free water tower ──
+  {
+    id: RUST_WATER_WANT_ID,
+    resident: "rust",
+    menuLabel: "› Water for the nights?",
+    zoneColor: 0x5aa0c8,
+    condition: {
+      type: "civic_near",
+      anchor: "rusts_cabin",
+      targets: ["well"],
+      radius: 2,
+    },
+    reward: {
+      type: "building",
+      building: "water_tower",
+      near: "rusts_cabin",
+      toast: "Rust's crew raised a water tower by the cabin. Nights have water now.",
+    },
+    ask: "The well keeps us in water by day, but it runs dry after dark. Put a well by my cabin and my crew will raise a water tower to keep the nights supplied.",
+    accepted:
+      "A well within 2 tiles of the cabin. The spot will glow in the Build menu.",
+    ready: "That's the spot. My crew will get the tower up before dark.",
+    waiting: "No well by my cabin yet. Within 2 tiles of the porch will do.",
+    done: "The tower's up. Nights have water again.",
   },
   // ── New: scenery near a cabin → small material gift ──
   {

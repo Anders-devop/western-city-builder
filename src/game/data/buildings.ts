@@ -18,7 +18,8 @@ export type BuildingId =
   | "maes_hut"
   | "rusts_cabin"
   | "cals_cabin"
-  | "homestead";
+  | "homestead"
+  | "water_tower";
 
 export type RoadId = "road_straight" | "road_corner";
 
@@ -167,6 +168,22 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "healBonus",
     benefitText: "The town's water source",
     description: "Cool water for tired travelers. Needs ore from the Cave.",
+    unique: true,
+  },
+  /**
+   * Water tower — free reward from Rust's water wish, not in the build list.
+   * Keeps the town supplied with water at night (the well runs by day only).
+   */
+  water_tower: {
+    id: "water_tower",
+    kind: "building",
+    name: "Water Tower",
+    color: 0x5a7a8a,
+    footprint: { w: 1, h: 1 },
+    recipe: {},
+    benefit: "healBonus",
+    benefitText: "Water through the night",
+    description: "A tall tank that keeps the town supplied after dark.",
     unique: true,
   },
   /**
