@@ -131,6 +131,11 @@ export interface SceneryDef {
 
 export type PlaceableDef = BuildingDef | RoadDef | SceneryDef;
 
+/** The Stash grows into a Barn (2×2) when upgraded. */
+export const STASH_BARN_FOOTPRINT = { w: 2, h: 2 } as const;
+export const STASH_CAPACITY = 30;
+export const BARN_CAPACITY = 80;
+
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   campfire: {
     id: "campfire",
@@ -166,8 +171,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // Second cheap build after the campfire (Forest still funds wood+scrap)
     recipe: { wood: 6, scrap: 2 },
     benefit: "stashBonus",
-    benefitText: "+20 pack space",
-    description: "A dry shed for storing your materials.",
+    benefitText: "Store 30 materials. Settlers build from it too",
+    description: "A dry shed for storing materials. Settlers draw building materials from it.",
     unique: true,
   },
   well: {

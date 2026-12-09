@@ -968,8 +968,7 @@ export class InteriorScene extends Phaser.Scene {
   private runSoftVerb(prop: VerbProp): void {
     this.pulseProp(prop.visual);
     if (prop.verb === "browse") {
-      this.hud.openPack();
-      this.hud.flash(stashBrowseToast(), 2200, { keepPanel: true });
+      this.hud.flash(stashBrowseToast(), 2200);
       return;
     }
     if (prop.verb === "desk") {

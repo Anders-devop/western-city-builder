@@ -120,6 +120,7 @@ import { RestMenu, restWakeToast } from "../ui/RestMenu";
 import { CalDialogue } from "../ui/CalDialogue";
 import { RustDialogue } from "../ui/RustDialogue";
 import { TraderBoard } from "../ui/TraderBoard";
+import { StashBoard } from "../ui/StashBoard";
 import { WantedBoard } from "../ui/WantedBoard";
 import { FishingSession, rollCatch } from "../systems/fishing";
 import { CaveTorchPrompt } from "../ui/CaveTorchPrompt";
@@ -170,6 +171,7 @@ export class TownScene extends Phaser.Scene {
   private calDialogue!: CalDialogue;
   private barkeeperBoard!: BarkeeperBoard;
   private traderBoard!: TraderBoard;
+  private stashBoard!: StashBoard;
   private smithBoard!: SmithBoard;
   private wantedBoard!: WantedBoard;
   private caveTorchPrompt!: CaveTorchPrompt;
@@ -453,7 +455,7 @@ export class TownScene extends Phaser.Scene {
           .setDepth(4);
       } else if (upgrading) {
         this.drawScaffoldExtras(cx, cy, w, h, stage);
-      } else if (isEnterable(placed.buildingId)) {
+      } else if (GameState.isEnterableNow(placed)) {
         // Door mark follows rotation (catalog south at 0°) — floating A when in range
         const door = doorWorldMark(
           placed.gx,
@@ -541,6 +543,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue = new CalDialogue(this);
     this.barkeeperBoard = new BarkeeperBoard(this);
     this.traderBoard = new TraderBoard(this);
+    this.stashBoard = new StashBoard(this);
     this.smithBoard = new SmithBoard(this);
     this.wantedBoard = new WantedBoard(this);
     this.caveTorchPrompt = new CaveTorchPrompt(this);
@@ -1195,6 +1198,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.stashBoard.isOpen() ||
       this.smithBoard.isOpen() ||
       this.wantedBoard.isOpen() ||
       this.caveTorchPrompt.isOpen() ||
@@ -1247,6 +1251,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.stashBoard.isOpen() ||
       this.smithBoard.isOpen() ||
       this.beatBoard.isOpen()
     ) {
@@ -1370,6 +1375,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.stashBoard.destroy();
     this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
@@ -1765,6 +1771,7 @@ export class TownScene extends Phaser.Scene {
       this.calDialogue.isOpen() ||
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
+      this.stashBoard.isOpen() ||
       this.smithBoard.isOpen()
     ) {
       return;
@@ -1890,7 +1897,7 @@ export class TownScene extends Phaser.Scene {
         continue;
       }
       if (
-        isEnterable(placed.buildingId) &&
+        GameState.isEnterableNow(placed) &&
         !GameState.isConstructionSite(placed)
       ) {
         const door = doorWorldMark(
@@ -2251,7 +2258,7 @@ export class TownScene extends Phaser.Scene {
     let bestDist = Number.POSITIVE_INFINITY;
 
     for (const placed of GameState.data.placements) {
-      if (!isEnterable(placed.buildingId)) continue;
+      if (!GameState.isEnterableNow(placed)) continue;
       // Ops sites are not enterable until the resident finishes them
       if (GameState.isConstructionSite(placed)) continue;
       const { w, h } = GameState.footprintFor(
@@ -2687,6 +2694,17 @@ export class TownScene extends Phaser.Scene {
           lift: -44,
           act: () => this.startFishing(),
         });
+      const stash = this.nearStash();
+      if (stash) {
+        const anchor = this.buildingWorldPos(stash);
+        cands.push({
+          x: anchor.x,
+          y: anchor.y,
+          lift: -36,
+          kind: "read",
+          act: () => this.openStash(),
+        });
+      }
       const paintTarget = this.nearestPaintableOutdoor();
       if (paintTarget) {
         const anchor = this.buildingWorldPos(paintTarget);
@@ -2719,6 +2737,24 @@ export class TownScene extends Phaser.Scene {
     }
 
     runInteraction(this.controls, this.prompt, this.player, cands);
+  }
+
+  /** The finished Stash / Barn when the player is beside it (tap it to open storage). */
+  private nearStash(): PlacedBuilding | null {
+    const stash = GameState.stashPlacement();
+    if (!stash) return null;
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    const { w, h } = GameState.footprintFor(stash.buildingId, stash.rotation);
+    const near = footprintTiles(stash.gx, stash.gy, w, h).some(
+      (t) => Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)) <= 1,
+    );
+    return near ? stash : null;
+  }
+
+  private openStash(): void {
+    this.prompt.hide();
+    this.stashBoard.show(() => this.hud.refresh());
   }
 
   private openWantedBoard(): void {
@@ -2996,6 +3032,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.stashBoard.destroy();
     this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();
@@ -3030,6 +3067,7 @@ export class TownScene extends Phaser.Scene {
           this.calDialogue.destroy();
           this.barkeeperBoard.destroy();
           this.traderBoard.destroy();
+          this.stashBoard.destroy();
           this.smithBoard.destroy();
           this.wantedBoard.destroy();
           this.paintPicker.destroy();
@@ -3068,6 +3106,7 @@ export class TownScene extends Phaser.Scene {
     this.calDialogue.destroy();
     this.barkeeperBoard.destroy();
     this.traderBoard.destroy();
+    this.stashBoard.destroy();
     this.smithBoard.destroy();
     this.wantedBoard.destroy();
     this.paintPicker.destroy();

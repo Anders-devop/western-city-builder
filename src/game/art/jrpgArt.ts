@@ -522,6 +522,21 @@ function waterTowerLayers(wallG: G, roofG: G, d: Dim): void {
   r(roofG, cx - 1, -1 + 1, 2, 1, PAL.outline);
 }
 
+/** Big double barn doors with a cross brace. */
+function barnDoors(wallG: G, d: Dim, wall: number): void {
+  const { gw, gh } = d;
+  const cx = Math.floor(gw / 2);
+  const lo = shade(wall, 0.6);
+  r(wallG, cx - 8, gh - 19, 16, 16, PAL.outline);
+  r(wallG, cx - 7, gh - 18, 7, 14, lo);
+  r(wallG, cx + 1, gh - 18, 7, 14, lo);
+  r(wallG, cx, gh - 18, 1, 14, PAL.outline);
+  for (let i = 0; i < 7; i++) {
+    r(wallG, cx - 7 + i, gh - 18 + i * 2, 1, 2, PAL.woodHi);
+    r(wallG, cx + 7 - i, gh - 18 + i * 2, 1, 2, PAL.woodHi);
+  }
+}
+
 function stashLayers(wallG: G, d: Dim): void {
   const { gw, gh } = d;
   box(wallG, 2, gh - 15, gw - 4, 14, PAL.wood);
@@ -579,6 +594,11 @@ export function makeBuildingTextures(
       waterTowerLayers(wg, rg, d);
     } else if (id === "watchtower") {
       watchtowerLayers(wg, rg, d, roof);
+    } else if (id === "stash" && tier >= 2) {
+      // Barn: the plank wall and shingle roof, plus big double doors
+      wallLayer(wg, id, d, wall);
+      roofLayer(rg, id, d, roof);
+      barnDoors(wg, d, wall);
     } else if (id === "stash") {
       stashLayers(wg, d);
     } else if (id === "livery_stable") {
