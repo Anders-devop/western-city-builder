@@ -5,7 +5,7 @@
  */
 
 export interface RevolverTier {
-  tier: 1 | 2 | 3;
+  tier: 1 | 2 | 3 | 4;
   name: string;
   damage: number;
   cylinder: number;
@@ -15,9 +15,10 @@ export const REVOLVER_TIERS: RevolverTier[] = [
   { tier: 1, name: "Old Revolver", damage: 6, cylinder: 6 },
   { tier: 2, name: "Rifled Barrel", damage: 8, cylinder: 6 },
   { tier: 3, name: "Long Cylinder", damage: 10, cylinder: 8 },
+  { tier: 4, name: "Marshal's Colt", damage: 12, cylinder: 8 },
 ];
 
-export const REVOLVER_MAX_TIER = 3;
+export const REVOLVER_MAX_TIER = 4;
 /** Milliseconds between shots. */
 export const REVOLVER_FIRE_COOLDOWN_MS = 340;
 /** Milliseconds to reload an empty cylinder. */
@@ -25,9 +26,9 @@ export const REVOLVER_RELOAD_MS = 1100;
 /** Auto-aim reach in pixels. */
 export const REVOLVER_RANGE = 210;
 
-export function clampRevolverTier(n: unknown): 1 | 2 | 3 {
+export function clampRevolverTier(n: unknown): 1 | 2 | 3 | 4 {
   const v = typeof n === "number" && Number.isFinite(n) ? Math.floor(n) : 1;
-  return Math.min(REVOLVER_MAX_TIER, Math.max(1, v)) as 1 | 2 | 3;
+  return Math.min(REVOLVER_MAX_TIER, Math.max(1, v)) as 1 | 2 | 3 | 4;
 }
 
 export function revolverStats(tier: number): RevolverTier {

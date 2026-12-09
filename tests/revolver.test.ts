@@ -8,8 +8,9 @@ import {
 describe("revolver", () => {
   it("clamps tier and reads stats", () => {
     expect(clampRevolverTier(undefined)).toBe(1);
-    expect(clampRevolverTier(9)).toBe(3);
+    expect(clampRevolverTier(9)).toBe(4);
     expect(revolverStats(3).cylinder).toBe(8);
+    expect(revolverStats(4).damage).toBeGreaterThan(revolverStats(3).damage);
     expect(revolverStats(1).damage).toBeLessThan(10);
   });
 

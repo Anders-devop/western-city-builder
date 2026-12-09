@@ -21,3 +21,16 @@ describe("discovery scraps", () => {
     expect(rollChestDiscovery(99, [], () => 0.31)).toBeNull();
   });
 });
+
+import { MILESTONE_FLOORS, MILESTONES } from "../src/game/data/dungeonDepth";
+import { BLUEPRINT_SCRAP_LIST } from "../src/game/data/blueprintScraps";
+
+describe("depth milestones", () => {
+  it("every milestone floor has a boss and a blueprint scrap", () => {
+    expect(MILESTONE_FLOORS).toContain(11);
+    for (const f of MILESTONE_FLOORS) {
+      expect(MILESTONES[f].boss.hp).toBeGreaterThan(0);
+      expect(BLUEPRINT_SCRAP_LIST.find((s) => s.floor === f)).toBeTruthy();
+    }
+  });
+});
