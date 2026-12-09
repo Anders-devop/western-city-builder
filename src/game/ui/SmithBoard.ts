@@ -73,25 +73,21 @@ export class SmithBoard {
   private showHome(): void {
     const tipReady = canSmithTipThisPeriod();
     const edgeReady = canSmithEdgeThisPeriod();
-    const tipLine = tipReady ? "Tip: available" : "Tip: used";
-    const edgeLine = edgeReady ? "Sharpen: available" : "Sharpen: used";
 
-    this.body.setText(
-      `The forge is hot.\nI can craft tools, or give you a tip or sharpen your gear.\n\n· ${tipLine}\n· ${edgeLine}`,
-    );
+    this.body.setText("The forge is hot. What do you need?");
 
     const opts: MenuOption[] = [
       {
-        label: "› Craft",
+        label: "› Craft or upgrade",
         run: () => this.openCraft(),
       },
       {
-        label: tipReady ? "› Tip" : "› Tip (not available yet)",
+        label: "› Tip",
         muted: !tipReady,
         run: () => this.showTip(),
       },
       {
-        label: edgeReady ? "› Edge" : "› Sharpen (not available yet)",
+        label: "› Sharpen",
         muted: !edgeReady,
         run: () => this.showEdge(),
       },
