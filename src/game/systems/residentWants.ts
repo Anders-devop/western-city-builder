@@ -3,7 +3,7 @@
  * DC2 Georama: Ask → Well near Saloon → porch lantern payoff.
  */
 
-import { BUILDINGS, type BuildingId } from "../data/buildings";
+import { BUILDINGS, SCENERY, type BuildingId } from "../data/buildings";
 import { RESERVED_PORTALS, TILE, footprintTiles } from "../data/townGrid";
 import {
   BARKEEPER_WANT_ID,
@@ -214,9 +214,16 @@ export function calLayoutShortage(placements: PlacedBuilding[]): string {
 
 // ── Data-driven evaluation (D10) ─────────────────────────────────────
 
+export interface WantSceneryTile extends WantRoadTile {
+  /** Scenery id, e.g. "scenery_tree". */
+  id: string;
+}
+
 export interface WantWorld {
   placements: PlacedBuilding[];
+  /** Real road tiles only (never scenery). */
   roads: readonly WantRoadTile[];
+  scenery?: readonly WantSceneryTile[];
 }
 
 function firstComplete(
@@ -282,6 +289,22 @@ export function wantShortage(def: WantDef, world: WantWorld): string {
       );
       return touching ? "" : "No road touches it yet.";
     }
+    case "scenery_near": {
+      const anchor = firstComplete(world.placements, c.anchor);
+      if (!anchor) return `${name(c.anchor)} isn't finished yet.`;
+      const mine = tilesOf(anchor);
+      const label = SCENERY[c.scenery].name.toLowerCase();
+      const dists = (world.scenery ?? [])
+        .filter((s) => s.id === c.scenery)
+        .map((s) =>
+          Math.min(...mine.map((t) => chebyshev(t.gx, t.gy, s.gx, s.gy))),
+        );
+      if (dists.length === 0) return `There's no ${label} yet.`;
+      const best = Math.min(...dists);
+      return best <= c.radius
+        ? ""
+        : `The ${label} is too far away (${best} tiles; it must be within ${c.radius}).`;
+    }
     case "near_cave_gate": {
       const target = firstComplete(world.placements, c.target);
       if (!target) return `There's no ${name(c.target)} yet.`;
@@ -329,7 +352,7 @@ export function wantZoneTilesFor(
   if (!anchor) return [];
   return layoutWantRingTiles(
     anchor,
-    c.type === "civic_near" ? c.radius : 1,
+    c.type === "civic_near" || c.type === "scenery_near" ? c.radius : 1,
   );
 }
 

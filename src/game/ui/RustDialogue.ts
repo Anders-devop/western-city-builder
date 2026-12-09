@@ -322,9 +322,7 @@ export class RustDialogue {
       this.body.setText(
         "Rust: The porch stool is set up. The fire's close enough, and the cabin feels like home.",
       );
-      const more = tableWantsFor("rust").find((d) =>
-        GameState.canAskTableWant(d),
-      );
+      const more = GameState.nextTableWant(tableWantsFor("rust"));
       this.setOptions([
         ...(more
           ? [

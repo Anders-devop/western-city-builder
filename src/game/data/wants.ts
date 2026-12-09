@@ -11,7 +11,8 @@
  * row is stored under `residentWants.extra[id]`.
  */
 
-import type { BuildingId } from "./buildings";
+import type { BuildingId, SceneryId } from "./buildings";
+import type { Inventory } from "./materials";
 import type { BlueprintScrapId } from "./blueprintScraps";
 
 export type WantResident = "barkeeper" | "rust" | "cal";
@@ -27,13 +28,22 @@ export type WantCondition =
   /** Finished `anchor` has a road tile touching it (incl. diagonals). */
   | { type: "road_adjacent"; anchor: BuildingId }
   /** Finished `target` stands within `radius` tiles of the Cave gate. */
-  | { type: "near_cave_gate"; target: BuildingId; radius: number };
+  | { type: "near_cave_gate"; target: BuildingId; radius: number }
+  /** Finished `anchor` has a placed `scenery` piece within `radius` tiles. */
+  | {
+      type: "scenery_near";
+      anchor: BuildingId;
+      scenery: SceneryId;
+      radius: number;
+    };
 
 export type WantReward =
   /** Flavor only (the original porch lantern / stool). */
   | { type: "cosmetic"; toast: string }
   /** Unlocks a blueprint scrap (and what it teaches). */
   | { type: "blueprint"; scrap: BlueprintScrapId; toast: string }
+  /** A small gift of materials (limited by pack space). */
+  | { type: "materials"; loot: Partial<Inventory>; toast: string }
   /** Small permanent resident perk, read via GameState.hasWantPerk. */
   | { type: "perk"; perk: WantPerkId; toast: string };
 
@@ -66,6 +76,7 @@ export const RUST_WANT_ID = "want_rust_fire_nearby" as const;
 export const CAL_WANT_ID = "want_cal_well_nearby" as const;
 export const CAL_ROAD_WANT_ID = "want_cal_road_to_porch" as const;
 export const RUST_GATE_WANT_ID = "want_rust_well_by_gate" as const;
+export const RUST_SHADE_WANT_ID = "want_rust_shade_tree" as const;
 
 export const WANTS: readonly WantDef[] = [
   {
@@ -165,6 +176,30 @@ export const WANTS: readonly WantDef[] = [
     ready: "Rust: Good spot for a well. Here's that scrap I promised.",
     waiting: "Rust: Still no well near the Cave gate. Keep it within 3 tiles.",
     done: "Rust: The well by the gate is a good call. Cave runners thank you.",
+  },
+  // ── New: scenery near a cabin → small material gift ──
+  {
+    id: RUST_SHADE_WANT_ID,
+    resident: "rust",
+    menuLabel: "› Anything else?",
+    zoneColor: 0x6aa85a,
+    condition: {
+      type: "scenery_near",
+      anchor: "rusts_cabin",
+      scenery: "scenery_tree",
+      radius: 2,
+    },
+    reward: {
+      type: "materials",
+      loot: { wood: 3, herbs: 2 },
+      toast: "Rust shared some firewood and herbs from under his new shade tree.",
+    },
+    ask: "Rust: The sun beats down on this porch all afternoon. Plant a tree near my cabin and I'll share what I've got.",
+    accepted:
+      "Rust: A tree within 2 tiles of the cabin. Find it under Scenery in the Build menu. The spot will glow.",
+    ready: "Rust: Now that's some shade. Here, take these.",
+    waiting: "Rust: No tree near my cabin yet. Keep it within 2 tiles.",
+    done: "Rust: Best seat in town, right under that tree.",
   },
 ];
 
