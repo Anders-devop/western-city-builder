@@ -253,15 +253,17 @@ export class InteriorScene extends Phaser.Scene {
     for (const prop of roomProps) {
       const px = ox + prop.gx * TILE + TILE / 2;
       const py = prop.gy * TILE + TILE / 2;
-      walls
-        .create(px, py, "tile-plot")
-        .setDisplaySize(TILE - 16, TILE - 16)
-        .setVisible(false)
-        .refreshBody();
+      if (!prop.walk) {
+        walls
+          .create(px, py, "tile-plot")
+          .setDisplaySize(TILE - 16, TILE - 16)
+          .setVisible(false)
+          .refreshBody();
+      }
       const visual = this.add
         .image(px, py, interiorPropKey(this, prop.label, prop.color))
         .setDisplaySize(TILE, TILE)
-        .setDepth(3);
+        .setDepth(prop.walk ? 2 : 3);
       // No permanent prop name tags — art only
       if (prop.verb) {
         this.verbProps.push({ verb: prop.verb, x: px, y: py, visual });
