@@ -295,6 +295,7 @@ export class DungeonScene extends Phaser.Scene {
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
     this.prompt.bindControls(this.controls);
+    this.controls.bindPlayer(() => ({ x: this.player.x, y: this.player.y }));
     this.beatBoard = new BeatBoard(this);
 
     for (const t of burnToasts) this.hud.flash(t);

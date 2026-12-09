@@ -1,6 +1,6 @@
 /**
- * World-space "press A" marker — a small floating A above the nearest
- * interactable. Replaces the old HUD text boxes ("A · rest", "A · talk").
+ * World-space marker above the nearest interactable. Tapping the marker or
+ * the thing under it triggers the interaction (there is no A button).
  *
  * Scrolls with the camera (not fixed HUD chrome). Bob + soft pulse so it
  * reads as a prompt without a text label.
@@ -25,6 +25,8 @@ export class InteractPrompt {
   private controls?: TouchControls;
   private readonly icon: Phaser.GameObjects.Graphics;
   private kind: ActionKind | null = null;
+  private targetX = 0;
+  private targetY = 0;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -45,9 +47,10 @@ export class InteractPrompt {
       .setAlpha(0);
   }
 
-  /** Mirror the current verb onto the on-screen A button. */
+  /** Wire taps on the highlighted target to the controls' action. */
   bindControls(controls: TouchControls): void {
     this.controls = controls;
+    controls.bindTapTargets(this);
   }
 
   private setKind(kind: ActionKind): void {
@@ -63,6 +66,8 @@ export class InteractPrompt {
   showAt(x: number, y: number, offsetY = -34, kind: ActionKind = "interact"): void {
     this.setKind(kind);
     this.controls?.setContext(kind);
+    this.targetX = x;
+    this.targetY = y;
     this.root.setPosition(x, y + offsetY);
 
     if (!this.shown) {
@@ -77,6 +82,15 @@ export class InteractPrompt {
       });
       this.startMotion();
     }
+  }
+
+  /** World point on/near the shown target or its badge (generous for thumbs). */
+  hitTest(wx: number, wy: number): boolean {
+    if (!this.shown) return false;
+    return (
+      Math.hypot(wx - this.root.x, wy - this.root.y) <= 44 ||
+      Math.hypot(wx - this.targetX, wy - this.targetY) <= 44
+    );
   }
 
   hide(): void {
