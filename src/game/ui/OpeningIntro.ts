@@ -13,6 +13,7 @@ export class OpeningIntro {
   private open = false;
   private index = 0;
   private onDone: (() => void) | null = null;
+  private onLine: ((index: number) => void) | null = null;
 
   constructor(scene: Phaser.Scene) {
     this.panel = new JrpgPanel(scene, "ARRIVAL");
@@ -23,8 +24,9 @@ export class OpeningIntro {
     return this.open;
   }
 
-  show(onDone: () => void): void {
+  show(onDone: () => void, onLine?: (index: number) => void): void {
     this.onDone = onDone;
+    this.onLine = onLine ?? null;
     this.open = true;
     this.index = 0;
     this.panel.show();
@@ -34,6 +36,7 @@ export class OpeningIntro {
   hide(): void {
     this.open = false;
     this.onDone = null;
+    this.onLine = null;
     this.panel.clearTiles();
     this.panel.hide();
   }
@@ -48,6 +51,7 @@ export class OpeningIntro {
       this.finish();
       return;
     }
+    this.onLine?.(this.index);
     const prefix = line.speaker === "Mae" ? "Mae: " : "";
     this.body.setText(`${prefix}${line.text}`);
     const last = this.index === OPENING_INTRO_LINES.length - 1;
