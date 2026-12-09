@@ -39,6 +39,12 @@ import { GameAudio } from "../audio/GameAudio";
 import { Hud, HUD_SAFE_TOP } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { Theme } from "../ui/theme";
+import {
+  REVOLVER_FIRE_COOLDOWN_MS,
+  REVOLVER_RANGE,
+  REVOLVER_RELOAD_MS,
+  pickRevolverTarget,
+} from "../data/revolver";
 
 const TILE = FORAGE_TILE;
 const MAP_W = FORAGE_MAP_W;
@@ -97,6 +103,12 @@ export class ForageScene extends Phaser.Scene {
   private dens: DenSpec[] = [];
   private denWarned = false;
   private attackCooldown = 0;
+  /** Revolver runtime (same gun as the Cave). */
+  private gunAmmo = 0;
+  private gunCooldown = 0;
+  private gunReload = 0;
+  private gunReticle?: Phaser.GameObjects.Arc;
+  private facing = new Phaser.Math.Vector2(0, 1);
   private bonusToasted = false;
   /** Don't re-queue the same nip scrap while one is still "fresh". */
   private nipToastUntil = 0;
@@ -191,18 +203,26 @@ export class ForageScene extends Phaser.Scene {
 
     this.spawnDens();
 
+    // Path-arch gate (same art as the Town's forest gate). Sits a few tiles
+    // down from the top edge so neither it nor its prompt hides under the HUD.
     this.homePortal = this.physics.add.staticImage(
       1.5 * TILE,
-      1.5 * TILE,
-      "exit",
+      3.5 * TILE,
+      "jrpg-gate-forest",
     );
-    this.homePortal.setDisplaySize(30, 30).refreshBody();
+    this.homePortal.setDepth(3);
 
-    this.player = new Player(this, 2.5 * TILE, 2.5 * TILE);
+    this.player = new Player(this, 2.5 * TILE, 4.5 * TILE);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.player.setCollideWorldBounds(true);
 
     this.controls = new TouchControls(this);
+    this.controls.enableFire();
+    this.gunAmmo = GameState.revolver().cylinder;
+    this.gunCooldown = 0;
+    this.gunReload = 0;
+    this.gunReticle = undefined;
+    this.facing.set(0, 1);
     this.hud = new Hud(this, "");
     // Depth 850 — above Forest period wash (100), below HUD (~900)
     this.prompt = new InteractPrompt(this);
@@ -548,6 +568,95 @@ export class ForageScene extends Phaser.Scene {
     }
   }
 
+  /** Coyote the gun would hit: in range, nothing blocks shots in the open forest. */
+  private revolverTarget(): Phaser.Physics.Arcade.Sprite | null {
+    const targets: Phaser.Physics.Arcade.Sprite[] = [];
+    this.coyotes.children.each((c) => {
+      const e = c as Phaser.Physics.Arcade.Sprite;
+      if (e.active) targets.push(e);
+      return true;
+    });
+    const idx = pickRevolverTarget(
+      this.player.x,
+      this.player.y,
+      this.facing.x,
+      this.facing.y,
+      targets,
+      REVOLVER_RANGE,
+    );
+    return idx < 0 ? null : targets[idx]!;
+  }
+
+  private updateRevolver(dt: number): void {
+    const gun = GameState.revolver();
+    this.gunCooldown = Math.max(0, this.gunCooldown - dt);
+    if (this.gunReload > 0) {
+      this.gunReload -= dt;
+      if (this.gunReload <= 0) {
+        this.gunReload = 0;
+        this.gunAmmo = gun.cylinder;
+      }
+    }
+    const target = this.revolverTarget();
+    if (
+      this.controls.consumeFire() &&
+      target &&
+      this.gunReload <= 0 &&
+      this.gunCooldown <= 0 &&
+      this.gunAmmo > 0
+    ) {
+      this.fireRevolver(target, gun.damage);
+    }
+    const show = target && this.gunReload <= 0 && this.gunAmmo > 0;
+    if (!show) {
+      this.gunReticle?.setVisible(false);
+    } else {
+      if (!this.gunReticle) {
+        this.gunReticle = this.add
+          .circle(0, 0, 15)
+          .setStrokeStyle(2, 0xe05a3a, 0.9)
+          .setFillStyle(0xe05a3a, 0.12)
+          .setDepth(12);
+      }
+      this.gunReticle.setVisible(true).setPosition(target.x, target.y);
+      this.gunReticle.setScale(1 + 0.12 * Math.sin(this.time.now / 120));
+    }
+    this.controls.setFireLabel(
+      this.gunReload > 0 ? "..." : `${this.gunAmmo}/${gun.cylinder}`,
+      this.gunReload > 0,
+    );
+  }
+
+  private fireRevolver(e: Phaser.Physics.Arcade.Sprite, damage: number): void {
+    this.gunAmmo -= 1;
+    this.gunCooldown = REVOLVER_FIRE_COOLDOWN_MS;
+    if (this.gunAmmo <= 0) this.gunReload = REVOLVER_RELOAD_MS;
+    GameAudio.swingSfx();
+    const tracer = this.add
+      .line(0, 0, this.player.x, this.player.y, e.x, e.y, 0xf0d9b5, 0.8)
+      .setOrigin(0, 0)
+      .setLineWidth(2)
+      .setDepth(11);
+    this.tweens.add({
+      targets: tracer,
+      alpha: 0,
+      duration: 120,
+      onComplete: () => tracer.destroy(),
+    });
+    this.hitCoyote(e, damage);
+  }
+
+  private hitCoyote(e: Phaser.Physics.Arcade.Sprite, dmg: number): void {
+    const hp = (e.getData("hp") as number) - dmg;
+    e.setData("hp", hp);
+    e.setTintFill(0xffffff);
+    GameAudio.hitSfx();
+    this.time.delayedCall(80, () => {
+      if (e.active) e.clearTint();
+    });
+    if (hp <= 0) this.killCoyote(e);
+  }
+
   private swingAttack(): void {
     this.attackCooldown = ATTACK_COOLDOWN_MS;
     const dmg = GameState.playerDamage();
@@ -701,7 +810,10 @@ export class ForageScene extends Phaser.Scene {
 
   update(_t: number, dt: number): void {
     this.refreshPeriodWash();
-    this.player.move(this.controls.getMoveVector(), 170);
+    const mv = this.controls.getMoveVector();
+    if (mv.x !== 0 || mv.y !== 0) this.facing.set(mv.x, mv.y);
+    this.player.move(mv, 170);
+    this.updateRevolver(dt);
     this.hud.refresh();
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.updateDensThreat();
