@@ -46,8 +46,8 @@ import {
 import { isEnterable } from "../data/interiors";
 import { doorWorldMark, nearDoorEntrance } from "../data/doorFacing";
 import {
-  MAP_H,
-  MAP_W,
+  mapH,
+  mapW,
   TILE,
   WANTED_BOARD_TILE,
   FISHING_CREEK,
@@ -296,8 +296,8 @@ export class TownScene extends Phaser.Scene {
     this.portals = this.physics.add.staticGroup();
 
     // Ground
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = 0; y < mapH(); y++) {
+      for (let x = 0; x < mapW(); x++) {
         const v = (x * 7 + y * 13 + ((x * y) % 5)) % 3;
         this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, `jrpg-ground-${v}`);
       }
@@ -327,13 +327,19 @@ export class TownScene extends Phaser.Scene {
     }
 
     // Border fence
-    for (let x = 0; x < MAP_W; x++) {
+    for (let x = 0; x < mapW(); x++) {
       this.placeWall(x, 0);
-      this.placeWall(x, MAP_H - 1);
+      this.placeWall(x, mapH() - 1);
     }
-    for (let y = 1; y < MAP_H - 1; y++) {
+    for (let y = 1; y < mapH() - 1; y++) {
       this.placeWall(0, y);
-      this.placeWall(MAP_W - 1, y);
+      this.placeWall(mapW() - 1, y);
+    }
+    // Creek stays blocked once land opens past it
+    if (FISHING_CREEK.gx < mapW() - 1) {
+      for (let y = FISHING_CREEK.gyMin; y <= FISHING_CREEK.gyMax; y++) {
+        this.placeWall(FISHING_CREEK.gx, y);
+      }
     }
 
     // Free-placed buildings (painted wall/roof blocks + door markers)
@@ -556,11 +562,13 @@ export class TownScene extends Phaser.Scene {
       this.time.delayedCall(350, () => this.playOpeningCutscene());
     }
 
-    this.cameras.main.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    const landNotice = GameState.consumeLandNotice();
+    if (landNotice) this.time.delayedCall(900, () => this.hud.flash(landNotice, 4200));
+    this.cameras.main.setBounds(0, 0, mapW() * TILE, mapH() * TILE);
     // Cover tall phones + UI camera so tiles fill under sharp A/HUD (no brown dock).
-    coverWorldCamera(this, MAP_W * TILE, MAP_H * TILE, () => this.player);
+    coverWorldCamera(this, mapW() * TILE, mapH() * TILE, () => this.player);
     classifyUiLayer(this);
-    this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
+    this.physics.world.setBounds(0, 0, mapW() * TILE, mapH() * TILE);
 
     // Short toast only (auto-clears) — never a permanent Stick-to-move banner
     if (!this.enterData.skipHeal) {
@@ -1102,7 +1110,7 @@ export class TownScene extends Phaser.Scene {
   private playOpeningCutscene(): void {
     const px = this.player.x;
     const py = this.player.y;
-    const worldW = MAP_W * TILE;
+    const worldW = mapW() * TILE;
     const startX = Math.max(40, px - 340);
     const stopX = px - 40;
     const wagon = this.add
@@ -1828,8 +1836,8 @@ export class TownScene extends Phaser.Scene {
     const w = this.scale.width;
     const half = SKY_STRIP_H / 2;
     const d = PERIOD_OVERLAY_DEPTH;
-    const worldW = MAP_W * TILE;
-    const worldH = MAP_H * TILE;
+    const worldW = mapW() * TILE;
+    const worldH = mapH() * TILE;
 
     const makeStrip = (y: number, color: number) =>
       this.add
@@ -1932,8 +1940,8 @@ export class TownScene extends Phaser.Scene {
     rt.clear();
     if (look.washAlpha <= 0) return;
 
-    const worldW = MAP_W * TILE;
-    const worldH = MAP_H * TILE;
+    const worldW = mapW() * TILE;
+    const worldH = mapH() * TILE;
     // Phaser: fill(rgb, alpha, x, y, width, height) — not (x,y,w,h,color)
     rt.fill(look.washColor, 1, 0, 0, worldW, worldH);
 

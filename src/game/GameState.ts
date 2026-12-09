@@ -67,6 +67,8 @@ import {
   type BlueprintScrapId,
 } from "./data/blueprintScraps";
 import {
+  LAND_STEPS,
+  setLandTierSource,
   TILE,
   footprintTiles,
   inBounds,
@@ -211,6 +213,7 @@ import {
   newProsperityToastThresholds,
   normalizeProsperity,
   prosperityTier,
+  PROSPERITY_TIERS,
   prosperityTierToast,
   type ProsperityBreakdown,
   type ProsperitySave,
@@ -456,6 +459,10 @@ export interface SaveData {
   prosperity: ProsperitySave;
   /** Story beat cutscene ids already played (data/storyBeatScenes.ts). */
   storyBeatsSeen: string[];
+  /** Highest land step opened (0 = start map). Only ever grows. */
+  landTier?: number;
+  /** One-shot "new land" line for the next Town visit. */
+  landNotice?: string | null;
 }
 
 /** Workshop crafts — watch / torch / short buffs / wall lanterns (WES-99). */
@@ -867,6 +874,8 @@ function defaultSave(): SaveData {
     craft: defaultCraftBuffs(),
     prosperity: defaultProsperity(),
     storyBeatsSeen: [],
+    landTier: 0,
+    landNotice: null,
   };
 }
 
@@ -1237,6 +1246,14 @@ class GameStateStore {
         prosperity: normalizeProsperity(
           (v2 as SaveData & { prosperity?: unknown }).prosperity,
         ),
+        landTier:
+          typeof (v2 as SaveData).landTier === "number"
+            ? (v2 as SaveData).landTier
+            : 0,
+        landNotice:
+          typeof (v2 as SaveData).landNotice === "string"
+            ? (v2 as SaveData).landNotice
+            : null,
         storyBeatsSeen: Array.isArray(
           (v2 as SaveData & { storyBeatsSeen?: unknown }).storyBeatsSeen,
         )
@@ -1637,6 +1654,7 @@ class GameStateStore {
       this.data.prosperity.toastedTiers,
     );
     this.data.prosperity.score = next;
+    this.growLand(next);
     if (fresh.length > 0) {
       this.data.prosperity.toastedTiers = [
         ...this.data.prosperity.toastedTiers,
@@ -1650,6 +1668,36 @@ class GameStateStore {
       score: next,
       toasts: fresh.map((t) => storyLineForThreshold(t) ?? prosperityTierToast(t)),
     };
+  }
+
+  /** Land opens with the hidden Town Rank and never closes again. */
+  private growLand(score: number): void {
+    const idx = PROSPERITY_TIERS.findIndex((t) => t.id === prosperityTier(score).id);
+    const have = this.data.landTier ?? 0;
+    if (idx <= have) return;
+    this.data.landTier = Math.min(idx, LAND_STEPS.length - 1);
+    const dir = LAND_STEPS[this.data.landTier]!.opens;
+    this.data.landNotice = `New land has opened up to the ${dir}.`;
+  }
+
+  /** Current land step: stored value, or what the score already earns. */
+  currentLandTier(): number {
+    const stored = this.data?.landTier ?? 0;
+    const score = this.data?.prosperity?.score ?? 0;
+    const earned = PROSPERITY_TIERS.findIndex(
+      (t) => t.id === prosperityTier(score).id,
+    );
+    return Math.max(stored, earned);
+  }
+
+  /** Show-once notice when land just opened. */
+  consumeLandNotice(): string | null {
+    const n = this.data.landNotice ?? null;
+    if (n) {
+      this.data.landNotice = null;
+      this.save();
+    }
+    return n;
   }
 
   /**
@@ -6795,3 +6843,4 @@ class GameStateStore {
 
 /** Shared singleton — import this everywhere */
 export const GameState = new GameStateStore();
+setLandTierSource(() => GameState.currentLandTier());

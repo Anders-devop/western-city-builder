@@ -4,12 +4,51 @@
  */
 
 export const TILE = 52;
-export const MAP_W = 11;
-export const MAP_H = 11;
+/** Largest map the town can ever grow to. */
+export const MAX_MAP_W = 17;
+export const MAX_MAP_H = 17;
 
-/** Border fence tiles — never buildable */
+/**
+ * Land opens up with the hidden Town Rank (prosperity tier): east, then south,
+ * then east, then south. Coordinates never shift, so old saves stay valid.
+ */
+export const LAND_STEPS: ReadonlyArray<{ w: number; h: number; opens: string }> = [
+  { w: 11, h: 11, opens: "" },
+  { w: 14, h: 11, opens: "east" },
+  { w: 14, h: 14, opens: "south" },
+  { w: 17, h: 14, opens: "east" },
+  { w: 17, h: 17, opens: "south" },
+];
+
+let landTierSource: () => number = () => 0;
+/** GameState registers how to read the current land tier. */
+export function setLandTierSource(fn: () => number): void {
+  landTierSource = fn;
+}
+export function landTier(): number {
+  const t = Math.floor(landTierSource());
+  return Math.max(0, Math.min(LAND_STEPS.length - 1, t));
+}
+/** Current playable map size (includes the edge ring). */
+export function mapW(): number {
+  return LAND_STEPS[landTier()]!.w;
+}
+export function mapH(): number {
+  return LAND_STEPS[landTier()]!.h;
+}
+
+/** The creek sits on the original east edge and stays put as land opens. */
+const CREEK_X = LAND_STEPS[0]!.w - 1;
+
+/** Edge tiles and the creek — never buildable, never walkable */
 export function isBorder(gx: number, gy: number): boolean {
-  return gx <= 0 || gy <= 0 || gx >= MAP_W - 1 || gy >= MAP_H - 1;
+  return (
+    gx <= 0 ||
+    gy <= 0 ||
+    gx >= mapW() - 1 ||
+    gy >= mapH() - 1 ||
+    (gx === CREEK_X && gy >= 4 && gy <= 6)
+  );
 }
 
 /** Forest + Cave icon gates that must stay clear (Mae wanders; no fixed stand). */
@@ -28,7 +67,7 @@ export const WANTED_BOARD_TILE = { gx: 7, gy: 8 } as const;
  * D9 fishing creek — water strip on the east border (never buildable).
  * Stand on the column beside it (gx = MAP_W - 2) within the row range and tap the marker.
  */
-export const FISHING_CREEK = { gx: MAP_W - 1, gyMin: 4, gyMax: 6 } as const;
+export const FISHING_CREEK = { gx: CREEK_X, gyMin: 4, gyMax: 6 } as const;
 
 export function isNearFishingCreek(gx: number, gy: number): boolean {
   return (
@@ -52,7 +91,7 @@ export function isReservedTownProp(gx: number, gy: number): boolean {
 }
 
 export function inBounds(gx: number, gy: number): boolean {
-  return gx >= 0 && gy >= 0 && gx < MAP_W && gy < MAP_H;
+  return gx >= 0 && gy >= 0 && gx < mapW() && gy < mapH();
 }
 
 /** Every tile a w×h footprint covers when its top-left is (gx, gy). */
