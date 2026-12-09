@@ -1830,12 +1830,32 @@ export class TownScene extends Phaser.Scene {
     return { x: 5.5 * TILE, y: 8 * TILE };
   }
 
+  /**
+   * Town edge: no fence. Open desert with boulders, cacti and trees that
+   * block the way (invisible collider underneath, same as before).
+   */
   private placeWall(gx: number, gy: number): void {
-    const img = this.walls
-      .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "jrpg-fence")
+    const px = gx * TILE + TILE / 2;
+    const py = gy * TILE + TILE / 2;
+    const v = (gx * 7 + gy * 13 + ((gx * gy) % 5)) % 3;
+    this.add.image(px, py, `jrpg-ground-${v}`);
+    const onCreek =
+      gx === FISHING_CREEK.gx &&
+      gy >= FISHING_CREEK.gyMin &&
+      gy <= FISHING_CREEK.gyMax;
+    if (!onCreek) {
+      const kinds = ["scenery-boulder", "scenery-cactus", "scenery-tree"];
+      const kind = kinds[(gx * 5 + gy * 3 + ((gx + gy) % 2)) % 3]!;
+      this.add
+        .image(px, py, kind)
+        .setDisplaySize(TILE, TILE)
+        .setDepth(py / 1000 + 0.2);
+    }
+    this.walls
+      .create(px, py, "tile-wall")
       .setDisplaySize(TILE, TILE)
+      .setVisible(false)
       .refreshBody();
-    void img;
   }
 
   private makePortal(
