@@ -551,7 +551,20 @@ export class BuildScene extends Phaser.Scene {
           Phaser.Math.Distance.Between(this.pressX, this.pressY, p.x, p.y) >
           DRAG_SLOP_PX
         ) {
-          this.clearPress();
+          // A piece that is already selected lifts the moment you drag it
+          // (no hold needed); otherwise a drag is just a scroll/pan.
+          const sel = this.editing;
+          if (
+            sel &&
+            this.pressHit &&
+            sel.kind === this.pressHit.kind &&
+            sel.id === this.pressHit.id
+          ) {
+            this.pressTimer?.remove(false);
+            this.beginLift(q);
+          } else {
+            this.clearPress();
+          }
         }
       }
       if (this.roadDrawing && p.id === this.dragPointerId) {
