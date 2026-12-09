@@ -252,7 +252,9 @@ export class CraftBoard {
 
   private isBlocked(recipe: CraftRecipe): boolean {
     return (
-      recipe.effect === "pocketWatch" && GameState.hasPocketWatch()
+      (recipe.effect === "pocketWatch" && GameState.hasPocketWatch()) ||
+      (recipe.effect === "axe" && GameState.hasAxe()) ||
+      (recipe.effect === "pickaxe" && GameState.hasPickaxe())
     );
   }
 
