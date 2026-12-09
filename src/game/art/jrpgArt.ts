@@ -368,30 +368,31 @@ function wellHouseLayers(wallG: G, roofG: G, d: Dim): void {
   r(wallG, 3, gh - 19, gw - 6, 12, PAL.outline);
   r(wallG, 4, gh - 18, gw - 8, 11, shade(PAL.wood, 0.7));
   for (let y = gh - 18; y < gh - 8; y += 3) r(wallG, 4, y, gw - 8, 1, PAL.woodLo);
-  // dark opening with the water showing
-  r(wallG, 7, gh - 15, gw - 14, 8, PAL.outline);
-  r(wallG, 8, gh - 14, gw - 16, 6, 0x1c1410);
-  r(wallG, 8, gh - 9, gw - 16, 2, PAL.water);
-  r(wallG, 9, gh - 9, 2, 1, PAL.waterHi);
+  // open front: dark recess with a larger water pool showing under the roof
+  r(wallG, 7, gh - 14, gw - 14, 7, PAL.outline);
+  r(wallG, 8, gh - 13, gw - 16, 5, 0x1c1410);
+  r(wallG, 8, gh - 11, gw - 16, 4, PAL.water);
+  r(wallG, 8, gh - 11, gw - 16, 1, PAL.waterHi);
+  r(wallG, 9, gh - 10, 2, 1, PAL.waterHi);
   // side posts
   for (const x of [3, gw - 5]) {
     r(wallG, x, gh - 19, 2, 12, PAL.outline);
     r(wallG, x, gh - 18, 1, 11, PAL.woodHi);
   }
-  // taller pitched shingle roof with overhang, rope and bucket
-  r(roofG, cx - 5, 0, 10, 3, PAL.outline);
-  r(roofG, cx - 4, 1, 8, 2, 0x7d5a3a);
-  r(roofG, 0, 3, gw, 10, PAL.outline);
-  r(roofG, 1, 4, gw - 2, 8, 0x7d5a3a);
-  r(roofG, 1, 4, gw - 2, 1, PAL.woodHi);
-  for (let y = 6, row = 0; y < 12; y += 2, row++) {
+  // thinner pitched shingle roof: low cap, short eave, rope + bucket below
+  r(roofG, cx - 5, 0, 10, 2, PAL.outline);
+  r(roofG, cx - 4, 1, 8, 1, 0x7d5a3a);
+  r(roofG, 0, 2, gw, 7, PAL.outline);
+  r(roofG, 1, 3, gw - 2, 5, 0x7d5a3a);
+  r(roofG, 1, 3, gw - 2, 1, PAL.woodHi);
+  for (let y = 5, row = 0; y < 8; y += 2, row++) {
     r(roofG, 1, y, gw - 2, 1, PAL.woodLo);
     for (let x = 1 + (row % 2) * 2; x < gw - 2; x += 4) r(roofG, x, y + 1, 1, 1, PAL.woodLo);
   }
-  r(roofG, 1, 13, gw - 2, 1, 0x000000, 0.28);
-  r(roofG, cx, 14, 1, 3, PAL.outline);
-  r(roofG, cx - 1, 17, 3, 2, PAL.outline);
-  r(roofG, cx, 17, 1, 1, PAL.woodHi);
+  r(roofG, 1, 9, gw - 2, 1, 0x000000, 0.28);
+  r(roofG, cx, 10, 1, 2, PAL.outline);
+  r(roofG, cx - 1, 12, 3, 2, PAL.outline);
+  r(roofG, cx, 12, 1, 1, PAL.woodHi);
 }
 
 /** Wooden water tower on stilts: braced legs, hooped tank, conical roof. */
