@@ -12,6 +12,7 @@ import { attachStepAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import {
   FORAGE_DEN_SPOTS,
+  RIDER_MAP_SPOT,
   FORAGE_MAP_H,
   FORAGE_MAP_W,
   FORAGE_NODE_DEFS,
@@ -143,6 +144,7 @@ export class ForageScene extends Phaser.Scene {
     this.dens = [];
 
     GameState.markCoachForest();
+    GameState.recordForageTrip();
     this.entryPackTotal = GameState.totalItems();
     this.period = getTownPeriod();
     this.cameras.main.setBackgroundColor("#3a4a2a");
@@ -209,6 +211,12 @@ export class ForageScene extends Phaser.Scene {
 
     this.spawnDens();
     this.spawnTrees();
+    if (
+      GameState.isStoryBeatSeen("beat3_rider_trail") &&
+      !GameState.isRiderMapFound()
+    ) {
+      this.spawnRiderMap();
+    }
 
     // Path-arch gate (same art as the Town's forest gate). Sits a few tiles
     // down from the top edge so neither it nor its prompt hides under the HUD.
@@ -820,9 +828,54 @@ export class ForageScene extends Phaser.Scene {
     this.hud.refresh();
   }
 
+  /** Story beat 3: the dead rider's map, lying far east in the flats. */
+  private spawnRiderMap(): void {
+    const wx = RIDER_MAP_SPOT.gx * TILE + TILE / 2;
+    const wy = RIDER_MAP_SPOT.gy * TILE + TILE / 2;
+    const spr = this.pickups.create(
+      wx,
+      wy,
+      materialIconKey("scrap"),
+    ) as Phaser.Physics.Arcade.Sprite;
+    const plate = this.add.graphics().setDepth(5);
+    plate.fillStyle(0x2a1d14, 0.8);
+    plate.fillCircle(wx, wy, 19);
+    plate.lineStyle(2, 0xf0e2c0, 0.9);
+    plate.strokeCircle(wx, wy, 19);
+    spr.once("destroy", () => {
+      if (plate.active) plate.destroy();
+    });
+    spr.setDisplaySize(32, 32);
+    spr.setDepth(6);
+    spr.setData("id", RIDER_MAP_SPOT.id);
+    spr.setData("mat", "scrap");
+    spr.setData("amount", 0);
+    spr.setImmovable(true);
+    (spr.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+    this.tweens.add({
+      targets: spr,
+      scale: 1.18,
+      duration: 650,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+  }
+
+  private collectRiderMap(spr: Phaser.Physics.Arcade.Sprite): void {
+    GameState.markRiderMapFound();
+    GameAudio.play("pickup");
+    spr.destroy();
+    this.hud.flash("A folded map. The old mine is marked on it, with one name: Lars Larsen.");
+  }
+
   private collect(spr: Phaser.Physics.Arcade.Sprite): void {
     if (!spr.active) return;
     const id = spr.getData("id") as string;
+    if (id === RIDER_MAP_SPOT.id) {
+      this.collectRiderMap(spr);
+      return;
+    }
     const mat = spr.getData("mat") as MaterialId;
     const amount = spr.getData("amount") as number;
     const gained = GameState.gainMaterials({ [mat]: amount });

@@ -68,6 +68,12 @@ export const FORAGE_DEN_SPOTS: ForageDenDef[] = [
   { id: "den1", x: 24.5, y: 15.5 },
 ];
 
+/**
+ * The dead rider's map (story beat 3). A story pickup, not a material: it sets
+ * GameState.riderMapFound once and only appears after the beat has played.
+ */
+export const RIDER_MAP_SPOT = { id: "rider_map", gx: 26, gy: 2 } as const;
+
 /** Choppable trees (need a crafted axe). Tile coords; ids stay stable for regrow. */
 export interface ForageTreeDef {
   id: string;

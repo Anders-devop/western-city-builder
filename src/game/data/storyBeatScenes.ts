@@ -2,14 +2,16 @@
  * Chapter 1 story beat cutscenes (docs/design/story-chapter-1.md).
  * Each beat is a short, skippable JRPG panel played once when its state is met.
  * Beat 1 is the caravan intro (OpeningIntro), so it is not listed here.
- * Beats 3 and 8 wait on state the game does not track yet (a forage-trip
- * counter and the Lars Larsen boss); their `when` stays false until then.
+ * Beat 3 plays after the third Forage trip. Beat 8 waits on the Lars Larsen
+ * boss, which the game does not track yet, so its `when` stays false.
  */
 
 export interface BeatFacts {
   prosperity: number;
   milestonesClaimed: readonly number[];
   waterWishDone: boolean;
+  /** Forage visits so far (GameState.recordForageTrip). */
+  forageTrips: number;
 }
 
 export interface StoryBeatScene {
@@ -32,8 +34,11 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
   {
     id: "beat3_rider_trail",
     title: "The Rider's Trail",
-    lines: [],
-    when: () => false,
+    lines: [
+      "A rider lies dead past the flats, a folded map in his hand.",
+      "The map marks an old mine. One name is written across it: Lars Larsen.",
+    ],
+    when: (f) => f.forageTrips >= 3,
   },
   {
     id: "beat4_canyon_boss",

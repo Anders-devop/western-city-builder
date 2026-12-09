@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { nextStoryBeatScene } from "../src/game/data/storyBeatScenes";
 
-const none = { prosperity: 0, milestonesClaimed: [], waterWishDone: false };
+const none = { prosperity: 0, milestonesClaimed: [], waterWishDone: false, forageTrips: 0 };
 
 describe("story beat cutscenes", () => {
   it("plays nothing before any state is met", () => {
@@ -16,8 +16,16 @@ describe("story beat cutscenes", () => {
     );
   });
 
-  it("keeps beats 3 and 8 silent until their state exists", () => {
-    const f = { prosperity: 100, milestonesClaimed: [3, 5, 7, 9, 11], waterWishDone: true };
+  it("plays the rider's trail after the third forage trip", () => {
+    const f = { ...none, forageTrips: 2 };
+    expect(nextStoryBeatScene([], f)).toBeNull();
+    expect(nextStoryBeatScene([], { ...f, forageTrips: 3 })?.id).toBe(
+      "beat3_rider_trail",
+    );
+  });
+
+  it("keeps beat 8 silent until its state exists", () => {
+    const f = { prosperity: 100, milestonesClaimed: [3, 5, 7, 9, 11], waterWishDone: true, forageTrips: 3 };
     const ids = [];
     let seen: string[] = [];
     for (let i = 0; i < 10; i++) {
@@ -26,10 +34,10 @@ describe("story beat cutscenes", () => {
       ids.push(b.id);
       seen = [...seen, b.id];
     }
-    expect(ids).not.toContain("beat3_rider_trail");
     expect(ids).not.toContain("beat8_final_dive");
     expect(ids).toEqual([
       "beat2_first_fire",
+      "beat3_rider_trail",
       "beat4_canyon_boss",
       "beat5_water_returns",
       "beat6_water_tower",
