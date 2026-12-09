@@ -242,6 +242,7 @@ export function siteParkTile(
 export function behindParkTile(
   site: TownPathingPlacement,
   blocked: boolean[][],
+  road?: boolean[][],
 ): PathTile | null {
   const side = doorSideForRotation(site.rotation ?? 0);
   // Rear is opposite the door
@@ -256,7 +257,14 @@ export function behindParkTile(
 
   const candidates: PathTile[] = [];
   const pushStrip = (gx: number, gy: number) => {
-    if (inBounds(gx, gy) && !blocked[gy]![gx] && !isReservedTownProp(gx, gy)) {
+    // Wagons never park on a road: only roadless, free tiles qualify
+    const onRoad = !!road?.[gy]?.[gx];
+    if (
+      inBounds(gx, gy) &&
+      !blocked[gy]![gx] &&
+      !onRoad &&
+      !isReservedTownProp(gx, gy)
+    ) {
       candidates.push({ gx, gy });
     }
   };

@@ -1515,6 +1515,7 @@ export class TownScene extends Phaser.Scene {
     // Active arrival owns the rolling wagon — don't double-draw
     if (GameState.activeArrival()) return;
     for (const park of GameState.caravanParks()) {
+      if (park.mode === "hidden") continue;
       const pos = caravanParkWorld(park);
       const wagon = this.makeWagonContainer(pos.x, pos.y);
       const horse = this.add
@@ -1538,6 +1539,7 @@ export class TownScene extends Phaser.Scene {
       return;
     }
     for (const park of GameState.caravanParks()) {
+      if (park.mode === "hidden") continue;
       const row = this.parkedCaravans.find(
         (c) => c.placementId === park.placementId,
       );

@@ -590,7 +590,12 @@ function normalizeCaravanParks(raw: unknown): CaravanParkSave[] {
       continue;
     }
     const mode = row.mode;
-    if (mode !== "on_site" && mode !== "moving_behind" && mode !== "behind") {
+    if (
+      mode !== "on_site" &&
+      mode !== "moving_behind" &&
+      mode !== "behind" &&
+      mode !== "hidden"
+    ) {
       continue;
     }
     const next: CaravanParkSave = {
@@ -3908,7 +3913,8 @@ class GameStateStore {
       this.data.roads,
     );
     if (!behind) {
-      park.mode = "behind";
+      // No free off-road tile: the wagon doesn't park and isn't drawn
+      park.mode = "hidden";
       this.save();
       return;
     }
