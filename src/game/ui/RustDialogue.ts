@@ -85,6 +85,37 @@ export class RustDialogue {
     ]);
   }
 
+  /** Phase 0: one door to the other questions, so the talk menu stays short. */
+  private showTopics(): void {
+    this.body.setText("What do you want to hear about?");
+    this.setOptions([
+      {
+        label: "› Heard anything about the Cave?",
+        run: () => this.showCanyon(),
+      },
+      {
+        label: "› Any work around town?",
+        run: () => this.showWork(),
+      },
+      {
+        label: "› How's the town?",
+        run: () => this.showTownHint(),
+      },
+      {
+        label: "› Who are you?",
+        run: () => this.showWho(),
+      },
+      {
+        label: "› Back",
+        run: () => this.showGreeting(),
+      },
+      {
+        label: "› Goodbye",
+        run: () => this.finish(this.lastResult),
+      },
+    ]);
+  }
+
   private showGreeting(): void {
     const period = getTownPeriod();
     const body =
@@ -108,19 +139,9 @@ export class RustDialogue {
         run: () => this.showTradeHome(),
       });
     }
-    opts.push(
-      {
-        label: "› Heard anything about the Cave?",
-        run: () => this.showCanyon(),
-      },
-      {
-        label: "› Any work around town?",
-        run: () => this.showWork(),
-      },
-    );
     opts.push({
-      label: "› Who are you?",
-      run: () => this.showWho(),
+      label: "› Ask about other things",
+      run: () => this.showTopics(),
     });
     opts.push({
       label: "› Goodbye",
@@ -468,10 +489,6 @@ export class RustDialogue {
       {
         label: "› Back",
         run: () => this.showGreeting(),
-      },
-      {
-        label: "› How's the town?",
-        run: () => this.showTownHint(),
       },
       {
         label: "› Goodbye",
