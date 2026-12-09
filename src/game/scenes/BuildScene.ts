@@ -26,6 +26,7 @@ import {
   type PlaceableId,
   type Rotation,
 } from "../data/buildings";
+import { MENU_TIP, menuName } from "../data/placeableLabels";
 import { materialPicKey, placeablePicKey } from "../ui/placeableIconArt";
 import { BLUEPRINT_SCRAP_LIST } from "../data/blueprintScraps";
 import { isLureSiteBuilding } from "../data/lureRecipes";
@@ -34,6 +35,7 @@ import { doorWorldMark } from "../data/doorFacing";
 import {
   MATERIALS,
   MATERIAL_SHORT,
+  missingMaterials,
   canAfford,
   formatMissingMaterials,
   type MaterialId,
@@ -173,6 +175,7 @@ export class BuildScene extends Phaser.Scene {
 
   private status!: Phaser.GameObjects.Text;
   private ghostGfx!: Phaser.GameObjects.Graphics;
+  private ghostImg!: Phaser.GameObjects.Image;
   private handleGfx!: Phaser.GameObjects.Graphics;
   private placeBtn!: Phaser.GameObjects.Text;
   private rotateBtn!: Phaser.GameObjects.Text;
@@ -230,7 +233,7 @@ export class BuildScene extends Phaser.Scene {
       .text(
         width / 2 - 4,
         24,
-        "Pick a piece below. Tap a placed piece to edit it, hold to move. Pinch to zoom",
+        "Pick a piece below. Hold a placed piece to move it",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
@@ -284,6 +287,10 @@ export class BuildScene extends Phaser.Scene {
     const mapMark = this.children.list.length;
     this.drawTownGrid();
     this.ghostGfx = this.add.graphics().setDepth(20);
+    this.ghostImg = this.add
+      .image(0, 0, "pic-campfire")
+      .setDepth(21)
+      .setVisible(false);
     this.arrowGfx = this.add.graphics().setDepth(25);
     this.handleGfx = this.add.graphics().setDepth(30).setVisible(false);
     this.drawExistingPieces();
@@ -417,8 +424,8 @@ export class BuildScene extends Phaser.Scene {
         this.relocating
           ? "Moving: tap the map, then CONFIRM (free)"
           : canPaint
-            ? "Hold the piece to move it. Use the curved arrows to turn it"
-            : "Hold the piece to move it. Use the curved arrows to turn it",
+            ? "Arrows turn it. Hold to move"
+            : "Arrows turn it. Hold to move",
       );
       if (!data?.flash) {
         this.status.setText(
@@ -430,7 +437,7 @@ export class BuildScene extends Phaser.Scene {
         );
       }
     } else if (this.selected) {
-      this.hint.setText("Drag to position · ROTATE · PLACE");
+      this.hint.setText("Drag to position, use the arrows to turn, then PLACE");
     }
 
     this.highlightCatalog();
@@ -579,7 +586,7 @@ export class BuildScene extends Phaser.Scene {
       if (!dragTipShown) {
         dragTipShown = true;
         this.status.setColor(Theme.inkMutedCss);
-        this.status.setText("Drag to position. The preview appears above your thumb");
+        this.status.setText("Drag to position");
       }
     });
 
@@ -1179,17 +1186,6 @@ export class BuildScene extends Phaser.Scene {
     }
   }
 
-  private roadGlyph(variant: "straight" | "corner", rotation: Rotation): string {
-    if (variant === "corner") {
-      // Matches the town texture: 0° W+N, 90° N+E, 180° E+S, 270° S+W
-      if (rotation === 90) return "⌞";
-      if (rotation === 180) return "⌜";
-      if (rotation === 270) return "⌝";
-      return "⌟";
-    }
-    return rotation === 90 || rotation === 270 ? "║" : "═";
-  }
-
   private drawExistingPieces(): void {
     for (const road of GameState.data.roads) {
       const px = GRID_OX + road.gx * GRID + GRID / 2;
@@ -1200,24 +1196,28 @@ export class BuildScene extends Phaser.Scene {
       if (selected && this.relocating) continue;
       if (isSceneryId(road.roadId)) {
         const sc = SCENERY[road.roadId];
-        this.add
-          .rectangle(px, py, GRID - 3, GRID - 3, sc.color, 0.95)
-          .setStrokeStyle(selected ? 3 : 0, 0xffe08a, 1);
-        this.add
-          .text(px, py, sc.glyph, { fontSize: "13px", color: "#f4ecd8" })
-          .setOrigin(0.5);
+        this.add.image(px, py, sc.texture).setDisplaySize(GRID - 2, GRID - 2);
+        if (selected) {
+          this.add
+            .rectangle(px, py, GRID - 2, GRID - 2, 0xffe08a, 0)
+            .setStrokeStyle(2, 0xffe08a, 1);
+        }
         continue;
       }
       const def = ROADS[road.roadId];
       this.add
-        .rectangle(px, py, GRID - 3, GRID - 3, def.color, 0.95)
-        .setStrokeStyle(selected ? 3 : 0, 0xffe08a, 1);
-      this.add
-        .text(px, py, this.roadGlyph(def.variant, road.rotation), {
-          fontSize: "11px",
-          color: "#d4c4a0",
-        })
-        .setOrigin(0.5);
+        .image(
+          px,
+          py,
+          def.variant === "corner" ? "tile-road-corner" : "tile-road",
+        )
+        .setDisplaySize(GRID - 2, GRID - 2)
+        .setAngle(road.rotation);
+      if (selected) {
+        this.add
+          .rectangle(px, py, GRID - 2, GRID - 2, 0xffe08a, 0)
+          .setStrokeStyle(2, 0xffe08a, 1);
+      }
     }
 
     for (const p of GameState.data.placements) {
@@ -1232,30 +1232,24 @@ export class BuildScene extends Phaser.Scene {
       const colors = resolveBuildingColors(p.buildingId, p.paintId);
       const bw = w * GRID - 3;
       const bh = h * GRID - 3;
-      // Sites: ghost of finished landmark (stake beat). No permanent name tag.
+      // Same drawn art as the menu card. Sites show it faded with stakes.
+      const art = Math.min(w, h) * GRID - 2;
       this.add
-        .rectangle(
-          cx,
-          cy,
-          bw,
-          bh,
-          colors.wall,
-          site ? (stakedOnly ? 0.28 : 0.45) : 1,
-        )
+        .rectangle(cx, cy, bw, bh, colors.wall, site ? 0.12 : 0.25)
         .setStrokeStyle(
-          selected ? 3 : 2,
+          selected ? 3 : 1,
           selected ? 0xffe08a : site ? 0xe8a050 : 0xf0d9b5,
+          selected ? 1 : 0.5,
         );
-      {
-        const roofH = Math.max(5, Math.round(bh * 0.28));
-        this.add.rectangle(
-          cx,
-          cy - bh / 2 + roofH / 2,
-          bw - 2,
-          roofH,
-          colors.roof,
-          site ? (stakedOnly ? 0.32 : 0.55) : 1,
-        );
+      this.add
+        .image(cx, cy, placeablePicKey(p.buildingId))
+        .setDisplaySize(art, art)
+        .setAlpha(site ? (stakedOnly ? 0.4 : 0.6) : 1);
+      if (p.paintId) {
+        // Georama paint shows as a small swatch on the corner
+        this.add
+          .rectangle(cx + bw / 2 - 4, cy - bh / 2 + 4, 6, 6, colors.wall, 1)
+          .setStrokeStyle(1, 0x1a1410, 0.8);
       }
       if (site) {
         // Corner stakes — geometric markers, not letter tags
@@ -1269,15 +1263,6 @@ export class BuildScene extends Phaser.Scene {
         ] as const) {
           this.add.rectangle(cx + ox, cy + oy, 4, 4, 0xe8a050, 0.95);
         }
-      }
-      if (p.rotation !== 0) {
-        this.add
-          .text(cx, cy - (h * GRID) / 2 + 6, `${p.rotation}°`, {
-            fontSize: "7px",
-            color: "#ffe08a",
-            fontFamily: "Trebuchet MS, sans-serif",
-          })
-          .setOrigin(0.5);
       }
       // Door notch follows rotation so ROTATE preview matches town entrance
       if (!site && isEnterable(p.buildingId)) {
@@ -1332,12 +1317,12 @@ export class BuildScene extends Phaser.Scene {
       ghostGy: live.gy,
       ghostRotation: live.rotation,
       flash: site
-        ? `${def.name} site: turn it with the arrows, or CLEAR. Hold to move.`
+        ? `${def.name} site: arrows turn it, hold to move.`
         : target.kind === "building" &&
             GameState.canPaintBuilding(
               live as (typeof GameState.data.placements)[number],
             )
-          ? `${def.name} selected: turn it with the arrows, or PAINT. Hold to move.`
+          ? `${def.name} selected: arrows turn it, hold to move.`
           : `${def.name} selected: turn it with the arrows, or hold it to move.`,
     } satisfies BuildResumeData);
   }
@@ -1482,7 +1467,7 @@ export class BuildScene extends Phaser.Scene {
         .image(x + cardW / 2, 24, placeablePicKey(b.id))
         .setDisplaySize(40, 40);
       const name = this.add
-        .text(x + cardW / 2, 52, b.name, {
+        .text(x + cardW / 2, 52, menuName(b.id, b.name), {
           fontFamily: Fonts.body,
           fontSize: "10px",
           color: Theme.ink,
@@ -1542,13 +1527,12 @@ export class BuildScene extends Phaser.Scene {
         this.status.setText(`${b.name}: ${lock}`);
         return;
       }
-      const fp = `${b.footprint.w}×${b.footprint.h}`;
       this.scene.restart({
         resumePlaceable: b.id,
         ghostGx: this.ghostGx,
         ghostGy: this.ghostGy,
         ghostRotation: 0,
-        flash: `${b.name} (${fp}): tap the map, turn it with the arrows, then PLACE.`,
+        flash: "Tap the map, then PLACE.",
       } satisfies BuildResumeData);
     });
 
@@ -1571,28 +1555,19 @@ export class BuildScene extends Phaser.Scene {
       return;
     }
     const recipe = GameState.placementRecipe(sel.id);
-    const fp = `${sel.footprint.w}×${sel.footprint.h}`;
     this.add
-      .image(32, detY + 15, placeablePicKey(sel.id))
-      .setDisplaySize(24, 24);
-    this.add.text(50, detY + 6, sel.name, {
+      .image(32, detY + 17, placeablePicKey(sel.id))
+      .setDisplaySize(26, 26);
+    this.add.text(52, detY + 5, menuName(sel.id, sel.name), {
       fontFamily: Fonts.body,
       fontSize: "14px",
       color: Theme.ink,
       fontStyle: "bold",
     });
-    this.add
-      .text(width - 20, detY + 8, `Size ${fp}`, {
-        fontFamily: Fonts.body,
-        fontSize: "11px",
-        color: Theme.inkMutedCss,
-      })
-      .setOrigin(1, 0);
-    this.add.text(20, detY + 26, sel.benefitText, {
+    this.add.text(52, detY + 23, MENU_TIP[sel.id], {
       fontFamily: Fonts.body,
       fontSize: "11px",
       color: "#d9c7a3",
-      wordWrap: { width: width - 40 },
     });
     // Cost chips: green = have enough, red = short
     let cx = 20;
@@ -1764,7 +1739,41 @@ export class BuildScene extends Phaser.Scene {
    */
   private refreshGhost(): void {
     this.refreshGhostInner();
+    this.drawGhostArt();
     this.drawRotateArrows();
+  }
+
+  /** The piece's own drawn art rides on the placement ghost. */
+  private drawGhostArt(): void {
+    const img = this.ghostImg;
+    const id = this.activePlaceableId();
+    const placing = this.selected || this.relocating;
+    if (!id || !placing || this.roadDrawMode() || this.roadDrawing) {
+      img.setVisible(false);
+      return;
+    }
+    const { w, h } = GameState.footprintFor(id, this.ghostRotation);
+    const floating =
+      this.dragging &&
+      this.dragMoved &&
+      !this.snapOn &&
+      this.freeGhostCx !== null &&
+      this.freeGhostCy !== null;
+    const cx = floating
+      ? this.freeGhostCx!
+      : GRID_OX + (this.ghostGx + w / 2) * GRID;
+    const cy = floating
+      ? this.freeGhostCy!
+      : GRID_OY + (this.ghostGy + h / 2) * GRID;
+    const bad = GameState.canPlace(id, this.ghostGx, this.ghostGy, this.placeOptions()) !== null;
+    const size = Math.min(w, h) * GRID - 2;
+    img
+      .setTexture(placeablePicKey(id))
+      .setPosition(cx, cy)
+      .setDisplaySize(size, size)
+      .setAlpha(bad ? 0.45 : 0.9)
+      .setTint(bad ? 0xff8a7a : 0xffffff)
+      .setVisible(true);
   }
 
   private refreshGhostInner(): void {
@@ -1808,7 +1817,6 @@ export class BuildScene extends Phaser.Scene {
     const freeMove = this.relocating;
     const recipe = GameState.placementRecipe(placeableId);
     const afford = freeMove || canAfford(GameState.data.inventory, recipe);
-    const missing = formatMissingMaterials(GameState.data.inventory, recipe);
     const sitePlace =
       !freeMove &&
       def.kind === "building" &&
@@ -1818,33 +1826,32 @@ export class BuildScene extends Phaser.Scene {
     let stroke: number;
     let statusColor: string;
     let statusText: string;
-    const rotLabel = `${this.ghostRotation}°`;
-
-    const fpLabel = `${w}×${h}`;
-    const tileLabel = `tiles (${this.ghostGx},${this.ghostGy}) ${fpLabel}`;
-    const nameBit = sitePlace ? `${def.name} site` : def.name;
+    const nameBit = sitePlace
+      ? `${menuName(def.id, def.name)} site`
+      : menuName(def.id, def.name);
+    const need = missingMaterials(GameState.data.inventory, recipe)
+      .map((m) => `${m.short} ${MATERIALS[m.id].name}`)
+      .join(", ");
 
     if (geomErr) {
       fill = Theme.danger;
       stroke = Theme.danger;
       statusColor = Theme.dangerCss;
-      statusText = `${nameBit} ${tileLabel} ${rotLabel}: ${geomErr}`;
+      statusText = `${nameBit}: ${geomErr}`;
     } else if (!afford) {
       fill = 0xc4893a;
       stroke = Theme.accent;
       statusColor = "#f0c060";
-      statusText = missing
-        ? `${nameBit}: you still need ${missing}.`
-        : `${nameBit}: not enough materials.`;
+      statusText = need ? `Need ${need}` : "Not enough materials";
     } else {
       fill = Theme.success;
       stroke = Theme.accent;
       statusColor = Theme.inkMutedCss;
       statusText = freeMove
-        ? `Move ${def.name} to ${tileLabel} ${rotLabel} · CONFIRM`
+        ? "Let go to drop it here"
         : sitePlace
-          ? `${nameBit} → ${tileLabel} ${rotLabel} · PLACE site`
-          : `${def.name} → ${tileLabel} ${rotLabel} · PLACE / A`;
+          ? "Tap PLACE to stake it"
+          : "Tap PLACE";
     }
 
     // Free-float: draw footprint centered on finger-offset aim, not tile-locked
@@ -2091,8 +2098,8 @@ export class BuildScene extends Phaser.Scene {
       this.status.setText(
         this.editing
           ? this.editingPaintable()
-            ? "Tap PAINT, use the arrows to turn it, or hold the piece to move it."
-            : "Hold the piece to move it, or use the arrows to turn it."
+            ? "Tap PAINT, or use the arrows or hold to move."
+            : "Use the arrows to turn it, or hold to move."
           : "Choose a building or road from the list below the map.",
       );
       return;
