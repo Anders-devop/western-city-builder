@@ -150,7 +150,7 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.floor = GameState.data.dungeon.currentFloor;
+    this.floor = GameState.takeCaveEntryFloor();
     this.milestone = getMilestone(this.floor);
     this.bossAlive = false;
     this.leaving = false;
