@@ -383,7 +383,7 @@ export class BarkeeperBoard {
           this.setOptions([
             {
               label: "› Buy another",
-              run: () => this.showHome(),
+              run: () => this.showShop(),
             },
             {
               label: "› Goodbye",
@@ -395,7 +395,7 @@ export class BarkeeperBoard {
     }
     opts.push({
       label: "› See other items",
-      run: () => this.showHome(),
+      run: () => this.showShop(),
     });
     opts.push({
       label: "› Goodbye",
