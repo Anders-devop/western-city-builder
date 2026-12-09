@@ -5,6 +5,7 @@
  */
 
 import Phaser from "phaser";
+import { JrpgPanel } from "./jrpgPanel";
 import { GameState } from "../GameState";
 import {
   formatWantedDeliver,
@@ -13,13 +14,6 @@ import {
   wantedJobById,
   type WantedJobDef,
 } from "../data/wantedJobs";
-import {
-  BOARD_HEADER_H,
-  Fonts,
-  SCREEN_MARGIN,
-  Theme,
-  drawBoardChrome,
-} from "./theme";
 
 export type WantedBoardResult = "close" | "turned_in" | "accepted";
 
@@ -30,101 +24,18 @@ interface MenuOption {
   emphasize?: boolean;
 }
 
-const MAX_CHOICES = 5;
 
 export class WantedBoard {
-  private root: Phaser.GameObjects.Container;
-  private body!: Phaser.GameObjects.Text;
-  private optionTexts: Phaser.GameObjects.Text[] = [];
+  private panel: JrpgPanel;
+  private body: Phaser.GameObjects.Text;
   private open = false;
   private onDone: ((result: WantedBoardResult) => void) | null = null;
   private lastResult: WantedBoardResult = "close";
 
-  private readonly panelW: number;
-  private readonly panelH: number;
-  private readonly cx: number;
-  private readonly cy: number;
-  private readonly optionsTop: number;
 
   constructor(scene: Phaser.Scene) {
-    const { width, height } = scene.scale;
-    const depth = 1100;
-    this.panelW = Math.min(width - SCREEN_MARGIN * 2, 340);
-    this.panelH = Math.min(400, height - 200);
-    this.cx = width / 2;
-    this.cy = Math.min(height * 0.38, height - this.panelH / 2 - 100);
-    this.optionsTop = this.cy + this.panelH / 2 - 48;
-
-    this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
-    this.root.setVisible(false);
-
-    const dim = scene.add
-      .rectangle(width / 2, height / 2, width, height, Theme.bg, 0.55)
-      .setInteractive()
-      .setScrollFactor(0);
-    dim.on("pointerdown", () => {
-      /* swallow */
-    });
-
-    const panelX = this.cx - this.panelW / 2;
-    const panelY = this.cy - this.panelH / 2;
-    const chrome = drawBoardChrome(scene, {
-      x: panelX,
-      y: panelY,
-      width: this.panelW,
-      height: this.panelH,
-      depth: 0,
-      scrollFactor: 0,
-      headerHeight: BOARD_HEADER_H,
-      alpha: 0.96,
-    });
-    chrome.setScrollFactor(0);
-
-    const panelHit = scene.add
-      .rectangle(this.cx, this.cy, this.panelW, this.panelH, Theme.bg, 0.001)
-      .setInteractive()
-      .setScrollFactor(0);
-
-    const title = scene.add
-      .text(panelX + 14, panelY + 7, "WANTED", {
-        fontFamily: Fonts.display,
-        fontSize: "16px",
-        color: Theme.ink,
-      })
-      .setOrigin(0, 0)
-      .setScrollFactor(0);
-
-    this.body = scene.add
-      .text(panelX + 14, panelY + BOARD_HEADER_H + 10, "", {
-        fontFamily: Fonts.body,
-        fontSize: "13px",
-        color: Theme.ink,
-        lineSpacing: 5,
-        wordWrap: { width: this.panelW - 28 },
-      })
-      .setOrigin(0, 0)
-      .setScrollFactor(0);
-
-    this.root.add([dim, chrome, panelHit, title, this.body]);
-
-    for (let i = 0; i < MAX_CHOICES; i++) {
-      const t = scene.add
-        .text(this.cx, this.optionsTop, "", {
-          fontFamily: Fonts.body,
-          fontSize: "13px",
-          color: Theme.ink,
-          backgroundColor: Theme.panelRaisedCss,
-          padding: { x: 12, y: 8 },
-          align: "center",
-          wordWrap: { width: this.panelW - 40 },
-        })
-        .setOrigin(0.5)
-        .setScrollFactor(0)
-        .setVisible(false)
-        .setInteractive({ useHandCursor: true });
-      this.optionTexts.push(t);
-      this.root.add(t);
-    }
+    this.panel = new JrpgPanel(scene, "WANTED");
+    this.body = this.panel.body;
   }
 
   isOpen(): boolean {
@@ -135,7 +46,7 @@ export class WantedBoard {
     this.onDone = onDone;
     this.open = true;
     this.lastResult = "close";
-    this.root.setVisible(true);
+    this.panel.show();
     this.showHome();
   }
 
@@ -143,11 +54,11 @@ export class WantedBoard {
     this.open = false;
     this.onDone = null;
     this.clearOptions();
-    this.root.setVisible(false);
+    this.panel.hide();
   }
 
   destroy(): void {
-    this.root.destroy(true);
+    this.panel.destroy();
   }
 
   private showHome(): void {
@@ -281,45 +192,23 @@ export class WantedBoard {
   }
 
   private setOptions(options: MenuOption[]): void {
-    this.clearOptions();
-    const rowH = 44;
-    const firstY = this.optionsTop - (options.length - 1) * rowH;
-    options.forEach((opt, i) => {
-      const t = this.optionTexts[i];
-      if (!t) return;
-      t.setY(firstY + i * rowH);
-      t.setText(opt.label);
-      t.setVisible(true);
-      t.removeAllListeners("pointerdown");
-      t.on("pointerdown", () => opt.run());
-
-      if (opt.muted || opt.label.includes("Goodbye")) {
-        t.setStyle({
-          backgroundColor: Theme.bgCss,
-          color: Theme.inkMutedCss,
-          strokeThickness: 0,
-        });
-      } else if (opt.emphasize) {
-        t.setStyle({
-          backgroundColor: Theme.accentCss,
-          color: Theme.bgCss,
-          strokeThickness: 0,
-        });
-      } else {
-        t.setStyle({
-          backgroundColor: Theme.panelRaisedCss,
-          color: Theme.ink,
-          strokeThickness: 0,
-        });
-      }
-    });
+    this.panel.setTiles(
+      options.map((opt) => ({
+        label: opt.label,
+        tone: opt.muted || opt.label.includes("Not enough materials")
+          ? "muted"
+          : opt.emphasize
+            ? "emphasize"
+            : opt.label.includes("Goodbye")
+              ? "exit"
+              : "normal",
+        run: opt.run,
+      })),
+    );
   }
 
   private clearOptions(): void {
-    for (const t of this.optionTexts) {
-      t.setVisible(false);
-      t.removeAllListeners("pointerdown");
-    }
+    this.panel.clearTiles();
   }
 
   private finish(result: WantedBoardResult): void {
