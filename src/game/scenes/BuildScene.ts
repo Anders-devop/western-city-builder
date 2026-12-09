@@ -80,6 +80,8 @@ const GRID_OY = 78;
 const DRAG_OFFSET_Y = 56;
 /** Movement past this starts a drag (else it's a tap-to-cell). */
 const DRAG_SLOP_PX = 8;
+/** Hold this long on a placed piece to pick it up. */
+const LONG_PRESS_MS = 380;
 
 /** Once per tab session — status tip while first drag. */
 let dragTipShown = false;
@@ -150,6 +152,13 @@ export class BuildScene extends Phaser.Scene {
   /** Drag-drawn road in progress / awaiting PLACE. */
   private roadPath: PathTile[] = [];
   private roadDrawing = false;
+  /** Hold-to-move: pending hit (tap selects, hold lifts) and active lift. */
+  private pressHit: EditingTarget | null = null;
+  private pressPointerId = -1;
+  private pressX = 0;
+  private pressY = 0;
+  private pressTimer: Phaser.Time.TimerEvent | null = null;
+  private liftMove = false;
 
   private status!: Phaser.GameObjects.Text;
   private ghostGfx!: Phaser.GameObjects.Graphics;
@@ -181,6 +190,9 @@ export class BuildScene extends Phaser.Scene {
     this.ghostRotation = 0;
     this.roadPath = [];
     this.roadDrawing = false;
+    this.pressHit = null;
+    this.pressTimer = null;
+    this.liftMove = false;
 
     this.add
       .rectangle(0, 0, width, height, Theme.bg, 0.92)
@@ -206,7 +218,7 @@ export class BuildScene extends Phaser.Scene {
       .text(
         width / 2 - 4,
         24,
-        "Pick a piece below, or tap something you placed to rotate, move or paint it",
+        "Pick a piece below. Tap a placed piece to edit it, hold it to move it",
         {
           fontFamily: Fonts.body,
           fontSize: "11px",
@@ -286,12 +298,13 @@ export class BuildScene extends Phaser.Scene {
     // Centers spaced for ≥44px-tall chips (review note: pad must clear thumb bar)
     const row1Y = gridBottom + 44;
     const row2Y = row1Y + 52;
-    this.rotateBtn = this.makeActionBtn(width * 0.18, row1Y, "ROTATE", Theme.panelRaisedCss);
-    this.placeBtn = this.makeActionBtn(width * 0.5, row1Y, "PLACE", Theme.successCss);
-    this.moveBtn = this.makeActionBtn(width * 0.82, row1Y, "MOVE", "#2a4a5a");
-    this.undoBtn = this.makeActionBtn(width * 0.18, row2Y, "UNDO", Theme.panelCss);
+    // Fewer buttons: MOVE is now hold-and-drag, SNAP stays on (S key toggles).
+    this.rotateBtn = this.makeActionBtn(width * 0.27, row1Y, "ROTATE", Theme.panelRaisedCss);
+    this.placeBtn = this.makeActionBtn(width * 0.73, row1Y, "PLACE", Theme.successCss);
+    this.moveBtn = this.makeActionBtn(width * 0.5, row1Y, "MOVE", "#2a4a5a");
+    this.undoBtn = this.makeActionBtn(width * 0.27, row2Y, "UNDO", Theme.panelCss);
     this.snapBtn = this.makeActionBtn(width * 0.5, row2Y, "SNAP: on", Theme.panelRaisedCss);
-    this.cancelBtn = this.makeActionBtn(width * 0.82, row2Y, "CANCEL", Theme.dangerCss);
+    this.cancelBtn = this.makeActionBtn(width * 0.73, row2Y, "CANCEL", Theme.dangerCss);
     this.cancelBtn.setVisible(false);
 
     this.paintPicker = new PaintPicker(this);
@@ -375,8 +388,8 @@ export class BuildScene extends Phaser.Scene {
         this.relocating
           ? "Moving: tap the map, then CONFIRM (free)"
           : canPaint
-            ? "Editing: ROTATE, MOVE, PAINT or CANCEL"
-            : "Editing: ROTATE, MOVE or CANCEL",
+            ? "Hold the piece to move it, or ROTATE or PAINT"
+            : "Hold the piece to move it, or ROTATE",
       );
       if (!data?.flash) {
         this.status.setText(
@@ -464,17 +477,28 @@ export class BuildScene extends Phaser.Scene {
         return;
       }
 
-      if (this.editing) {
-        const hit = this.hitExisting(gx, gy);
-        if (hit) this.selectExisting(hit);
-        return;
-      }
-
+      // Tap selects a placed piece; holding it lifts it so you can drag it
       const hit = this.hitExisting(gx, gy);
-      if (hit) this.selectExisting(hit);
+      if (!hit) return;
+      this.pressHit = hit;
+      this.pressPointerId = p.id;
+      this.pressX = p.x;
+      this.pressY = p.y;
+      this.pressTimer?.remove(false);
+      this.pressTimer = this.time.delayedCall(LONG_PRESS_MS, () =>
+        this.beginLift(p),
+      );
     });
 
     this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+      if (this.pressHit && p.id === this.pressPointerId && !this.liftMove) {
+        if (
+          Phaser.Math.Distance.Between(this.pressX, this.pressY, p.x, p.y) >
+          DRAG_SLOP_PX
+        ) {
+          this.clearPress();
+        }
+      }
       if (this.roadDrawing && p.id === this.dragPointerId) {
         const gx = Phaser.Math.Clamp(Math.floor((p.x - GRID_OX) / GRID), 0, MAP_W - 1);
         const gy = Phaser.Math.Clamp(Math.floor((p.y - GRID_OY) / GRID), 0, MAP_H - 1);
@@ -512,6 +536,17 @@ export class BuildScene extends Phaser.Scene {
       }
     });
 
+    const endPress = (p: Phaser.Input.Pointer): boolean => {
+      if (p.id !== this.pressPointerId) return false;
+      if (this.liftMove) return false; // endDrag handles the lifted piece
+      const hit = this.pressHit;
+      this.clearPress();
+      if (hit) {
+        this.selectExisting(hit);
+        return true;
+      }
+      return false;
+    };
     const endRoad = (p: Phaser.Input.Pointer): boolean => {
       if (!this.roadDrawing || p.id !== this.dragPointerId) return false;
       this.roadDrawing = false;
@@ -520,15 +555,102 @@ export class BuildScene extends Phaser.Scene {
       return true;
     };
     this.input.on("pointerup", (p: Phaser.Input.Pointer) => {
+      if (endPress(p)) return;
       if (endRoad(p)) return;
       if (!this.dragging || p.id !== this.dragPointerId) return;
       this.endDrag(p);
     });
     this.input.on("pointerupoutside", (p: Phaser.Input.Pointer) => {
+      if (endPress(p)) return;
       if (endRoad(p)) return;
       if (!this.dragging || p.id !== this.dragPointerId) return;
       this.endDrag(p);
     });
+  }
+
+  private clearPress(): void {
+    this.pressTimer?.remove(false);
+    this.pressTimer = null;
+    this.pressHit = null;
+    this.pressPointerId = -1;
+  }
+
+  /** Hold on a placed piece: lift it so the finger can drag it to a new spot. */
+  private beginLift(p: Phaser.Input.Pointer): void {
+    const hit = this.pressHit;
+    this.pressTimer = null;
+    if (!hit || !p.isDown) return;
+    const live =
+      hit.kind === "building"
+        ? GameState.data.placements.find((b) => b.id === hit.id)
+        : GameState.data.roads.find((r) => r.id === hit.id);
+    if (!live) return;
+    if (
+      hit.kind === "building" &&
+      GameState.isConstructionSite(
+        live as (typeof GameState.data.placements)[number],
+      )
+    ) {
+      // Sites can be moved too (free), same as MOVE did
+    }
+    this.selected = null;
+    this.editing = hit;
+    this.relocating = true;
+    this.liftMove = true;
+    this.ghostGx = live.gx;
+    this.ghostGy = live.gy;
+    this.ghostRotation = live.rotation;
+    this.dragging = true;
+    this.dragPointerId = p.id;
+    this.dragStartX = p.x;
+    this.dragStartY = p.y;
+    this.dragMoved = false;
+    this.freeGhostCx = null;
+    this.freeGhostCy = null;
+    this.children.each((c) => {
+      // hide nothing: the ghost draws over the old spot
+      return c;
+    });
+    this.status.setColor(Theme.inkMutedCss);
+    this.status.setText(
+      `${getPlaceable(hit.placeableId).name}: drag to a new spot, then let go.`,
+    );
+    this.drawDragHandle(p.x, p.y);
+    this.refreshGhost();
+  }
+
+  /** Let go of a lifted piece: move it there, or snap back with the reason. */
+  private dropLift(): void {
+    const target = this.editing;
+    this.liftMove = false;
+    if (!target) return;
+    const err =
+      target.kind === "building"
+        ? GameState.moveBuilding(
+            target.id,
+            this.ghostGx,
+            this.ghostGy,
+            this.ghostRotation,
+          )
+        : GameState.moveRoad(
+            target.id,
+            this.ghostGx,
+            this.ghostGy,
+            this.ghostRotation,
+          );
+    const live =
+      target.kind === "building"
+        ? GameState.data.placements.find((b) => b.id === target.id)
+        : GameState.data.roads.find((r) => r.id === target.id);
+    const name = getPlaceable(target.placeableId).name;
+    this.scene.restart({
+      resumeEdit: target,
+      relocating: false,
+      ghostGx: live?.gx ?? this.ghostGx,
+      ghostGy: live?.gy ?? this.ghostGy,
+      ghostRotation: live?.rotation ?? this.ghostRotation,
+      flash: err ? `${name} can't go there: ${err}` : `Moved ${name}.`,
+    } satisfies BuildResumeData);
   }
 
   /** A road piece is picked from the menu (not editing / moving a placed piece). */
@@ -600,6 +722,28 @@ export class BuildScene extends Phaser.Scene {
     this.dragging = false;
     this.dragPointerId = -1;
     this.handleGfx.clear().setVisible(false);
+
+    if (this.liftMove) {
+      if (!wasDrag) {
+        // Held but never dragged: just keep it selected where it is
+        this.liftMove = false;
+        this.dragMoved = false;
+        this.scene.restart({
+          resumeEdit: this.editing!,
+          relocating: false,
+          ghostGx: this.ghostGx,
+          ghostGy: this.ghostGy,
+          ghostRotation: this.ghostRotation,
+        } satisfies BuildResumeData);
+        return;
+      }
+      if (!this.snapOn) this.commitFreeGhostToTile();
+      this.dragMoved = false;
+      this.freeGhostCx = null;
+      this.freeGhostCy = null;
+      this.dropLift();
+      return;
+    }
 
     if (!this.selected && !this.relocating) {
       this.dragMoved = false;
@@ -974,13 +1118,13 @@ export class BuildScene extends Phaser.Scene {
       ghostGy: live.gy,
       ghostRotation: live.rotation,
       flash: site
-        ? `${def.name} site: ROTATE, MOVE or CLEAR.`
+        ? `${def.name} site: ROTATE or CLEAR. Hold it to move.`
         : target.kind === "building" &&
             GameState.canPaintBuilding(
               live as (typeof GameState.data.placements)[number],
             )
-          ? `${def.name} selected: ROTATE, MOVE or PAINT.`
-          : `${def.name} selected: ROTATE or MOVE.`,
+          ? `${def.name} selected: ROTATE or PAINT. Hold it to move.`
+          : `${def.name} selected: ROTATE it, or hold it to move.`,
     } satisfies BuildResumeData);
   }
 
@@ -1382,6 +1526,15 @@ export class BuildScene extends Phaser.Scene {
       this.moveBtn.setVisible(true).setAlpha(0.3);
       this.cancelBtn.setVisible(false);
     }
+
+    // Fewer buttons: only show what can act right now. MOVE is hold-and-drag.
+    const idle = !placing && !editing && !moving;
+    const plainEdit = editing && !siteEdit && !paintEdit;
+    this.moveBtn.setVisible(false);
+    this.snapBtn.setVisible(false);
+    this.undoBtn.setVisible(canUndo);
+    this.rotateBtn.setVisible(!idle);
+    this.placeBtn.setVisible(!idle && !plainEdit);
   }
 
   /**
@@ -1715,8 +1868,8 @@ export class BuildScene extends Phaser.Scene {
       this.status.setText(
         this.editing
           ? this.editingPaintable()
-            ? "Tap PAINT, MOVE, or ROTATE."
-            : "Tap MOVE to relocate, or ROTATE in place."
+            ? "Tap PAINT or ROTATE, or hold the piece to move it."
+            : "Hold the piece to move it, or ROTATE in place."
           : "Choose a building or road from the list below the map.",
       );
       return;
