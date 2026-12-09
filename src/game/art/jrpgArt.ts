@@ -626,3 +626,144 @@ export function makeWantedBoardTexture(scene: Phaser.Scene): void {
     r(g, 13, 10, 4, 1, PAL.outline);
   });
 }
+
+// ───────────────────────── Characters ─────────────────────────
+
+export interface CharLook {
+  skin: number;
+  hat: number;
+  /** Hat band colour. */
+  band: number;
+  coat: number;
+  /** Bandana / scarf at the neck. */
+  scarf: number;
+  pants: number;
+  /** Extra brim width in art pixels per side (0 default). */
+  brim?: number;
+  /** Draw a tall crown (trader). */
+  tall?: boolean;
+  /** Leather apron over the coat (smith). */
+  apron?: number;
+  /** Holster + gun belt (player). */
+  gun?: boolean;
+  /** Hair colour (no hat on top of ears). */
+  hair?: number;
+}
+
+/**
+ * Chibi front-facing JRPG sprite: big head, short body, dark outline, top-left
+ * light. `wPx`/`hPx` must be multiples of U.
+ */
+export function makeCharacterTexture(
+  scene: Phaser.Scene,
+  key: string,
+  wPx: number,
+  hPx: number,
+  look: CharLook,
+): void {
+  bake(scene, key, wPx, hPx, (g) => {
+    const W = wPx / U;
+    const H = hPx / U;
+    const cx = Math.floor(W / 2);
+    const bodyW = 10;
+    const bx = cx - bodyW / 2;
+    const footY = H - 3;
+    // soft ground shadow
+    r(g, cx - 6, H - 2, 12, 2, 0x000000, 0.22);
+    // boots
+    for (const x of [cx - 4, cx + 1]) {
+      r(g, x, footY, 4, 3, PAL.outline);
+      r(g, x + 1, footY, 2, 2, shade(look.pants, 0.7));
+    }
+    // legs
+    r(g, cx - 4, footY - 3, 8, 3, PAL.outline);
+    r(g, cx - 3, footY - 3, 6, 2, look.pants);
+    r(g, cx, footY - 3, 1, 2, shade(look.pants, 0.75));
+    // body / coat
+    const by = footY - 10;
+    r(g, bx, by, bodyW, 8, PAL.outline);
+    r(g, bx + 1, by + 1, bodyW - 2, 6, look.coat);
+    r(g, bx + 1, by + 1, 1, 6, shade(look.coat, 1.2));
+    r(g, bx + bodyW - 2, by + 1, 1, 6, shade(look.coat, 0.8));
+    r(g, cx, by + 1, 1, 6, shade(look.coat, 0.75)); // front seam
+    if (look.apron !== undefined) {
+      r(g, cx - 3, by + 2, 6, 6, PAL.outline);
+      r(g, cx - 2, by + 3, 4, 4, look.apron);
+    }
+    if (look.gun) {
+      r(g, bx + 1, by + 5, bodyW - 2, 1, PAL.outline);
+      r(g, bx + bodyW - 1, by + 4, 2, 4, PAL.outline); // holster
+      r(g, bx + bodyW, by + 5, 1, 2, PAL.woodLo);
+      r(g, cx - 1, by + 5, 2, 1, PAL.gold); // buckle
+    }
+    // arms + hands
+    for (const x of [bx - 2, bx + bodyW]) {
+      r(g, x, by + 1, 2, 6, PAL.outline);
+      r(g, x + (x < bx ? 0 : 0), by + 2, 2, 4, look.coat);
+      r(g, x, by + 6, 2, 2, PAL.outline);
+      r(g, x, by + 6, 2, 1, look.skin);
+    }
+    // scarf
+    r(g, cx - 3, by - 1, 6, 2, PAL.outline);
+    r(g, cx - 2, by - 1, 4, 1, look.scarf);
+    r(g, cx - 1, by, 2, 1, shade(look.scarf, 0.8));
+    // head
+    const hy = by - 8;
+    r(g, cx - 5, hy, 10, 8, PAL.outline);
+    r(g, cx - 4, hy + 1, 8, 6, look.skin);
+    r(g, cx - 4, hy + 1, 8, 1, shade(look.skin, 1.1));
+    r(g, cx + 3, hy + 2, 1, 5, shade(look.skin, 0.85));
+    // eyes + mouth
+    r(g, cx - 2, hy + 3, 1, 2, PAL.outline);
+    r(g, cx + 1, hy + 3, 1, 2, PAL.outline);
+    r(g, cx - 1, hy + 6, 2, 1, shade(look.skin, 0.7));
+    if (look.hair !== undefined) {
+      r(g, cx - 5, hy + 1, 1, 4, look.hair);
+      r(g, cx + 4, hy + 1, 1, 4, look.hair);
+    }
+    // hat
+    const brim = look.brim ?? 0;
+    const crownH = look.tall ? 4 : 3;
+    r(g, cx - 7 - brim, hy - 1, 14 + brim * 2, 3, PAL.outline);
+    r(g, cx - 6 - brim, hy, 12 + brim * 2, 1, look.hat);
+    r(g, cx - 6 - brim, hy - 1, 3, 1, shade(look.hat, 1.2));
+    r(g, cx - 4, hy - 1 - crownH, 8, crownH + 1, PAL.outline);
+    r(g, cx - 3, hy - crownH, 6, crownH, look.hat);
+    r(g, cx - 3, hy - crownH, 2, crownH - 1, shade(look.hat, 1.2));
+    r(g, cx - 3, hy - 2, 6, 1, look.band);
+    r(g, cx - 3, hy - crownH, 6, 1, shade(look.hat, 0.85)); // dent
+  });
+}
+
+/** Player + town NPC sprites. Keys match the legacy block-art keys so they replace it. */
+export function makeCharacterTextures(scene: Phaser.Scene): void {
+  const SK = 0xe0b48a;
+  makeCharacterTexture(scene, "player", 32, 52, {
+    skin: SK, hat: 0xd8c08a, band: 0x8a3a2a, coat: 0x8a6a3a, scarf: 0x3a6aa8,
+    pants: 0x4a4e6a, gun: true,
+  });
+  makeCharacterTexture(scene, "npc-builder", 40, 52, {
+    skin: 0xd9a87a, hat: 0x5a3a22, band: 0xd4a017, coat: 0x6b4f2a, scarf: 0xb85c38,
+    pants: 0x3d2a1a,
+  });
+  makeCharacterTexture(scene, "npc-rust", 40, 52, {
+    skin: 0xc79a70, hat: 0x4a3220, band: 0xd4a05a, coat: 0x7a5c3a, scarf: 0xc45a48,
+    pants: 0x2e2118, brim: 1,
+  });
+  makeCharacterTexture(scene, "npc-cal", 40, 52, {
+    skin: 0xe0b48a, hat: 0x6b542e, band: 0x4a3420, coat: 0x5f7a52, scarf: 0xd4a05a,
+    pants: 0x4a3a2a, hair: 0xa8602a,
+  });
+  makeCharacterTexture(scene, "npc-smith", 40, 52, {
+    skin: 0xb88a68, hat: 0x3a3a44, band: 0x8a9098, coat: 0x6a5a4a, scarf: 0x2a2a32,
+    pants: 0x2e2a28, apron: 0x3d3430, hair: 0x2a1c12,
+  });
+  makeCharacterTexture(scene, "npc-trader", 40, 52, {
+    skin: 0xd9a87a, hat: 0x2c3e5a, band: 0xd4a017, coat: 0x4a6a8a, scarf: 0xeadcb8,
+    pants: 0x2c3040, tall: true,
+  });
+  makeCharacterTexture(scene, "npc-passer", 40, 52, {
+    skin: 0xd0a07a, hat: 0x8a7050, band: 0x5a4030, coat: 0x8a8070, scarf: 0x7a5c3a,
+    pants: 0x4a3a2c,
+  });
+}

@@ -768,7 +768,7 @@ export class TownScene extends Phaser.Scene {
       // Full outdoor size on porch/south edge — never a mini inside the footprint.
       const worker = this.add
         .image(cx, cy, tex)
-        .setDisplaySize(40, 44)
+        .setDisplaySize(40, 52)
         .setDepth(12)
         .setTint(tint);
       this.tweens.add({
@@ -1267,7 +1267,7 @@ export class TownScene extends Phaser.Scene {
           : 0x8a5a38;
     const citizen = this.add
       .image(porch.x, porch.y, tex)
-      .setDisplaySize(40, 44)
+      .setDisplaySize(40, 52)
       .setDepth(15)
       .setTint(tint)
       .setVisible(false);

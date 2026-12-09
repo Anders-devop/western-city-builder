@@ -47,7 +47,7 @@ export class TownNpc {
 
     this.sprite = scene.add
       .image(x, y, "npc-builder")
-      .setDisplaySize(40, 44)
+      .setDisplaySize(40, 52)
       .setDepth(6);
 
     this.stepper = new OutdoorGridStepper(start.gx, start.gy);
