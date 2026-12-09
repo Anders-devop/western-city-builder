@@ -648,6 +648,8 @@ export interface CharLook {
   gun?: boolean;
   /** Hair colour (no hat on top of ears). */
   hair?: number;
+  /** Child proportions: big head, tiny body, no hat (hat colour = cap/bow accent). */
+  kid?: boolean;
 }
 
 export type CharDir = "down" | "up" | "left";
@@ -675,6 +677,10 @@ function drawCharFrame(
   const cx = Math.floor(W / 2);
   const side = dir === "left";
   const back = dir === "up";
+  if (look.kid) {
+    drawKidFrame(g, W, H, look, dir, frame);
+    return;
+  }
   const drop = frame === 0 ? 0 : 1;
   const sgn = frame === 1 ? -1 : frame === 2 ? 1 : 0; // which foot leads
   const bodyW = side ? 7 : 10;
@@ -794,6 +800,86 @@ function drawCharFrame(
   r(g, cx - 3, hy - crownH, 6, 1, shade(look.hat, 0.85));
 }
 
+/** Child: oversized round head, bare hair, tiny body and legs. */
+function drawKidFrame(
+  g: G,
+  W: number,
+  H: number,
+  look: CharLook,
+  dir: CharDir,
+  frame: number,
+): void {
+  const cx = Math.floor(W / 2);
+  const side = dir === "left";
+  const back = dir === "up";
+  const sgn = frame === 1 ? -1 : frame === 2 ? 1 : 0;
+  const bob = frame === 0 ? 0 : 1;
+  const hair = look.hair ?? 0x4a2c18;
+  r(g, cx - 5, H - 2, 10, 2, 0x000000, 0.22);
+  // legs
+  const legY = H - 5 - bob;
+  const leg = (x: number, lift: number) => {
+    r(g, x, legY - lift, 2, 4 + lift, PAL.outline);
+    r(g, x, legY - lift, 2, 2 + lift, look.pants);
+  };
+  if (side) {
+    leg(cx - 1 + (sgn === -1 ? -2 : sgn === 1 ? 1 : 0), sgn === 1 ? 1 : 0);
+    leg(cx - 1 + (sgn === -1 ? 1 : sgn === 1 ? -2 : 1), sgn === -1 ? 1 : 0);
+  } else {
+    leg(cx - 3, sgn === -1 ? 1 : 0);
+    leg(cx + 1, sgn === 1 ? 1 : 0);
+  }
+  // body
+  const by = H - 11 - bob;
+  const bw = side ? 5 : 7;
+  const bx = cx - Math.floor(bw / 2);
+  r(g, bx, by, bw, 6, PAL.outline);
+  r(g, bx + 1, by + 1, bw - 2, 4, look.coat);
+  r(g, bx + 1, by + 1, 1, 4, shade(look.coat, 1.2));
+  if (!side && !back) r(g, cx - 1, by + 4, 3, 1, look.scarf);
+  // arms
+  if (!side) {
+    r(g, bx - 1, by + 1 + (sgn === 1 ? 1 : 0), 1, 4, look.coat);
+    r(g, bx + bw, by + 1 + (sgn === -1 ? 1 : 0), 1, 4, look.coat);
+    r(g, bx - 1, by + 5, 1, 1, look.skin);
+    r(g, bx + bw, by + 5, 1, 1, look.skin);
+  } else {
+    r(g, cx - 1, by + 1 + (sgn === 0 ? 0 : sgn === -1 ? 1 : -1), 2, 4, look.coat);
+    r(g, cx - 1, by + 5, 2, 1, look.skin);
+  }
+  // big head
+  const hy = by - 9;
+  const hw = side ? 9 : 10;
+  const hx = cx - Math.floor(hw / 2);
+  r(g, hx, hy, hw, 10, PAL.outline);
+  r(g, hx + 1, hy + 1, hw - 2, 8, look.skin);
+  r(g, hx + 1, hy + 1, hw - 2, 1, shade(look.skin, 1.1));
+  if (back) {
+    r(g, hx + 1, hy + 1, hw - 2, 8, hair);
+    r(g, hx + 1, hy + 1, hw - 2, 1, shade(hair, 1.25));
+  } else {
+    // hair cap + fringe
+    r(g, hx + 1, hy + 1, hw - 2, 3, hair);
+    r(g, hx + 1, hy + 1, hw - 2, 1, shade(hair, 1.25));
+    r(g, hx + 1, hy + 4, 2, 2, hair);
+    if (!side) r(g, hx + hw - 3, hy + 4, 2, 2, hair);
+    if (side) r(g, hx + hw - 4, hy + 3, 3, 5, hair);
+    // eyes sit low (baby-face) + blush
+    if (side) {
+      r(g, hx + 2, hy + 6, 1, 2, PAL.outline);
+      r(g, hx + 2, hy + 8, 2, 1, 0xe08a7a);
+    } else {
+      r(g, cx - 3, hy + 6, 2, 2, PAL.outline);
+      r(g, cx + 1, hy + 6, 2, 2, PAL.outline);
+      r(g, cx - 4, hy + 8, 2, 1, 0xe08a7a);
+      r(g, cx + 2, hy + 8, 2, 1, 0xe08a7a);
+    }
+  }
+  // accent: bow / cap tuft in the hat colour
+  r(g, cx + (side ? 1 : 2), hy - 1, 3, 2, PAL.outline);
+  r(g, cx + (side ? 1 : 2) + 1, hy - 1, 2, 1, look.hat);
+}
+
 /**
  * Chibi JRPG sprite sheet as separate textures: 3 directions (down, up, left;
  * right = mirrored left) × 3 frames (stand, step, step). Base key = down/stand.
@@ -904,12 +990,21 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     skin: 0xe0b48a, hat: 0x3a5a6a, band: 0xd4a05a, coat: 0x7a8a9a, scarf: 0xd4a05a,
     pants: 0x3a3a4a, hair: 0x2a1c12,
   });
+  // Builder's hammer (handle bottom = grip; swings around it while building).
+  bake(scene, "jrpg-hammer", 16, 20, (g) => {
+    r(g, 3, 3, 2, 7, PAL.outline);
+    r(g, 3, 3, 1, 7, PAL.woodHi);
+    r(g, 4, 3, 1, 7, PAL.woodLo);
+    r(g, 0, 0, 8, 4, PAL.outline);
+    r(g, 1, 1, 6, 2, PAL.stone);
+    r(g, 1, 1, 6, 1, PAL.stoneHi);
+  });
   makeCharacterTexture(scene, "npc-kid-a", 26, 38, {
-    skin: 0xd9a87a, hat: 0x6b542e, band: 0x3a2a1a, coat: 0x6a8a4a, scarf: 0xb85c38,
+    kid: true, skin: 0xd9a87a, hat: 0x6b542e, band: 0x3a2a1a, coat: 0x6a8a4a, scarf: 0xb85c38,
     pants: 0x3a3028, hair: 0x4a2c18,
   });
   makeCharacterTexture(scene, "npc-kid-b", 26, 38, {
-    skin: 0xe6b890, hat: 0xc8a878, band: 0x8a3a2a, coat: 0xb8a070, scarf: 0x3a6aa8,
+    kid: true, skin: 0xe6b890, hat: 0xc8a878, band: 0x8a3a2a, coat: 0xb8a070, scarf: 0x3a6aa8,
     pants: 0x4a4a5a, hair: 0xa8602a,
   });
 }
@@ -1148,8 +1243,7 @@ export function makeBuildingMenuIcons(
 // ───────────────────────── Caravan ─────────────────────────
 
 /** Covered wagon (top-down 3/4, 52×44) and draft horse (30×26). */
-export function makeCaravanTextures(scene: Phaser.Scene): void {
-  bake(scene, "jrpg-wagon", 52, 44, (g) => {
+function drawWagon(g: G): void {
     // shadow
     r(g, 3, 20, 20, 2, 0x000000, 0.22);
     // back wheels
@@ -1178,6 +1272,26 @@ export function makeCaravanTextures(scene: Phaser.Scene): void {
     // tongue / hitch toward the horse
     r(g, 23, 15, 3, 2, PAL.outline);
     r(g, 23, 15, 3, 1, PAL.woodHi);
+}
+
+export function makeCaravanTextures(scene: Phaser.Scene): void {
+  bake(scene, "jrpg-wagon", 52, 44, drawWagon);
+  // Wagon with the driver seated at the front, steering (single sprite).
+  bake(scene, "jrpg-wagon-driver", 52, 44, (g) => {
+    drawWagon(g);
+    // seat board on the front edge
+    r(g, 18, 12, 7, 2, PAL.outline);
+    r(g, 19, 12, 5, 1, PAL.woodHi);
+    // driver: hat, face, coat, arms out to the reins
+    r(g, 19, 4, 5, 2, PAL.outline); // hat brim
+    r(g, 20, 2, 3, 3, PAL.outline);
+    r(g, 21, 3, 1, 1, 0x8a7050);
+    r(g, 20, 5, 3, 3, 0xd9a87a); // face
+    r(g, 20, 5, 1, 1, PAL.outline);
+    r(g, 19, 8, 5, 4, PAL.outline); // body
+    r(g, 20, 8, 3, 3, 0x6a7a8a);
+    r(g, 24, 9, 3, 1, PAL.outline); // arm + reins toward horse
+    r(g, 24, 10, 6, 1, 0xd9c9a3);
   });
   bake(scene, "jrpg-horse", 30, 26, (g) => {
     r(g, 1, 11, 13, 2, 0x000000, 0.22);
