@@ -378,20 +378,20 @@ function wellHouseLayers(wallG: G, roofG: G, d: Dim): void {
     r(wallG, x, gh - 19, 2, 12, PAL.outline);
     r(wallG, x, gh - 18, 1, 11, PAL.woodHi);
   }
-  // pitched shingle roof with overhang + rope and bucket
-  r(roofG, 0, 4, gw, 8, PAL.outline);
-  r(roofG, 1, 5, gw - 2, 6, 0x7d5a3a);
-  r(roofG, cx - 5, 2, 10, 3, PAL.outline);
-  r(roofG, cx - 4, 3, 8, 2, 0x7d5a3a);
-  for (let y = 6, row = 0; y < 11; y += 2, row++) {
+  // taller pitched shingle roof with overhang, rope and bucket
+  r(roofG, cx - 5, 0, 10, 3, PAL.outline);
+  r(roofG, cx - 4, 1, 8, 2, 0x7d5a3a);
+  r(roofG, 0, 3, gw, 10, PAL.outline);
+  r(roofG, 1, 4, gw - 2, 8, 0x7d5a3a);
+  r(roofG, 1, 4, gw - 2, 1, PAL.woodHi);
+  for (let y = 6, row = 0; y < 12; y += 2, row++) {
     r(roofG, 1, y, gw - 2, 1, PAL.woodLo);
     for (let x = 1 + (row % 2) * 2; x < gw - 2; x += 4) r(roofG, x, y + 1, 1, 1, PAL.woodLo);
   }
-  r(roofG, 1, 5, gw - 2, 1, PAL.woodHi);
-  r(roofG, 1, 11, gw - 2, 1, 0x000000, 0.28);
-  r(roofG, cx, 12, 1, 3, PAL.outline);
-  r(roofG, cx - 1, 15, 3, 2, PAL.outline);
-  r(roofG, cx, 15, 1, 1, PAL.woodHi);
+  r(roofG, 1, 13, gw - 2, 1, 0x000000, 0.28);
+  r(roofG, cx, 14, 1, 3, PAL.outline);
+  r(roofG, cx - 1, 17, 3, 2, PAL.outline);
+  r(roofG, cx, 17, 1, 1, PAL.woodHi);
 }
 
 /** Wooden water tower on stilts: braced legs, hooped tank, conical roof. */
