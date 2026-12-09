@@ -94,6 +94,7 @@ import {
   type CraftRecipeId,
   type WallLanternMount,
 } from "./data/craftBench";
+import type { FishCatch } from "./systems/fishing";
 import {
   clampRevolverTier,
   revolverStats,
@@ -5424,6 +5425,18 @@ class GameStateStore {
     this.data.consumables[id] = (this.data.consumables[id] ?? 0) + 1;
     this.save();
     return { ok: true, id };
+  }
+
+  /** D9 fishing: put a catch in the pack. False when the pack is full. */
+  addFishCatch(c: FishCatch): boolean {
+    if (this.inventoryCap() - this.totalItems() < 1) return false;
+    if (c.kind === "food") {
+      this.data.consumables.food = (this.data.consumables.food ?? 0) + 1;
+    } else {
+      this.gainMaterials({ [c.mat]: 1 });
+    }
+    this.save();
+    return true;
   }
 
   /**

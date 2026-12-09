@@ -1,6 +1,6 @@
 # D9 — Fishing
 
-**Status:** Briefed
+**Status:** In PR
 **Pillar:** Materials are the currency of hope (a calm third source beside Forest and Cave)
 
 ## Fantasy
@@ -9,10 +9,11 @@ A slow evening at the creek: cast, wait, tap on the bite, and bring dinner or ra
 
 ## Design
 
-- **Spot:** a water tile near town (needs a small creek or pond piece).
+- **Spot:** a creek strip on the east edge of Dustwell (border tiles, never buildable). Stand beside it and press A.
 - **Verb:** press A at the water to cast; a bite cue; tap A in the window to reel in. No dense menu.
-- **Catch:** food for the Barkeeper (heals), plus rare relic or scrap finds. Time of day changes the catch.
-- **Rod:** crafted at the Workshop (cheap).
+- **Catch:** food (heals from the pack, same as Barkeeper food), plus scrap and relics. Relics get likelier in the Evening and at Night (5%, 15%, 25%). Full pack lets the fish go.
+- **Cancel:** walking away reels the line in.
+- **Rod:** cut for v1 (no craft step). Revisit if fishing needs a gate.
 
 ## Acceptance
 
