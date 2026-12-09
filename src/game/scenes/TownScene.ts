@@ -2505,11 +2505,16 @@ export class TownScene extends Phaser.Scene {
     const line =
       member.lines[Math.floor(Math.random() * member.lines.length)] ?? "";
     panel.body.setText(line);
+    // setTiles lays out the window and gives the tap-to-close button
+    panel.setTiles([
+      { label: "Okay", tone: "exit", run: () => this.closeFamilyTalk() },
+    ]);
     panel.show();
     this.familyTalk = panel;
   }
 
   private closeFamilyTalk(): void {
+    this.familyTalk?.clearTiles();
     this.familyTalk?.hide();
     this.familyTalk = null;
   }
