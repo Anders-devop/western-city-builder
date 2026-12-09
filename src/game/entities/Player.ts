@@ -25,6 +25,27 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     body.setOffset(6, 16);
   }
 
+  /** Outfit tier last drawn; -1 forces a first draw. */
+  private lookTier = -1;
+
+  /**
+   * Tailor's outfit shows as a tint: patched coat (2) lighter, trail duster (3)
+   * darker. Placeholder until the coat has its own art.
+   */
+  private syncOutfitLook(): void {
+    const tier = GameState.data.craft.outfitTier;
+    if (tier === this.lookTier) return;
+    this.lookTier = tier;
+    if (tier === 2) this.setTint(0xe8c9a0);
+    else if (tier === 3) this.setTint(0x8a6a48);
+    else this.clearTint();
+  }
+
+  preUpdate(time: number, delta: number): void {
+    super.preUpdate(time, delta);
+    this.syncOutfitLook();
+  }
+
   move(dir: Phaser.Math.Vector2, speed = 160): void {
     if (dir.x !== 0 || dir.y !== 0) this.facing.copy(dir).normalize();
     this.setVelocity(dir.x * speed, dir.y * speed);
@@ -34,7 +55,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (now < this.invulnUntil) return false;
     this.invulnUntil = now + 700;
     this.setTintFill(0xff6666);
-    this.scene.time.delayedCall(120, () => this.clearTint());
+    // Hurt flash ends by redrawing the outfit tint, not a bare clear
+    this.scene.time.delayedCall(120, () => {
+      this.lookTier = -1;
+    });
     return GameState.takeDamage(amount);
   }
 }
