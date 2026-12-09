@@ -1351,7 +1351,9 @@ export class TownScene extends Phaser.Scene {
   private placePorchLantern(): void {
     const pos = GameState.porchLanternPos();
     if (!pos) return;
-    this.add.circle(pos.x, pos.y - 4, 16, 0xffa050, 0.28).setDepth(4);
+    // Soft warm halo under the lamp (two stacked discs, no hard edge)
+    this.add.circle(pos.x, pos.y - 4, 22, 0xffc070, 0.12).setDepth(4);
+    this.add.circle(pos.x, pos.y - 4, 13, 0xffc070, 0.14).setDepth(4);
     this.addPropBody(pos.x, pos.y + 4, 14, 14);
     if (this.textures.exists("prop-porch-lantern")) {
       this.add

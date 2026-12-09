@@ -697,6 +697,43 @@ export function makeGateTextures(scene: Phaser.Scene, tile: number): void {
 }
 
 /** Wanted board prop: two posts, plank board, bandit poster and a star notice (40×44). */
+/**
+ * Porch lantern hung by the barkeeper: iron wall bracket, short chain, caged
+ * lantern with a warm lit glass. Display size 28x36 (set by the scene).
+ */
+export function makePorchLanternTexture(scene: Phaser.Scene): void {
+  bake(scene, "prop-porch-lantern", 28, 36, (g) => {
+    // shadow on the boards
+    r(g, 3, 17, 8, 1, 0x000000, 0.22);
+    // wall bracket: plank backing + iron arm
+    r(g, 0, 0, 2, 9, PAL.woodLo);
+    r(g, 0, 0, 1, 9, PAL.wood);
+    r(g, 2, 1, 6, 1, PAL.outline);
+    r(g, 2, 2, 5, 1, 0x4a4a52);
+    r(g, 7, 2, 1, 1, PAL.outline);
+    // chain
+    r(g, 6, 3, 1, 3, PAL.outline);
+    r(g, 6, 3, 1, 1, 0x6a6a72);
+    // lantern cap
+    r(g, 3, 6, 6, 1, PAL.outline);
+    r(g, 4, 5, 4, 1, 0x3a3a42);
+    r(g, 2, 7, 8, 1, PAL.outline);
+    r(g, 3, 7, 6, 1, 0x4a4a52);
+    // glowing glass body
+    r(g, 3, 8, 6, 7, PAL.outline);
+    r(g, 4, 9, 4, 5, PAL.gold);
+    r(g, 4, 9, 2, 5, 0xffe49a);
+    r(g, 5, 10, 1, 3, 0xfff4c8);
+    // iron cage bars
+    r(g, 5, 8, 1, 7, 0x3a3a42);
+    r(g, 3, 11, 6, 1, 0x3a3a42);
+    // base + finial
+    r(g, 2, 15, 8, 1, PAL.outline);
+    r(g, 3, 16, 6, 1, 0x4a4a52);
+    r(g, 5, 17, 2, 1, PAL.outline);
+  });
+}
+
 export function makeWantedBoardTexture(scene: Phaser.Scene): void {
   bake(scene, "prop-wanted", 40, 44, (g) => {
     r(g, 3, 19, 14, 2, 0x000000, 0.2);
