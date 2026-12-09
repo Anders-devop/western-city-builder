@@ -466,6 +466,8 @@ export interface SaveData {
   prosperity: ProsperitySave;
   /** Story beat cutscene ids already played (data/storyBeatScenes.ts). */
   storyBeatsSeen: string[];
+  /** Free water tower earned from the water crew wish; the player places it. */
+  towerToken: boolean;
   /** Highest land step opened (0 = start map). Only ever grows. */
   landTier?: number;
   /** One-shot "new land" line for the next Town visit. */
@@ -882,6 +884,7 @@ function defaultSave(): SaveData {
     craft: defaultCraftBuffs(),
     prosperity: defaultProsperity(),
     storyBeatsSeen: [],
+    towerToken: false,
     landTier: 0,
     landNotice: null,
   };
@@ -1265,6 +1268,7 @@ class GameStateStore {
           typeof (v2 as SaveData).landNotice === "string"
             ? (v2 as SaveData).landNotice
             : null,
+        towerToken: (v2 as SaveData & { towerToken?: unknown }).towerToken === true,
         storyBeatsSeen: Array.isArray(
           (v2 as SaveData & { storyBeatsSeen?: unknown }).storyBeatsSeen,
         )
@@ -1623,6 +1627,11 @@ class GameStateStore {
 
   currentProsperityTier(): ProsperityTier {
     return prosperityTier(this.prosperityScore());
+  }
+
+  /** True while the free water tower is waiting to be placed. */
+  hasTowerToken(): boolean {
+    return this.data.towerToken;
   }
 
   /** Facts the story beat cutscenes read from. */
@@ -2539,6 +2548,11 @@ class GameStateStore {
    */
   private placeRewardBuilding(buildingId: BuildingId, nearId: BuildingId): void {
     if (this.data.placements.some((p) => p.buildingId === buildingId)) return;
+    // The water tower is the player's to place: hand over a token, not a spot.
+    if (buildingId === "water_tower") {
+      this.data.towerToken = true;
+      return;
+    }
     const anchor = this.data.placements.find((p) => p.buildingId === nearId);
     if (!anchor) return;
     for (let r = 1; r <= 4; r++) {
@@ -3638,7 +3652,11 @@ class GameStateStore {
     gy: number,
     options: PlaceOptions = {},
   ): string | null {
-    if (placeableId === "water_tower" && !options.fromReward) {
+    if (
+      placeableId === "water_tower" &&
+      !options.fromReward &&
+      !this.data.towerToken
+    ) {
       return "Rust's crew raises the water tower after the well by his cabin.";
     }
     const def = getPlaceable(placeableId);
@@ -3774,6 +3792,7 @@ class GameStateStore {
         }
       }
       this.data.placements.push(placed);
+      if (placeableId === "water_tower") this.data.towerToken = false;
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
       this.pushPlaceUndo({

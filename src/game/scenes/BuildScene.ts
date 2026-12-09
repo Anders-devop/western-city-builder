@@ -1480,7 +1480,10 @@ export class BuildScene extends Phaser.Scene {
 
     // --- Card row (drag to scroll) ---
     // One "Road" card: corners are chosen automatically while you drag
-    const items = PLACEABLE_LIST.filter(
+    const pool = GameState.hasTowerToken()
+      ? [...PLACEABLE_LIST, getPlaceable("water_tower")]
+      : PLACEABLE_LIST;
+    const items = pool.filter(
       (b) =>
         TAB_OF[b.kind] === catalogTab &&
         b.id !== "road_corner" &&
