@@ -26,7 +26,7 @@ export const WANTED_BOARD_TILE = { gx: 7, gy: 8 } as const;
 
 /**
  * D9 fishing creek — water strip on the east border (never buildable).
- * Stand on the column beside it (gx = MAP_W - 2) within the row range and press A.
+ * Stand on the column beside it (gx = MAP_W - 2) within the row range and tap the marker.
  */
 export const FISHING_CREEK = { gx: MAP_W - 1, gyMin: 4, gyMax: 6 } as const;
 

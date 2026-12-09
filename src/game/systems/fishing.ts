@@ -1,5 +1,5 @@
 /**
- * D9 — Fishing. Cast at the creek, wait, tap A on the bite, bring dinner home.
+ * D9 — Fishing. Cast at the creek, wait, tap on the bite, bring dinner home.
  * Pure logic (no Phaser) so the timing and catch table are testable.
  */
 
@@ -13,7 +13,7 @@ export type FishCatch =
 /** Wait before a bite (ms). */
 export const FISH_WAIT_MIN_MS = 1400;
 export const FISH_WAIT_MAX_MS = 3600;
-/** How long the bite lasts — tap A in this window. */
+/** How long the bite lasts — tap in this window. */
 export const FISH_BITE_WINDOW_MS = 1000;
 
 export function rollWaitMs(rng: () => number = Math.random): number {

@@ -122,7 +122,7 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     title: "Wall lantern",
     blurb: "A lantern for Cave walls. Hang it to light a corridor, and refill it with scrap metal when it burns out.",
     toast: "Wall lantern ready. Hang it in the Cave.",
-    effectLine: "Press A next to a Cave wall to hang it (lasts 4 floors)",
+    effectLine: "Tap the marker next to a Cave wall to hang it (lasts 4 floors)",
     cost: { wood: 1, scrap: 2, ore: 1 },
   },
   {

@@ -2101,7 +2101,7 @@ export class TownScene extends Phaser.Scene {
   private startFishing(): void {
     this.fishing.cast();
     this.bobber?.setPosition(this.creekPos.x - 22, this.creekPos.y).setVisible(true);
-    this.hud.flash("Line in. Wait for the bite, then press A.");
+    this.hud.flash("Line in. Wait for the bite, then tap the marker.");
   }
 
   private nearWantedBoard(): boolean {

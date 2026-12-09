@@ -1090,7 +1090,7 @@ export class DungeonScene extends Phaser.Scene {
     });
     this.time.delayedCall(400, () => {
       if (this.blueprintPickup?.active) {
-        this.flashHeld("Blueprints on the ground. Press A to take them.", 2800);
+        this.flashHeld("Blueprints on the ground. Tap them to take them.", 2800);
       }
     });
   }
@@ -1483,7 +1483,7 @@ export class DungeonScene extends Phaser.Scene {
     );
     root.add(
       this.add
-        .text(cx, cy - 18, "Return to Dustwell with what you found.\nPress A again to confirm.", {
+        .text(cx, cy - 18, "Return to Dustwell with what you found.\nTap the marker again to confirm.", {
           fontFamily: "Trebuchet MS, sans-serif",
           fontSize: "12px",
           color: "#a89070",
