@@ -1258,7 +1258,12 @@ export class TownScene extends Phaser.Scene {
   private maybeShowStoryBeat(): void {
     if (this.openingIntro.isOpen() || this.storyBeatPanel.isOpen()) return;
     const beat = GameState.nextStoryBeat();
-    if (!beat) return;
+    if (!beat) {
+      // After the canyon beat, Mae's one-time tip points at the old mine
+      const tip = GameState.takeMaeCanyonMineTip();
+      if (tip) this.hud.flash(tip, 3200);
+      return;
+    }
     this.storyBeatPanel.show(beat, () => GameState.markStoryBeatSeen(beat.id));
   }
 

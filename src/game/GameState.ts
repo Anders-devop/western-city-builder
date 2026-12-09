@@ -1003,6 +1003,9 @@ function normalizeCraftBuffs(raw: unknown): CraftBuffSave {
   };
 }
 
+/** storyBeatsSeen key for Mae's one-time canyon tip (no save field of its own). */
+const MAE_CANYON_MINE_TIP_ID = "mae_canyon_mine_tip";
+
 function defaultWanted(): WantedSave {
   return {
     activeId: null,
@@ -6173,6 +6176,15 @@ class GameStateStore {
       if (!this.isBlueprintUnlocked(scrap.id)) return scrap;
     }
     return null;
+  }
+
+  /** Once, after the canyon beat: Mae points the player at the old mine. */
+  takeMaeCanyonMineTip(): string | null {
+    const id = MAE_CANYON_MINE_TIP_ID;
+    if (this.data.storyBeatsSeen.includes(id)) return null;
+    if (!this.data.storyBeatsSeen.includes("beat4_canyon_boss")) return null;
+    this.markStoryBeatSeen(id);
+    return "Lars's men came out of the old mine past the canyon. Once the Widow is down, that's where to look next.";
   }
 
   /** Mae tip naming the latest scrap find, or the next depth goal. */
