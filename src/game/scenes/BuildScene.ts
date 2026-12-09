@@ -1441,7 +1441,11 @@ export class BuildScene extends Phaser.Scene {
     // --- Card row (drag to scroll) ---
     // One "Road" card: corners are chosen automatically while you drag
     const items = PLACEABLE_LIST.filter(
-      (b) => TAB_OF[b.kind] === catalogTab && b.id !== "road_corner",
+      (b) =>
+        TAB_OF[b.kind] === catalogTab &&
+        b.id !== "road_corner" &&
+        // one-of-a-kind buildings vanish from the menu once built
+        !(b.unique && GameState.ownedBuildings().includes(b.id as never)),
     ).sort((a, b) => Number(b.kind === "road") - Number(a.kind === "road"));
     const cardW = 66;
     const gap = 6;
