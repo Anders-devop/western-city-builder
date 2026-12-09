@@ -52,6 +52,7 @@ import {
   rustWantZoneTiles,
   wantZoneTiles,
 } from "../systems/residentWants";
+import { TABLE_WANTS } from "../data/wants";
 import { PaintPicker } from "../ui/PaintPicker";
 import {
   BOARD_HEADER_H,
@@ -693,6 +694,11 @@ export class BuildScene extends Phaser.Scene {
     const c = GameState.calWant();
     if (c.status === "active" || c.status === "building") {
       drawTiles(calWantZoneTiles(GameState.data.placements), 0x7a9ab0);
+    }
+    // Table-only wants (data/wants.ts)
+    for (const def of TABLE_WANTS) {
+      if (GameState.tableWantState(def.id).status !== "active") continue;
+      drawTiles(GameState.tableWantZoneTiles(def), def.zoneColor);
     }
   }
 

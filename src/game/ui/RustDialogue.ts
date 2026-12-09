@@ -14,6 +14,7 @@ import {
 import { GameState } from "../GameState";
 import { JrpgPanel, type JrpgTile, type TileTone } from "./jrpgPanel";
 import { getTownPeriod } from "../systems/townTime";
+import { tableWantsFor, type WantDef } from "../data/wants";
 
 export type RustDialogueResult =
   | "close"
@@ -254,6 +255,66 @@ export class RustDialogue {
     this.setOptions(opts.slice(0, MAX_CHOICES));
   }
 
+  /** Table-driven extra want (data/wants.ts). Offered once the first want is done. */
+  private showTableWant(def: WantDef): void {
+    const st = GameState.tableWantState(def.id);
+    const back: MenuOption = {
+      label: "› Ask something else",
+      run: () => this.showGreeting(),
+    };
+    const bye: MenuOption = {
+      label: "› Goodbye",
+      run: () => this.finish(this.lastResult),
+    };
+    if (st.status === "satisfied" && st.rewarded) {
+      this.body.setText(def.done);
+      this.setOptions([back, bye]);
+      return;
+    }
+    if (st.status === "idle") {
+      this.body.setText(def.ask);
+      this.setOptions([
+        {
+          label: "› Accept",
+          run: () => {
+            if (GameState.acceptTableWant(def.id) === "busy") {
+              this.body.setText(
+                "Come back after you've finished one of the favors you already took on.",
+              );
+              this.setOptions([bye]);
+              return;
+            }
+            this.body.setText(def.accepted);
+            this.setOptions([
+              { label: "› Goodbye", run: () => this.finish("wantAccepted") },
+            ]);
+          },
+        },
+        { label: "› Not now", run: () => this.showGreeting() },
+      ]);
+      return;
+    }
+    if (GameState.isTableWantMet(def)) {
+      this.body.setText(def.ready);
+      this.setOptions([
+        {
+          label: "› That's done",
+          run: () => {
+            const toast = GameState.completeTableWant(def.id);
+            this.body.setText(toast);
+            this.setOptions([
+              { label: "› Goodbye", run: () => this.finish("rewarded") },
+            ]);
+          },
+        },
+        bye,
+      ]);
+      return;
+    }
+    this.body.setText(`${def.waiting}\n\n${GameState.tableWantShortage(def)}`);
+    this.setOptions([back, bye]);
+  }
+
   /** Second layout want — Campfire near cabin (set 1, cap 2). */
   private showWantAsk(): void {
     const want = GameState.rustWant();
@@ -261,7 +322,18 @@ export class RustDialogue {
       this.body.setText(
         "Rust: The porch stool is set up. The fire's close enough, and the cabin feels like home.",
       );
+      const more = tableWantsFor("rust").find((d) =>
+        GameState.canAskTableWant(d),
+      );
       this.setOptions([
+        ...(more
+          ? [
+              {
+                label: more.menuLabel ?? "› Anything else?",
+                run: () => this.showTableWant(more),
+              },
+            ]
+          : []),
         {
           label: "› Ask something else",
           run: () => this.showGreeting(),

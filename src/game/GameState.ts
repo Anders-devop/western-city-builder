@@ -176,11 +176,17 @@ import {
   normalizeResidentWants,
   porchLanternWorldPos,
   type CalWantState,
+  type ExtraWantState,
+  isWantMet,
+  wantAnchorReady,
+  wantShortage,
+  wantZoneTilesFor,
   type ResidentWantState,
   type ResidentWantStatus,
   type ResidentWantsSave,
   type RustWantState,
 } from "./systems/residentWants";
+import { wantById, type WantDef, type WantPerkId } from "./data/wants";
 import {
   computeProsperity,
   defaultProsperity,
@@ -2125,6 +2131,9 @@ class GameStateStore {
     if (r && (r.status === "active" || r.status === "building")) n += 1;
     const c = this.data.residentWants.cal;
     if (c && (c.status === "active" || c.status === "building")) n += 1;
+    for (const e of Object.values(this.data.residentWants.extra ?? {})) {
+      if (e.status === "active") n += 1;
+    }
     return n;
   }
 
@@ -2250,6 +2259,78 @@ class GameStateStore {
     this.recomputeProsperity({ persist: false });
     this.save();
     return "Cal is happy: the well is close to his porch.";
+  }
+
+  // ── Table-driven wants (D10, data/wants.ts) ────────────────────────
+
+  private wantWorld() {
+    return { placements: this.data.placements, roads: this.data.roads };
+  }
+
+  tableWantState(id: string): ExtraWantState {
+    return this.data.residentWants.extra?.[id] ?? { status: "idle" };
+  }
+
+  /** Asking is allowed once the resident's anchor building is finished. */
+  canAskTableWant(def: WantDef): boolean {
+    if (def.resident === "rust" && !this.isRustSettled()) return false;
+    if (def.resident === "cal" && !this.isCalSettled()) return false;
+    return wantAnchorReady(def, this.wantWorld());
+  }
+
+  isTableWantMet(def: WantDef): boolean {
+    return isWantMet(def, this.wantWorld());
+  }
+
+  tableWantShortage(def: WantDef): string {
+    return wantShortage(def, this.wantWorld());
+  }
+
+  tableWantZoneTiles(def: WantDef): Array<{ gx: number; gy: number }> {
+    return wantZoneTilesFor(def, this.wantWorld());
+  }
+
+  acceptTableWant(id: string): "accepted" | "busy" | "noop" {
+    const def = wantById(id);
+    if (!def || def.saveKey || !this.canAskTableWant(def)) return "noop";
+    if (this.tableWantState(id).status !== "idle") return "noop";
+    if (this.activeResidentWantCount() >= MAX_ACTIVE_RESIDENT_WANTS) {
+      return "busy";
+    }
+    this.data.residentWants.extra = {
+      ...this.data.residentWants.extra,
+      [id]: { status: "active" },
+    };
+    this.save();
+    return "accepted";
+  }
+
+  /** Gives the reward once the condition holds. Returns the toast. */
+  completeTableWant(id: string): string {
+    const def = wantById(id);
+    if (!def || def.saveKey) return "";
+    const cur = this.tableWantState(id);
+    if (cur.status === "satisfied" && cur.rewarded) return def.done;
+    if (cur.status !== "active") return "They haven't asked for this yet.";
+    if (!this.isTableWantMet(def)) return this.tableWantShortage(def);
+    this.data.residentWants.extra = {
+      ...this.data.residentWants.extra,
+      [id]: { status: "satisfied", rewarded: true },
+    };
+    if (def.reward.type === "blueprint") {
+      this.unlockBlueprintScrap(def.reward.scrap);
+    }
+    this.recomputeProsperity({ persist: false });
+    this.save();
+    return def.reward.toast;
+  }
+
+  /** True when a satisfied table want granted this perk. */
+  hasWantPerk(perk: WantPerkId): boolean {
+    return Object.entries(this.data.residentWants.extra ?? {}).some(([id, e]) => {
+      const r = wantById(id)?.reward;
+      return !!e.rewarded && r?.type === "perk" && r.perk === perk;
+    });
   }
 
   /** Path A — layout met → instant porch lantern. */
@@ -5655,6 +5736,13 @@ class GameStateStore {
 
     this.data.inventory = payCost(this.data.inventory, deal.pay);
     this.data.inventory = addLoot(this.data.inventory, deal.get);
+    // Cal perk (D10): one extra unit of the first material, if it fits.
+    if (deal.who === "cal" && this.hasWantPerk("cal_bonus_swap")) {
+      const first = Object.keys(deal.get)[0] as keyof Inventory | undefined;
+      if (first && this.totalItems() < this.inventoryCap()) {
+        this.data.inventory = addLoot(this.data.inventory, { [first]: 1 });
+      }
+    }
     if (deal.who === "rust") {
       this.data.interiorVerbs.lastRustTradeStamp = this.currentSoftTradeStamp();
     } else {
