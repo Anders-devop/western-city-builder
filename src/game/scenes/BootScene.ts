@@ -15,6 +15,7 @@ import {
   makeFenceTexture,
   makeGateTextures,
   makeWantedBoardTexture,
+  makePorchLanternTexture,
   makeGroundTextures,
   makeRoadAutotiles,
   makeRoadTextures,
@@ -547,6 +548,7 @@ export class BootScene extends Phaser.Scene {
     );
     makeGateTextures(this, TILE);
     makeWantedBoardTexture(this);
+    makePorchLanternTexture(this);
     this.makeRoadTextures();
     this.makeSceneryTextures();
     makePlaceableIcons(this);
