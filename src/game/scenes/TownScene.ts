@@ -2440,7 +2440,7 @@ export class TownScene extends Phaser.Scene {
       this.prompt.hide();
       this.rustDialogue.show((result) => {
         if (result === "rewarded") {
-          this.hud.flash("Rust set out a porch stool.");
+          this.hud.flash(GameState.takePendingWishToast() ?? "Rust set out a porch stool.");
           this.time.delayedCall(500, () => this.reloadTownPreservePos());
         } else if (result === "wantAccepted") {
           this.hud.flash("Rust wants a campfire near his cabin.");
@@ -2455,7 +2455,7 @@ export class TownScene extends Phaser.Scene {
       this.prompt.hide();
       this.calDialogue.show((result) => {
         if (result === "rewarded") {
-          this.hud.flash("Cal's well is built near his porch.");
+          this.hud.flash(GameState.takePendingWishToast() ?? "Cal's well is built near his porch.");
           this.time.delayedCall(500, () => this.reloadTownPreservePos());
         } else if (result === "wantAccepted") {
           this.hud.flash("Cal wants a well near his cabin.");
