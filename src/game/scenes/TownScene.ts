@@ -2578,7 +2578,7 @@ export class TownScene extends Phaser.Scene {
       r.setPaused(menuOpen);
       r.update(this.time.now, delta);
     }
-    this.updateFamilies();
+    this.updateFamilies(this.time.now, delta);
     this.updateCampResidents(menuOpen, delta);
     // Temp name floats track Mae / residents / site workers / you
     syncTempNameFollowers(this.tempNameFollowers);
@@ -2851,7 +2851,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   /** Place each family from the cabin build state, Day clock and caravan beat. */
-  private updateFamilies(): void {
+  private updateFamilies(time: number, delta: number): void {
     const arrival = GameState.activeArrival();
     const period = getTownPeriod();
     for (const f of this.families) {
@@ -2883,7 +2883,11 @@ export class TownScene extends Phaser.Scene {
               return { gx: home.gx, gy: home.gy, w, h };
             })()
           : null;
-      for (const m of f.members) m.setPlace(place, anchor);
+      for (const m of f.members) {
+        m.setPlace(place, anchor);
+        // Walk / idle / play. Frozen while a menu is open, like the residents.
+        if (!this.townMenusOpen()) m.update(time, delta);
+      }
     }
   }
 
