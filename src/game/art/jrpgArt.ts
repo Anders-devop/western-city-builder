@@ -991,10 +991,11 @@ export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
 
 /** Bandit-king boss (48×48): big red coat, gold-trimmed hat, star badge. */
 export function makeBossTexture(scene: Phaser.Scene): void {
-  bake(scene, "enemy-boss", 48, 48, (g) => {
+  for (const f of [0, 1]) bake(scene, f ? "enemy-boss~1" : "enemy-boss", 48, 48, (g) => {
     r(g, 3, 21, 18, 3, 0x000000, 0.25);
     // boots
-    for (const x of [6, 13]) r(g, x, 19, 6, 5, PAL.outline);
+    r(g, f ? 5 : 6, 19, 6, 5, PAL.outline);
+    r(g, f ? 14 : 13, f ? 18 : 19, 6, f ? 4 : 5, PAL.outline);
     // coat
     r(g, 3, 9, 18, 12, PAL.outline);
     r(g, 4, 10, 16, 10, 0x8b2020);

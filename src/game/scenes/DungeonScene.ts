@@ -532,6 +532,7 @@ export class DungeonScene extends Phaser.Scene {
       b.texture,
     ) as Phaser.Physics.Arcade.Sprite;
     enemy.setDisplaySize(b.size, b.size);
+    attachStepAnim(this, enemy, b.texture, false);
     enemy.setData("hp", b.hp + this.floor * 4);
     enemy.setData("dmg", b.dmg);
     enemy.setData("kind", "boss");

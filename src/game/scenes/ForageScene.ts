@@ -7,6 +7,7 @@
  * and that hole stops spawning (persisted in save).
  */
 
+import { attachStepAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import {
   FORAGE_DEN_SPOTS,
@@ -459,6 +460,7 @@ export class ForageScene extends Phaser.Scene {
     ) as Phaser.Physics.Arcade.Sprite;
     spr.setDisplaySize(30, 24);
     spr.setDepth(9);
+    attachStepAnim(this, spr, "enemy-coyote");
     spr.setData("hp", COYOTE_HP);
     spr.setData("dmg", COYOTE_DMG);
     spr.setData("denId", den.id);
