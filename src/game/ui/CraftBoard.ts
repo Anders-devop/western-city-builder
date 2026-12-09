@@ -169,7 +169,7 @@ export class CraftBoard {
         run: () => this.finish(this.lastResult),
       },
     ]);
-    this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
+    this.renderTileGrid(this.homeRecipes());
   }
 
   private showOther(): void {
@@ -295,8 +295,12 @@ export class CraftBoard {
     const total = this.totalCost(recipe, this.qty);
     const afford = !blocked && canAfford(GameState.data.inventory, total);
 
+    const lock =
+      recipe.effect === "revolver" ? GameState.revolverLockReason(recipe.id) : null;
     const lines = note ? [note, recipe.title] : [recipe.title, recipe.blurb];
-    if (blocked) {
+    if (lock) {
+      lines.push(lock);
+    } else if (blocked) {
       lines.push("You already own this.");
     } else if (stackable) {
       lines.push(`Amount: ${this.qty}   Needs: ${formatCraftCostShort(total)}`);
@@ -396,14 +400,18 @@ export class CraftBoard {
       this.renderTileGrid(this.otherRecipes());
       return;
     }
-    this.renderTileGrid(craftRecipesFor(CRAFT_HOME_IDS));
+    this.renderTileGrid(this.homeRecipes());
   }
 
-  /** Other page: only the next revolver tune-up shows (hide done / locked tiers). */
+  /** Home page: the usual crafts plus the next revolver upgrade (locked or ready). */
+  private homeRecipes(): CraftRecipe[] {
+    const next = GameState.nextRevolverTuneId();
+    return craftRecipesFor(next ? [...CRAFT_HOME_IDS, next] : CRAFT_HOME_IDS);
+  }
+
+  /** Other page: wall lantern, axe and pickaxe. Revolver upgrades live on Home. */
   private otherRecipes(): CraftRecipe[] {
-    return craftRecipesFor(CRAFT_OTHER_IDS).filter(
-      (r) => r.effect !== "revolver" || GameState.revolverRecipeAvailable(r.id),
-    );
+    return craftRecipesFor(CRAFT_OTHER_IDS).filter((r) => r.effect !== "revolver");
   }
 
   private hideTiles(): void {

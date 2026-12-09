@@ -6454,6 +6454,30 @@ class GameStateStore {
     return this.revolverTuneUnlocked(target);
   }
 
+  /** The next revolver tune-up in line (shown on the Craft home page), or null when done. */
+  nextRevolverTuneId(): CraftRecipeId | null {
+    const next = this.data.craft.revolverTier + 1;
+    return (
+      (Object.keys(REVOLVER_RECIPE_TIER) as CraftRecipeId[]).find(
+        (id) => REVOLVER_RECIPE_TIER[id] === next,
+      ) ?? null
+    );
+  }
+
+  /** Plain-words reason a revolver tune-up can't be made yet, or null when it can. */
+  revolverLockReason(id: CraftRecipeId): string | null {
+    const target = REVOLVER_RECIPE_TIER[id];
+    if (target === undefined) return null;
+    if (this.data.craft.revolverTier >= target) return "Your revolver already has this upgrade.";
+    if (this.data.craft.revolverTier < target - 1) return "Locked: do the rifled barrel first.";
+    if (!this.revolverTuneUnlocked(target)) {
+      return target === 2
+        ? "Locked: you need a barrel sketch from a Cave chest first."
+        : "Locked: you need the plans from deeper in the Cave first.";
+    }
+    return null;
+  }
+
   /** Each tune-up waits on a find: sketch from a chest, plans from Floor 9 / 11. */
   private revolverTuneUnlocked(target: 2 | 3 | 4): boolean {
     if (target === 2) return this.isDiscoveryFound("barrel_sketch");
