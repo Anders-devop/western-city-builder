@@ -1,10 +1,11 @@
 /**
- * Drag-arrow move + smaller A (right).
+ * Drag-arrow move + tap-to-interact (no A button).
  *
  * Per UI brief (docs/design/fullscreen-drag-move-ui.md):
  * - No fixed left stick base/knob — pointer down on left ~55% starts a drag.
  * - While dragging, a faint brass chevron (Theme.accent stroke) points the way.
- * - A sits in the corner at ~34–36r with an invisible thumb pad ≥44.
+ * - A short tap on the highlighted person/item (the bobbing badge) interacts.
+ *   A tap on open ground walks the player there; a drag always wins.
  *
  * StickState API unchanged so Player / scenes stay dumb.
  * Keyboard WASD / arrows stay for desktop smoke.
@@ -12,7 +13,7 @@
 
 import Phaser from "phaser";
 import { Theme } from "../ui/theme";
-import { drawActionIcon, type ActionKind } from "../ui/actionIcons";
+import type { ActionKind } from "../ui/actionIcons";
 import { HUD_SAFE_TOP } from "../ui/Hud";
 
 export interface StickState {
@@ -48,16 +49,22 @@ function readSafeInsets(): {
   return insets;
 }
 
-/** Icons are drawn ~22px wide; scale to fill the 70px disc. */
-const ICON_SCALE = 1.5;
+/** A press that moves less than this (px) and ends within TAP_MS is a tap. */
+const TAP_SLOP = 14;
+const TAP_MS = 350;
+/** Tap-to-walk gives up after this long, or when the player stops making progress. */
+const WALK_MAX_MS = 4000;
+const WALK_STUCK_MS = 350;
+const WALK_ARRIVE_PX = 6;
+
+/** What the tap code needs from the scene's floating prompt. */
+export interface TapTargetSource {
+  /** True if the world point is on/near the currently highlighted target. */
+  hitTest(wx: number, wy: number): boolean;
+}
 
 export class TouchControls {
   private scene: Phaser.Scene;
-  private actionBtn!: Phaser.GameObjects.Arc;
-  private actionIcon!: Phaser.GameObjects.Graphics;
-  /** What A would do right now; null = nothing in reach (icon dimmed). */
-  private context: ActionKind | null = null;
-  private pressedVisual = false;
   /** Faint chevron — visible only while a move-drag is active. */
   private dirArrow!: Phaser.GameObjects.Graphics;
   private dragOrigin = new Phaser.Math.Vector2();
@@ -66,9 +73,15 @@ export class TouchControls {
   private readonly deadZone = 10;
   /** Distance that maps to full stick magnitude / max arrow length. */
   private readonly fullMag = 56;
-  /** Drawn A radius (~34–36). Invisible hit pad brings thumb target ≥44. */
-  private readonly actionRadius = 35;
-  private readonly actionHitPad = 10;
+  private downAt = 0;
+  private downX = 0;
+  private downY = 0;
+  private tapTargets?: TapTargetSource;
+  private playerPos?: () => { x: number; y: number };
+  private walkGoal: { x: number; y: number } | null = null;
+  private walkStartedAt = 0;
+  private walkLastPos = { x: 0, y: 0 };
+  private walkLastMoveAt = 0;
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd?: Record<string, Phaser.Input.Keyboard.Key>;
   private onResize?: () => void;
@@ -78,7 +91,6 @@ export class TouchControls {
   private fireJust = false;
 
   stick: StickState = { x: 0, y: 0, active: false };
-  actionPressed = false;
   /** One-shot edge for interact / attack */
   private actionJust = false;
 
@@ -97,48 +109,22 @@ export class TouchControls {
       .setDepth(depth)
       .setVisible(false);
 
-    const { ax, ay } = this.actionAnchor();
-        this.actionBtn = this.scene.add
-      .circle(ax, ay, this.actionRadius, Theme.panelRaised, 0.92)
-      .setStrokeStyle(2, Theme.accent, 1)
-      .setScrollFactor(0)
-      .setDepth(depth)
-      .setInteractive(
-        // Hit areas are in the object's local space (origin top-left), so
-        // center the circle on the disc. Circle(0,0,…) only covered the
-        // top-left corner and made A ignore most taps.
-        new Phaser.Geom.Circle(
-          this.actionRadius,
-          this.actionRadius,
-          this.actionRadius + this.actionHitPad,
-        ),
-        Phaser.Geom.Circle.Contains,
-      );
-
-    this.actionIcon = this.scene.add
-      .graphics()
-      .setPosition(ax, ay)
-      .setScrollFactor(0)
-      .setScale(ICON_SCALE)
-      .setDepth(depth + 1);
-    this.redrawIcon();
   }
 
-  /** Switch the A icon: sword (attack), speech bubble (talk), chest (interact). */
-  setContext(kind: ActionKind | null): void {
-    if (kind === this.context) return;
-    this.context = kind;
-    this.redrawIcon();
+  /** Kept so the prompt can still announce the verb; no on-screen button now. */
+  setContext(_kind: ActionKind | null): void {}
+
+  /** Scene's floating prompt: tapping its target triggers the action. */
+  bindTapTargets(src: TapTargetSource): void {
+    this.tapTargets = src;
   }
 
-  private redrawIcon(): void {
-    const fill = this.pressedVisual ? Theme.bg : Theme.accent;
-    const detail = this.pressedVisual ? Theme.accent : Theme.panelRaised;
-    drawActionIcon(this.actionIcon, this.context ?? "interact", fill, detail);
-    this.actionIcon.setAlpha(this.context ? 1 : 0.45);
+  /** Lets a tap on open ground walk the player there. */
+  bindPlayer(getPos: () => { x: number; y: number }): void {
+    this.playerPos = getPos;
   }
 
-  /** Brief: nudge into corner ~width-64 / height-64 (+ safe-area). */
+  /** Bottom-right corner (+ safe area), where the old A button sat. */
   private actionAnchor(): { ax: number; ay: number } {
     const { width, height } = this.scene.scale;
     const inset = readSafeInsets();
@@ -148,16 +134,9 @@ export class TouchControls {
     };
   }
 
-  private layoutAction(): void {
-    const { ax, ay } = this.actionAnchor();
-    this.actionBtn.setPosition(ax, ay);
-    this.actionIcon.setPosition(ax, ay);
-    this.layoutFire();
-  }
-
   private fireAnchor(): { fx: number; fy: number } {
     const { ax, ay } = this.actionAnchor();
-    return { fx: ax - 84, fy: ay - 34 };
+    return { fx: ax, fy: ay };
   }
 
   private layoutFire(): void {
@@ -171,7 +150,7 @@ export class TouchControls {
   enableFire(): void {
     if (this.fireBtn) return;
     const { fx, fy } = this.fireAnchor();
-    const r = 28;
+    const r = 34;
     this.fireBtn = this.scene.add
       .circle(fx, fy, r, Theme.panelRaised, 0.92)
       .setStrokeStyle(2, Theme.accent, 1)
@@ -221,25 +200,12 @@ export class TouchControls {
     if (!this.fireBtn) return false;
     const dx = x - this.fireBtn.x;
     const dy = y - this.fireBtn.y;
-    const r = 28 + 10;
+    const r = 34 + 10;
     return dx * dx + dy * dy <= r * r;
   }
 
-  private setActionPressedVisual(pressed: boolean): void {
-    this.pressedVisual = pressed;
-    if (pressed) {
-      this.actionBtn.setFillStyle(Theme.accent, 1);
-    } else {
-      this.actionBtn.setFillStyle(Theme.panelRaised, 0.92);
-    }
-    const scale = pressed ? 0.92 : 1;
-    this.actionBtn.setScale(scale);
-    this.actionIcon.setScale(scale * ICON_SCALE);
-    this.redrawIcon();
-  }
-
   private bind(): void {
-    this.onResize = () => this.layoutAction();
+    this.onResize = () => this.layoutFire();
     this.scene.scale.on("resize", this.onResize);
 
     this.scene.input.on(
@@ -248,14 +214,18 @@ export class TouchControls {
       const hudTop = HUD_SAFE_TOP + readSafeInsets().top;
       // Leave the top HUD band alone (backpack / DEBUG / inventory)
       if (p.y < hudTop) return;
-      // A owns the right corner — don't steal its taps into a move-drag
-      if (this.hitAction(p.x, p.y) || this.hitFire(p.x, p.y)) return;
+      // Fire owns the right corner — don't steal its taps into a move-drag
+      if (this.hitFire(p.x, p.y)) return;
       // Buttons / menus under the finger keep their own taps
       if (over.length > 0) return;
       // Drag-to-move works from anywhere else, including the right side
       // (it used to be left ~55% only, so the bottom-right felt dead).
       if (this.pointerId !== null) return;
       this.pointerId = p.id;
+      this.walkGoal = null;
+      this.downAt = this.scene.time.now;
+      this.downX = p.x;
+      this.downY = p.y;
       this.stick.active = true;
       this.dragOrigin.set(p.x, p.y);
       this.stick.x = 0;
@@ -273,7 +243,10 @@ export class TouchControls {
 
     this.scene.input.on("pointerup", (p: Phaser.Input.Pointer) => {
       if (p.id === this.pointerId) {
+        const moved = Math.hypot(p.x - this.downX, p.y - this.downY);
+        const quick = this.scene.time.now - this.downAt <= TAP_MS;
         this.endDrag();
+        if (moved < TAP_SLOP && quick) this.handleTap(p);
       }
     });
     this.scene.input.on("pointerupoutside", (p: Phaser.Input.Pointer) => {
@@ -282,41 +255,56 @@ export class TouchControls {
       }
     });
 
-    this.actionBtn.on("pointerdown", () => {
-      this.actionPressed = true;
-      this.actionJust = true;
-      this.setActionPressedVisual(true);
-    });
-    this.actionBtn.on("pointerup", () => {
-      this.actionPressed = false;
-      this.setActionPressedVisual(false);
-    });
-    this.actionBtn.on("pointerout", () => {
-      this.actionPressed = false;
-      this.setActionPressedVisual(false);
-    });
-
     const kb = this.scene.input.keyboard;
     if (kb) {
       this.cursors = kb.createCursorKeys();
       this.wasd = kb.addKeys("W,A,S,D") as Record<string, Phaser.Input.Keyboard.Key>;
       kb.on("keydown-SPACE", () => {
         this.actionJust = true;
-        this.actionPressed = true;
-        this.setActionPressedVisual(true);
-      });
-      kb.on("keyup-SPACE", () => {
-        this.actionPressed = false;
-        this.setActionPressedVisual(false);
       });
     }
   }
 
-  private hitAction(x: number, y: number): boolean {
-    const dx = x - this.actionBtn.x;
-    const dy = y - this.actionBtn.y;
-    const r = this.actionRadius + this.actionHitPad;
-    return dx * dx + dy * dy <= r * r;
+  private handleTap(p: Phaser.Input.Pointer): void {
+    const cam = this.scene.cameras.main;
+    const w = cam.getWorldPoint(p.x, p.y);
+    if (this.tapTargets?.hitTest(w.x, w.y)) {
+      this.walkGoal = null;
+      this.actionJust = true;
+      return;
+    }
+    // Open ground: walk there (stops on arrival, if blocked, or on a drag).
+    if (this.playerPos) {
+      const now = this.scene.time.now;
+      const pos = this.playerPos();
+      this.walkGoal = { x: w.x, y: w.y };
+      this.walkStartedAt = now;
+      this.walkLastMoveAt = now;
+      this.walkLastPos = { x: pos.x, y: pos.y };
+    }
+  }
+
+  /** Steering vector toward the tap-to-walk goal, or null when not walking. */
+  private walkVector(): Phaser.Math.Vector2 | null {
+    if (!this.walkGoal || !this.playerPos) return null;
+    const now = this.scene.time.now;
+    const pos = this.playerPos();
+    const dx = this.walkGoal.x - pos.x;
+    const dy = this.walkGoal.y - pos.y;
+    const dist = Math.hypot(dx, dy);
+    if (Math.hypot(pos.x - this.walkLastPos.x, pos.y - this.walkLastPos.y) > 1) {
+      this.walkLastPos = { x: pos.x, y: pos.y };
+      this.walkLastMoveAt = now;
+    }
+    if (
+      dist <= WALK_ARRIVE_PX ||
+      now - this.walkStartedAt > WALK_MAX_MS ||
+      now - this.walkLastMoveAt > WALK_STUCK_MS
+    ) {
+      this.walkGoal = null;
+      return null;
+    }
+    return new Phaser.Math.Vector2(dx / dist, dy / dist);
   }
 
   private endDrag(): void {
@@ -387,6 +375,10 @@ export class TouchControls {
       if (this.cursors.down.isDown || this.wasd["S"]?.isDown) y += 1;
     }
     const v = new Phaser.Math.Vector2(x, y);
+    if (v.lengthSq() === 0) {
+      const walk = this.walkVector();
+      if (walk) return walk;
+    }
     if (v.length() > 1) v.normalize();
     return v;
   }
@@ -405,8 +397,6 @@ export class TouchControls {
       this.onResize = undefined;
     }
     this.dirArrow.destroy();
-    this.actionBtn.destroy();
-    this.actionIcon.destroy();
     this.fireBtn?.destroy();
     this.fireLabel?.destroy();
   }

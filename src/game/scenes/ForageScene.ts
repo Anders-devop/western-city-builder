@@ -206,6 +206,7 @@ export class ForageScene extends Phaser.Scene {
     // Depth 850 — above Forest period wash (100), below HUD (~900)
     this.prompt = new InteractPrompt(this);
     this.prompt.bindControls(this.controls);
+    this.controls.bindPlayer(() => ({ x: this.player.x, y: this.player.y }));
     this.toast = new ForageToast(this);
 
     followPlayerInWorld(this, this.player, MAP_W * TILE, MAP_H * TILE);

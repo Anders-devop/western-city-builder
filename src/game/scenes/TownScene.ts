@@ -448,6 +448,7 @@ export class TownScene extends Phaser.Scene {
     this.hud = new Hud(this, "");
     this.prompt = new InteractPrompt(this);
     this.prompt.bindControls(this.controls);
+    this.controls.bindPlayer(() => ({ x: this.player.x, y: this.player.y }));
     this.dialogue = new NpcDialogue(this);
     this.restMenu = new RestMenu(this);
     this.rustDialogue = new RustDialogue(this);
