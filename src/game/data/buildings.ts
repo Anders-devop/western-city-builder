@@ -124,6 +124,8 @@ export interface SceneryDef {
   unique: false;
   /** Short symbol for the Build yard grid */
   glyph: string;
+  /** Read when tapped in town (one short line). */
+  epitaph?: string;
   /** Texture key drawn in town */
   texture: string;
   /** True = the player and townsfolk walk around it */
@@ -434,6 +436,7 @@ export const SCENERY: Record<SceneryId, SceneryDef> = {
     description: "A wooden cross and a ring of stones.",
     glyph: "+",
     texture: "scenery-grave",
+    epitaph: "Wes. He drew the trail a little crooked, and he always found the way home.",
     blocks: true,
   }),
 };

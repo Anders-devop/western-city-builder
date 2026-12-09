@@ -30,7 +30,7 @@ import {
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
-import { SCENERY, isSceneryId, type BuildingId } from "../data/buildings";
+import { SCENERY, isSceneryId, type BuildingId, type SceneryId } from "../data/buildings";
 import {
   BARKEEPER_LURE,
   CAL_LURE,
@@ -2696,6 +2696,15 @@ export class TownScene extends Phaser.Scene {
         r.isNear(this.player.x, this.player.y),
     );
     const nearBoard = this.nearWantedBoard();
+    // Tap a scenery piece with an epitaph (June's grave marker) to read it
+    const epitaphPiece = GameState.sceneryPieces().find(
+      (r) =>
+        !!SCENERY[r.roadId as SceneryId]?.epitaph &&
+        Math.max(
+          Math.abs(Math.floor(this.player.x / TILE) - r.gx),
+          Math.abs(Math.floor(this.player.y / TILE) - r.gy),
+        ) <= 1,
+    );
 
     const cands: InteractCand[] = [];
     const addTalk = (
@@ -2774,6 +2783,16 @@ export class TownScene extends Phaser.Scene {
       if (nearCamp)
         addTalk(nearCamp.member.sprite, -42, () => this.openCampTalk(nearCamp.def));
       addBoard();
+      if (epitaphPiece) {
+        const text = SCENERY[epitaphPiece.roadId as SceneryId].epitaph!;
+        cands.push({
+          x: (epitaphPiece.gx + 0.5) * TILE,
+          y: (epitaphPiece.gy + 0.5) * TILE,
+          lift: -30,
+          kind: "read",
+          act: () => this.hud.flash(text, 4200),
+        });
+      }
       if (this.nearFishingCreek())
         cands.push({
           x: this.creekPos.x,
