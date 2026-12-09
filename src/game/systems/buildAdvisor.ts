@@ -16,6 +16,26 @@ import {
   type Inventory,
 } from "../data/materials";
 import { GameState } from "../GameState";
+import { WANTS, type WantResident } from "../data/wants";
+
+const RESIDENT_NAME: Record<WantResident, string> = {
+  barkeeper: "The barkeeper",
+  rust: "Rust",
+  cal: "Cal",
+};
+
+/**
+ * Mae's nudge when a resident's wish is open: someone might need help.
+ * Null when no wish is waiting on the player.
+ */
+export function wishHelpHint(): string | null {
+  const open = WANTS.find((d) => {
+    const st = GameState.tableWantState(d.id);
+    return st.status === "active" && !st.rewarded;
+  });
+  if (!open) return null;
+  return `${RESIDENT_NAME[open.resident]} might need help. Go and talk to them.`;
+}
 import { evaluateLure, openSiteStatuses } from "./lureAdvisor";
 import { prosperityAdvisorNudge } from "./prosperity";
 
@@ -45,6 +65,8 @@ export interface BuildAdvice {
   suggestText: string;
   /** Extra tip when the pack is light */
   forageNudge: string | null;
+  /** Someone in town needs help with a wish, so Mae points at them. */
+  helpHint: string | null;
 }
 
 export function buildAdvice(): BuildAdvice {
@@ -229,7 +251,7 @@ export function buildAdvice(): BuildAdvice {
     }
   }
 
-  return { howToPlay, suggestId, suggestText, forageNudge };
+  return { howToPlay, suggestId, suggestText, forageNudge, helpHint: wishHelpHint() };
 }
 
 /**
