@@ -767,3 +767,92 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     pants: 0x4a3a2c,
   });
 }
+
+// ───────────────────────── Cave ─────────────────────────
+
+/** Cave floor + rock wall tiles (36px dungeon tile), chest, exit ladder, enemies. */
+export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
+  const n = Math.round(tile / U);
+  bake(scene, "jrpg-cave-floor", tile, tile, (g) => {
+    const rand = rng(41);
+    r(g, 0, 0, n, n, 0x6b4e3a);
+    for (let k = 0; k < 14; k++) r(g, Math.floor(rand() * (n - 1)), Math.floor(rand() * (n - 1)), 1, 1, 0x7d5d46);
+    for (let k = 0; k < 9; k++) r(g, Math.floor(rand() * (n - 2)), Math.floor(rand() * (n - 1)), 2, 1, 0x5a4030);
+    // a pebble
+    r(g, 5, 11, 3, 2, 0x4a3828);
+    r(g, 5, 11, 2, 1, 0x8a8074);
+  });
+  bake(scene, "jrpg-cave-wall", tile, tile, (g) => {
+    r(g, 0, 0, n, n, PAL.outline);
+    const block = (x: number, y: number, w: number, h: number, c: number) => {
+      r(g, x, y, w, h, c);
+      r(g, x, y, w, 1, shade(c, 1.25));
+      r(g, x, y, 1, h, shade(c, 1.12));
+      r(g, x, y + h - 1, w, 1, shade(c, 0.7));
+    };
+    block(1, 1, 8, 7, 0x4e4038);
+    block(10, 1, 7, 5, 0x584a40);
+    block(1, 9, 5, 8, 0x584a40);
+    block(7, 9, 10, 8, 0x4a3c34);
+    block(10, 7, 7, 1, 0x3a2e28);
+  });
+  bake(scene, "chest", 24, 24, (g) => {
+    r(g, 1, 10, 10, 2, 0x000000, 0.25);
+    box(g, 1, 4, 10, 7, PAL.wood);
+    box(g, 1, 2, 10, 4, PAL.woodHi);
+    r(g, 2, 3, 8, 1, shade(PAL.woodHi, 1.2));
+    r(g, 3, 2, 1, 9, PAL.stoneLo);
+    r(g, 8, 2, 1, 9, PAL.stoneLo);
+    r(g, 5, 6, 2, 3, PAL.gold);
+    r(g, 6, 7, 1, 1, PAL.outline);
+  });
+  bake(scene, "jrpg-exit", 28, 28, (g) => {
+    r(g, 1, 1, 12, 12, PAL.outline);
+    r(g, 2, 2, 10, 10, 0xf2e6b0); // daylight above
+    r(g, 4, 4, 6, 8, 0xffffff, 0.5);
+    for (const x of [3, 10]) r(g, x, 1, 1, 13, PAL.wood);
+    for (let y = 3; y < 13; y += 3) r(g, 3, y, 8, 1, PAL.woodHi);
+    r(g, 1, 12, 12, 2, PAL.outline);
+  });
+  bake(scene, "enemy-coyote", 28, 28, (g) => {
+    r(g, 1, 11, 12, 2, 0x000000, 0.22);
+    // tail
+    r(g, 0, 4, 3, 4, PAL.outline);
+    r(g, 1, 4, 2, 3, 0xb08050);
+    // body
+    r(g, 2, 5, 8, 6, PAL.outline);
+    r(g, 3, 6, 6, 4, 0x9a6840);
+    r(g, 3, 6, 6, 1, 0xb88858);
+    // legs
+    for (const x of [3, 8]) r(g, x, 10, 2, 3, PAL.outline);
+    // head + ears + snout
+    r(g, 9, 3, 5, 6, PAL.outline);
+    r(g, 10, 4, 3, 4, 0xa87848);
+    r(g, 9, 1, 2, 3, PAL.outline);
+    r(g, 12, 1, 2, 3, PAL.outline);
+    r(g, 13, 6, 1, 2, PAL.outline);
+    r(g, 12, 5, 1, 1, 0xffe08a); // eye
+    r(g, 13, 6, 1, 1, PAL.red);
+  });
+  bake(scene, "enemy-bandit", 28, 28, (g) => {
+    r(g, 3, 12, 8, 2, 0x000000, 0.22);
+    // boots + legs
+    for (const x of [4, 8]) r(g, x, 11, 3, 3, PAL.outline);
+    r(g, 4, 9, 6, 3, PAL.outline);
+    r(g, 5, 9, 4, 2, 0x2a2a32);
+    // coat
+    r(g, 3, 5, 8, 6, PAL.outline);
+    r(g, 4, 6, 6, 4, 0x6b3030);
+    r(g, 4, 6, 1, 4, 0x8a4040);
+    // head with mask
+    r(g, 4, 1, 6, 5, PAL.outline);
+    r(g, 5, 2, 4, 3, 0xd9a87a);
+    r(g, 5, 4, 4, 2, PAL.red); // bandana mask
+    r(g, 5, 3, 1, 1, PAL.outline);
+    r(g, 8, 3, 1, 1, PAL.outline);
+    // hat
+    r(g, 2, 1, 10, 2, PAL.outline);
+    r(g, 3, 1, 8, 1, 0x3a2a22);
+    r(g, 5, -0, 4, 1, PAL.outline);
+  });
+}

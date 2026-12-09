@@ -3,6 +3,7 @@
  */
 
 import {
+  makeCaveTextures,
   makeCharacterTextures,
   makeDoorTextures,
   makeFenceTexture,
@@ -502,6 +503,7 @@ export class BootScene extends Phaser.Scene {
     makeFenceTexture(this, TILE);
     makeDoorTextures(this);
     makeCharacterTextures(this);
+    makeCaveTextures(this);
     makeGateTextures(this, TILE);
     makeWantedBoardTexture(this);
     this.makeRoadTextures();

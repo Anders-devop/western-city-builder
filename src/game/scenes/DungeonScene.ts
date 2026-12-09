@@ -172,12 +172,12 @@ export class DungeonScene extends Phaser.Scene {
         const py = y * TILE + TILE / 2;
         if (map.tiles[y]![x] === 1) {
           this.add
-            .image(px, py, "tile-canyon")
+            .image(px, py, "jrpg-cave-floor")
             .setDisplaySize(TILE, TILE)
             .setAlpha(0.95);
         } else {
           this.walls
-            .create(px, py, "tile-wall")
+            .create(px, py, "jrpg-cave-wall")
             .setDisplaySize(TILE, TILE)
             .refreshBody();
         }
@@ -187,7 +187,7 @@ export class DungeonScene extends Phaser.Scene {
     this.exit = this.physics.add.staticImage(
       map.exit.x * TILE + TILE / 2,
       map.exit.y * TILE + TILE / 2,
-      "exit",
+      "jrpg-exit",
     );
     this.exit.setDisplaySize(28, 28).refreshBody();
     // Icon only — no permanent EXIT text (HUD hints)
