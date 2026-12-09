@@ -10,7 +10,7 @@ Your gear grows with every canyon dive, and the revolver makes a Cave fight feel
 ## Design
 
 - **Melee stays primary.** Today's Workshop damage buff stays as the base.
-- **Revolver (secondary):** the player **starts with it** (Anders, 2026-12-09). Six-shot cylinder, 1.1s reload when empty, auto-aims at the nearest enemy (favoring the facing side) within about 210px. Ammo is free; no shot is spent when nothing is in range. Fire button sits left of A; keyboard F.
+- **Revolver (secondary):** the player **starts with it** (Anders, 2026-12-09). Six-shot cylinder, 1.1s reload when empty, auto-aims at the nearest enemy (favoring the facing side) within about 400px. Ammo is free; no shot is spent when nothing is in range. Fire button sits left of A; keyboard F.
 - **Phone input:** A stays melee/interact. A small second button fires and shows shots left.
 - **Weapon tiers:** the Smith tunes the revolver on the Craft Board "Other" page: Rifled barrel (damage 6 to 8, ore 4 scrap 3 relic 1), then Long cylinder (damage 10, 8 shots, ore 6 scrap 4 relics 2). No durability, no thirst.
 - **Known gap:** shots ignore Cave walls (hitscan). Add a line-of-sight check if it feels cheesy.
