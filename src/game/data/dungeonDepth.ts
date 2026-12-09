@@ -22,7 +22,7 @@ export const CONTINUE_LOOT_BONUS_PER_FLOOR = 0.2;
 /** A3c: how far (in tiles) the main camera reveals around the player. */
 export const DUNGEON_VISION_TILES = 3.25;
 
-export const MILESTONE_FLOORS = [3, 5, 7, 9, 11] as const;
+export const MILESTONE_FLOORS = [3, 5, 7, 9, 10, 11] as const;
 
 export type MilestoneFloor = (typeof MILESTONE_FLOORS)[number];
 
@@ -106,6 +106,22 @@ export const MILESTONES: Record<MilestoneFloor, MilestoneDef> = {
       texture: "enemy-boss",
       name: "Rimrock Widow",
       hp: 100,
+      dmg: 15,
+      speed: 68,
+      size: 36,
+    },
+  },
+  // The mine's second floor, right after the canyon (story beat 4).
+  10: {
+    floor: 10,
+    title: "Floor 10 · Larsen's Foreman",
+    firstClearLoot: { relics: 7, ore: 5, scrap: 4, hide: 3 },
+    repeatClearLoot: { relics: 2, ore: 2, scrap: 1 },
+    boss: {
+      texture: "enemy-boss",
+      // Placeholder name: Anders to confirm the story name
+      name: "Larsen's Foreman",
+      hp: 110,
       dmg: 15,
       speed: 68,
       size: 36,

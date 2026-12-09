@@ -28,7 +28,7 @@ describe("land steps", () => {
 
   it("keeps the creek blocked after the edge moves past it", () => {
     setLandTierSource(() => 4);
-    expect(isBorder(10, 5)).toBe(true);
+    expect(isBorder(10, 2)).toBe(true);
     expect(isBorder(10, 8)).toBe(false);
   });
 

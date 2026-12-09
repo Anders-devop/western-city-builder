@@ -523,8 +523,8 @@ export class TownScene extends Phaser.Scene {
     this.refreshPeriodChrome(true);
 
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
-    this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
-    this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
+    this.makePortal(2, 1, "forest", 0x5a8f4a, "icon-forest");
+    this.makePortal(5, 1, "cave", 0x8b3a2a, "icon-cave");
 
     // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
     this.placeWantedBoard();
@@ -978,7 +978,7 @@ export class TownScene extends Phaser.Scene {
 
     // Houseless Mae sleeps by the fire; with a house she sleeps inside
     if (!GameState.completedBuildings().includes("maes_hut")) {
-      push("Mae", "npc-builder", undefined, "mae");
+      push("Mae", "npc-mae", undefined, "mae");
     }
 
     /** Residents with a finished home building sleep in its back room, not here. */
@@ -1259,7 +1259,12 @@ export class TownScene extends Phaser.Scene {
   private maybeShowStoryBeat(): void {
     if (this.openingIntro.isOpen() || this.storyBeatPanel.isOpen()) return;
     const beat = GameState.nextStoryBeat();
-    if (!beat) return;
+    if (!beat) {
+      // After the canyon beat, Mae's one-time tip points at the old mine
+      const tip = GameState.takeMaeCanyonMineTip();
+      if (tip) this.hud.flash(tip, 3200);
+      return;
+    }
     this.storyBeatPanel.show(beat, () => GameState.markStoryBeatSeen(beat.id));
   }
 

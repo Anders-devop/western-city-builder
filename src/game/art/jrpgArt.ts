@@ -1237,20 +1237,25 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     pants: 0x3d2a1a,
   });
   makeCharacterTexture(scene, "npc-rust", 40, 52, {
-    skin: 0xc79a70, hat: 0x4a3220, band: 0xd4a05a, coat: 0x7a5c3a, scarf: 0xc45a48,
-    pants: 0x2e2118, brim: 1,
+    skin: 0xc79a70, hat: 0x2a2a2a, band: 0xc45a48, coat: 0x9a4a2a, scarf: 0xe8c070,
+    pants: 0x2e2118, brim: 2,
+  });
+  // Mae: grey hair under a plum bonnet, plum shawl, blue apron (campfire keeper).
+  makeCharacterTexture(scene, "npc-mae", 40, 52, {
+    skin: 0xe2b896, hat: 0x6a3a6a, band: 0x3a6aa8, coat: 0x7a4a6a, scarf: 0x3a6aa8,
+    pants: 0x3a3048, apron: 0x3a6aa8, hair: 0x9a9a9a,
   });
   makeCharacterTexture(scene, "npc-cal", 40, 52, {
     skin: 0xe0b48a, hat: 0x6b542e, band: 0x4a3420, coat: 0x5f7a52, scarf: 0xd4a05a,
     pants: 0x4a3a2a, hair: 0xa8602a,
   });
   makeCharacterTexture(scene, "npc-smith", 40, 52, {
-    skin: 0xb88a68, hat: 0x3a3a44, band: 0x8a9098, coat: 0x6a5a4a, scarf: 0x2a2a32,
-    pants: 0x2e2a28, apron: 0x3d3430, hair: 0x2a1c12,
+    skin: 0xb88a68, hat: 0x3a3a44, band: 0x8a9098, coat: 0x3a3a40, scarf: 0xb8432a,
+    pants: 0x2e2a28, apron: 0x6a3a22, hair: 0x2a1c12,
   });
   makeCharacterTexture(scene, "npc-trader", 40, 52, {
-    skin: 0xd9a87a, hat: 0x2c3e5a, band: 0xd4a017, coat: 0x4a6a8a, scarf: 0xeadcb8,
-    pants: 0x2c3040, tall: true,
+    skin: 0xd9a87a, hat: 0x2c3e5a, band: 0xb8432a, coat: 0xe0d2a8, scarf: 0x2c3e5a,
+    pants: 0x5a4a3a, tall: true,
   });
   makeCharacterTexture(scene, "npc-passer", 40, 52, {
     skin: 0xd0a07a, hat: 0x8a7050, band: 0x5a4030, coat: 0x8a8070, scarf: 0x7a5c3a,
@@ -1266,9 +1271,15 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     pants: 0x3a3a4a, hair: 0x2a1c12,
   });
   // June, the rider's sister (data/campResidents.ts): dusty trail clothes, red bandana.
+  // June: straw bonnet with blue band, rust dress, cream collar (Wes's sister, camp).
   makeCharacterTexture(scene, "npc-june", 40, 52, {
-    skin: 0xe6b890, hat: 0x6a4a2e, band: 0xb83a2a, coat: 0x8a7a5a, scarf: 0xb83a2a,
-    pants: 0x4a3a2c, hair: 0x7a3a1a,
+    skin: 0xe6b890, hat: 0xd8c8a0, band: 0x3a6aa8, coat: 0x9a5a3a, scarf: 0xf0e0c0,
+    pants: 0x5a3a2a, hair: 0x7a3a1a,
+  });
+  // Barkeeper: black waistcoat, white shirt and bow, white apron, dark bowler.
+  makeCharacterTexture(scene, "npc-barkeep", 40, 52, {
+    skin: 0xd9a87a, hat: 0x222222, band: 0xd4a017, coat: 0x2a2a30, scarf: 0xe8e0d0,
+    pants: 0x3a3028, apron: 0xe8e0d0, hair: 0x3a2a1a,
   });
   // Builder's hammer (handle bottom = grip; swings around it while building).
   bake(scene, "jrpg-hammer", 16, 20, (g) => {
