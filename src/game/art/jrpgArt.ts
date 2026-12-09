@@ -290,6 +290,75 @@ function wallLayer(g: G, id: BuildingId, d: Dim, wall: number): void {
   }
 }
 
+/**
+ * Western wooden lookout tower (1x2 footprint): splayed timber legs with
+ * X-bracing, a plank platform with a rail, a small plank lookout cabin with
+ * a window, and a shingled gable roof with a flag. Walls in the wall layer,
+ * roof and flag in the roof layer.
+ */
+function watchtowerLayers(wallG: G, roofG: G, d: Dim, roof: number): void {
+  const { gw, gh } = d;
+  const cx = Math.floor(gw / 2);
+  const ground = gh - 2;
+  const py = gh - 20; // platform top
+  // ground shadow
+  r(wallG, 2, ground, gw - 4, 1, 0x000000, 0.22);
+  // splayed outer legs
+  for (let y = py + 2; y < ground; y++) {
+    const f = (y - py - 2) / Math.max(1, ground - py - 2);
+    const lx = Math.round(3 + (1 - 3) * f);
+    const rx = Math.round(gw - 4 + ((gw - 2) - (gw - 4)) * f);
+    r(wallG, lx, y, 2, 1, PAL.outline);
+    r(wallG, lx, y, 1, 1, PAL.wood);
+    r(wallG, rx, y, 2, 1, PAL.outline);
+    r(wallG, rx, y, 1, 1, PAL.wood);
+  }
+  // inner legs
+  for (const x of [cx - 3, cx + 2]) {
+    for (let y = py + 2; y < ground; y++) {
+      r(wallG, x, y, 2, 1, PAL.outline);
+      r(wallG, x, y, 1, 1, PAL.woodHi);
+    }
+  }
+  // X-bracing between the inner legs and the outer legs
+  for (let i = 0; i < ground - py - 6; i++) {
+    const y = py + 4 + i;
+    const t = i / Math.max(1, ground - py - 6);
+    r(wallG, Math.round(4 + t * (cx - 4)), y, 1, 1, PAL.woodLo);
+    r(wallG, Math.round(cx - 1 - t * (cx - 4)), y, 1, 1, PAL.woodLo);
+    r(wallG, Math.round(gw - 5 - t * (cx - 4)), y, 1, 1, PAL.woodLo);
+    r(wallG, Math.round(cx + 2 + t * (cx - 4)), y, 1, 1, PAL.woodLo);
+  }
+  // platform + rail
+  r(wallG, 1, py, gw - 2, 2, PAL.outline);
+  r(wallG, 2, py, gw - 4, 1, PAL.woodHi);
+  for (let x = 2; x < gw - 2; x += 3) r(wallG, x, py + 1, 1, 1, PAL.woodLo);
+  for (const x of [2, gw - 4]) r(wallG, x, py - 3, 2, 3, PAL.outline);
+  r(wallG, 2, py - 3, gw - 4, 1, PAL.outline);
+  r(wallG, 3, py - 3, gw - 6, 1, PAL.woodHi);
+  // lookout cabin: plank walls, a window facing out
+  const cy0 = py - 11;
+  r(wallG, 5, cy0, 12, 9, PAL.outline);
+  r(wallG, 6, cy0 + 1, 10, 7, PAL.wood);
+  for (let x = 6; x < 16; x += 3) r(wallG, x, cy0 + 1, 1, 7, PAL.woodLo);
+  r(wallG, 6, cy0 + 1, 10, 1, PAL.woodHi);
+  r(wallG, 8, cy0 + 3, 4, 3, PAL.outline);
+  r(wallG, 9, cy0 + 4, 2, 1, PAL.gold);
+  // roof layer: shingled gable with overhang, plus a flag
+  const peak = cy0 - 7;
+  for (let i = 0; i < 7; i++) {
+    const y = peak + i;
+    const hw = Math.min(8, 1 + i);
+    r(roofG, cx - hw, y, 2 * hw + 1, 1, PAL.outline);
+    r(roofG, cx - hw + 1, y, 2 * hw - 1, 1, roof);
+    if (i % 2 === 1) r(roofG, cx - hw + 2, y, 2 * hw - 3, 1, shade(roof, 0.75));
+  }
+  r(roofG, cx - 9, peak + 7, 19, 1, PAL.outline);
+  r(roofG, cx - 8, peak + 8, 17, 1, shade(roof, 0.75));
+  r(roofG, cx, peak - 4, 1, 5, PAL.outline);
+  r(roofG, cx + 1, peak - 4, 4, 2, PAL.red);
+}
+
 function roofLayer(g: G, id: BuildingId, d: Dim, roof: number): void {
   const { gw, rh } = d;
   const hi = shade(roof, 1.25);
@@ -508,6 +577,8 @@ export function makeBuildingTextures(
       else wellLayers(wg, rg, d);
     } else if (id === "water_tower") {
       waterTowerLayers(wg, rg, d);
+    } else if (id === "watchtower") {
+      watchtowerLayers(wg, rg, d, roof);
     } else if (id === "stash") {
       stashLayers(wg, d);
     } else if (id === "livery_stable") {

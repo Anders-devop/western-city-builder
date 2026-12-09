@@ -7,8 +7,12 @@
 import Phaser from "phaser";
 import { GameState } from "../GameState";
 import {
+  DAY_END,
+  EVENING_END,
   getMoonPhase,
+  getTownCycleProgress,
   getTownPeriod,
+  getTownPeriodOverride,
   moonFillStrength,
   type MoonPhase,
   type TownPeriod,
@@ -55,6 +59,8 @@ export class PocketWatchHud {
       return;
     }
     this.root.setVisible(true);
+    // The hand follows the in-game day every refresh (not just at period changes).
+    this.hand.setAngle(this.handAngle());
     const period = getTownPeriod();
     const moon = getMoonPhase();
     if (period === this.lastPeriod && moon === this.lastMoon) return;
@@ -63,16 +69,26 @@ export class PocketWatchHud {
     this.applyLook(period, moon);
   }
 
+  /**
+   * Hand angle from the cycle: the dial runs day (up) → evening → night in
+   * a continuous sweep. A DEBUG period pin holds the hand at that period.
+   */
+  private handAngle(): number {
+    const pinned = getTownPeriodOverride();
+    if (pinned) {
+      return pinned === "day" ? -10 : pinned === "evening" ? 55 : 170;
+    }
+    const t = getTownCycleProgress();
+    if (t < DAY_END) return -10 + (t / DAY_END) * 65;
+    if (t < EVENING_END) return 55 + ((t - DAY_END) / (EVENING_END - DAY_END)) * 115;
+    return 170 + ((t - EVENING_END) / (1 - EVENING_END)) * 180;
+  }
+
   destroy(): void {
     this.root.destroy(true);
   }
 
   private applyLook(period: TownPeriod, moon: MoonPhase): void {
-    // Hand angle: Day up · Eve ~4 o'clock · Night down
-    const angle =
-      period === "day" ? -10 : period === "evening" ? 55 : 170;
-    this.hand.setAngle(angle);
-
     if (period === "day") {
       this.face.setFillStyle(0xe0c090, 1);
       this.rim.setFillStyle(0xc4a574, 1).setStrokeStyle(1, 0xa88850, 1);

@@ -56,8 +56,8 @@ export const LIGHT_RADIUS_WINDOW = 42;
 export const LIGHT_STRENGTH_EVENING = 0.65;
 
 /** Fractions of the cycle: day most of the day, then evening, then night. */
-const DAY_END = 0.55;
-const EVENING_END = 0.78;
+export const DAY_END = 0.55;
+export const EVENING_END = 0.78;
 
 /** Cycle progress (0..1) at the start of each period. */
 const PERIOD_START: Record<TownPeriod, number> = {
