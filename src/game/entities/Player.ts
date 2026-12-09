@@ -4,6 +4,7 @@
 
 import Phaser from "phaser";
 import { GameState } from "../GameState";
+import { attachWalkAnim } from "../art/jrpgArt";
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   invulnUntil = 0;
@@ -15,6 +16,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
     this.setCollideWorldBounds(true);
     this.setDepth(10);
+    attachWalkAnim(scene, this, "player");
     const body = this.body as Phaser.Physics.Arcade.Body;
     // Same 20×20 hitbox, centred on the 32×52 sprite so gameplay is unchanged
     body.setSize(20, 20);
@@ -23,9 +25,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   move(dir: Phaser.Math.Vector2, speed = 160): void {
     this.setVelocity(dir.x * speed, dir.y * speed);
-    if (dir.lengthSq() > 0.01) {
-      this.setFlipX(dir.x < 0);
-    }
   }
 
   tryHurt(amount: number, now: number): boolean {

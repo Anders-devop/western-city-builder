@@ -16,6 +16,7 @@
 
 import {
   makeBuildingTextures,
+  attachWalkAnim,
   makeCaravanPadTexture,
   makeCreekTexture,
 } from "../art/jrpgArt";
@@ -794,6 +795,7 @@ export class TownScene extends Phaser.Scene {
         .setDisplaySize(40, 52)
         .setDepth(12)
         .setTint(tint);
+      attachWalkAnim(this, worker, tex);
       this.tweens.add({
         targets: worker,
         x: cx + 8,
@@ -1298,6 +1300,7 @@ export class TownScene extends Phaser.Scene {
       .setTint(tint)
       .setVisible(false);
     this.arrivalCitizen = citizen;
+    attachWalkAnim(this, citizen, tex);
     this.attachTempFollowLabel(citizen, recipe.specialistName, -38);
 
     wagon.setData("entry", entry);

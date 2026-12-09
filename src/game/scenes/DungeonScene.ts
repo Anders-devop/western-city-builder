@@ -10,6 +10,7 @@
  * boots you to Town — it reloads the next floor inside this dungeon scene.
  */
 
+import { attachStepAnim } from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { GameState } from "../GameState";
@@ -209,6 +210,7 @@ export class DungeonScene extends Phaser.Scene {
         key,
       ) as Phaser.Physics.Arcade.Sprite;
       enemy.setDisplaySize(26, 26);
+      attachStepAnim(this, enemy, key, !isBandit);
       enemy.setData("hp", isBandit ? 20 + this.floor * 3 : 12 + this.floor * 2);
       enemy.setData(
         "dmg",

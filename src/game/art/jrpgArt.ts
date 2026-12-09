@@ -650,9 +650,153 @@ export interface CharLook {
   hair?: number;
 }
 
+export type CharDir = "down" | "up" | "left";
+
+/** Texture key for one frame. Down/idle keeps the plain base key. */
+export function charFrameKey(base: string, dir: CharDir, frame: number): string {
+  return dir === "down" && frame === 0 ? base : `${base}~${dir}${frame}`;
+}
+
 /**
- * Chibi front-facing JRPG sprite: big head, short body, dark outline, top-left
- * light. `wPx`/`hPx` must be multiples of U.
+ * Draw one frame of a chibi JRPG character. `dir` is the way it faces (right =
+ * left mirrored by the caller); `frame` 0 = standing, 1/2 = the two steps of a
+ * walk. Step frames sit one art pixel lower (contact pose) and swing arms/legs.
+ */
+function drawCharFrame(
+  g: G,
+  wPx: number,
+  hPx: number,
+  look: CharLook,
+  dir: CharDir,
+  frame: number,
+): void {
+  const W = wPx / U;
+  const H = hPx / U;
+  const cx = Math.floor(W / 2);
+  const side = dir === "left";
+  const back = dir === "up";
+  const drop = frame === 0 ? 0 : 1;
+  const sgn = frame === 1 ? -1 : frame === 2 ? 1 : 0; // which foot leads
+  const bodyW = side ? 7 : 10;
+  const bx = cx - Math.floor(bodyW / 2);
+  const footY = H - 3;
+  r(g, cx - 6, H - 2, 12, 2, 0x000000, 0.22);
+
+  // legs / boots
+  const boot = (x: number, lift: number, w = 4) => {
+    r(g, x, footY - lift, w, 3, PAL.outline);
+    r(g, x + 1, footY - lift, w - 2, 2, shade(look.pants, 0.7));
+  };
+  if (side) {
+    // stride: front foot forward (west), back foot behind
+    const f = sgn === 0 ? 0 : 3;
+    boot(cx - 2 - (sgn === -1 ? f : sgn === 1 ? -f : 0), sgn === 1 ? 1 : 0, 4);
+    boot(cx - 2 + (sgn === -1 ? f : sgn === 1 ? -f : 0), sgn === -1 ? 1 : 0, 4);
+    r(g, cx - 3, footY - 3, 6, 3, PAL.outline);
+    r(g, cx - 2, footY - 3, 4, 2, look.pants);
+  } else {
+    boot(cx - 4, sgn === -1 ? 1 : 0);
+    boot(cx + 1, sgn === 1 ? 1 : 0);
+    r(g, cx - 4, footY - 3, 8, 3, PAL.outline);
+    r(g, cx - 3, footY - 3, 6, 2, look.pants);
+    r(g, cx, footY - 3, 1, 2, shade(look.pants, 0.75));
+  }
+
+  // body
+  const by = footY - 10 + drop;
+  r(g, bx, by, bodyW, 8, PAL.outline);
+  r(g, bx + 1, by + 1, bodyW - 2, 6, look.coat);
+  r(g, bx + 1, by + 1, 1, 6, shade(look.coat, 1.2));
+  r(g, bx + bodyW - 2, by + 1, 1, 6, shade(look.coat, 0.8));
+  if (!side && !back) r(g, cx, by + 1, 1, 6, shade(look.coat, 0.75));
+  if (back) {
+    r(g, bx + 2, by + 2, bodyW - 4, 1, shade(look.coat, 0.85));
+    r(g, bx + 2, by + 5, bodyW - 4, 1, shade(look.coat, 0.85));
+  }
+  if (look.apron !== undefined && !back) {
+    const aw = side ? 3 : 6;
+    r(g, cx - Math.floor(aw / 2) - (side ? 1 : 0), by + 2, aw, 6, PAL.outline);
+    r(g, cx - Math.floor(aw / 2) + 1 - (side ? 1 : 0), by + 3, aw - 2, 4, look.apron);
+  }
+  if (look.gun) {
+    r(g, bx + 1, by + 5, bodyW - 2, 1, PAL.outline);
+    if (!side) {
+      r(g, bx + bodyW - 1, by + 4, 2, 4, PAL.outline);
+      r(g, bx + bodyW, by + 5, 1, 2, PAL.woodLo);
+    } else {
+      r(g, bx + bodyW - 2, by + 4, 3, 4, PAL.outline);
+    }
+    if (!back && !side) r(g, cx - 1, by + 5, 2, 1, PAL.gold);
+  }
+
+  // arms swing opposite the leading foot
+  const arm = (x: number, dy: number) => {
+    r(g, x, by + 1 + dy, 2, 6, PAL.outline);
+    r(g, x, by + 2 + dy, 2, 4, look.coat);
+    r(g, x, by + 6 + dy, 2, 2, PAL.outline);
+    r(g, x, by + 6 + dy, 2, 1, look.skin);
+  };
+  if (side) {
+    arm(cx - 1, sgn === 0 ? 0 : sgn === -1 ? 1 : -1);
+  } else {
+    arm(bx - 2, sgn === -1 ? -1 : sgn === 1 ? 1 : 0);
+    arm(bx + bodyW, sgn === -1 ? 1 : sgn === 1 ? -1 : 0);
+  }
+
+  // scarf
+  if (!back) {
+    r(g, cx - 3, by - 1, 6, 2, PAL.outline);
+    r(g, cx - 2, by - 1, 4, 1, look.scarf);
+    r(g, cx - 1, by, 2, 1, shade(look.scarf, 0.8));
+  }
+
+  // head
+  const hy = by - 8;
+  const hair = look.hair ?? shade(look.hat, 0.7);
+  if (side) {
+    r(g, cx - 5, hy, 9, 8, PAL.outline);
+    r(g, cx - 4, hy + 1, 7, 6, look.skin);
+    r(g, cx - 4, hy + 1, 7, 1, shade(look.skin, 1.1));
+    r(g, cx + 1, hy + 1, 2, 6, hair); // back of head
+    r(g, cx - 3, hy + 3, 1, 2, PAL.outline); // eye
+    r(g, cx - 5, hy + 4, 1, 2, look.skin); // nose
+    r(g, cx - 3, hy + 6, 2, 1, shade(look.skin, 0.7));
+  } else if (back) {
+    r(g, cx - 5, hy, 10, 8, PAL.outline);
+    r(g, cx - 4, hy + 1, 8, 6, hair);
+    r(g, cx - 4, hy + 1, 8, 1, shade(hair, 1.25));
+    r(g, cx - 4, hy + 6, 8, 1, shade(look.skin, 0.9)); // neck
+  } else {
+    r(g, cx - 5, hy, 10, 8, PAL.outline);
+    r(g, cx - 4, hy + 1, 8, 6, look.skin);
+    r(g, cx - 4, hy + 1, 8, 1, shade(look.skin, 1.1));
+    r(g, cx + 3, hy + 2, 1, 5, shade(look.skin, 0.85));
+    r(g, cx - 2, hy + 3, 1, 2, PAL.outline);
+    r(g, cx + 1, hy + 3, 1, 2, PAL.outline);
+    r(g, cx - 1, hy + 6, 2, 1, shade(look.skin, 0.7));
+    if (look.hair !== undefined) {
+      r(g, cx - 5, hy + 1, 1, 4, look.hair);
+      r(g, cx + 4, hy + 1, 1, 4, look.hair);
+    }
+  }
+
+  // hat (brim leans forward in side view)
+  const brim = look.brim ?? 0;
+  const crownH = look.tall ? 4 : 3;
+  const sx = side ? -1 : 0;
+  r(g, cx - 7 - brim + sx, hy - 1, 14 + brim * 2, 3, PAL.outline);
+  r(g, cx - 6 - brim + sx, hy, 12 + brim * 2, 1, look.hat);
+  r(g, cx - 6 - brim + sx, hy - 1, 3, 1, shade(look.hat, 1.2));
+  r(g, cx - 4 + (side ? 0 : 0), hy - 1 - crownH, 8, crownH + 1, PAL.outline);
+  r(g, cx - 3, hy - crownH, 6, crownH, look.hat);
+  r(g, cx - 3, hy - crownH, 2, crownH - 1, shade(look.hat, 1.2));
+  r(g, cx - 3, hy - 2, 6, 1, look.band);
+  r(g, cx - 3, hy - crownH, 6, 1, shade(look.hat, 0.85));
+}
+
+/**
+ * Chibi JRPG sprite sheet as separate textures: 3 directions (down, up, left;
+ * right = mirrored left) × 3 frames (stand, step, step). Base key = down/stand.
  */
 export function makeCharacterTexture(
   scene: Phaser.Scene,
@@ -661,77 +805,62 @@ export function makeCharacterTexture(
   hPx: number,
   look: CharLook,
 ): void {
-  bake(scene, key, wPx, hPx, (g) => {
-    const W = wPx / U;
-    const H = hPx / U;
-    const cx = Math.floor(W / 2);
-    const bodyW = 10;
-    const bx = cx - bodyW / 2;
-    const footY = H - 3;
-    // soft ground shadow
-    r(g, cx - 6, H - 2, 12, 2, 0x000000, 0.22);
-    // boots
-    for (const x of [cx - 4, cx + 1]) {
-      r(g, x, footY, 4, 3, PAL.outline);
-      r(g, x + 1, footY, 2, 2, shade(look.pants, 0.7));
+  for (const dir of ["down", "up", "left"] as const) {
+    for (let f = 0; f < 3; f++) {
+      bake(scene, charFrameKey(key, dir, f), wPx, hPx, (g) =>
+        drawCharFrame(g, wPx, hPx, look, dir, f),
+      );
     }
-    // legs
-    r(g, cx - 4, footY - 3, 8, 3, PAL.outline);
-    r(g, cx - 3, footY - 3, 6, 2, look.pants);
-    r(g, cx, footY - 3, 1, 2, shade(look.pants, 0.75));
-    // body / coat
-    const by = footY - 10;
-    r(g, bx, by, bodyW, 8, PAL.outline);
-    r(g, bx + 1, by + 1, bodyW - 2, 6, look.coat);
-    r(g, bx + 1, by + 1, 1, 6, shade(look.coat, 1.2));
-    r(g, bx + bodyW - 2, by + 1, 1, 6, shade(look.coat, 0.8));
-    r(g, cx, by + 1, 1, 6, shade(look.coat, 0.75)); // front seam
-    if (look.apron !== undefined) {
-      r(g, cx - 3, by + 2, 6, 6, PAL.outline);
-      r(g, cx - 2, by + 3, 4, 4, look.apron);
+  }
+}
+
+/**
+ * Drive a sprite's walk animation from how it actually moves: direction from
+ * its position change, a 4-beat step cycle while moving, standing frame when
+ * still. Works for the player, townsfolk and anything else that moves.
+ * Sprites without frame textures are left alone.
+ */
+export function attachWalkAnim(
+  scene: Phaser.Scene,
+  sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite,
+  base: string,
+): void {
+  if (!scene.textures.exists(charFrameKey(base, "left", 1))) return;
+  let lx = sprite.x;
+  let ly = sprite.y;
+  let dir: CharDir = "down";
+  let flip = false;
+  let t = 0;
+  const beat = [1, 0, 2, 0];
+  const onUpdate = (_time: number, delta: number) => {
+    if (!sprite.active) return;
+    const dx = sprite.x - lx;
+    const dy = sprite.y - ly;
+    lx = sprite.x;
+    ly = sprite.y;
+    const speed = (Math.hypot(dx, dy) / Math.max(1, delta)) * 1000;
+    const moving = speed > 12 && speed < 500;
+    let frame = 0;
+    if (moving) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        dir = "left";
+        flip = dx > 0;
+      } else {
+        dir = dy < 0 ? "up" : "down";
+        flip = false;
+      }
+      t += delta;
+      frame = beat[Math.floor(t / 120) % 4]!;
+    } else {
+      t = 0;
     }
-    if (look.gun) {
-      r(g, bx + 1, by + 5, bodyW - 2, 1, PAL.outline);
-      r(g, bx + bodyW - 1, by + 4, 2, 4, PAL.outline); // holster
-      r(g, bx + bodyW, by + 5, 1, 2, PAL.woodLo);
-      r(g, cx - 1, by + 5, 2, 1, PAL.gold); // buckle
-    }
-    // arms + hands
-    for (const x of [bx - 2, bx + bodyW]) {
-      r(g, x, by + 1, 2, 6, PAL.outline);
-      r(g, x + (x < bx ? 0 : 0), by + 2, 2, 4, look.coat);
-      r(g, x, by + 6, 2, 2, PAL.outline);
-      r(g, x, by + 6, 2, 1, look.skin);
-    }
-    // scarf
-    r(g, cx - 3, by - 1, 6, 2, PAL.outline);
-    r(g, cx - 2, by - 1, 4, 1, look.scarf);
-    r(g, cx - 1, by, 2, 1, shade(look.scarf, 0.8));
-    // head
-    const hy = by - 8;
-    r(g, cx - 5, hy, 10, 8, PAL.outline);
-    r(g, cx - 4, hy + 1, 8, 6, look.skin);
-    r(g, cx - 4, hy + 1, 8, 1, shade(look.skin, 1.1));
-    r(g, cx + 3, hy + 2, 1, 5, shade(look.skin, 0.85));
-    // eyes + mouth
-    r(g, cx - 2, hy + 3, 1, 2, PAL.outline);
-    r(g, cx + 1, hy + 3, 1, 2, PAL.outline);
-    r(g, cx - 1, hy + 6, 2, 1, shade(look.skin, 0.7));
-    if (look.hair !== undefined) {
-      r(g, cx - 5, hy + 1, 1, 4, look.hair);
-      r(g, cx + 4, hy + 1, 1, 4, look.hair);
-    }
-    // hat
-    const brim = look.brim ?? 0;
-    const crownH = look.tall ? 4 : 3;
-    r(g, cx - 7 - brim, hy - 1, 14 + brim * 2, 3, PAL.outline);
-    r(g, cx - 6 - brim, hy, 12 + brim * 2, 1, look.hat);
-    r(g, cx - 6 - brim, hy - 1, 3, 1, shade(look.hat, 1.2));
-    r(g, cx - 4, hy - 1 - crownH, 8, crownH + 1, PAL.outline);
-    r(g, cx - 3, hy - crownH, 6, crownH, look.hat);
-    r(g, cx - 3, hy - crownH, 2, crownH - 1, shade(look.hat, 1.2));
-    r(g, cx - 3, hy - 2, 6, 1, look.band);
-    r(g, cx - 3, hy - crownH, 6, 1, shade(look.hat, 0.85)); // dent
+    const key = charFrameKey(base, dir, frame);
+    if (sprite.texture.key !== key) sprite.setTexture(key);
+    if (sprite.flipX !== flip) sprite.setFlipX(flip);
+  };
+  scene.events.on(Phaser.Scenes.Events.UPDATE, onUpdate);
+  sprite.once(Phaser.GameObjects.Events.DESTROY, () => {
+    scene.events.off(Phaser.Scenes.Events.UPDATE, onUpdate);
   });
 }
 
@@ -814,7 +943,7 @@ export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
     for (let y = 3; y < 13; y += 3) r(g, 3, y, 8, 1, PAL.woodHi);
     r(g, 1, 12, 12, 2, PAL.outline);
   });
-  bake(scene, "enemy-coyote", 28, 28, (g) => {
+  for (const f of [0, 1]) bake(scene, f ? "enemy-coyote~1" : "enemy-coyote", 28, 28, (g) => {
     r(g, 1, 11, 12, 2, 0x000000, 0.22);
     // tail
     r(g, 0, 4, 3, 4, PAL.outline);
@@ -824,7 +953,7 @@ export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
     r(g, 3, 6, 6, 4, 0x9a6840);
     r(g, 3, 6, 6, 1, 0xb88858);
     // legs
-    for (const x of [3, 8]) r(g, x, 10, 2, 3, PAL.outline);
+    for (const x of f ? [4, 7] : [3, 8]) r(g, x, 10, 2, 3, PAL.outline);
     // head + ears + snout
     r(g, 9, 3, 5, 6, PAL.outline);
     r(g, 10, 4, 3, 4, 0xa87848);
@@ -834,10 +963,11 @@ export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
     r(g, 12, 5, 1, 1, 0xffe08a); // eye
     r(g, 13, 6, 1, 1, PAL.red);
   });
-  bake(scene, "enemy-bandit", 28, 28, (g) => {
+  for (const f of [0, 1]) bake(scene, f ? "enemy-bandit~1" : "enemy-bandit", 28, 28, (g) => {
     r(g, 3, 12, 8, 2, 0x000000, 0.22);
     // boots + legs
-    for (const x of [4, 8]) r(g, x, 11, 3, 3, PAL.outline);
+    r(g, f ? 3 : 4, 11, 3, 3, PAL.outline);
+    r(g, f ? 9 : 8, f ? 10 : 11, 3, f ? 2 : 3, PAL.outline);
     r(g, 4, 9, 6, 3, PAL.outline);
     r(g, 5, 9, 4, 2, 0x2a2a32);
     // coat
@@ -1049,5 +1179,40 @@ export function makeCaravanTextures(scene: Phaser.Scene): void {
     r(g, 12, 3, 2, 2, 0x9a6a42);
     r(g, 13, 4, 1, 1, PAL.outline);
     r(g, 10, 0, 2, 3, 0x3a2a22); // mane
+  });
+}
+
+/**
+ * Two-frame walk for creatures (`<base>` and `<base>~1`): legs alternate while
+ * moving and the sprite mirrors to face its travel direction (art faces right).
+ */
+export function attachStepAnim(
+  scene: Phaser.Scene,
+  sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite,
+  base: string,
+  facesRight = true,
+): void {
+  if (!scene.textures.exists(`${base}~1`)) return;
+  let lx = sprite.x;
+  let ly = sprite.y;
+  let t = 0;
+  const onUpdate = (_time: number, delta: number) => {
+    if (!sprite.active) return;
+    const dx = sprite.x - lx;
+    const dy = sprite.y - ly;
+    lx = sprite.x;
+    ly = sprite.y;
+    const speed = (Math.hypot(dx, dy) / Math.max(1, delta)) * 1000;
+    const moving = speed > 8 && speed < 500;
+    if (moving) {
+      t += delta;
+      if (Math.abs(dx) > 0.2) sprite.setFlipX(facesRight ? dx < 0 : dx > 0);
+    } else t = 0;
+    const key = moving && Math.floor(t / 140) % 2 === 1 ? `${base}~1` : base;
+    if (sprite.texture.key !== key) sprite.setTexture(key);
+  };
+  scene.events.on(Phaser.Scenes.Events.UPDATE, onUpdate);
+  sprite.once(Phaser.GameObjects.Events.DESTROY, () => {
+    scene.events.off(Phaser.Scenes.Events.UPDATE, onUpdate);
   });
 }
