@@ -12,13 +12,7 @@ import {
   type RegularSoftDeal,
 } from "../data/regularSoftTrade";
 import { GameState } from "../GameState";
-import {
-  BOARD_HEADER_H,
-  Fonts,
-  SCREEN_MARGIN,
-  Theme,
-  drawBoardChrome,
-} from "./theme";
+import { JrpgPanel, type JrpgTile, type TileTone } from "./jrpgPanel";
 import { getTownPeriod } from "../systems/townTime";
 
 export type RustDialogueResult =
@@ -37,99 +31,18 @@ interface MenuOption {
 const MAX_CHOICES = 5;
 
 export class RustDialogue {
-  private root: Phaser.GameObjects.Container;
-  private body!: Phaser.GameObjects.Text;
-  private optionTexts: Phaser.GameObjects.Text[] = [];
+  private panel: JrpgPanel;
+  private body: Phaser.GameObjects.Text;
   private open = false;
   private onDone: ((result: RustDialogueResult) => void) | null = null;
   private lastResult: RustDialogueResult = "close";
 
-  private readonly panelW: number;
-  private readonly panelH: number;
-  private readonly cx: number;
-  private readonly cy: number;
-  private readonly optionsTop: number;
 
   constructor(scene: Phaser.Scene) {
-    const { width, height } = scene.scale;
-    const depth = 1100;
-    this.panelW = Math.min(width - SCREEN_MARGIN * 2, 340);
-    this.panelH = Math.min(360, height - 220);
-    this.cx = width / 2;
-    this.cy = Math.min(height * 0.36, height - this.panelH / 2 - 100);
-    this.optionsTop = this.cy + this.panelH / 2 - 48;
-
-    this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
-    this.root.setVisible(false);
-
-    const dim = scene.add
-      .rectangle(width / 2, height / 2, width, height, Theme.bg, 0.55)
-      .setInteractive()
-      .setScrollFactor(0);
-    dim.on("pointerdown", () => {
-      /* swallow */
-    });
-
-    const panelX = this.cx - this.panelW / 2;
-    const panelY = this.cy - this.panelH / 2;
-    const chrome = drawBoardChrome(scene, {
-      x: panelX,
-      y: panelY,
-      width: this.panelW,
-      height: this.panelH,
-      depth: 0,
-      scrollFactor: 0,
-      headerHeight: BOARD_HEADER_H,
-      alpha: 0.96,
-    });
-    chrome.setScrollFactor(0);
-
-    const panelHit = scene.add
-      .rectangle(this.cx, this.cy, this.panelW, this.panelH, Theme.bg, 0.001)
-      .setInteractive()
-      .setScrollFactor(0);
-
-    const title = scene.add
-      .text(panelX + 14, panelY + 7, "RUST", {
-        fontFamily: Fonts.display,
-        fontSize: "16px",
-        color: Theme.ink,
-      })
-      .setOrigin(0, 0)
-      .setScrollFactor(0);
-
-    this.body = scene.add
-      .text(panelX + 14, panelY + BOARD_HEADER_H + 10, "", {
-        fontFamily: Fonts.body,
-        fontSize: "13px",
-        color: Theme.ink,
-        lineSpacing: 5,
-        wordWrap: { width: this.panelW - 28 },
-      })
-      .setOrigin(0, 0)
-      .setScrollFactor(0);
-
-    this.root.add([dim, chrome, panelHit, title, this.body]);
-
-    for (let i = 0; i < MAX_CHOICES; i++) {
-      const t = scene.add
-        .text(this.cx, this.optionsTop, "", {
-          fontFamily: Fonts.body,
-          fontSize: "13px",
-          color: Theme.ink,
-          backgroundColor: Theme.panelRaisedCss,
-          padding: { x: 12, y: 8 },
-          align: "center",
-          wordWrap: { width: this.panelW - 40 },
-        })
-        .setOrigin(0.5)
-        .setScrollFactor(0)
-        .setVisible(false)
-        .setInteractive({ useHandCursor: true });
-      this.optionTexts.push(t);
-      this.root.add(t);
-    }
+    this.panel = new JrpgPanel(scene, "RUST");
+    this.body = this.panel.body;
   }
+
 
   isOpen(): boolean {
     return this.open;
@@ -139,7 +52,7 @@ export class RustDialogue {
     this.onDone = onDone;
     this.open = true;
     this.lastResult = "close";
-    this.root.setVisible(true);
+    this.panel.show();
     GameState.markMetRust();
     this.showGreeting();
   }
@@ -148,11 +61,11 @@ export class RustDialogue {
     this.open = false;
     this.onDone = null;
     this.clearOptions();
-    this.root.setVisible(false);
+    this.panel.hide();
   }
 
   destroy(): void {
-    this.root.destroy(true);
+    this.panel.destroy();
   }
 
   private showGreeting(): void {
@@ -505,50 +418,29 @@ export class RustDialogue {
   }
 
   private setOptions(options: MenuOption[]): void {
-    this.clearOptions();
-    const rowH = 44;
-    const firstY = this.optionsTop - (options.length - 1) * rowH;
-    options.forEach((opt, i) => {
-      const t = this.optionTexts[i];
-      if (!t) return;
-      t.setY(firstY + i * rowH);
-      t.setText(opt.label);
-      t.setVisible(true);
-      t.removeAllListeners("pointerdown");
-      t.on("pointerdown", () => opt.run());
-
-      if (
-        opt.muted ||
-        opt.label.includes("Goodbye") ||
-        opt.label.includes("Not now") ||
-        opt.label.includes("Not enough materials")
-      ) {
-        t.setStyle({
-          backgroundColor: Theme.bgCss,
-          color: Theme.inkMutedCss,
-          strokeThickness: 0,
-        });
-      } else if (opt.emphasize) {
-        t.setStyle({
-          backgroundColor: Theme.accentCss,
-          color: Theme.bgCss,
-          strokeThickness: 0,
-        });
-      } else {
-        t.setStyle({
-          backgroundColor: Theme.panelRaisedCss,
-          color: Theme.ink,
-          strokeThickness: 0,
-        });
-      }
-    });
+    const tiles: JrpgTile[] = options.map((opt) => ({
+      label: opt.label,
+      tone: this.toTone(opt),
+      run: opt.run,
+    }));
+    this.panel.setTiles(tiles);
   }
 
   private clearOptions(): void {
-    for (const t of this.optionTexts) {
-      t.setVisible(false);
-      t.removeAllListeners("pointerdown");
+    this.panel.clearTiles();
+  }
+
+  private toTone(opt: MenuOption): TileTone {
+    if (opt.muted) return "muted";
+    if (opt.emphasize) return "emphasize";
+    if (
+      opt.label.includes("Goodbye") ||
+      opt.label.includes("Not now") ||
+      opt.label.includes("Not enough materials")
+    ) {
+      return "exit";
     }
+    return "normal";
   }
 
   private finish(result: RustDialogueResult): void {

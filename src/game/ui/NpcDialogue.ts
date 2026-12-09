@@ -1,5 +1,5 @@
 /**
- * RPG-style talk with Foreman Mae.
+ * RPG-style talk with Foreman Mae (JRPG bottom window + choice tiles, see jrpgPanel.ts).
  * D2: greeting variants for empty town (State A/B) vs campfire built (State C).
  *
  * D1 Saloon Board chrome: wood panel + Display nameplate; keeps lure board,
@@ -27,13 +27,7 @@ import {
   listDemolishCandidates,
 } from "../systems/demolishAdvisor";
 import { GameState } from "../GameState";
-import {
-  BOARD_HEADER_H,
-  Fonts,
-  SCREEN_MARGIN,
-  Theme,
-  drawBoardChrome,
-} from "./theme";
+import { JrpgPanel, type JrpgTile, type TileTone } from "./jrpgPanel";
 
 export type NpcDialogueResult = "build" | "close" | "upgrade" | "demolish";
 
@@ -90,16 +84,10 @@ function capChoices(options: MenuOption[]): MenuOption[] {
   const kept = rest.slice(0, exit ? MAX_CHOICES - 1 : MAX_CHOICES);
   return exit ? [...kept, exit] : kept;
 }
-/** Vertical spacing between choice rows. */
-const OPTION_ROW_H = 40;
-/** Half-height pad so clipped body never sits under a choice background. */
-const BODY_OPTION_GAP = 28;
 
 export class NpcDialogue {
-  private root: Phaser.GameObjects.Container;
-  private body!: Phaser.GameObjects.Text;
-  private bodyMaskGfx: Phaser.GameObjects.Graphics | null = null;
-  private optionTexts: Phaser.GameObjects.Text[] = [];
+  private panel: JrpgPanel;
+  private body: Phaser.GameObjects.Text;
   private open = false;
   private advice: BuildAdvice | null = null;
   private onDone: ((result: NpcDialogueResult) => void) | null = null;
@@ -114,122 +102,12 @@ export class NpcDialogue {
   /** Footprint already cleared — any Board exit must soft-reload Town. */
   private demolishNeedsReload = false;
 
-  private readonly panelW: number;
-  private readonly panelH: number;
-  private readonly cx: number;
-  private readonly cy: number;
-  private readonly optionsTop: number;
-  private readonly panelX: number;
-  private readonly panelY: number;
-  private readonly bodyTop: number;
 
   constructor(scene: Phaser.Scene) {
-    const { width, height } = scene.scale;
-    const depth = 1100;
-    this.panelW = Math.min(width - SCREEN_MARGIN * 2, 340);
-    // Tall enough for one lure checklist (wrapped mat lines) on 390×780
-    this.panelH = Math.min(460, height - 160);
-    this.cx = width / 2;
-    this.cy = Math.min(height * 0.38, height - this.panelH / 2 - 100);
-    this.optionsTop = this.cy + this.panelH / 2 - 48;
-    this.panelX = this.cx - this.panelW / 2;
-    this.panelY = this.cy - this.panelH / 2;
-    this.bodyTop = this.panelY + BOARD_HEADER_H + 10;
-
-    this.root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
-    this.root.setVisible(false);
-
-    const dim = scene.add
-      .rectangle(width / 2, height / 2, width, height, Theme.bg, 0.55)
-      .setInteractive()
-      .setScrollFactor(0);
-    dim.on("pointerdown", () => {
-      /* swallow */
-    });
-
-    const chrome = drawBoardChrome(scene, {
-      x: this.panelX,
-      y: this.panelY,
-      width: this.panelW,
-      height: this.panelH,
-      depth: 0,
-      scrollFactor: 0,
-      headerHeight: BOARD_HEADER_H,
-      alpha: 0.96,
-    });
-    chrome.setScrollFactor(0);
-
-    // Hit plate so the board eats taps (Graphics alone is not interactive)
-    const panelHit = scene.add
-      .rectangle(this.cx, this.cy, this.panelW, this.panelH, Theme.bg, 0.001)
-      .setInteractive()
-      .setScrollFactor(0);
-
-    const title = scene.add
-      .text(this.panelX + 14, this.panelY + 7, "MAE", {
-        fontFamily: Fonts.display,
-        fontSize: "16px",
-        color: Theme.ink,
-      })
-      .setOrigin(0, 0)
-      .setScrollFactor(0);
-
-    this.body = scene.add
-      .text(this.panelX + 14, this.bodyTop, "", {
-        fontFamily: Fonts.body,
-        fontSize: "13px",
-        color: Theme.ink,
-        lineSpacing: 5,
-        wordWrap: { width: this.panelW - 28 },
-      })
-      .setOrigin(0, 0)
-      .setScrollFactor(0);
-
-    // Clip body so long text never paints over choices / chrome nails
-    this.bodyMaskGfx = scene.make.graphics({ x: 0, y: 0 });
-    this.bodyMaskGfx.setScrollFactor(0);
-    this.applyBodyClip(MAX_CHOICES);
-    this.body.setMask(this.bodyMaskGfx.createGeometryMask());
-
-    this.root.add([dim, chrome, panelHit, title, this.body]);
-
-    // Max 5 — greeting needs lure choice + yard + goodbye
-    for (let i = 0; i < MAX_CHOICES; i++) {
-      const t = scene.add
-        .text(this.cx, this.optionsTop, "", {
-          fontFamily: Fonts.body,
-          fontSize: "13px",
-          color: Theme.ink,
-          backgroundColor: Theme.panelRaisedCss,
-          padding: { x: 12, y: 8 },
-          align: "center",
-          wordWrap: { width: this.panelW - 40 },
-        })
-        .setOrigin(0.5)
-        .setScrollFactor(0)
-        .setVisible(false)
-        .setInteractive({ useHandCursor: true });
-      this.optionTexts.push(t);
-      this.root.add(t);
-    }
+    this.panel = new JrpgPanel(scene, "MAE");
+    this.body = this.panel.body;
   }
 
-  /** Geometry mask height tracks how many choice rows are about to show. */
-  private applyBodyClip(optionCount: number): void {
-    if (!this.bodyMaskGfx) return;
-    const rows = Math.max(1, Math.min(optionCount, MAX_CHOICES));
-    const firstOptY = this.optionsTop - (rows - 1) * OPTION_ROW_H;
-    const clipBottom = firstOptY - BODY_OPTION_GAP;
-    const clipH = Math.max(40, clipBottom - this.bodyTop);
-    this.bodyMaskGfx.clear();
-    this.bodyMaskGfx.fillStyle(0xffffff, 1);
-    this.bodyMaskGfx.fillRect(
-      this.panelX + 8,
-      this.bodyTop,
-      this.panelW - 16,
-      clipH,
-    );
-  }
 
   isOpen(): boolean {
     return this.open;
@@ -247,7 +125,7 @@ export class NpcDialogue {
     this.demolishNeedsReload = false;
     this.open = true;
     this.lurePageIndex = 0;
-    this.root.setVisible(true);
+    this.panel.show();
     this.upgradePageIndex = 0;
     this.showGreeting();
   }
@@ -265,14 +143,11 @@ export class NpcDialogue {
     this.advice = null;
     this.talkCtx = {};
     this.clearOptions();
-    this.root.setVisible(false);
+    this.panel.hide();
   }
 
   destroy(): void {
-    this.body.clearMask(true);
-    this.bodyMaskGfx?.destroy();
-    this.bodyMaskGfx = null;
-    this.root.destroy(true);
+    this.panel.destroy();
   }
 
   private greetingState(): "A" | "B" | "C" {
@@ -693,65 +568,26 @@ export class NpcDialogue {
   }
 
   private setOptions(options: MenuOption[]): void {
-    this.clearOptions();
-    this.applyBodyClip(options.length);
-    const firstY = this.optionsTop - (options.length - 1) * OPTION_ROW_H;
-    options.forEach((opt, i) => {
-      const t = this.optionTexts[i];
-      if (!t) return;
-      t.setY(firstY + i * OPTION_ROW_H);
-      t.setText(opt.label);
-      t.setVisible(true);
-      t.removeAllListeners("pointerdown");
-      t.on("pointerdown", () => opt.run());
-
-      if (opt.emphasize) {
-        // State B: accent stroke "selected" idle on Build
-        t.setStyle({
-          backgroundColor: Theme.successCss,
-          color: Theme.ink,
-          stroke: Theme.accentCss,
-          strokeThickness: 2,
-        });
-      } else if (opt.muted) {
-        t.setStyle({
-          backgroundColor: Theme.panelCss,
-          color: Theme.inkMutedCss,
-          strokeThickness: 0,
-        });
-      } else if (opt.label.includes("Build menu")) {
-        t.setStyle({
-          backgroundColor: Theme.successCss,
-          color: Theme.ink,
-          strokeThickness: 0,
-        });
-      } else if (opt.label.includes("Who might move in")) {
-        t.setStyle({
-          backgroundColor: Theme.panelRaisedCss,
-          color: Theme.accentCss,
-          strokeThickness: 0,
-        });
-      } else if (isExitChoice(opt.label)) {
-        t.setStyle({
-          backgroundColor: Theme.bgCss,
-          color: Theme.inkMutedCss,
-          strokeThickness: 0,
-        });
-      } else {
-        t.setStyle({
-          backgroundColor: Theme.panelRaisedCss,
-          color: Theme.ink,
-          strokeThickness: 0,
-        });
-      }
-    });
+    const tiles: JrpgTile[] = options.map((opt) => ({
+      label: opt.label,
+      tone: this.toTone(opt),
+      run: opt.run,
+    }));
+    this.panel.setTiles(tiles);
   }
 
   private clearOptions(): void {
-    for (const t of this.optionTexts) {
-      t.setVisible(false);
-      t.removeAllListeners("pointerdown");
+    this.panel.clearTiles();
+  }
+
+  private toTone(opt: MenuOption): TileTone {
+    if (opt.emphasize || opt.label.includes("Build menu")) {
+      return opt.muted ? "muted" : "emphasize";
     }
+    if (opt.muted) return "muted";
+    if (opt.label.includes("Who might move in")) return "accent";
+    if (isExitChoice(opt.label)) return "exit";
+    return "normal";
   }
 
   private finish(result: NpcDialogueResult): void {
