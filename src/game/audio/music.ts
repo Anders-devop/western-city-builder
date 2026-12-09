@@ -313,7 +313,7 @@ function fightSong(
 
 const G = chord(43, "M"), C3 = chord(48, "M"), D3 = chord(50, "M");
 
-const TOWN_SUNNY = folkBoom(116, [G, C3, G, D3, G, C3, D3, G], [
+const TOWN_SUNNY = folkBoom(112, [G, C3, G, D3, G, C3, D3, G], [
   [0, 74, 2], [2, 71, 1], [3, 74, 1], [4, 76, 4],
   [8, 79, 2], [10, 76, 2], [12, 74, 2], [14, 72, 2],
   [16, 71, 2], [18, 74, 2], [20, 79, 3], [23, 76, 1],
@@ -324,7 +324,7 @@ const TOWN_SUNNY = folkBoom(116, [G, C3, G, D3, G, C3, D3, G], [
   [56, 74, 2], [58, 71, 2], [60, 67, 4],
 ]);
 
-const TOWN_MORNING = folkBoom(104, [
+const TOWN_MORNING = folkBoom(112, [
   chord(48, "M"), chord(41, "M"), chord(48, "M"), chord(43, "M"),
   chord(45, "m"), chord(41, "M"), chord(43, "M"), chord(48, "M"),
 ], [
@@ -338,7 +338,7 @@ const TOWN_MORNING = folkBoom(104, [
   [56, 84, 4], [60, 76, 4],
 ]);
 
-const TOWN_TRADING = folkBoom(124, [
+const TOWN_TRADING = folkBoom(112, [
   chord(38, "M"), chord(43, "M"), chord(38, "M"), chord(45, "M"),
   chord(47, "m"), chord(43, "M"), chord(45, "M"), chord(38, "M"),
 ], [
@@ -366,7 +366,7 @@ const FOREST_BROOK = folkArp(100, [
   [56, 73, 2], [58, 76, 2], [60, 81, 4],
 ]);
 
-const FOREST_MEADOW = folkArp(92, [
+const FOREST_MEADOW = folkArp(100, [
   chord(43, "M"), chord(40, "m"), chord(48, "M"), chord(50, "M"),
   chord(43, "M"), chord(47, "m"), chord(48, "M"), chord(50, "M"),
 ], [
@@ -380,7 +380,7 @@ const FOREST_MEADOW = folkArp(92, [
   [56, 78, 2], [58, 81, 2], [60, 79, 4],
 ]);
 
-const FOREST_CREEK = folkArp(108, [
+const FOREST_CREEK = folkArp(100, [
   chord(45, "M"), chord(50, "M"), chord(45, "M"), chord(40, "M"),
   chord(42, "m"), chord(50, "M"), chord(40, "M"), chord(45, "M"),
 ], [
@@ -408,7 +408,7 @@ const CAVE_MARCH = caveMarch(108, [
   [56, 73, 2], [58, 76, 2], [60, 81, 4],
 ]);
 
-const CAVE_LANTERN = caveMarch(112, [
+const CAVE_LANTERN = caveMarch(108, [
   chord(40, "m"), chord(36, "M"), chord(43, "M"), chord(38, "M"),
   chord(40, "m"), chord(36, "M"), chord(45, "m"), chord(47, "M"),
 ], [
@@ -422,7 +422,7 @@ const CAVE_LANTERN = caveMarch(112, [
   [56, 83, 2], [58, 78, 2], [60, 83, 4],
 ]);
 
-const CAVE_JAUNT = caveMarch(100, [
+const CAVE_JAUNT = caveMarch(108, [
   chord(45, "m"), chord(43, "M"), chord(41, "M"), chord(43, "M"),
   chord(45, "m"), chord(43, "M"), chord(41, "M"), chord(40, "M"),
 ], [
@@ -437,7 +437,7 @@ const CAVE_JAUNT = caveMarch(100, [
 ]);
 
 const FIGHT_DUST = fightSong(
-  156,
+  158,
   [
     { root: 33, tones: [69, 72, 76] }, { root: 33, tones: [69, 72, 76] },
     { root: 29, tones: [65, 69, 72] }, { root: 31, tones: [67, 71, 74] },
@@ -450,7 +450,7 @@ const FIGHT_DUST = fightSong(
 );
 
 const FIGHT_SHOWDOWN = fightSong(
-  164,
+  158,
   [
     { root: 40, tones: [64, 67, 71] }, { root: 40, tones: [64, 67, 71] },
     { root: 36, tones: [60, 64, 67] }, { root: 38, tones: [62, 66, 69] },
@@ -493,6 +493,8 @@ export class MusicPlayer {
   private stepIdx = 0;
   private song = 0;
   private readonly out: GainNode;
+  /** Dips between songs so a changeover is a fade, not a cut. */
+  private readonly songGain: GainNode;
   private readonly voice: Voice;
   private echo: DelayNode | null = null;
 
@@ -526,7 +528,9 @@ export class MusicPlayer {
       this.echo = d;
       voiceOut = dry;
     }
-    this.voice = { ctx, out: voiceOut, noise, period };
+    this.songGain = ctx.createGain();
+    this.songGain.connect(voiceOut);
+    this.voice = { ctx, out: this.songGain, noise, period };
   }
 
   /** Time of day changed: tempo and softness follow, no restart. */
@@ -557,13 +561,27 @@ export class MusicPlayer {
       while (this.nextTime < this.ctx.currentTime + 0.35) {
         const track = pool[this.song]!;
         const eighth = 60 / (track.bpm * slow) / 2;
+        const fade = pool.length > 1;
+        if (fade && this.stepIdx === track.steps - 8) {
+          // Last bar: ease the song down.
+          const g = this.songGain.gain;
+          g.cancelScheduledValues(this.nextTime);
+          g.setValueAtTime(1, this.nextTime);
+          g.linearRampToValueAtTime(0.25, this.nextTime + eighth * 8);
+        }
         track.step(this.stepIdx, this.nextTime, eighth, this.voice);
         this.stepIdx += 1;
+        this.nextTime += eighth;
         if (this.stepIdx >= track.steps) {
           this.stepIdx = 0;
           this.song = pickSong(this.kind); // shuffle: next song each loop
+          if (fade) {
+            // First bar of the next song: ease back up.
+            const g = this.songGain.gain;
+            g.setValueAtTime(0.25, this.nextTime);
+            g.linearRampToValueAtTime(1, this.nextTime + eighth * 8);
+          }
         }
-        this.nextTime += eighth;
       }
     };
     tick();
@@ -579,6 +597,7 @@ export class MusicPlayer {
     this.out.gain.setValueAtTime(this.out.gain.value, now);
     this.out.gain.linearRampToValueAtTime(0.0001, now + 0.8);
     window.setTimeout(() => {
+      this.songGain.disconnect();
       this.out.disconnect();
       this.echo?.disconnect();
     }, 3500);

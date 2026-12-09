@@ -26,3 +26,6 @@ twice in a row; re-entering an area also avoids the last song). Town and forest 
 follow the time of day through `GameAudio.setTownPeriod`: evening is a bit slower and
 quieter with a softer lead, night is slower and quieter still with a music-box lead
 instead of harmonica and no shaker.
+
+Songs in one area share a tempo, and each song eases down over its last bar and the
+next eases up over its first, so the changeover is a fade instead of a cut.
