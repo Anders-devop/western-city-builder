@@ -421,7 +421,7 @@ export function formatMaeTownReport(
  * Phase 0: townsfolk hint at the town's standing in their own words.
  * No digits and no tier names, so the Town Rank stays hidden.
  */
-export type TownHintResident = "cal" | "rust" | "barkeeper" | "smith";
+export type TownHintResident = "cal" | "rust" | "barkeeper" | "smith" | "trader";
 
 const RESIDENT_TOWN_HINTS: Record<
   TownHintResident,
@@ -454,6 +454,13 @@ const RESIDENT_TOWN_HINTS: Record<
     settled: "Steady work at the forge. The town's got its own shape and it needs tools.",
     bustling: "Hammer's hot from dawn. Half of Dustwell wants something mended.",
     flourishing: "Dustwell's forge has never run this hot. Proud to be part of it.",
+  },
+  trader: {
+    dust: "Thin pickings out here. Get a few more buildings up and the wagons will come.",
+    stirring: "Caravans are stopping by now and then. Keep the road busy.",
+    settled: "Good trade this week. Folks have goods to move and coin to spend.",
+    bustling: "Wagons in and out all day. This town draws traders from far off.",
+    flourishing: "Best market on the trail, and I've seen a few. Dustwell's on the map now.",
   },
 };
 
