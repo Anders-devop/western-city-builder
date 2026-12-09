@@ -7,6 +7,7 @@
 import Phaser from "phaser";
 import { formatMissingMaterials } from "../data/materials";
 import { GameState } from "../GameState";
+import { residentTownHint } from "../systems/prosperity";
 import {
   canSmithEdgeThisPeriod,
   canSmithTipThisPeriod,
@@ -185,12 +186,46 @@ export class SmithBoard {
         run: () => this.showEdge(),
       },
       {
+        label: "› Ask about other things",
+        run: () => this.showTopics(),
+      },
+      {
         label: "› Walk away",
         run: () => this.finish(this.lastResult),
         muted: true,
       },
     ];
     this.setOptions(opts.slice(0, MAX_CHOICES));
+  }
+
+  /** Phase 0: other questions, so the forge menu stays short. */
+  private showTopics(): void {
+    this.body.setText("Ask me something else.");
+    this.setOptions([
+      {
+        label: "› How's the town?",
+        run: () => this.showTownHint(),
+      },
+      { label: "› Back", run: () => this.showHome() },
+      {
+        label: "› Walk away",
+        run: () => this.finish(this.lastResult),
+        muted: true,
+      },
+    ]);
+  }
+
+  private showTownHint(): void {
+    GameState.recomputeProsperity({ persist: true });
+    this.body.setText(residentTownHint("smith", GameState.prosperityScore()));
+    this.setOptions([
+      { label: "› Back", run: () => this.showTopics() },
+      {
+        label: "› Walk away",
+        run: () => this.finish(this.lastResult),
+        muted: true,
+      },
+    ]);
   }
 
   private openCraft(): void {
