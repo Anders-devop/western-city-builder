@@ -5932,6 +5932,13 @@ class GameStateStore {
     return this.data.craft.hasPocketWatch;
   }
 
+  /** True when stepping into the Cave now would be pitch black (no torch, no lit wall lantern). */
+  caveNeedsTorch(): boolean {
+    if (this.data.craft.torchReady) return false;
+    const floor = this.data.dungeon.currentFloor;
+    return !this.wallLanternsOnFloor(floor).some((m) => m.fuelFloors > 0);
+  }
+
   /** True when a torch is packed for the next Cave run. */
   hasTorchReady(): boolean {
     return this.data.craft.torchReady;
@@ -6162,7 +6169,7 @@ class GameStateStore {
     let darkToast: string | null = null;
     if (!lit && !wallLit && !this.data.craft.darkCaveToastShown) {
       this.data.craft.darkCaveToastShown = true;
-      darkToast = "Too dark to see · craft a torch from your pack";
+      darkToast = "Too dark to see. Head back out, open your pack and tap Craft to make a torch.";
       this.save();
     }
     return { lit, darkToast };
