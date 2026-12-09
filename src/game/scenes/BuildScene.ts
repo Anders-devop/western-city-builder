@@ -20,6 +20,7 @@ import {
   ROADS,
   SCENERY,
   isSceneryId,
+  isRoadId,
   getPlaceable,
   nextRotation,
   type BuildingId,
@@ -47,6 +48,7 @@ import {
 } from "../data/townGrid";
 import { mountDebugPanel } from "../debug/DebugPanel";
 import { GameState } from "../GameState";
+import { extendPathTo, type PathTile } from "../systems/roadPath";
 import {
   calWantZoneTiles,
   rustWantZoneTiles,
@@ -61,6 +63,13 @@ import {
   Theme,
   drawBoardChrome,
 } from "../ui/theme";
+
+function formatCost(cost: Partial<Record<MaterialId, number>>): string {
+  return (Object.keys(cost) as MaterialId[])
+    .filter((k) => (cost[k] ?? 0) > 0)
+    .map((k) => `${cost[k]} ${MATERIALS[k].name}`)
+    .join(", ");
+}
 
 /** Compact tile size so the full town fits in the build UI */
 const GRID = 24;
@@ -138,6 +147,10 @@ export class BuildScene extends Phaser.Scene {
   private freeGhostCx: number | null = null;
   private freeGhostCy: number | null = null;
 
+  /** Drag-drawn road in progress / awaiting PLACE. */
+  private roadPath: PathTile[] = [];
+  private roadDrawing = false;
+
   private status!: Phaser.GameObjects.Text;
   private ghostGfx!: Phaser.GameObjects.Graphics;
   private handleGfx!: Phaser.GameObjects.Graphics;
@@ -166,6 +179,8 @@ export class BuildScene extends Phaser.Scene {
     this.ghostGx = 3;
     this.ghostGy = 3;
     this.ghostRotation = 0;
+    this.roadPath = [];
+    this.roadDrawing = false;
 
     this.add
       .rectangle(0, 0, width, height, Theme.bg, 0.92)
@@ -427,6 +442,17 @@ export class BuildScene extends Phaser.Scene {
       const gy = Math.floor((p.y - GRID_OY) / GRID);
       if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return;
 
+      if (this.roadDrawMode()) {
+        this.roadDrawing = true;
+        this.dragPointerId = p.id;
+        this.roadPath = [];
+        this.roadPath = extendPathTo(this.roadPath, { gx, gy }, (c) =>
+          this.roadCellOk(c),
+        );
+        this.refreshGhost();
+        return;
+      }
+
       if (this.selected || this.relocating) {
         this.dragging = true;
         this.dragPointerId = p.id;
@@ -449,6 +475,18 @@ export class BuildScene extends Phaser.Scene {
     });
 
     this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+      if (this.roadDrawing && p.id === this.dragPointerId) {
+        const gx = Phaser.Math.Clamp(Math.floor((p.x - GRID_OX) / GRID), 0, MAP_W - 1);
+        const gy = Phaser.Math.Clamp(Math.floor((p.y - GRID_OY) / GRID), 0, MAP_H - 1);
+        const next = extendPathTo(this.roadPath, { gx, gy }, (c) =>
+          this.roadCellOk(c),
+        );
+        if (next.length !== this.roadPath.length) {
+          this.roadPath = next;
+          this.refreshGhost();
+        }
+        return;
+      }
       if (!this.dragging || p.id !== this.dragPointerId) return;
       if (!this.selected && !this.relocating) return;
 
@@ -474,14 +512,87 @@ export class BuildScene extends Phaser.Scene {
       }
     });
 
+    const endRoad = (p: Phaser.Input.Pointer): boolean => {
+      if (!this.roadDrawing || p.id !== this.dragPointerId) return false;
+      this.roadDrawing = false;
+      this.dragPointerId = -1;
+      this.refreshGhost();
+      return true;
+    };
     this.input.on("pointerup", (p: Phaser.Input.Pointer) => {
+      if (endRoad(p)) return;
       if (!this.dragging || p.id !== this.dragPointerId) return;
       this.endDrag(p);
     });
     this.input.on("pointerupoutside", (p: Phaser.Input.Pointer) => {
+      if (endRoad(p)) return;
       if (!this.dragging || p.id !== this.dragPointerId) return;
       this.endDrag(p);
     });
+  }
+
+  /** A road piece is picked from the menu (not editing / moving a placed piece). */
+  private roadDrawMode(): boolean {
+    return (
+      !!this.selected &&
+      !this.relocating &&
+      !this.editing &&
+      isRoadId(this.selected)
+    );
+  }
+
+  /** Can the drawn road enter this cell? (existing road is fine, it's free) */
+  private roadCellOk(c: PathTile): boolean {
+    if (GameState.roadAt(c.gx, c.gy)) {
+      return !isSceneryId(GameState.roadAt(c.gx, c.gy)!.roadId);
+    }
+    return GameState.canPlace("road_straight", c.gx, c.gy) === null;
+  }
+
+  private drawRoadPreview(): void {
+    const g = this.ghostGfx;
+    const plan = GameState.roadPathPlan(this.roadPath);
+    const afford = canAfford(GameState.data.inventory, plan.cost);
+    const newKeys = new Set(plan.tiles.map((t) => `${t.gx},${t.gy}`));
+    for (const t of this.roadPath) {
+      const isNew = newKeys.has(`${t.gx},${t.gy}`);
+      const px = GRID_OX + t.gx * GRID;
+      const py = GRID_OY + t.gy * GRID;
+      g.fillStyle(isNew ? (afford ? Theme.success : 0xc4893a) : 0x6a5a48, 0.55);
+      g.fillRect(px + 1, py + 1, GRID - 2, GRID - 2);
+      g.lineStyle(2, isNew ? Theme.accent : 0x8a7a60, 0.95);
+      g.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
+    }
+    for (const t of plan.tiles) {
+      const px = GRID_OX + t.gx * GRID + GRID / 2;
+      const py = GRID_OY + t.gy * GRID + GRID / 2;
+      g.lineStyle(3, 0xd4c4a0, 0.9);
+      const e = GRID / 2 - 3;
+      const arm = (dx: number, dy: number) =>
+        g.lineBetween(px, py, px + dx * e, py + dy * e);
+      if (t.roadId === "road_straight") {
+        if (t.rotation === 0) { arm(-1, 0); arm(1, 0); } else { arm(0, -1); arm(0, 1); }
+      } else if (t.rotation === 0) { arm(-1, 0); arm(0, -1); }
+      else if (t.rotation === 90) { arm(0, -1); arm(1, 0); }
+      else if (t.rotation === 180) { arm(1, 0); arm(0, 1); }
+      else { arm(0, 1); arm(-1, 0); }
+    }
+    this.status.setColor(afford ? Theme.inkMutedCss : "#f0c060");
+    if (this.roadPath.length === 0) {
+      this.status.setText("Drag across the map to draw a road. Corners connect by themselves.");
+    } else if (plan.tiles.length === 0) {
+      this.status.setText("That road is already there. Drag somewhere new.");
+    } else {
+      const cost = formatCost(plan.cost);
+      this.status.setText(
+        afford
+          ? `Road: ${plan.tiles.length} tiles · ${cost} · PLACE`
+          : `Road: ${plan.tiles.length} tiles · you still need ${formatMissingMaterials(GameState.data.inventory, plan.cost)}.`,
+      );
+    }
+    const ok = afford && plan.tiles.length > 0;
+    this.placeBtn.setAlpha(ok ? 1 : 0.45);
+    this.placeBtn.setBackgroundColor(ok ? Theme.successCss : "#5a3a22");
   }
 
   private endDrag(p: Phaser.Input.Pointer): void {
@@ -712,10 +823,11 @@ export class BuildScene extends Phaser.Scene {
 
   private roadGlyph(variant: "straight" | "corner", rotation: Rotation): string {
     if (variant === "corner") {
-      if (rotation === 90) return "⌝";
-      if (rotation === 180) return "⌞";
-      if (rotation === 270) return "⌟";
-      return "⌜";
+      // Matches the town texture: 0° W+N, 90° N+E, 180° E+S, 270° S+W
+      if (rotation === 90) return "⌞";
+      if (rotation === 180) return "⌜";
+      if (rotation === 270) return "⌝";
+      return "⌟";
     }
     return rotation === 90 || rotation === 270 ? "║" : "═";
   }
@@ -1302,6 +1414,11 @@ export class BuildScene extends Phaser.Scene {
       return;
     }
 
+    if (this.roadDrawMode()) {
+      this.drawRoadPreview();
+      return;
+    }
+
     const def = getPlaceable(placeableId);
     const { w, h } = GameState.footprintFor(placeableId, this.ghostRotation);
     const opts = this.placeOptions();
@@ -1442,6 +1559,11 @@ export class BuildScene extends Phaser.Scene {
   }
 
   private tryRotate(): void {
+    if (this.roadDrawMode()) {
+      this.status.setColor(Theme.inkMutedCss);
+      this.status.setText("Roads turn by themselves. Just drag the path you want.");
+      return;
+    }
     // New place or relocate ghost: spin without committing
     if (this.selected || this.relocating) {
       this.ghostRotation = nextRotation(this.ghostRotation);
@@ -1597,6 +1719,30 @@ export class BuildScene extends Phaser.Scene {
             : "Tap MOVE to relocate, or ROTATE in place."
           : "Choose a building or road from the list below the map.",
       );
+      return;
+    }
+
+    if (this.roadDrawMode()) {
+      if (this.roadPath.length === 0) {
+        this.status.setColor("#e8a090");
+        this.status.setText("Drag across the map to draw a road first.");
+        return;
+      }
+      const plan = GameState.roadPathPlan(this.roadPath);
+      const n = plan.tiles.length;
+      const rerr = GameState.placeRoadPath(this.roadPath);
+      if (rerr) {
+        this.status.setColor("#f0c060");
+        this.status.setText(rerr);
+        return;
+      }
+      this.scene.restart({
+        resumePlaceable: this.selected!,
+        ghostGx: this.ghostGx,
+        ghostGy: this.ghostGy,
+        ghostRotation: 0,
+        flash: `Laid ${n} road ${n === 1 ? "tile" : "tiles"}. Drag to draw more.`,
+      } satisfies BuildResumeData);
       return;
     }
 
