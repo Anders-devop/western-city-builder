@@ -47,7 +47,7 @@ export function isBorder(gx: number, gy: number): boolean {
     gy <= 0 ||
     gx >= mapW() - 1 ||
     gy >= mapH() - 1 ||
-    (gx === CREEK_X && gy >= 1 && gy <= 3)
+    (gx === CREEK_X && gy >= FISHING_CREEK.gyMin && gy <= FISHING_CREEK.gyMax)
   );
 }
 
@@ -67,7 +67,7 @@ export const WANTED_BOARD_TILE = { gx: 7, gy: 8 } as const;
  * D9 fishing creek — water strip on the east border (never buildable).
  * Stand on the column beside it (gx = MAP_W - 2) within the row range and tap the marker.
  */
-export const FISHING_CREEK = { gx: CREEK_X, gyMin: 1, gyMax: 3 } as const;
+export const FISHING_CREEK = { gx: CREEK_X, gyMin: 1, gyMax: 9 } as const;
 
 export function isNearFishingCreek(gx: number, gy: number): boolean {
   return (
