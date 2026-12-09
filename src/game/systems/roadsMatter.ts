@@ -265,7 +265,7 @@ export function tryRoadsMatterPayoff(opts?: {
   const heal = opts?.heal !== false;
   const link = roadsLinkLandmarks(
     GameState.data.placements,
-    GameState.data.roads,
+    GameState.roadOnlyTiles(),
   );
   if (!link.linked) {
     return {

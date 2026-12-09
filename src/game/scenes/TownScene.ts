@@ -17,7 +17,7 @@
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
-import { ROADS, type BuildingId } from "../data/buildings";
+import { ROADS, SCENERY, isSceneryId, type BuildingId } from "../data/buildings";
 import {
   BARKEEPER_LURE,
   CAL_LURE,
@@ -248,9 +248,24 @@ export class TownScene extends Phaser.Scene {
 
     // Roads under buildings (rotation flips straight / corner art)
     for (const road of GameState.data.roads) {
-      const def = ROADS[road.roadId];
       const px = road.gx * TILE + TILE / 2;
       const py = road.gy * TILE + TILE / 2;
+      if (isSceneryId(road.roadId)) {
+        const sc = SCENERY[road.roadId];
+        this.add
+          .image(px, py, sc.texture)
+          .setDisplaySize(TILE - 2, TILE - 2)
+          .setDepth(py / 1000);
+        if (sc.blocks) {
+          this.walls
+            .create(px, py, "tile-wall")
+            .setDisplaySize(TILE - 14, TILE - 14)
+            .setVisible(false)
+            .refreshBody();
+        }
+        continue;
+      }
+      const def = ROADS[road.roadId];
       const key =
         def.variant === "corner" ? "tile-road-corner" : "tile-road";
       this.add
