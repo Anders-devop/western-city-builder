@@ -522,8 +522,8 @@ export class TownScene extends Phaser.Scene {
     this.refreshPeriodChrome(true);
 
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
-    this.makePortal(2, 9, "forest", 0x5a8f4a, "icon-forest");
-    this.makePortal(5, 9, "cave", 0x8b3a2a, "icon-cave");
+    this.makePortal(2, 1, "forest", 0x5a8f4a, "icon-forest");
+    this.makePortal(5, 1, "cave", 0x8b3a2a, "icon-cave");
 
     // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
     this.placeWantedBoard();

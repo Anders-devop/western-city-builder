@@ -47,14 +47,14 @@ export function isBorder(gx: number, gy: number): boolean {
     gy <= 0 ||
     gx >= mapW() - 1 ||
     gy >= mapH() - 1 ||
-    (gx === CREEK_X && gy >= 4 && gy <= 6)
+    (gx === CREEK_X && gy >= 1 && gy <= 3)
   );
 }
 
 /** Forest + Cave icon gates that must stay clear (Mae wanders; no fixed stand). */
 export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
-  { gx: 2, gy: 9 }, // Forest
-  { gx: 5, gy: 9 }, // Cave
+  { gx: 2, gy: 1 }, // Forest: pines on the foothill edge (north)
+  { gx: 5, gy: 1 }, // Cave: rocky hillside (north)
 ];
 
 /**
@@ -67,7 +67,7 @@ export const WANTED_BOARD_TILE = { gx: 7, gy: 8 } as const;
  * D9 fishing creek — water strip on the east border (never buildable).
  * Stand on the column beside it (gx = MAP_W - 2) within the row range and tap the marker.
  */
-export const FISHING_CREEK = { gx: CREEK_X, gyMin: 4, gyMax: 6 } as const;
+export const FISHING_CREEK = { gx: CREEK_X, gyMin: 1, gyMax: 3 } as const;
 
 export function isNearFishingCreek(gx: number, gy: number): boolean {
   return (
