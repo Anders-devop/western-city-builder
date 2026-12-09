@@ -13,8 +13,8 @@ export const OPENING_INTRO_KEY = "opening-caravan";
 
 export const OPENING_INTRO_LINES: readonly IntroLine[] = [
   { speaker: "Narrator", text: "Dust in the wheels. Your caravan creaks up the last rise into Dustwell." },
-  { speaker: "Narrator", text: "Nobody comes out to meet you. Then a woman in a red scarf walks over." },
-  { speaker: "Mae", text: "Name's Mae. I run the place, when there's a place to run." },
-  { speaker: "Mae", text: "The well went dry this summer. Folks left, and the ones who stayed are tired." },
-  { speaker: "Mae", text: "Park your wagon anywhere on a road. Let's see what we can build." },
+  { speaker: "Narrator", text: "The job letter said this town needs settling again. Nobody comes out to greet you. Then a woman in a red scarf walks over." },
+  { speaker: "Mae", text: "Mae. I got in a day ahead of you, so think of me as your colleague on this job." },
+  { speaker: "Mae", text: "The town scattered after the trouble. The folks who stayed in the Cave took lumber and tools from the empty houses to build down there." },
+  { speaker: "Mae", text: "We get Dustwell back on its feet. Let's see what we can build." },
 ];
