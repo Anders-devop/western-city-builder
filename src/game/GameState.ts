@@ -96,6 +96,14 @@ import {
 } from "./data/craftBench";
 import type { FishCatch } from "./systems/fishing";
 import {
+  DISCOVERY_SCRAPS,
+  DISCOVERY_SCRAP_ORDER,
+  isDiscoveryScrapId,
+  rollChestDiscovery,
+  type DiscoveryScrapDef,
+  type DiscoveryScrapId,
+} from "./data/discoveryScraps";
+import {
   clampRevolverTier,
   revolverStats,
   type RevolverTier,
@@ -442,6 +450,8 @@ export interface CraftBuffSave {
 /** Claimed Canyon blueprint scraps — unlock catalog / lure / paint / improve. */
 export interface BlueprintSave {
   unlocked: BlueprintScrapId[];
+  /** D11 discovery scraps found in Cave chests. */
+  found: DiscoveryScrapId[];
 }
 
 /** Soft Cave jobs pinned on the town Wanted board. */
@@ -885,7 +895,7 @@ function defaultWanted(): WantedSave {
 }
 
 function defaultBlueprints(): BlueprintSave {
-  return { unlocked: [] };
+  return { unlocked: [], found: [] };
 }
 
 function normalizeBlueprints(raw: unknown): BlueprintSave {
@@ -898,7 +908,13 @@ function normalizeBlueprints(raw: unknown): BlueprintSave {
       if (isBlueprintScrapId(id) && !unlocked.includes(id)) unlocked.push(id);
     }
   }
-  return { unlocked };
+  const found: DiscoveryScrapId[] = [];
+  if (Array.isArray(b.found)) {
+    for (const id of b.found) {
+      if (isDiscoveryScrapId(id) && !found.includes(id)) found.push(id);
+    }
+  }
+  return { unlocked, found };
 }
 
 function defaultConsumables(): ConsumableBag {
@@ -5175,6 +5191,27 @@ class GameStateStore {
     return scrap;
   }
 
+  // --- D11 Discovery scraps (rare chest finds) ------------------------------
+
+  isDiscoveryFound(id: DiscoveryScrapId): boolean {
+    return this.data.blueprints.found.includes(id);
+  }
+
+  /** Roll an opened Cave chest; claims and returns the scrap if one turns up. */
+  rollChestDiscoveryScrap(floor: number): DiscoveryScrapDef | null {
+    const id = rollChestDiscovery(floor, this.data.blueprints.found);
+    return id ? this.claimDiscoveryScrap(id) : null;
+  }
+
+  claimDiscoveryScrap(id: DiscoveryScrapId): DiscoveryScrapDef | null {
+    const def = DISCOVERY_SCRAPS[id];
+    if (!def || this.isDiscoveryFound(id)) return null;
+    this.data.blueprints.found = [...this.data.blueprints.found, id];
+    for (const cid of def.craftIds ?? []) this.learnCraftRecipe(cid);
+    this.save();
+    return def;
+  }
+
   /** Force-unlock one scrap (DEBUG / Try Live). */
   unlockBlueprintScrap(id: BlueprintScrapId): BlueprintScrapDef | null {
     const scrap = BLUEPRINT_SCRAPS[id];
@@ -5193,6 +5230,7 @@ class GameStateStore {
       for (const scrap of BLUEPRINT_SCRAP_LIST) {
         this.unlockBlueprintScrap(scrap.id);
       }
+      for (const id of DISCOVERY_SCRAP_ORDER) this.claimDiscoveryScrap(id);
       return "All blueprint scraps unlocked.";
     }
     const scrap = this.unlockBlueprintScrap("tower_plans");
@@ -5647,7 +5685,9 @@ class GameStateStore {
   /** Whether a revolver tune-up recipe is the next one in line. */
   revolverRecipeAvailable(id: CraftRecipeId): boolean {
     const target = REVOLVER_RECIPE_TIER[id];
-    return target !== undefined && this.data.craft.revolverTier === target - 1;
+    if (target === undefined || this.data.craft.revolverTier !== target - 1) return false;
+    // Rifled barrel waits on the barrel sketch (rare Cave chest find).
+    return target !== 2 || this.isDiscoveryFound("barrel_sketch");
   }
 
   wallLanternKitCount(): number {
@@ -5729,6 +5769,9 @@ class GameStateStore {
       }
       if (this.data.craft.revolverTier < target - 1) {
         return { ok: false, message: "Do the rifled barrel first." };
+      }
+      if (target === 2 && !this.isDiscoveryFound("barrel_sketch")) {
+        return { ok: false, message: "You need a barrel sketch from a Cave chest first." };
       }
     }
 

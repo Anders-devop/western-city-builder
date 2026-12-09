@@ -64,7 +64,7 @@ Ship as separate small PRs, in this order:
 | 3 | Fishing | `concepts/D9-fishing.md` | In PR |
 | 4 | Environment pieces (trees, water) for wishes and scenery | not briefed | Concept |
 | 5 | Depth beyond floor 7 (floors 9 / 11, next milestones) | not briefed | Concept |
-| 6 | More discovery-gated blueprint scraps | not briefed | Concept |
+| 6 | More discovery-gated blueprint scraps | `concepts/D11-discovery-scraps.md` | In PR |
 | 7 | Menu creep audit (Boards, Build yard) | not briefed | Concept |
 
 ## Concept backlog (not briefed yet)
