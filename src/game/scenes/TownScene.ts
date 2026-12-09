@@ -509,7 +509,16 @@ export class TownScene extends Phaser.Scene {
     const spawn = this.resolveSpawn();
     this.player = new Player(this, spawn.x, spawn.y);
     this.attachTempFollowLabel(this.player, "You", -40);
-    this.physics.add.collider(this.player, this.walls);
+    this.physics.add.collider(this.player, this.walls, (_p, wall) => {
+      const w = wall as Phaser.GameObjects.GameObject;
+      if (w.getData?.("edge") && this.time.now > this.edgeHintUntil) {
+        this.edgeHintUntil = this.time.now + 5000;
+        this.hud.flash(
+          "There's nothing but desert out there, best not go this way.",
+          3000,
+        );
+      }
+    });
 
     this.controls = new TouchControls(this);
     // No idle banner / period chip / scene title — HP, pack, DEBUG, A only
@@ -2099,15 +2108,21 @@ export class TownScene extends Phaser.Scene {
       gy >= FISHING_CREEK.gyMin &&
       gy <= FISHING_CREEK.gyMax;
     if (!onCreek) {
-      const kinds = ["scenery-boulder", "scenery-cactus", "scenery-tree"];
-      const kind = kinds[(gx * 5 + gy * 3 + ((gx + gy) % 2)) % 3]!;
-      this.add
-        .image(px, py, kind)
-        .setDisplaySize(TILE, TILE)
-        .setDepth(py / 1000 + 0.2);
+      // Mostly open desert: only about one edge tile in five gets a prop,
+      // and most of those are trees rather than rocks or cacti.
+      const roll = (gx * 5 + gy * 3 + ((gx + gy) % 2)) % 10;
+      const kind =
+        roll === 0 ? "scenery-tree" : roll === 5 ? "scenery-tree" : roll === 3 ? "scenery-boulder" : roll === 8 ? "scenery-cactus" : null;
+      if (kind) {
+        this.add
+          .image(px, py, kind)
+          .setDisplaySize(TILE, TILE)
+          .setDepth(py / 1000 + 0.2);
+      }
     }
     this.walls
       .create(px, py, "tile-wall")
+      .setData("edge", true)
       .setDisplaySize(TILE, TILE)
       .setVisible(false)
       .refreshBody();
@@ -2438,6 +2453,8 @@ export class TownScene extends Phaser.Scene {
       ) <= 1
     );
   }
+
+  private edgeHintUntil = 0;
 
   update(_time: number, delta: number): void {
     // A family line closes on the next action press (before menus gate input)
