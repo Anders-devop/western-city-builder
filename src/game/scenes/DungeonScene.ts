@@ -52,6 +52,9 @@ import { nextStepToward, openNeighbors } from "../systems/enemyPathing";
 const TILE = 36;
 const FOG_DEPTH = 80;
 const UI_DEPTH = 1000;
+
+/** Minimap folded away; survives floor changes within a session. */
+let minimapCollapsed = false;
 /** WES-39: two accent pulses (~480ms apart) + EXIT reveal window. */
 const SCOUT_PING_MS = 1100;
 /** A2 Watchtower Tier-2: longer EXIT reveal. */
@@ -111,6 +114,8 @@ export class DungeonScene extends Phaser.Scene {
   private minimapFull = false;
   private minimapGfx?: Phaser.GameObjects.Graphics;
   private minimapTitle?: Phaser.GameObjects.Text;
+  private minimapFrame?: Phaser.GameObjects.Rectangle;
+  private minimapChip?: Phaser.GameObjects.Text;
   private mapPickup?: Phaser.Physics.Arcade.Image;
   /**
    * D4g: visible blueprint scrap after milestone boss (Geostones find beat).
@@ -436,9 +441,9 @@ export class DungeonScene extends Phaser.Scene {
     const w = 112;
     const h = 84;
     const x = this.scale.width - w - pad;
-    const y = pad + 96;
+    const y = pad + 106;
 
-    this.add
+    this.minimapFrame = this.add
       .rectangle(x + w / 2, y + h / 2, w + 6, h + 20, 0x1a1410, 0.88)
       .setStrokeStyle(1, 0xc4a574, 0.7)
       .setScrollFactor(0)
@@ -455,6 +460,33 @@ export class DungeonScene extends Phaser.Scene {
     this.minimapGfx.setData("oy", y);
     this.minimapGfx.setData("w", w);
     this.minimapGfx.setData("h", h);
+
+    // Fold-away tab above the map; stays visible when the map is hidden
+    this.minimapChip = this.add
+      .text(x + w / 2, y - 18, "", {
+        fontFamily: "Trebuchet MS, sans-serif",
+        fontSize: "11px",
+        color: "#f0d9b5",
+        backgroundColor: "#1a1410",
+        padding: { x: 10, y: 4 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH + 3)
+      .setAlpha(0.92)
+      .setInteractive({ useHandCursor: true });
+    this.minimapChip.on("pointerdown", () => {
+      minimapCollapsed = !minimapCollapsed;
+      this.applyMinimapCollapsed();
+    });
+    this.applyMinimapCollapsed();
+  }
+
+  private applyMinimapCollapsed(): void {
+    this.minimapFrame?.setVisible(!minimapCollapsed);
+    this.minimapGfx?.setVisible(!minimapCollapsed);
+    this.minimapChip?.setText(minimapCollapsed ? "MAP  +" : "MAP  –");
+    if (!minimapCollapsed) this.redrawMinimap();
   }
 
   /**
@@ -488,6 +520,10 @@ export class DungeonScene extends Phaser.Scene {
     this.redrawMinimap();
 
     this.scoutPingRing?.destroy();
+    if (minimapCollapsed) {
+      minimapCollapsed = false;
+      this.applyMinimapCollapsed();
+    }
     this.scoutPingRing = this.add
       .circle(cx, cy, baseR, Theme.accent, 0)
       .setStrokeStyle(2, Theme.accent, 1)

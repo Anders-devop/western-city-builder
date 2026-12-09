@@ -29,6 +29,16 @@ import {
 export const DEBUG_PANEL = true;
 
 const FLOORS = [1, 3, 5, 7] as const;
+
+type DebugGroup = "basics" | "world" | "items" | "buildings" | "people" | "checks";
+const GROUPS: { id: DebugGroup; label: string; color: number }[] = [
+  { id: "basics", label: "Basics", color: 0x3a5a28 },
+  { id: "world", label: "Time & world", color: 0x2a5a5a },
+  { id: "items", label: "Items & plans", color: 0x5a4828 },
+  { id: "buildings", label: "Buildings", color: 0x5a3a18 },
+  { id: "people", label: "Residents", color: 0x3a4a2a },
+  { id: "checks", label: "Checks", color: 0x3a3a50 },
+];
 const DEPTH = 1200;
 
 export interface DebugPanelHooks {
@@ -54,6 +64,8 @@ class DebugPanel {
   private scene: Phaser.Scene;
   private hooks: DebugPanelHooks;
   private open = false;
+  /** null = home list of groups; otherwise one group's cheats. */
+  private view: DebugGroup | null = null;
   private panelRoot: Phaser.GameObjects.GameObject[] = [];
   private btnBg!: Phaser.GameObjects.Rectangle;
   /** Tear down scroll listeners when the panel closes. */
@@ -66,22 +78,23 @@ class DebugPanel {
   }
 
   private makeToggle(): void {
-    const { width } = this.scene.scale;
-    // Top-right, inside HUD_SAFE_TOP so drag-to-move ignores it
-    const cx = width - 42;
-    const cy = 30;
+    const { height } = this.scene.scale;
+    // Slim tab on the left edge, mid-screen: clear of the HUD, minimap,
+    // joystick and action buttons.
+    const cx = 13;
+    const cy = Math.round(height * 0.42);
 
     this.btnBg = this.scene.add
-      .rectangle(cx, cy, 68, 34, 0x3a2010, 0.92)
-      .setStrokeStyle(1, 0xe8a050, 0.9)
+      .rectangle(cx, cy, 26, 44, 0x3a2010, 0.7)
+      .setStrokeStyle(1, 0xe8a050, 0.7)
       .setScrollFactor(0)
       .setDepth(DEPTH)
       .setInteractive({ useHandCursor: true });
 
     this.scene.add
-      .text(cx, cy, "DEBUG", {
+      .text(cx, cy, "⚙", {
         fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "12px",
+        fontSize: "16px",
         color: "#ffe0a0",
       })
       .setOrigin(0.5)
@@ -93,7 +106,10 @@ class DebugPanel {
 
   private toggle(): void {
     if (this.open) this.closePanel();
-    else this.openPanel();
+    else {
+      this.view = null;
+      this.openPanel();
+    }
   }
 
   private closePanel(): void {
@@ -130,11 +146,18 @@ class DebugPanel {
 
     const floorNow = GameState.data.dungeon.currentFloor;
     const title = this.scene.add
-      .text(x + 12, y + 10, `DEBUG · floor ${floorNow}`, {
-        fontFamily: "Trebuchet MS, sans-serif",
-        fontSize: "15px",
-        color: "#ffe0a0",
-      })
+      .text(
+        x + 12,
+        y + 10,
+        this.view
+          ? `DEBUG · ${GROUPS.find((g) => g.id === this.view)!.label}`
+          : `DEBUG · floor ${floorNow}`,
+        {
+          fontFamily: "Trebuchet MS, sans-serif",
+          fontSize: "15px",
+          color: "#ffe0a0",
+        },
+      )
       .setScrollFactor(0)
       .setDepth(DEPTH + 4);
     this.panelRoot.push(title);
@@ -269,6 +292,26 @@ class DebugPanel {
       rowY += 44;
     };
 
+    const view = this.view;
+    const inView = (g: DebugGroup): boolean => view === g;
+
+    if (view === null) {
+      for (const g of GROUPS) {
+        addBtn(g.label + "  ›", g.color, () => {
+          this.view = g.id;
+          this.closePanel();
+          this.openPanel();
+        });
+      }
+    } else {
+      addBtn("‹ Back", 0x2a2218, () => {
+        this.view = null;
+        this.closePanel();
+        this.openPanel();
+      });
+    }
+
+    if (inView("basics")) {
     addBtn("Fill pack ×100", 0x3a5a28, () => this.fillPack());
     addBtn("Full heal", 0x2a5a5a, () => this.fullHeal());
     addBtn(
@@ -277,6 +320,9 @@ class DebugPanel {
       () => this.toggleAudioMute(),
     );
 
+    }
+
+    if (inView("world")) {
     // Floor row — four compact taps
     const floorLabel = this.scene.add
       .text(x + 12, rowY, "Dungeon floor", {
@@ -311,8 +357,14 @@ class DebugPanel {
     });
     rowY += 52;
 
+    }
+
+    if (inView("basics")) {
     addBtn("Reset continue streak", 0x4a3a28, () => this.resetStreak());
 
+    }
+
+    if (inView("world")) {
     const timeLabel = this.scene.add
       .text(x + 12, rowY, `Town time · ${townPeriodLabel(getTownPeriod())}`, {
         fontFamily: "Trebuchet MS, sans-serif",
@@ -391,6 +443,9 @@ class DebugPanel {
     });
     rowY += 44;
 
+    }
+
+    if (inView("items")) {
     addBtn("Craft: watch", 0x5a4828, () => {
       GameState.debugGrantPocketWatch();
       this.flash("Pocket watch granted");
@@ -418,8 +473,14 @@ class DebugPanel {
       }
     });
 
+    }
+
+    if (inView("basics")) {
     addBtn("Reset first-run flags", 0x4a3a50, () => this.resetTutorial());
 
+    }
+
+    if (inView("world")) {
     // Caravan A/B — Anders phone test (persists in save)
     const policy = GameState.getCaravanPolicy();
     addBtn(
@@ -428,6 +489,9 @@ class DebugPanel {
       () => this.toggleCaravanPolicy(),
     );
 
+    }
+
+    if (inView("buildings")) {
     // Lure C Try Live cheats
     addBtn("Lure: force ready", 0x5a3a18, () => this.forceLure());
     addBtn("Workshop: force ready", 0x5a4820, () => this.forceWorkshop());
@@ -436,11 +500,20 @@ class DebugPanel {
     addBtn("Lure: skip stage", 0x4a3a28, () => this.skipLureStage());
     addBtn("Lure: force finish", 0x3a4a28, () => this.forceLureFinish());
     addBtn("Lure: reset", 0x4a2a28, () => this.resetLure());
+    }
+
+    if (inView("people")) {
     // Barkeeper trade — settle Saloon + mats for food/drink Board
     addBtn("Barkeeper: settle", 0x5a4020, () => this.forceBarkeeper());
+    }
+
+    if (inView("buildings")) {
     // A2 Tier-2 improve — ops at T1 then start / finish upgrade
     addBtn("Ops T1: ready", 0x3a4a38, () => this.forceOpsT1());
     addBtn("Upgrade: start/fin", 0x2a4a38, () => this.forceUpgrade());
+    }
+
+    if (inView("people")) {
     // D3 Regular — settle cabin / clear for passers-by checks
     addBtn("Rust: settle", 0x5a4828, () => this.forceRust());
     addBtn("Rust: clear", 0x4a3020, () => this.clearRust());
@@ -455,19 +528,32 @@ class DebugPanel {
     // Soft multi-want — Cal Well near cabin
     addBtn("Cal want: complete", 0x3a4a3a, () => this.forceCalWant());
     addBtn("Cal want: clear", 0x4a3430, () => this.clearCalWant());
+    }
+
+    if (inView("checks")) {
     // WES-87 soft prosperity — show score / force Settled / recompute
     addBtn("Prosper: status", 0x3a4a38, () => this.prosperityStatus());
     addBtn("Prosper: Settled", 0x2a4a3a, () => this.forceProsperity(45));
     addBtn("Prosper: recompute", 0x3a3a28, () => this.recomputeProsperity());
     // Roads matter — linked landmarks yes/no
     addBtn("Roads: linked?", 0x3a4838, () => this.roadsLinkedStatus());
+    }
+
+    if (inView("buildings")) {
     // Demolish / soft sell-back — tear nearest finished landmark
     addBtn("Demolish: force", 0x5a3028, () => this.forceDemolish());
+    }
+
+    if (inView("items")) {
     // D4g blueprint scraps — Floor 3 / all milestone unlocks
     addBtn("Blueprint: F3", 0x4a3a28, () => this.unlockBlueprint(false));
     addBtn("Blueprint: all", 0x3a4a28, () => this.unlockBlueprint(true));
 
-    addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+    }
+
+    if (inView("basics")) {
+      addBtn("Wipe save", 0x6b2020, () => this.wipeSave());
+    }
 
     // Bottom pad so the last button isn't flush against the clip edge
     contentH = rowY + 12 - scrollTop;

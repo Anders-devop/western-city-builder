@@ -14,6 +14,7 @@ export const TEMP_BUILDING_LABEL: Record<BuildingId, string> = {
   water_tower: "Water Tower",
   campfire: "Campfire",
   stash: "Stash",
+  livery_stable: "Stable",
   well: "Well",
   caravan_pad: "Pad",
   saloon: "Saloon",
@@ -25,6 +26,9 @@ export const TEMP_BUILDING_LABEL: Record<BuildingId, string> = {
   cals_cabin: "Cal's Cabin",
   homestead: "Homestead",
 };
+
+/** Name tags are off for now (Anders 2026-12-09). Flip to bring them back. */
+export const SHOW_TEMP_NAME_LABELS = false;
 
 const LABEL_DEPTH = 20;
 const DEFAULT_OFFSET_Y = -36;
@@ -43,7 +47,7 @@ export function makeTempNameLabel(
   name: string,
   depth = LABEL_DEPTH,
 ): Phaser.GameObjects.Text {
-  return scene.add
+  const label = scene.add
     .text(x, y, name, {
       fontFamily: Fonts.body,
       fontSize: "11px",
@@ -54,6 +58,8 @@ export function makeTempNameLabel(
     .setOrigin(0.5, 1)
     .setDepth(depth)
     .setAlpha(0.92);
+  label.setVisible(SHOW_TEMP_NAME_LABELS);
+  return label;
 }
 
 /** Static label above a world point (buildings). */
@@ -73,6 +79,10 @@ export function followTempNameLabel(
   target: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite,
   offsetY = DEFAULT_OFFSET_Y,
 ): void {
+  if (!SHOW_TEMP_NAME_LABELS) {
+    label.setVisible(false);
+    return;
+  }
   const visible = target.visible && target.active && target.alpha > 0.05;
   label.setVisible(visible);
   if (!visible) return;
