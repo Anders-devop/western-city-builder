@@ -431,8 +431,7 @@ export class InteriorScene extends Phaser.Scene {
     if (owner === "player") return false;
     switch (owner) {
       case "mae":
-        // Mae sleeps by the campfire at night, not in her hut bed.
-        return false;
+        return ownerSleepsAtHome("mae", true);
       case "rust":
         return (
           GameState.isRustSettled() &&
