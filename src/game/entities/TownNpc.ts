@@ -19,7 +19,7 @@ import { preferDoorPorchTiles } from "../data/doorFacing";
 import { GameState, type PlacedBuilding } from "../GameState";
 import { OutdoorGridStepper } from "../systems/outdoorGridStep";
 import { isTownWanderTile } from "../systems/townWalkability";
-import { maeIsIndoors } from "../systems/townTime";
+import { getTownPeriod, maeIsIndoors } from "../systems/townTime";
 
 const WALK_SPEED = 42;
 /** Pause between plaza / yard steps */
@@ -134,7 +134,9 @@ export class TownNpc {
 
   private applyOutdoorVisibility(): void {
     const indoors = maeIsIndoors(this.hasHut());
-    this.outdoorsVisible = !indoors;
+    // Without a house she sleeps by the campfire at night; that sleeper is drawn by TownScene.
+    const sleepingAtFire = !this.hasHut() && getTownPeriod() === "night";
+    this.outdoorsVisible = !indoors && !sleepingAtFire;
     this.sprite.setVisible(this.outdoorsVisible && !this.introHidden);
   }
 

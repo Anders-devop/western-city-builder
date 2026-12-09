@@ -147,11 +147,8 @@ export const NPC_JOB_ROUTINES: Record<NpcJobId, NpcJobRoutine> = {
   },
 };
 
-/**
- * Jobs that sleep in a personal dwelling Eve+Night once that home exists.
- * Mae is not here: she sleeps by the campfire (see GameState.ensureMaeCampfire).
- */
-const HOUSED_BED_JOBS: ReadonlySet<NpcJobId> = new Set(["rust", "cal"]);
+/** Jobs that sleep in a personal dwelling Eve+Night once that home exists. */
+const HOUSED_BED_JOBS: ReadonlySet<NpcJobId> = new Set(["mae", "rust", "cal"]);
 // TODO Vera: add "vera" when third Regular lands
 
 /** Indoor-native shops — Day open, Eve closing up, Night rest elsewhere. */
