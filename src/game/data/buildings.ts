@@ -32,7 +32,8 @@ export type SceneryId =
   | "scenery_pond"
   | "scenery_flowers"
   | "scenery_grave"
-  | "scenery_bell";
+  | "scenery_bell"
+  | "scenery_reading_nook";
 
 export type PlaceableId = BuildingId | RoadId | SceneryId;
 
@@ -451,6 +452,19 @@ export const SCENERY: Record<SceneryId, SceneryDef> = {
     description: "A bell on a post by the road. Rings out over the houses.",
     glyph: "o",
     texture: "scenery-bell",
+    blocks: true,
+  }),
+  // The children's reading corner: Miss Hale's second wish. Lives outside
+  // as scenery for now (the children's room as an interior comes later).
+  scenery_reading_nook: scenery({
+    id: "scenery_reading_nook",
+    name: "Reading nook",
+    color: 0x7a5a3a,
+    recipe: { wood: 3, herbs: 2 },
+    benefitText: "Slates and primers for the kids",
+    description: "A bench under a plank roof, with a slate board and a shelf of primers.",
+    glyph: "=",
+    texture: "scenery-reading-nook",
     blocks: true,
   }),
 };
