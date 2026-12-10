@@ -3291,6 +3291,19 @@ class GameStateStore {
     this.caveRun = { gained: {}, deepestFloor: 1 };
   }
 
+  /** Placement just made in build mode; the town plays a squash on arrival (not saved). */
+  private recentPlacementId: number | null = null;
+
+  noteRecentPlacement(placementId: number | undefined): void {
+    this.recentPlacementId = placementId ?? null;
+  }
+
+  takeRecentPlacement(): number | null {
+    const id = this.recentPlacementId;
+    this.recentPlacementId = null;
+    return id;
+  }
+
   /** Read and clear the last Cave run summary, or null. */
   takeCaveRunSummary(): CaveRunSummary | null {
     const s = this.caveRunSummary;
