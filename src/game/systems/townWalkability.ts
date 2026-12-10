@@ -32,8 +32,7 @@ export function isTownWalkableTile(gx: number, gy: number): boolean {
   if (!inBounds(gx, gy)) return false;
   if (isBorder(gx, gy)) return false;
   for (const p of GameState.data.placements) {
-    // Campfire: no wall body — walkable rest pad (same as player)
-    if (p.buildingId === "campfire") continue;
+    // Campfire is solid like any other building (player and NPCs go around it)
     const fp = GameState.footprintFor(p.buildingId, p.rotation);
     if (rectsOverlap(gx, gy, 1, 1, p.gx, p.gy, fp.w, fp.h)) return false;
   }
