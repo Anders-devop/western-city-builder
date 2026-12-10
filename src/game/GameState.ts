@@ -276,6 +276,8 @@ import {
 
 const SAVE_KEY = "western-city-builder-v1";
 const SAVE_BACKUP_KEY = "western-city-builder-v1-backup";
+/** Cost of one extra land step past Flourishing. */
+const LAND_BUY_COST: Partial<Inventory> = { wood: 10, hide: 4 };
 
 /** Lure C: scaffold → constructing → finished landmark. */
 export type BuildPhase = "site" | "constructing" | "complete";
@@ -1896,6 +1898,30 @@ class GameStateStore {
       score: next,
       toasts: fresh.map((t) => storyLineForThreshold(t) ?? prosperityTierToast(t)),
     };
+  }
+
+  /**
+   * Buy the next land step past Flourishing with wood and hide. The first
+   * four steps still open with the Town Rank.
+   */
+  buyLandStep(): { ok: boolean; message: string } {
+    const tier = this.data.landTier ?? 0;
+    if (tier >= LAND_STEPS.length - 1) {
+      return { ok: false, message: "The land is all claimed." };
+    }
+    if (tier < 4) {
+      return { ok: false, message: "More land opens as the town grows." };
+    }
+    if (!canAfford(this.data.inventory, LAND_BUY_COST)) {
+      return { ok: false, message: "Not enough wood and hide for new land." };
+    }
+    this.data.inventory = payCost(this.data.inventory, LAND_BUY_COST);
+    this.data.landTier = tier + 1;
+    const dir = LAND_STEPS[this.data.landTier]!.opens;
+    const message = `New land has opened up to the ${dir}.`;
+    this.data.landNotice = message;
+    this.save();
+    return { ok: true, message };
   }
 
   /** Land opens with the hidden Town Rank and never closes again. */
