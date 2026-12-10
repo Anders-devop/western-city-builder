@@ -357,9 +357,9 @@ const DRAW: Record<string, (g: G) => void> = {
   },
   schoolhouse: (g) => {
     shadow(g);
-    g.fillStyle(0xe8dcc0, 1);
+    g.fillStyle(0xa84a3c, 1);
     g.fillRect(8, 28, 48, 28);
-    plankLines(g, 8, 28, 48, 28, 5, 0xb8aa88);
+    plankLines(g, 8, 28, 48, 28, 5, 0x8a3a2e);
     g.fillStyle(0x7a4a3a, 1);
     poly(g, [4, 30, 32, 12, 60, 30]);
     // bell cupola on the roof
