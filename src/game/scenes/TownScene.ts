@@ -52,6 +52,8 @@ import {
   mapW,
   TILE,
   WANTED_BOARD_TILE,
+  PROSPECTOR_CACHE_TILE,
+  landTier,
   FISHING_CREEK,
   isNearFishingCreek,
   isStreamTile,
@@ -201,6 +203,8 @@ export class TownScene extends Phaser.Scene {
   private buildingArt = new Map<number, BuildingArt>();
   /** World anchor for the Wanted scrap board (no permanent label). */
   private wantedBoardPos = { x: 0, y: 0 };
+  private cachePos = { x: 0, y: 0 };
+  private cacheImage?: Phaser.GameObjects.Image;
   /** D9 fishing */
   private fishing = new FishingSession();
   private creekPos = { x: 0, y: 0 };
@@ -348,7 +352,8 @@ export class TownScene extends Phaser.Scene {
         this.add
           .image(px, py, sc.texture)
           .setDisplaySize(TILE - 2, TILE - 2)
-          .setDepth(py / 1000);
+          // Bridges lie over the water, so they sit above the stream paint
+          .setDepth(road.roadId === "scenery_bridge" ? 3 : py / 1000);
         if (sc.blocks) {
           this.walls
             .create(px, py, "tile-wall")
@@ -535,6 +540,7 @@ export class TownScene extends Phaser.Scene {
 
     // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
     this.placeWantedBoard();
+    this.placeProspectorCache();
     this.placeFishingCreek();
 
     // Immigrant wants v1 — porch lantern prop (no catalog / no label)
@@ -2472,6 +2478,40 @@ export class TownScene extends Phaser.Scene {
     art.roof.setTexture(tex.roofKey);
   }
 
+  /** Far-bank cache: shows once the east land is open; tap it to open it once. */
+  private placeProspectorCache(): void {
+    if (landTier() < 1) return;
+    const x = PROSPECTOR_CACHE_TILE.gx * TILE + TILE / 2;
+    const y = PROSPECTOR_CACHE_TILE.gy * TILE + TILE / 2;
+    this.cachePos = { x, y };
+    const opened = GameState.hasOpenedProspectorCache();
+    this.cacheImage = this.add
+      .image(x, y, "prop-cache")
+      .setDisplaySize(36, 32)
+      .setDepth(4)
+      .setAlpha(opened ? 0.55 : 1);
+    this.addPropBody(x, y + 2, 30, 22);
+  }
+
+  private nearProspectorCache(): boolean {
+    if (landTier() < 1) return false;
+    const pgx = Math.floor(this.player.x / TILE);
+    const pgy = Math.floor(this.player.y / TILE);
+    return (
+      Math.max(
+        Math.abs(pgx - PROSPECTOR_CACHE_TILE.gx),
+        Math.abs(pgy - PROSPECTOR_CACHE_TILE.gy),
+      ) <= 1
+    );
+  }
+
+  private openProspectorCache(): void {
+    const line = GameState.openProspectorCache();
+    this.hud.flash(line ?? "The tin is empty. Just dust and a few nails.", 5200);
+    this.cacheImage?.setAlpha(0.55);
+    this.hud.refresh();
+  }
+
   /** Wooden post + paper scraps — readable without a letter tag. */
   private placeWantedBoard(): void {
     const gx = WANTED_BOARD_TILE.gx;
@@ -2543,6 +2583,7 @@ export class TownScene extends Phaser.Scene {
     for (let gy = 1; gy <= rows - 2; gy++) {
       for (let gx = 1; gx < mapW() - 1; gx++) {
         if (!isStreamTile(gx, gy)) continue;
+        if (GameState.isBridged(gx, gy)) continue;
         this.walls
           .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
           .setDisplaySize(TILE, TILE)
@@ -2851,6 +2892,14 @@ export class TownScene extends Phaser.Scene {
           act: () => this.hud.flash(text, 4200),
         });
       }
+      if (this.nearProspectorCache())
+        cands.push({
+          x: this.cachePos.x,
+          y: this.cachePos.y,
+          lift: -34,
+          kind: "read",
+          act: () => this.openProspectorCache(),
+        });
       if (this.nearFishingCreek())
         cands.push({
           x: this.creekPos.x,
