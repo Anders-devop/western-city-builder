@@ -75,6 +75,7 @@ import { GameAudio } from "../audio/GameAudio";
 import { Hud } from "../ui/Hud";
 import { InteractPrompt } from "../ui/InteractPrompt";
 import { RestMenu, restWakeToast } from "../ui/RestMenu";
+import { StashBoard } from "../ui/StashBoard";
 import { Theme } from "../ui/theme";
 import { BarkeeperBoard } from "../ui/BarkeeperBoard";
 import { SmithBoard } from "../ui/SmithBoard";
@@ -92,6 +93,8 @@ import {
 
 interface VerbProp {
   verb: InteriorPropVerb;
+  /** Barn crates: which stash slot this opens. */
+  bin?: number;
   x: number;
   y: number;
   /** Soft accent pulse target (color rect). */
@@ -127,6 +130,7 @@ export class InteriorScene extends Phaser.Scene {
   private traderBoard!: TraderBoard;
   private smithBoard!: SmithBoard;
   private restMenu!: RestMenu;
+  private stashBoard!: StashBoard;
   /** Overnight report Board after bed Rest (same Lure C beat as campfire). */
   private beatBoard!: BeatBoard;
   private exitZone!: Phaser.Physics.Arcade.Image;
@@ -269,7 +273,7 @@ export class InteriorScene extends Phaser.Scene {
         .setDepth(prop.walk ? 2 : 3);
       // No permanent prop name tags — art only
       if (prop.verb) {
-        this.verbProps.push({ verb: prop.verb, x: px, y: py, visual });
+        this.verbProps.push({ verb: prop.verb, bin: prop.bin, x: px, y: py, visual });
       }
     }
 
@@ -396,6 +400,7 @@ export class InteriorScene extends Phaser.Scene {
     this.traderBoard = new TraderBoard(this);
     this.smithBoard = new SmithBoard(this);
     this.restMenu = new RestMenu(this);
+    this.stashBoard = new StashBoard(this);
     this.beatBoard = new BeatBoard(this);
 
     // D5: soft indoor wash under HUD/A (no sky strip indoors)
@@ -771,6 +776,7 @@ export class InteriorScene extends Phaser.Scene {
       this.barkeeperBoard.isOpen() ||
       this.traderBoard.isOpen() ||
       this.smithBoard.isOpen() ||
+      this.stashBoard.isOpen() ||
       this.restMenu.isOpen();
     if (menuOpen) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
@@ -982,6 +988,16 @@ export class InteriorScene extends Phaser.Scene {
       this.hud.flash(stashBrowseToast(), 2200);
       return;
     }
+    if (prop.verb === "bin") {
+      const slot = GameState.stashSlots()[prop.bin ?? 0];
+      if (!slot) {
+        this.hud.flash("An empty crate. Build another stash in town and it shows up here.", 2800);
+        return;
+      }
+      this.prompt.hide();
+      this.stashBoard.show(slot.key, () => this.hud.refresh());
+      return;
+    }
     if (prop.verb === "desk") {
       // Toast tip only — never opens Build (Mae talk keeps that)
       this.hud.flash(maeDeskTipToast(), 3200);
@@ -1078,6 +1094,7 @@ export class InteriorScene extends Phaser.Scene {
     this.traderBoard.destroy();
     this.smithBoard.destroy();
     this.restMenu.destroy();
+    this.stashBoard.destroy();
     this.beatBoard.destroy();
   }
 

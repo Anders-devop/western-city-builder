@@ -127,7 +127,7 @@ export const STASH_T2: UpgradeRecipe = {
   requiresSpecialistId: null,
   requiresStashMats: { wood: 12, scrap: 4, hide: 2 },
   maeHintLabel: "turn the Stash into a Barn",
-  benefitText: "A 2×2 Barn you can walk into. Stores 80 materials",
+  benefitText: "A 2×2 Barn you can walk into. Holds at least 3 stashes (150)",
   raisingToast: "Mae's crew is raising the Barn…",
   stageWallsToast: "The Barn walls are going up…",
   stageRoofToast: "They're nailing on the Barn roof…",

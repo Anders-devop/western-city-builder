@@ -7,7 +7,7 @@ import { BUILDINGS, STASH_BARN_FOOTPRINT, type BuildingId } from "./buildings";
 import type { NpcJobId } from "../systems/npcRoutines";
 
 /** Soft D4 / bed verb on a prop — never rendered as a world label. */
-export type InteriorPropVerb = "browse" | "desk" | "sip" | "rest";
+export type InteriorPropVerb = "browse" | "desk" | "sip" | "rest" | "bin";
 
 export interface InteriorProp {
   /** Tile coords inside the interior map (not the town grid) */
@@ -18,6 +18,8 @@ export interface InteriorProp {
   color: number;
   /** Optional soft interior verb (D4). */
   verb?: InteriorPropVerb;
+  /** Barn only: which stash slot this crate opens (0 = first). */
+  bin?: number;
   /** Decor you can walk over or that hangs on the wall (rug, window, poster). */
   walk?: boolean;
 }
@@ -224,11 +226,17 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
     blurb: "Hay, harness and room for everything the town hauls in.",
     floorColor: 0x5a4a32,
     // A barn: nobody lives here, so no back door.
+    // Six stash crates along the walls (tap one to open that stash), plus the
+    // shelves that read out the total. A crate with no stash behind it is empty.
     props: [
-      { gx: 1, gy: 1, label: "Shelves", color: 0x4a3820, verb: "browse" },
-      p(2, 1, "Shelves"), p(6, 1, "Shelves"), p(7, 1, "Barrel"),
-      p(1, 3, "Crates"), p(7, 3, "Crates"), p(1, 5, "Barrel"),
-      p(7, 5, "Crate"), p(6, 5, "Crate"),
+      { gx: 1, gy: 1, label: "Crates", color: 0x6a4a28, verb: "bin", bin: 0 },
+      { gx: 2, gy: 1, label: "Crates", color: 0x6a4a28, verb: "bin", bin: 1 },
+      { gx: 6, gy: 1, label: "Crates", color: 0x6a4a28, verb: "bin", bin: 2 },
+      { gx: 1, gy: 3, label: "Crates", color: 0x6a4a28, verb: "bin", bin: 3 },
+      { gx: 7, gy: 3, label: "Crates", color: 0x6a4a28, verb: "bin", bin: 4 },
+      { gx: 1, gy: 5, label: "Crates", color: 0x6a4a28, verb: "bin", bin: 5 },
+      { gx: 7, gy: 1, label: "Shelves", color: 0x4a3820, verb: "browse" },
+      p(7, 5, "Barrel"), p(6, 5, "Crate"),
     ],
   },
   rusts_cabin: {

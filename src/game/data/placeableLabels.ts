@@ -16,7 +16,7 @@ export const MENU_NAME: Partial<Record<PlaceableId, string>> = {
 
 export const MENU_TIP: Record<PlaceableId, string> = {
   campfire: "Bed and full heal",
-  stash: "Stores 30 materials",
+  stash: "Stores 50 materials",
   livery_stable: "Horses rest here",
   schoolhouse: "Where the kids learn",
   well: "Town water",

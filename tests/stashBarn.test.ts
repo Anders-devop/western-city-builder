@@ -29,12 +29,12 @@ describe("stash storage", () => {
   afterEach(() => setTownPeriodOverride(null));
 
   it("stores and takes materials, capped by capacity", () => {
-    expect(GameState.stashCapacity()).toBe(30);
+    expect(GameState.stashCapacity()).toBe(50);
     expect(GameState.storeMaterial("wood", 20)).toBeNull();
-    expect(GameState.data.storage.wood).toBe(20);
+    expect(GameState.stashSlots()[0]!.storage.wood).toBe(20);
     expect(GameState.data.inventory.wood).toBe(0);
     expect(GameState.takeMaterial("wood", 5)).toBeNull();
-    expect(GameState.data.storage.wood).toBe(15);
+    expect(GameState.stashSlots()[0]!.storage.wood).toBe(15);
     expect(GameState.data.inventory.wood).toBe(5);
   });
 
@@ -43,7 +43,7 @@ describe("stash storage", () => {
     expect(GameState.buildMats().wood).toBe(20);
     GameState.payBuildCost({ wood: 8 });
     expect(GameState.data.inventory.wood).toBe(0);
-    expect(GameState.data.storage.wood).toBe(12);
+    expect(GameState.stashSlots()[0]!.storage.wood).toBe(12);
   });
 
   it("a Stash is not enterable; the Barn is", () => {
@@ -52,8 +52,56 @@ describe("stash storage", () => {
     p.tier = 2;
     expect(GameState.isEnterableNow(p)).toBe(true);
     expect(GameState.footprintFor("stash")).toEqual({ w: 2, h: 2 });
-    expect(GameState.stashCapacity()).toBe(80);
+    expect(GameState.stashCapacity()).toBe(150); // Barn: three 50-unit stashes at least
     expect(interiorRoomSize("stash", "front")).toEqual({ w: 9, h: 9 });
+  });
+});
+
+describe("several stashes", () => {
+  beforeEach(() => {
+    setTownPeriodOverride("day");
+    seedStash();
+  });
+  afterEach(() => setTownPeriodOverride(null));
+
+  it("can build more than one, each with its own contents and name", () => {
+    GameState.data.placements.push({ id: 2, buildingId: "stash", gx: 6, gy: 6, rotation: 0 });
+    GameState.data.inventory.wood = 30;
+    expect(GameState.stashCapacity()).toBe(100);
+    const [a, b] = GameState.stashSlots();
+    GameState.storeMaterial("wood", 10, a!.key);
+    GameState.storeMaterial("wood", 5, b!.key);
+    expect(GameState.stashSlot(a!.key)!.stored).toBe(10);
+    expect(GameState.stashSlot(b!.key)!.stored).toBe(5);
+    expect(GameState.renameStashSlot(b!.key, "  Ore   shed!  ")).toBe("Ore   shed!");
+    expect(GameState.stashSlot(b!.key)!.name).toBe("Ore   shed!");
+    expect(GameState.stashSlot(a!.key)!.name).toBe("Stash 1");
+  });
+
+  it("build costs draw from every stash", () => {
+    GameState.data.placements.push({ id: 2, buildingId: "stash", gx: 6, gy: 6, rotation: 0 });
+    GameState.data.inventory.wood = 0;
+    GameState.stashSlots().forEach((x) => (x.storage.wood = 7));
+    expect(GameState.buildMats().wood).toBe(14);
+    GameState.payBuildCost({ wood: 10 });
+    expect(GameState.buildMats().wood).toBe(4);
+  });
+
+  it("an old shared pool moves into the first stash", () => {
+    GameState.data.storage = { wood: 9, ore: 0, hide: 0, herbs: 0, relics: 0, scrap: 0 };
+    expect(GameState.stashSlots()[0]!.storage.wood).toBe(9);
+    expect(GameState.data.storage.wood).toBe(0);
+  });
+
+  it("the Barn keeps at least 3 bins and keeps existing stashes", () => {
+    GameState.data.placements[0]!.tier = 2;
+    expect(GameState.stashSlots()).toHaveLength(3);
+    // five stashes: all five are present, no extra bins
+    GameState.data.placements[0]!.bins = undefined;
+    for (let i = 2; i <= 5; i++) {
+      GameState.data.placements.push({ id: i, buildingId: "stash", gx: 6 + i, gy: 6, rotation: 0 });
+    }
+    expect(GameState.stashSlots()).toHaveLength(5);
   });
 });
 
