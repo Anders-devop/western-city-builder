@@ -35,7 +35,6 @@ import { isEnterable } from "../data/interiors";
 import { doorWorldMark } from "../data/doorFacing";
 import {
   MATERIALS,
-  MATERIAL_SHORT,
   missingMaterials,
   canAfford,
   formatMissingMaterials,
@@ -79,8 +78,8 @@ const GRID = 24;
 const GRID_OX = 48;
 /** Leave room for title + hint + single-line mats strip above the map */
 /** The map window keeps the start-map size; bigger land zooms to fit. */
-const VIEW_H = 11 * 24;
-const GRID_OY = 78;
+const VIEW_H = 16 * 24;
+const GRID_OY = 50;
 /** Ghost sits this many px above the finger while dragging (UI brief 48–64). */
 const DRAG_OFFSET_Y = 56;
 /** Movement past this starts a drag (else it's a tap-to-cell). */
@@ -92,6 +91,102 @@ const LONG_PRESS_MS = 380;
 let dragTipShown = false;
 /** Soft snap preference survives scene.restart within Build. */
 let snapPref = true;
+
+
+type BtnIcon = "check" | "cross" | "undo" | "bin" | "brush" | "dot";
+
+/** Small square icon button (no text). Keeps the old text-button API the scene uses. */
+class IconBtn extends Phaser.GameObjects.Container {
+  private bgG: Phaser.GameObjects.Graphics;
+  private iconG: Phaser.GameObjects.Graphics;
+  private bgCss = "#3D2A1A";
+  private iconCss = "#F4E9D0";
+  private kind: BtnIcon = "dot";
+  static readonly SIZE = 38;
+
+  constructor(scene: Phaser.Scene, x: number, y: number, label: string, bg: string) {
+    super(scene, x, y);
+    this.bgG = scene.add.graphics();
+    this.iconG = scene.add.graphics();
+    this.add([this.bgG, this.iconG]);
+    this.setSize(IconBtn.SIZE, IconBtn.SIZE);
+    this.setInteractive({ useHandCursor: true });
+    scene.add.existing(this);
+    this.bgCss = bg;
+    this.kind = IconBtn.kindOf(label);
+    this.redraw();
+  }
+
+  private static kindOf(label: string): BtnIcon {
+    switch (label) {
+      case "PLACE":
+      case "CONFIRM":
+        return "check";
+      case "CANCEL":
+        return "cross";
+      case "UNDO":
+        return "undo";
+      case "CLEAR":
+        return "bin";
+      case "PAINT":
+        return "brush";
+      default:
+        return "dot";
+    }
+  }
+
+  setText(label: string): this {
+    this.kind = IconBtn.kindOf(label);
+    this.redraw();
+    return this;
+  }
+
+  setBackgroundColor(css: string): this {
+    this.bgCss = css;
+    this.redraw();
+    return this;
+  }
+
+  setColor(css: string): this {
+    this.iconCss = css;
+    this.redraw();
+    return this;
+  }
+
+  private redraw(): void {
+    const h = IconBtn.SIZE / 2;
+    const bg = Phaser.Display.Color.HexStringToColor(this.bgCss).color;
+    const ink = Phaser.Display.Color.HexStringToColor(this.iconCss).color;
+    this.bgG.clear();
+    this.bgG.fillStyle(bg, 1).fillRoundedRect(-h, -h, IconBtn.SIZE, IconBtn.SIZE, 8);
+    this.bgG.lineStyle(2, 0xd8a24a, 0.9).strokeRoundedRect(-h, -h, IconBtn.SIZE, IconBtn.SIZE, 8);
+    const g = this.iconG;
+    g.clear();
+    g.lineStyle(4, ink, 1);
+    switch (this.kind) {
+      case "check":
+        g.beginPath().moveTo(-9, 0).lineTo(-3, 7).lineTo(10, -8).strokePath();
+        break;
+      case "cross":
+        g.beginPath().moveTo(-8, -8).lineTo(8, 8).moveTo(8, -8).lineTo(-8, 8).strokePath();
+        break;
+      case "undo":
+        g.beginPath().arc(1, 1, 8, Math.PI * 1.1, Math.PI * 2.1, false).strokePath();
+        g.fillStyle(ink, 1).fillTriangle(-12, -2, -4, -2, -8, 6);
+        break;
+      case "bin":
+        g.lineStyle(3, ink, 1);
+        g.strokeRect(-7, -3, 14, 11);
+        g.beginPath().moveTo(-9, -5).lineTo(9, -5).moveTo(-3, -8).lineTo(3, -8).strokePath();
+        break;
+      case "brush":
+        g.fillStyle(ink, 1).fillCircle(-5, -4, 3).fillCircle(4, -5, 3).fillCircle(7, 3, 3).fillCircle(-4, 5, 3);
+        break;
+      default:
+        g.fillStyle(ink, 1).fillCircle(0, 0, 4);
+    }
+  }
+}
 
 type EditKind = "building" | "road";
 
@@ -183,12 +278,12 @@ export class BuildScene extends Phaser.Scene {
   private ghostGfx!: Phaser.GameObjects.Graphics;
   private ghostImg!: Phaser.GameObjects.Image;
   private handleGfx!: Phaser.GameObjects.Graphics;
-  private placeBtn!: Phaser.GameObjects.Text;
-  private rotateBtn!: Phaser.GameObjects.Text;
-  private moveBtn!: Phaser.GameObjects.Text;
-  private undoBtn!: Phaser.GameObjects.Text;
-  private snapBtn!: Phaser.GameObjects.Text;
-  private cancelBtn!: Phaser.GameObjects.Text;
+  private placeBtn!: IconBtn;
+  private rotateBtn!: IconBtn;
+  private moveBtn!: IconBtn;
+  private undoBtn!: IconBtn;
+  private snapBtn!: IconBtn;
+  private cancelBtn!: IconBtn;
   private hint!: Phaser.GameObjects.Text;
   private paintPicker!: PaintPicker;
 
@@ -251,14 +346,6 @@ export class BuildScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(2);
 
-    // Compact one-line mats so Scrap never wraps/clips on 390px phones
-    this.add.text(width / 2, 52, this.invLine(), {
-      fontFamily: Fonts.body,
-      fontSize: "11px",
-      color: Theme.ink,
-      align: "center",
-    }).setOrigin(0.5, 0);
-
     // Restore edit/place selection before drawing so strokes match state
     if (data?.resumeEdit) {
       this.editing = data.resumeEdit;
@@ -319,7 +406,7 @@ export class BuildScene extends Phaser.Scene {
     if (mapZoomFor !== landTier()) {
       mapZoomFor = landTier();
       mapZoom = Math.min(
-        1,
+        ZOOM_MAX,
         VIEW_H / (mapH() * GRID),
         width / (mapW() * GRID),
       );
@@ -330,34 +417,25 @@ export class BuildScene extends Phaser.Scene {
     this.input.addPointer(1);
 
     const gridBottom = GRID_OY + VIEW_H;
+    // One slim row under the map: status on the left, icon buttons grouped right
+    const rowY = gridBottom + 24;
     this.status = this.add
-      .text(
-        width / 2,
-        gridBottom + 4,
-        "Choose a building from the list below the map",
-        {
-          fontFamily: Fonts.body,
-          fontSize: "11px",
-          color: Theme.inkMutedCss,
-          align: "center",
-          wordWrap: { width: width - 32 },
-          backgroundColor: "#00000088",
-          padding: { x: 6, y: 3 },
-        },
-      )
-      .setOrigin(0.5, 0);
+      .text(14, rowY, "Pick a piece below", {
+        fontFamily: Fonts.body,
+        fontSize: "11px",
+        color: Theme.inkMutedCss,
+        wordWrap: { width: width - 14 - 3 * 44 - 14 },
+      })
+      .setOrigin(0, 0.5);
 
-    // Two Board rows under the map (UI brief): ROTATE/PLACE/MOVE · UNDO/SNAP/CANCEL
-    // Centers spaced for ≥44px-tall chips (review note: pad must clear thumb bar)
-    const row1Y = gridBottom + 44;
-    const row2Y = row1Y + 52;
-    // Fewer buttons: MOVE is now hold-and-drag, SNAP stays on (S key toggles).
-    this.rotateBtn = this.makeActionBtn(width * 0.27, row1Y, "ROTATE", Theme.panelRaisedCss);
-    this.placeBtn = this.makeActionBtn(width * 0.5, row1Y, "PLACE", Theme.successCss);
-    this.moveBtn = this.makeActionBtn(width * 0.5, row1Y, "MOVE", "#2a4a5a");
-    this.undoBtn = this.makeActionBtn(width * 0.27, row2Y, "UNDO", Theme.panelCss);
-    this.snapBtn = this.makeActionBtn(width * 0.5, row2Y, "SNAP: on", Theme.panelRaisedCss);
-    this.cancelBtn = this.makeActionBtn(width * 0.73, row2Y, "CANCEL", Theme.dangerCss);
+    // Icon buttons grouped at the right edge: UNDO, CANCEL, PLACE (MOVE/ROTATE/SNAP stay hidden)
+    const bx = (i: number) => width - 14 - IconBtn.SIZE / 2 - i * 44;
+    this.placeBtn = this.makeActionBtn(bx(0), rowY, "PLACE", Theme.successCss);
+    this.moveBtn = this.makeActionBtn(bx(0), rowY, "MOVE", "#2a4a5a");
+    this.rotateBtn = this.makeActionBtn(bx(2), rowY, "ROTATE", Theme.panelRaisedCss);
+    this.snapBtn = this.makeActionBtn(bx(2), rowY, "SNAP: on", Theme.panelRaisedCss);
+    this.cancelBtn = this.makeActionBtn(bx(1), rowY, "CANCEL", Theme.dangerCss);
+    this.undoBtn = this.makeActionBtn(bx(2), rowY, "UNDO", Theme.panelCss);
     this.cancelBtn.setVisible(false);
 
     this.paintPicker = new PaintPicker(this);
@@ -388,7 +466,7 @@ export class BuildScene extends Phaser.Scene {
     });
 
     // Catalog below the second action row (≥44px taps + gap)
-    this.drawCatalog(row2Y + 48);
+    this.drawCatalog(gridBottom + 46);
 
     // Back to town: small arrow-only button in the top-left of the header
     // strip, so it no longer sits on top of the bottom catalog/action buttons.
@@ -475,25 +553,8 @@ export class BuildScene extends Phaser.Scene {
     });
   }
 
-  private makeActionBtn(
-    x: number,
-    y: number,
-    label: string,
-    bg: string,
-  ): Phaser.GameObjects.Text {
-    // UI brief: ≥44×40 Board chips, Karla 12–13
-    // 13px font + y-pad 16×2 ≈ 45px hit height (code-review: was ~37)
-    return this.add
-      .text(x, y, label, {
-        fontFamily: Fonts.body,
-        fontSize: "13px",
-        color: Theme.ink,
-        backgroundColor: bg,
-        padding: { x: 14, y: 16 },
-      })
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true })
-      .setAlpha(0.4);
+  private makeActionBtn(x: number, y: number, label: string, bg: string): IconBtn {
+    return new IconBtn(this, x, y, label, bg).setAlpha(0.4);
   }
 
   /**
@@ -1127,13 +1188,6 @@ export class BuildScene extends Phaser.Scene {
     } satisfies BuildResumeData);
   }
 
-  private invLine(): string {
-    const inv = GameState.data.inventory;
-    const bits = (Object.keys(MATERIALS) as MaterialId[])
-      .map((k) => `${MATERIAL_SHORT[k]}${inv[k]}`)
-      .join(" ");
-    return `Materials: ${bits}`;
-  }
 
   private syncGhostFromEdit(): void {
     if (!this.editing) return;
@@ -1627,31 +1681,32 @@ export class BuildScene extends Phaser.Scene {
       fontSize: "11px",
       color: "#d9c7a3",
     });
-    // Cost chips: green = have enough, red = short
-    let cx = 20;
-    const cy = detY + detH - 22;
-    (Object.keys(recipe) as MaterialId[]).forEach((m) => {
+    // Cost chips sit inline on the name row, right-aligned (green = enough, red = short)
+    const costItems = (Object.keys(recipe) as MaterialId[]).map((m) => {
       const need = recipe[m] ?? 0;
       const have = inv[m] ?? 0;
-      const ok = have >= need;
       const label = this.add
-        .text(cx + 26, cy + 2, `${have}/${need}`, {
+        .text(0, 0, `${have}/${need}`, {
           fontFamily: Fonts.body,
-          fontSize: "12px",
+          fontSize: "11px",
           color: "#ffffff",
         })
-        .setOrigin(0, 0);
-      const chipW = 26 + label.width + 8;
+        .setDepth(2);
+      return { m, ok: have >= need, label, w: 20 + label.width + 6 };
+    });
+    let cx = width - 18 - costItems.reduce((n, it) => n + it.w + 4, -4);
+    const cy = detY + 4;
+    costItems.forEach((it) => {
       this.add
-        .rectangle(cx, cy - 1, chipW, 22, ok ? 0x3f5f2c : 0x8a3426, 1)
+        .rectangle(cx, cy, it.w, 20, it.ok ? 0x3f5f2c : 0x8a3426, 1)
         .setOrigin(0, 0)
         .setDepth(1);
       this.add
-        .image(cx + 13, cy + 10, materialPicKey(m))
-        .setDisplaySize(18, 18)
+        .image(cx + 11, cy + 10, materialPicKey(it.m))
+        .setDisplaySize(15, 15)
         .setDepth(2);
-      label.setDepth(2);
-      cx += chipW + 6;
+      it.label.setPosition(cx + 20, cy + 4);
+      cx += it.w + 4;
     });
   }
 
