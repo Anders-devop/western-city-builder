@@ -232,6 +232,19 @@ export class ForageScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.trees);
+    // Pines either side of the exit: they frame the gate and block the way around it.
+    const exitTrees = this.physics.add.staticGroup();
+    for (const ty of [9.5, 11.5]) {
+      const t = exitTrees
+        .create(0.5 * TILE, ty * TILE, "forest-tree")
+        .setDisplaySize(56, 56)
+        .setDepth(8) as Phaser.Physics.Arcade.Sprite;
+      const body = t.body as Phaser.Physics.Arcade.StaticBody;
+      body.setSize(14, 12);
+      body.setOffset(t.width / 2 - 7, t.height - 14);
+      body.updateFromGameObject?.();
+    }
+    this.physics.add.collider(this.player, exitTrees);
 
     this.controls = new TouchControls(this);
     this.controls.enableFire();
