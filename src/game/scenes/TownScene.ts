@@ -16,6 +16,7 @@
 
 import { OpeningIntro } from "../ui/OpeningIntro";
 import { StoryBeatPanel } from "../ui/StoryBeatPanel";
+import { caveRunSummaryLines } from "../data/caveRunSummary";
 import { OPENING_INTRO_KEY } from "../data/openingIntro";
 import { runInteraction, type InteractCand } from "../systems/interactPick";
 import {
@@ -626,6 +627,24 @@ export class TownScene extends Phaser.Scene {
 
     // Story beat cutscene: one per beat, after the town settles in
     this.time.delayedCall(1400, () => this.maybeShowStoryBeat());
+
+    // Cave trip summary: shown once after coming back from the Cave
+    const caveRun = GameState.takeCaveRunSummary();
+    const caveLines = caveRun ? caveRunSummaryLines(caveRun) : [];
+    if (caveLines.length > 0) {
+      this.time.delayedCall(1800, () => {
+        if (this.openingIntro.isOpen() || this.storyBeatPanel.isOpen()) return;
+        this.storyBeatPanel.show(
+          {
+            id: "cave_run_summary",
+            title: "Back from the Cave",
+            lines: caveLines,
+            when: () => false,
+          },
+          () => {},
+        );
+      });
+    }
 
     // Roads matter: once-per-period Mae tip + comfort heal when landmarks share roads
     this.queueRoadsMatterPayoff(700);

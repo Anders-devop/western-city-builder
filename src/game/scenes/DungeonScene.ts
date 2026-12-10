@@ -162,6 +162,7 @@ export class DungeonScene extends Phaser.Scene {
 
   create(): void {
     this.floor = GameState.takeCaveEntryFloor();
+    GameState.beginCaveRun();
     this.milestone = getMilestone(this.floor);
     this.bossAlive = false;
     this.leaving = false;
@@ -316,6 +317,7 @@ export class DungeonScene extends Phaser.Scene {
         GameState.resetContinueStreak();
         GameState.clearCraftBuffsOnLeaveCave();
         this.hud.flash("You collapsed… and woke up back in town.");
+        GameState.endCaveRun(this.floor, true);
         GameState.data.hp = Math.max(20, Math.floor(GameState.data.maxHp * 0.35));
         GameState.save();
         this.time.delayedCall(700, () => {
@@ -1816,6 +1818,7 @@ export class DungeonScene extends Phaser.Scene {
     this.leaving = true;
     this.choosing = false;
     GameState.resetContinueStreak();
+    GameState.endCaveRun(this.floor, false);
     // Torch spent + whetstone expires when leaving the Cave run
     GameState.clearCraftBuffsOnLeaveCave();
     this.choiceRoot?.destroy(true);

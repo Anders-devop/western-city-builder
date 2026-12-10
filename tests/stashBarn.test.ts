@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 (globalThis as { localStorage?: unknown }).localStorage = {
   getItem: () => null,
   setItem: () => {},
@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { GameState } from "../src/game/GameState";
 import { STASH_T2 } from "../src/game/data/upgradeRecipes";
 import { interiorRoomSize } from "../src/game/data/interiors";
+import { setTownPeriodOverride } from "../src/game/systems/townTime";
 
 function seedStash(gx = 3, gy = 3): void {
   GameState.data.placements = [
@@ -21,7 +22,11 @@ function seedStash(gx = 3, gy = 3): void {
 }
 
 describe("stash storage", () => {
-  beforeEach(() => seedStash());
+  beforeEach(() => {
+    setTownPeriodOverride("day");
+    seedStash();
+  });
+  afterEach(() => setTownPeriodOverride(null));
 
   it("stores and takes materials, capped by capacity", () => {
     expect(GameState.stashCapacity()).toBe(30);
@@ -53,7 +58,11 @@ describe("stash storage", () => {
 });
 
 describe("barn upgrade fit", () => {
-  beforeEach(() => seedStash());
+  beforeEach(() => {
+    setTownPeriodOverride("day");
+    seedStash();
+  });
+  afterEach(() => setTownPeriodOverride(null));
 
   it("starts when there is room and reserves the 2x2 footprint", () => {
     GameState.data.inventory.wood = 20;

@@ -214,6 +214,7 @@ import {
   type CampResidentDef,
 } from "./data/campResidents";
 import type { CampWantView } from "./systems/campResidents";
+import type { CaveRunSummary } from "./data/caveRunSummary";
 import {
   assertSaveShape,
   decodeSaveString,
@@ -3266,9 +3267,35 @@ class GameStateStore {
    * Use for enemies / chests / clear rewards / boss drops inside the canyon.
    */
   gainDungeonLoot(loot: Partial<Inventory>): Partial<Inventory> {
-    return this.gainMaterials(
+    const gained = this.gainMaterials(
       scaleLootByContinue(loot, this.data.dungeon.continueStreak),
     );
+    for (const k of Object.keys(gained) as MaterialId[]) {
+      this.caveRun.gained[k] = (this.caveRun.gained[k] ?? 0) + (gained[k] ?? 0);
+    }
+    return gained;
+  }
+
+  /** Start tallying loot for a new Cave run (not saved). */
+  beginCaveRun(): void {
+    this.caveRun = { gained: {}, deepestFloor: 1 };
+  }
+
+  /** Close the Cave run; the town shows the summary on arrival. */
+  endCaveRun(deepestFloor: number, collapsed: boolean): void {
+    this.caveRunSummary = {
+      gained: { ...this.caveRun.gained },
+      deepestFloor: Math.max(this.caveRun.deepestFloor, deepestFloor),
+      collapsed,
+    };
+    this.caveRun = { gained: {}, deepestFloor: 1 };
+  }
+
+  /** Read and clear the last Cave run summary, or null. */
+  takeCaveRunSummary(): CaveRunSummary | null {
+    const s = this.caveRunSummary;
+    this.caveRunSummary = null;
+    return s;
   }
 
   recomputeMaxHp(): void {
@@ -5917,6 +5944,12 @@ class GameStateStore {
   }
 
   /** The floor the next Cave run starts on; falls back to the frontier. */
+  private caveRun: { gained: Partial<Inventory>; deepestFloor: number } = {
+    gained: {},
+    deepestFloor: 1,
+  };
+  private caveRunSummary: CaveRunSummary | null = null;
+
   takeCaveEntryFloor(): number {
     const floor = this.caveEntryFloor ?? this.data.dungeon.currentFloor;
     this.caveEntryFloor = null;
