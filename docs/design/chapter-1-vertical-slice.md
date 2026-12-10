@@ -92,9 +92,9 @@ Order matters. Each task merges to `dev` before the next one starts.
 5. Build June's sister wish (map copy, grave marker) in `wants.ts`.
 6. Schoolteacher wishes: bell, then children's room.
 7. Mae's campfire arc line, one per beat.
-8. Art pass 1: town palette and sunset lighting.
+8. Art pass 1: town palette and sunset lighting. (done in PR, dusk palette warmed)
 9. Art pass 2: Mae, June, Lars Larsen sprites.
-10. Sound: town theme and Cave theme.
+10. Sound: town theme and Cave theme. **Done** (main themes "Dustwell" and "Into the Canyon" open every arrival; shuffle follows).
 11. Beat 4 cutscene (canyon boss).
 12. Beat 7 cutscene (mine's secret).
 13. Beat 8 final dive and ending.

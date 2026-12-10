@@ -73,6 +73,10 @@ import { BUILD_UNLOCKS } from "./data/buildUnlocks";
 import {
   LAND_STEPS,
   setLandTierSource,
+  setBridgedSource,
+  isStreamTile,
+  mapH,
+  mapW,
   TILE,
   footprintTiles,
   inBounds,
@@ -1766,6 +1770,28 @@ class GameStateStore {
     this.data.landNotice = `New land has opened up to the ${dir}.`;
   }
 
+  /** True when a plank bridge covers this tile. */
+  isBridged(gx: number, gy: number): boolean {
+    return (this.data?.roads ?? []).some(
+      (r) => r.roadId === "scenery_bridge" && r.gx === gx && r.gy === gy,
+    );
+  }
+
+  /** One-time find on the far bank. Returns the line to show, or null if already taken. */
+  openProspectorCache(): string | null {
+    const key = "prospector_cache";
+    if (this.data.storyBeatsSeen.includes(key)) return null;
+    this.data.storyBeatsSeen.push(key);
+    const got = this.gainMaterials({ relics: 2, ore: 6, scrap: 3 });
+    const parts = (Object.keys(got) as MaterialId[]).map((k) => `${got[k]} ${k}`);
+    this.save();
+    return `An old prospector's cache. Inside: ${parts.join(", ") || "nothing you can carry"}. A note: "Sweeter water on the far side."`;
+  }
+
+  hasOpenedProspectorCache(): boolean {
+    return this.data.storyBeatsSeen.includes("prospector_cache");
+  }
+
   /** Current land step: stored value, or what the score already earns. */
   currentLandTier(): number {
     const stored = this.data?.landTier ?? 0;
@@ -2613,6 +2639,10 @@ class GameStateStore {
     }
     if (id === "scenery_reading_nook") {
       return this.tableWantState(TEACHER_BELL_WANT_ID).rewarded !== true;
+    }
+    if (id === "scenery_bridge") {
+      // Settled (Town Rank 2): the town can afford to reach across the stream
+      return this.currentLandTier() < 2;
     }
     return false;
   }
@@ -3842,6 +3872,15 @@ class GameStateStore {
 
     for (const t of tiles) {
       if (!inBounds(t.gx, t.gy)) return "That doesn't fit on the map.";
+      if (placeableId === "scenery_bridge") {
+        // A bridge goes on open water only, never on the map edge
+        if (t.gx <= 0 || t.gy <= 0 || t.gx >= mapW() - 1 || t.gy >= mapH() - 1) {
+          return "You can't build on the fence.";
+        }
+        if (!isStreamTile(t.gx, t.gy)) return "A bridge only goes over the water.";
+        if (this.isBridged(t.gx, t.gy)) return "There's already a bridge there.";
+        continue;
+      }
       if (isBorder(t.gx, t.gy)) return "You can't build on the fence.";
       if (isReservedTownProp(t.gx, t.gy)) {
         return "That tile is reserved for decorations.";
@@ -7307,3 +7346,4 @@ class GameStateStore {
 /** Shared singleton — import this everywhere */
 export const GameState = new GameStateStore();
 setLandTierSource(() => GameState.currentLandTier());
+setBridgedSource((gx, gy) => GameState.isBridged(gx, gy));

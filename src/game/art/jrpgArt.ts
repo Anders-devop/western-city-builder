@@ -731,6 +731,30 @@ export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
     r(g, cx + 4, n - 14, 1, 4, 0x8a4a2a);
     r(g, cx + 6, n - 14, 1, 4, 0x3a6aa8);
   });
+  // Prospector's cache: a battered wooden crate with rusty bands.
+  bake(scene, "prop-cache", px, px, (g) => {
+    r(g, cx - 10, n - 6, 21, 3, 0x000000, 0.2);
+    r(g, cx - 9, 8, 19, n - 14, PAL.outline);
+    r(g, cx - 8, 9, 17, n - 16, PAL.wood);
+    r(g, cx - 8, 9, 17, 2, PAL.woodHi);
+    r(g, cx - 8, 15, 17, 1, PAL.outline);
+    r(g, cx - 6, 9, 2, n - 16, 0x8a4a2a);
+    r(g, cx + 4, 9, 2, n - 16, 0x8a4a2a);
+    r(g, cx - 1, 14, 3, 3, 0xc9a040);
+  });
+  // Plank bridge: wooden boards across the tile with dark gaps and nail dots.
+  bake(scene, "scenery-bridge", px, px, (g) => {
+    r(g, 0, 3, n, n - 6, PAL.outline);
+    for (let x = 1; x < n - 1; x += 6) {
+      r(g, x, 4, 5, n - 8, PAL.wood);
+      r(g, x, 4, 5, 1, PAL.woodHi);
+      r(g, x + 1, 6, 1, 1, PAL.outline);
+      r(g, x + 1, n - 7, 1, 1, PAL.outline);
+    }
+    r(g, 0, 1, n, 2, PAL.outline);
+    r(g, 0, n - 3, n, 2, PAL.outline);
+    r(g, 0, 2, n, 1, PAL.woodHi);
+  });
   // School bell on a post: brass bell under a little wooden hood.
   bake(scene, "scenery-bell", px, px, (g) => {
     r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);

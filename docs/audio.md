@@ -29,3 +29,6 @@ instead of harmonica and no shaker.
 
 Songs in one area share a tempo, and each song eases down over its last bar and the
 next eases up over its first, so the changeover is a fade instead of a cut.
+
+Main themes: the town and the Cave each have a main theme (index 0 of their pool). It
+plays first every time you arrive, then the shuffle picks other songs.

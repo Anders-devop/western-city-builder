@@ -332,12 +332,12 @@ export function getTownPeriodLook(
       return {
         period,
         moon,
-        stripTopColor: 0xd4a05a,
-        stripTopAlpha: 0.4,
-        stripBottomColor: 0xa63d2e,
-        stripBottomAlpha: 0.18,
-        washColor: 0x8a4020,
-        washAlpha: 0.26,
+        stripTopColor: 0xf2b25e,
+        stripTopAlpha: 0.45,
+        stripBottomColor: 0xc4502e,
+        stripBottomAlpha: 0.2,
+        washColor: 0xb8602a,
+        washAlpha: 0.22,
       };
     case "night": {
       // Relatively black Night (WES-99): moon fill softens wash toward full;
