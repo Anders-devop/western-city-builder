@@ -17,14 +17,14 @@ describe("townPathing", () => {
     expect(blocked[5]![5]).toBe(false);
   });
 
-  it("blocks building footprints but not campfires", () => {
+  it("blocks building footprints and the campfire", () => {
     const { blocked } = grid([
       { id: 1, buildingId: "saloon", gx: 4, gy: 4, w: 2, h: 2 },
       { id: 2, buildingId: "campfire", gx: 8, gy: 7, w: 1, h: 1 },
     ]);
     expect(blocked[4]![4]).toBe(true);
     expect(blocked[5]![5]).toBe(true);
-    expect(blocked[7]![8]).toBe(false);
+    expect(blocked[7]![8]).toBe(true);
   });
 
   it("allowPlacementId makes the target site walkable", () => {

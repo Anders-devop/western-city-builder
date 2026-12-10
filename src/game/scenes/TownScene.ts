@@ -4,8 +4,7 @@
  * Enterable buildings (Mae's hut, Saloon, Workshop, Trading Post, Stash, Rust/Cal cabins,
  * Homestead) open Interior. Homestead bed shares the campfire Rest picker.
  *
- * Buildings block walking (so roads matter) — except the campfire, which is a
- * walkable rest pad once the player builds it. A at the fire opens Sleep until
+ * Buildings block walking (so roads matter), the campfire included. A beside the fire opens Sleep until
  * Day / Evening / Night (full heal + town clock). No permanent name tags;
  * in-range interactables get a floating A (InteractPrompt), not HUD text boxes.
  * A-priority outdoors: Talk / Wanted Board beat Rest when both are in range;
@@ -423,7 +422,12 @@ export class TownScene extends Phaser.Scene {
       if (placed.buildingId === "campfire") {
         this.drawCampfireAt(cx, cy);
         placeTempNameLabel(this, cx, cy, tempName, -28);
-        // Walkable rest pad — no wall collider
+        // Solid like other buildings: player and NPCs walk around the fire
+        this.walls
+          .create(cx, cy, "tile-plot")
+          .setDisplaySize(w * TILE - 10, h * TILE - 10)
+          .setVisible(false)
+          .refreshBody();
         continue;
       }
 

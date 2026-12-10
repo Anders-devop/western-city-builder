@@ -84,8 +84,7 @@ export function buildTownWalkGrid(
     if (opts?.allowPlacementId != null && p.id === opts.allowPlacementId) {
       continue; // target site is parkable
     }
-    // Campfire is walkable rest pad — do not block
-    if (p.buildingId === "campfire") continue;
+    // Campfire blocks like other buildings: NPCs and the player walk around it
     for (const t of footprintTiles(p.gx, p.gy, p.w, p.h)) {
       if (inBounds(t.gx, t.gy)) blocked[t.gy]![t.gx] = true;
     }
