@@ -4,22 +4,16 @@
  */
 import type { BuildingId } from "../data/buildings";
 
-/** 5x5 icon per building. '#' is ink. Buildings without an icon get no sign. */
+/**
+ * 5x5 icon per building. '#' is ink. Only buildings a period Western town would
+ * have signed get an icon: the Saloon, the Trading Post, the Workshop (smith) and the
+ * Livery. Homes, cabins, wells, stashes, the lookout and the campfire get none.
+ */
 const GLYPHS: Partial<Record<BuildingId, string[]>> = {
   saloon: ["..#..", ".###.", ".###.", ".###.", "..#.."],
   workshop: ["#####", "..#..", "..#..", "..#..", "..#.."],
   trading_post: [".###.", "#.#.#", "#####", "#.#.#", ".###."],
-  well: ["#####", "#...#", ".###.", ".###.", "..#.."],
-  water_tower: ["..#..", ".###.", ".###.", "#####", ".###."],
-  campfire: ["..#..", ".##..", "##.##", "##.##", ".###."],
-  stash: ["#####", "#.#.#", "#####", "#####", "#####"],
-  watchtower: ["####.", "####.", "#....", "#....", "#...."],
-  maes_hut: [".###.", "#####", "#####", ".#.#.", "....."],
-  rusts_cabin: ["#####", ".###.", ".###.", "#####", "....."],
-  cals_cabin: ["#...#", "#...#", "#...#", "##.##", ".#.#."],
   livery_stable: ["#...#", "#...#", "#...#", "#...#", "##.##"],
-  caravan_pad: ["..#..", "#.#.#", ".###.", "#.#.#", "..#.."],
-  homestead: ["..#..", ".###.", "#####", "#.#.#", "#####"],
 };
 
 const CELL = 2;

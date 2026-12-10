@@ -1052,6 +1052,12 @@ export interface CharLook {
   gun?: boolean;
   /** Hair colour (no hat on top of ears). */
   hair?: number;
+  /** Long skirt colour, from the waist to the boots (teacher). */
+  skirt?: number;
+  /** Hair gathered in a bun at the back of the head. */
+  bun?: boolean;
+  /** A book or slate held at the side, colour of its cover. */
+  book?: number;
   /** Child proportions: big head, tiny body, no hat (hat colour = cap/bow accent). */
   kid?: boolean;
 }
@@ -1139,6 +1145,20 @@ function drawCharFrame(
     if (!back && !side) r(g, cx - 1, by + 5, 2, 1, PAL.gold);
   }
 
+  if (look.skirt !== undefined) {
+    const top = by + 7;
+    const bottom = footY - 1;
+    r(g, bx - 2, top, bodyW + 4, bottom - top, PAL.outline);
+    r(g, bx - 1, top + 1, bodyW + 2, bottom - top - 2, look.skirt);
+    r(g, bx - 1, top + 1, 1, bottom - top - 2, shade(look.skirt, 1.25));
+    if (!side && !back) r(g, cx, top + 1, 1, bottom - top - 2, shade(look.skirt, 0.8));
+  }
+  if (look.book !== undefined && !back && !side) {
+    r(g, bx + bodyW, by + 6, 3, 4, PAL.outline);
+    r(g, bx + bodyW + 1, by + 6, 2, 3, look.book);
+    r(g, bx + bodyW + 1, by + 6, 2, 1, shade(look.book, 1.3));
+  }
+
   // arms swing opposite the leading foot
   const arm = (x: number, dy: number) => {
     r(g, x, by + 1 + dy, 2, 6, PAL.outline);
@@ -1202,6 +1222,12 @@ function drawCharFrame(
   r(g, cx - 3, hy - crownH, 2, crownH - 1, shade(look.hat, 1.2));
   r(g, cx - 3, hy - 2, 6, 1, look.band);
   r(g, cx - 3, hy - crownH, 6, 1, shade(look.hat, 0.85));
+  if (look.bun && (back || side)) {
+    const hair2 = look.hair ?? shade(look.hat, 0.7);
+    const hy2 = by - 8;
+    r(g, cx - 2, hy2 - 2, 4, 3, PAL.outline);
+    r(g, cx - 1, hy2 - 2, 2, 2, hair2);
+  }
 }
 
 /** Child: oversized round head, bare hair, tiny body and legs. */
@@ -1400,10 +1426,11 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     skin: 0xe0b48a, hat: 0x3a5a6a, band: 0xd4a05a, coat: 0x7a8a9a, scarf: 0xd4a05a,
     pants: 0x3a3a4a, hair: 0x2a1c12,
   });
-  // Miss Hale, the schoolteacher (data/campResidents.ts): blue dress, cream collar, dark bonnet.
-  makeCharacterTexture(scene, "npc-teacher", 40, 52, {
-    skin: 0xf0c8a0, hat: 0x2a2a2a, band: 0xf0e8d0, coat: 0x4a6a8a, scarf: 0xf0e8d0,
-    pants: 0x3a3a48, hair: 0x5a3a20,
+  // Miss Hale, the schoolteacher (data/campResidents.ts): long blue skirt, fitted
+  // bodice with a cream collar, dark bonnet over a hair bun, a red book in hand.
+  makeCharacterTexture(scene, "npc-hale", 40, 52, {
+    skin: 0xf0c8a0, hat: 0x3a2a2a, band: 0xf0e8d0, coat: 0x4a6a8a, scarf: 0xf0e8d0,
+    pants: 0x3a3a48, hair: 0x5a3a20, skirt: 0x2e4a6e, bun: true, book: 0x8a2a1a,
   });
   // June, the rider's sister (data/campResidents.ts): dusty trail clothes, red bandana
   // at the neck, straw hat with a faded band, dark braids under it.
