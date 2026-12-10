@@ -1489,6 +1489,12 @@ export class BuildScene extends Phaser.Scene {
       (b) =>
         TAB_OF[b.kind] === catalogTab &&
         b.id !== "road_corner" &&
+        // not unlocked yet: stays off the menu until its milestone
+        !(
+          b.kind === "building" &&
+          (GameState.buildUnlockHint(b.id) ||
+            !GameState.isCatalogBuildingUnlocked(b.id))
+        ) &&
         // wish-unlocked scenery (June's grave marker) stays hidden until earned
         !GameState.isSceneryLocked(b.id) &&
         // one-of-a-kind buildings vanish from the menu once built
