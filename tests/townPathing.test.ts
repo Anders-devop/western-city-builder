@@ -62,10 +62,10 @@ describe("townPathing", () => {
   it("prefers roads over a shorter dirt route", () => {
     // Road detours along row 2 -> 8 via row 3; dirt direct is row 2 but costs more.
     const roads = [];
-    for (let gx = 2; gx <= 8; gx++) roads.push({ gx, gy: 3 });
-    roads.push({ gx: 2, gy: 2 }, { gx: 8, gy: 2 });
+    for (let gx = 2; gx <= 7; gx++) roads.push({ gx, gy: 3 });
+    roads.push({ gx: 2, gy: 2 }, { gx: 7, gy: 2 });
     const g = grid([], roads);
-    const path = findTownPath(g.blocked, g.road, g.hasAnyRoad, { gx: 2, gy: 2 }, { gx: 8, gy: 2 })!;
+    const path = findTownPath(g.blocked, g.road, g.hasAnyRoad, { gx: 2, gy: 2 }, { gx: 7, gy: 2 })!;
     expect(path.some((t) => t.gy === 3)).toBe(true);
   });
 });
