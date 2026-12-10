@@ -33,7 +33,8 @@ export type SceneryId =
   | "scenery_flowers"
   | "scenery_grave"
   | "scenery_bell"
-  | "scenery_reading_nook";
+  | "scenery_reading_nook"
+  | "scenery_bridge";
 
 export type PlaceableId = BuildingId | RoadId | SceneryId;
 
@@ -466,6 +467,19 @@ export const SCENERY: Record<SceneryId, SceneryDef> = {
     glyph: "=",
     texture: "scenery-reading-nook",
     blocks: true,
+  }),
+  // Planks over the stream. Only goes on water; cover every water tile of a
+  // row to make a crossing. Unlocks with Town Rank Settled (isSceneryLocked).
+  scenery_bridge: scenery({
+    id: "scenery_bridge",
+    name: "Plank bridge",
+    color: 0x8a6a3a,
+    recipe: { wood: 4, scrap: 1 },
+    benefitText: "Cross the creek",
+    description: "Planks laid over the water. Cover every water tile in one row to walk across.",
+    glyph: "=",
+    texture: "scenery-bridge",
+    blocks: false,
   }),
 };
 

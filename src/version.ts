@@ -3,4 +3,4 @@ export const APP_VERSION = "1.49.48";
 
 /** One short line on the title screen: what this version contains. */
 export const APP_VERSION_NOTES =
-  "Mae, June and Lars sprites restyled";
+  "Latest dev changes";
