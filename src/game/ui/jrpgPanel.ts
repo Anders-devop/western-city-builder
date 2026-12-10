@@ -33,6 +33,10 @@ const PAD = 14;
 const TILE_H = 44;
 const TILE_GAP = 8;
 const BODY_TILE_GAP = 12;
+const SKIP_W = 52;
+const NEXT_W = 56;
+const NEXT_H = 30;
+const ADVANCE_GRACE_MS = 250;
 const MIN_BODY_H = 56;
 const TAB_H = 24;
 const MAX_W = 460;
@@ -56,6 +60,17 @@ export class JrpgPanel {
   private readonly x: number;
   private readonly screenH: number;
   private slide: Phaser.Tweens.Tween | null = null;
+  /** Tap on the window / dim advances (cutscenes). Never skips the whole scene. */
+  private advance: (() => void) | null = null;
+  private advanceReadyAt = 0;
+  /** Small icon-only skip button on the window's top-right corner. */
+  private skip: (() => void) | null = null;
+  private readonly skipGfx: Phaser.GameObjects.Graphics;
+  private readonly skipHit: Phaser.GameObjects.Rectangle;
+  /** Blinking "more" arrow shown when a tap advances. */
+  private readonly hint: Phaser.GameObjects.Graphics;
+  private readonly nextHit: Phaser.GameObjects.Rectangle;
+  private hintTween: Phaser.Tweens.Tween | null = null;
 
   constructor(scene: Phaser.Scene, name: string) {
     this.scene = scene;
@@ -73,7 +88,7 @@ export class JrpgPanel {
       .setInteractive()
       .setScrollFactor(0);
     dim.on("pointerdown", () => {
-      /* swallow */
+      /* swallow: tapping the screen never advances or skips */
     });
 
     this.plate = scene.add.graphics().setScrollFactor(0);
@@ -108,11 +123,41 @@ export class JrpgPanel {
     this.maskGfx.setScrollFactor(0);
     this.body.setMask(this.maskGfx.createGeometryMask());
 
-    this.root.add([dim, this.plate, this.hit, this.tab, this.nameText, this.body]);
+    this.nextHit = scene.add
+      .rectangle(0, 0, NEXT_W, NEXT_H, Theme.bg, 0.001)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0)
+      .setVisible(false);
+    this.nextHit.on("pointerdown", () => this.tapAdvance());
+
+    this.hint = scene.add.graphics().setScrollFactor(0).setVisible(false);
+    this.skipGfx = scene.add.graphics().setScrollFactor(0).setVisible(false);
+    this.skipHit = scene.add
+      .rectangle(0, 0, SKIP_W, TAB_H + 6, Theme.bg, 0.001)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0)
+      .setVisible(false);
+    this.skipHit.on("pointerdown", () => this.skip?.());
+
+    this.root.add([
+      dim,
+      this.plate,
+      this.hit,
+      this.tab,
+      this.nameText,
+      this.body,
+      this.hint,
+      this.skipGfx,
+      this.skipHit,
+      this.nextHit,
+    ]);
   }
 
   /** Show the window with a short slide-up. */
   show(): void {
+    this.advanceReadyAt = this.scene.time.now + ADVANCE_GRACE_MS;
     this.root.setVisible(true);
     this.slide?.stop();
     this.root.setY(36);
@@ -132,14 +177,41 @@ export class JrpgPanel {
     this.root.setY(0);
     this.root.setAlpha(1);
     this.clearTiles();
+    this.setAdvance(null);
+    this.setSkip(null);
     this.root.setVisible(false);
   }
 
   destroy(): void {
     this.slide?.stop();
+    this.hintTween?.stop();
     this.body.clearMask(true);
     this.maskGfx.destroy();
     this.root.destroy(true);
+  }
+
+  /** A ▶ button (bottom-right) reads on one line. Tapping elsewhere does nothing. */
+  setAdvance(fn: (() => void) | null): void {
+    this.advance = fn;
+    if (!fn) {
+      this.hintTween?.stop();
+      this.hintTween = null;
+      this.hint.setVisible(false);
+      this.nextHit.setVisible(false);
+    }
+  }
+
+  /** Small icon skip button, top-right of the window. Pass null to hide. */
+  setSkip(fn: (() => void) | null): void {
+    this.skip = fn;
+    this.skipGfx.setVisible(fn !== null);
+    this.skipHit.setVisible(fn !== null);
+  }
+
+  private tapAdvance(): void {
+    if (!this.advance) return;
+    if (this.scene.time.now < this.advanceReadyAt) return;
+    this.advance();
   }
 
   clearTiles(): void {
@@ -162,7 +234,10 @@ export class JrpgPanel {
     const bottom = this.screenH - SCREEN_MARGIN;
     const maxWindowH = this.screenH - HUD_SAFE_TOP - SCREEN_MARGIN - TAB_H;
     const slotGap = this.slotH > 0 ? BODY_TILE_GAP : 0;
-    const chromeH = PAD + BODY_TILE_GAP + this.slotH + slotGap + tilesH + PAD;
+    const chromeH =
+      n === 0 && this.slotH === 0
+        ? PAD + BODY_TILE_GAP + NEXT_H + PAD / 2
+        : PAD + BODY_TILE_GAP + this.slotH + slotGap + tilesH + PAD;
     const bodyMax = Math.max(MIN_BODY_H, maxWindowH - chromeH);
     const bodyH = Math.min(bodyMax, Math.max(MIN_BODY_H, this.body.height));
     const winH = chromeH + bodyH;
@@ -203,6 +278,26 @@ export class JrpgPanel {
     this.tab.strokeRoundedRect(tabX, tabY, tabW, TAB_H, { tl: 6, tr: 6, bl: 0, br: 0 });
     this.nameText.setPosition(tabX + 14, tabY + TAB_H / 2);
 
+    // Icon-only skip button on the top-right corner (same tab look)
+    if (this.skip) {
+      const sx = this.x + this.w - 12 - SKIP_W;
+      const sy = top - TAB_H + 2;
+      const sg = this.skipGfx;
+      sg.clear();
+      sg.fillStyle(Theme.panelRaised, 1);
+      sg.fillRoundedRect(sx, sy, SKIP_W, TAB_H, { tl: 6, tr: 6, bl: 0, br: 0 });
+      sg.lineStyle(2, Theme.accent, 1);
+      sg.strokeRoundedRect(sx, sy, SKIP_W, TAB_H, { tl: 6, tr: 6, bl: 0, br: 0 });
+      // ⏭ drawn by hand (emoji glyphs differ per phone): two triangles + bar
+      const cx = sx + SKIP_W / 2;
+      const cy = sy + TAB_H / 2;
+      sg.fillStyle(Theme.inkMuted, 1);
+      sg.fillTriangle(cx - 9, cy - 6, cx - 9, cy + 6, cx - 1, cy);
+      sg.fillTriangle(cx - 1, cy - 6, cx - 1, cy + 6, cx + 7, cy);
+      sg.fillRect(cx + 8, cy - 6, 3, 12);
+      this.skipHit.setPosition(sx - 4, sy - 4);
+    }
+
     // Body text + clip
     const bodyTop = top + PAD;
     this.body.setY(bodyTop);
@@ -233,6 +328,36 @@ export class JrpgPanel {
       this.styleTile(obj, opt.tone);
       obj.rect.on("pointerdown", () => opt.run());
     });
+
+    // ▶ Next button, bottom-right (JRPG marker)
+    if (this.advance && n === 0) {
+      const bx = this.x + this.w - PAD - NEXT_W;
+      const by = top + winH - PAD / 2 - NEXT_H;
+      const g2 = this.hint;
+      g2.clear();
+      g2.fillStyle(Theme.success, 1);
+      g2.fillRoundedRect(bx, by, NEXT_W, NEXT_H, 6);
+      g2.lineStyle(2, Theme.accent, 1);
+      g2.strokeRoundedRect(bx, by, NEXT_W, NEXT_H, 6);
+      g2.fillStyle(0xf3e6d0, 1);
+      const cx = bx + NEXT_W / 2;
+      const cy = by + NEXT_H / 2;
+      g2.fillTriangle(cx - 6, cy - 8, cx - 6, cy + 8, cx + 8, cy);
+      g2.setVisible(true);
+      this.nextHit.setPosition(bx, by).setVisible(true);
+      if (!this.hintTween) {
+        this.hintTween = this.scene.tweens.add({
+          targets: this.hint,
+          alpha: 0.6,
+          duration: 500,
+          yoyo: true,
+          repeat: -1,
+        });
+      }
+    } else {
+      this.hint.setVisible(false);
+      this.nextHit.setVisible(false);
+    }
   }
 
   /** Reserve this much height between the text and the buttons. 0 = none. */
