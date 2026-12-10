@@ -1,6 +1,6 @@
 /** Ship version — bumped automatically on every push to dev. */
-export const APP_VERSION = "1.49.39";
+export const APP_VERSION = "1.49.40";
 
 /** One short line on the title screen: what this version contains. */
 export const APP_VERSION_NOTES =
-  "Revolver shot shake and hit-stop";
+  "Latest dev changes";
