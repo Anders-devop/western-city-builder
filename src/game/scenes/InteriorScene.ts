@@ -379,6 +379,7 @@ export class InteriorScene extends Phaser.Scene {
     );
     this.attachTempFollowLabel(this.player, "You");
     this.physics.add.collider(this.player, walls);
+    this.blockInteriorNpcs();
     // Physics stay inside the room; camera may letterbox outside (see follow).
     this.physics.world.setBounds(ox, 0, MAP_W * TILE, MAP_H * TILE);
     this.player.setCollideWorldBounds(true);
@@ -526,6 +527,16 @@ export class InteriorScene extends Phaser.Scene {
   }
 
   /** Owner tucked into the bed, if it is their sleeping hour. */
+  /** Solid 20×20 box at each NPC's centre (same hitbox as the player). */
+  private blockInteriorNpcs(): void {
+    const group = this.physics.add.staticGroup();
+    for (const s of [this.barkeeperSprite, this.smithSprite, this.traderSprite, this.sleeperSprite]) {
+      if (!s) continue;
+      group.create(s.x, s.y, "tile-wall").setDisplaySize(20, 20).setVisible(false).refreshBody();
+    }
+    this.physics.add.collider(this.player, group);
+  }
+
   private spawnOwnerSleeper(
     ox: number,
     owner: BackRoomOwner,

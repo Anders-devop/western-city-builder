@@ -26,7 +26,10 @@ import {
   routineForRecipe,
   type NpcJobId,
 } from "../systems/npcRoutines";
-import { OutdoorGridStepper } from "../systems/outdoorGridStep";
+import {
+  OutdoorGridStepper,
+  registerTownActor,
+} from "../systems/outdoorGridStep";
 import { isTownWanderTile } from "../systems/townWalkability";
 import { getTownPeriod } from "../systems/townTime";
 
@@ -103,6 +106,7 @@ export class TownResident {
     attachWalkAnim(scene, this.sprite, textureKey);
 
     this.stepper = new OutdoorGridStepper(start.gx, start.gy);
+    registerTownActor(this.sprite, "npc");
     this.idleUntil = scene.time.now + 400;
     this.waitingForIdle = true;
     this.applyOutdoorVisibility();
