@@ -822,7 +822,7 @@ export class DungeonScene extends Phaser.Scene {
           x: oreInRange.x,
           y: oreInRange.y,
           lift: -30,
-          kind: GameState.hasPickaxe() ? "attack" : "interact",
+          kind: GameState.hasPickaxe() ? "mine" : "interact",
           act: () => this.mineOre(oreInRange),
         });
       if (chestInRange)

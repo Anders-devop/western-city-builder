@@ -3,6 +3,8 @@
  * Drawn with Graphics so there's no art dependency (placeholder-friendly).
  *
  * - attack:   sword — a foe / den is in reach
+ * - chop:     axe — a tree you can fell
+ * - mine:     pickaxe — ore you can mine
  * - talk:     speech bubble — an NPC or board can be talked to
  * - read:     open book — the Wanted board and anything else you read
  * - enter:    doorway with arrow — change scene (house, Forest, Cave, back out)
@@ -11,7 +13,7 @@
 
 import Phaser from "phaser";
 
-export type ActionKind = "attack" | "talk" | "read" | "enter" | "interact";
+export type ActionKind = "attack" | "chop" | "mine" | "talk" | "read" | "enter" | "interact";
 
 /** Draw the icon centered on (0,0), roughly 22px across at scale 1. */
 export function drawActionIcon(
@@ -44,6 +46,47 @@ export function drawActionIcon(
     // Blade tip highlight
     g.fillStyle(detail, 0.9);
     g.fillCircle(8, -8, 1);
+    return;
+  }
+
+  if (kind === "chop") {
+    // Axe: wooden haft (lower left to upper right) with a wide blade on top
+    g.lineStyle(3, fill, 1);
+    g.beginPath();
+    g.moveTo(-8, 10);
+    g.lineTo(5, -6);
+    g.strokePath();
+    g.fillPoints(
+      [
+        new Phaser.Geom.Point(1, -11),
+        new Phaser.Geom.Point(10, -8),
+        new Phaser.Geom.Point(11, 1),
+        new Phaser.Geom.Point(5, -2),
+        new Phaser.Geom.Point(2, -6),
+      ],
+      true,
+    );
+    g.fillStyle(detail, 0.9);
+    g.fillRect(6, -6, 3, 1.5); // blade edge glint
+    return;
+  }
+
+  if (kind === "mine") {
+    // Pickaxe: haft down the middle, curved double-pointed head across the top
+    g.lineStyle(3, fill, 1);
+    g.beginPath();
+    g.moveTo(-6, 11);
+    g.lineTo(4, -5);
+    g.strokePath();
+    g.beginPath();
+    g.moveTo(-10, -3);
+    g.lineTo(-3, -9);
+    g.lineTo(5, -9);
+    g.lineTo(11, -3);
+    g.strokePath();
+    g.fillStyle(detail, 0.9);
+    g.fillCircle(-10, -3, 1.2);
+    g.fillCircle(11, -3, 1.2);
     return;
   }
 

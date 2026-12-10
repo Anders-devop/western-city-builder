@@ -1019,7 +1019,7 @@ export class ForageScene extends Phaser.Scene {
         x: tree.x,
         y: tree.y,
         lift: -44,
-        kind: GameState.hasAxe() ? "attack" : "interact",
+        kind: GameState.hasAxe() ? "chop" : "interact",
         act: () => this.useTree(tree),
       });
     }
