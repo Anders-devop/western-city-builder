@@ -1424,7 +1424,7 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     pants: 0x3a3048, apron: 0x3a6aa8, hair: 0x9a9a9a,
   });
   makeCharacterTexture(scene, "npc-cal", 40, 52, {
-    skin: 0xe0b48a, hat: 0x6b542e, band: 0x4a3420, coat: 0x5f7a52, scarf: 0xd4a05a,
+    skin: 0xe0b48a, hat: 0x6b542e, band: 0x4a3420, coat: 0x5f7a52, scarf: 0xa8432a,
     pants: 0x4a3a2a, hair: 0xa8602a,
   });
   makeCharacterTexture(scene, "npc-smith", 40, 52, {

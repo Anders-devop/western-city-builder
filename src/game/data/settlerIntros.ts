@@ -28,8 +28,8 @@ export function settlerIntroLines(recipeId: string, name: string): string[] {
       ];
     case "lure_cal":
       return [
-        "Cal. First time I've put down roots anywhere.",
-        "I've got a shovel and plenty of stubbornness. Should do.",
+        "Cal, cattle hand. First time I've put down roots anywhere.",
+        "I've got a rope, a horse and plenty of stubbornness. Hides pay here, so I'll deal.",
       ];
     case "lure_smith":
       return [
