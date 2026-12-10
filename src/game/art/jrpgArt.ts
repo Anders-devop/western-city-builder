@@ -664,6 +664,17 @@ export function makeBuildingTextures(
       barnDoors(wg, d, wall);
     } else if (id === "stash") {
       stashLayers(wg, d);
+    } else if (id === "schoolhouse") {
+      wallLayer(wg, id, d, wall);
+      roofLayer(rg, id, d, roof);
+      // Tier 2 = the bell has been hung: a small open cupola on the ridge
+      if (tier >= 2) {
+        const cx = Math.floor(d.gw / 2);
+        r(rg, cx - 4, 0, 9, 7, PAL.outline);
+        r(rg, cx - 3, 1, 7, 5, PAL.wood);
+        r(rg, cx - 2, 2, 5, 4, PAL.outline);
+        r(rg, cx - 1, 3, 3, 3, PAL.gold);
+      }
     } else if (id === "livery_stable") {
       stableLayers(wg, rg, d);
       roofLayer(rg, id, d, roof);

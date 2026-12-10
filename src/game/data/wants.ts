@@ -40,6 +40,8 @@ export type WantCondition =
     }
   /** The dead rider's map has been picked up in Forage (story beat 3). */
   | { type: "rider_map" }
+  /** A finished `building` stands anywhere in town. */
+  | { type: "building_built"; building: BuildingId }
   /** At least one `scenery` piece stands anywhere in town. */
   | { type: "scenery_placed"; scenery: SceneryId };
 
@@ -98,27 +100,47 @@ export const RUST_WELL_WANT_ID = "want_rust_well_by_cabin" as const;
 export const RUST_WATER_WANT_ID = "want_rust_water_crew" as const;
 export const JUNE_MAP_WANT_ID = "want_june_copy_map" as const;
 export const JUNE_GRAVE_WANT_ID = "want_june_grave_marker" as const;
+export const TEACHER_SCHOOL_WANT_ID = "want_teacher_schoolhouse" as const;
 export const TEACHER_BELL_WANT_ID = "want_teacher_bell" as const;
 export const TEACHER_NOOK_WANT_ID = "want_teacher_reading_nook" as const;
 
 export const WANTS: readonly WantDef[] = [
   // ── Miss Hale, the schoolteacher (story beat 2) ──
   {
+    id: TEACHER_SCHOOL_WANT_ID,
+    resident: "teacher",
+    menuLabel: "› A schoolhouse?",
+    reply: "I'll build one",
+    zoneColor: 0xc8a060,
+    condition: { type: "building_built", building: "schoolhouse" },
+    reward: {
+      type: "materials",
+      loot: { wood: 3, herbs: 1 },
+      toast: "Miss Hale pressed some spare lumber into your hands.",
+    },
+    ask: "I've been teaching on the porch. The children need four walls and a roof. Could you build a schoolhouse?",
+    accepted: "Anywhere out of the wind. You'll find it under Buildings.",
+    ready: "Look at that. A real door, and a real desk for every child.",
+    waiting: "There's no schoolhouse yet. You'll find it under Buildings.",
+    done: "The children wipe their boots now. That's your doing.",
+  },
+  {
     id: TEACHER_BELL_WANT_ID,
     resident: "teacher",
     menuLabel: "› A bell for the kids?",
     reply: "I'll hang one",
     zoneColor: 0xc8a060,
+    after: TEACHER_SCHOOL_WANT_ID,
     condition: { type: "scenery_placed", scenery: "scenery_bell" },
     reward: {
       type: "materials",
       loot: { wood: 3, ore: 2 },
       toast: "Miss Hale gave you the schoolhouse's spare lumber.",
     },
-    ask: "The children can't hear the saloon from the schoolhouse. Could you hang a bell where they'll hear it?",
-    accepted: "Thank you. Somewhere by the road, where it carries.",
-    ready: "There. Listen to it ring over the houses.",
-    waiting: "There's no bell up yet. You'll find it under Scenery.",
+    ask: "Now the schoolhouse needs a bell, so they know when to come in. Could you hang one on it?",
+    accepted: "Right by the door. You can hear it all over town.",
+    ready: "There. Listen to it ring over the roofs.",
+    waiting: "There's no bell up yet. You'll find it under Scenery, next to the schoolhouse.",
     done: "They come running when it rings. Best sound in town.",
   },
   {

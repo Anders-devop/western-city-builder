@@ -363,6 +363,10 @@ export class TownScene extends Phaser.Scene {
       const py = road.gy * TILE + TILE / 2;
       if (isSceneryId(road.roadId)) {
         const sc = SCENERY[road.roadId];
+        // The school bell is drawn on the schoolhouse roof, not as its own piece
+        if (road.roadId === "scenery_bell" && GameState.completedBuildings().includes("schoolhouse")) {
+          continue;
+        }
         this.add
           .image(px, py, sc.texture)
           .setDisplaySize(TILE - 2, TILE - 2)
@@ -477,7 +481,7 @@ export class TownScene extends Phaser.Scene {
         bh,
         colors.wall,
         colors.roof,
-        tier2 ? 2 : 1,
+        placed.buildingId === "schoolhouse" ? GameState.buildingArtTier(placed) : tier2 ? 2 : 1,
       );
       // Bottom-align so a building's base sits on its footprint's lower edge.
       const by = cy + bh / 2 - tex.heightPx / 2;
@@ -2562,7 +2566,7 @@ export class TownScene extends Phaser.Scene {
       art.placed.h,
       colors.wall,
       colors.roof,
-      GameState.buildingTierOf(placed),
+      GameState.buildingArtTier(placed),
     );
     art.wall.setTexture(tex.wallKey);
     art.roof.setTexture(tex.roofKey);

@@ -17,7 +17,9 @@ export type UnlockNeed =
   /** Reached at least this Cave floor. */
   | { type: "floor"; floor: number }
   /** Town Rank step (0 Dust, 1 Stirring, 2 Settled, 3 Bustling, 4 Flourishing). */
-  | { type: "rank"; step: number };
+  | { type: "rank"; step: number }
+  /** A camp resident (data/campResidents.ts) has come to town. */
+  | { type: "resident"; id: string };
 
 export interface BuildUnlock {
   need: UnlockNeed;
@@ -58,6 +60,10 @@ export const BUILD_UNLOCKS: Partial<Record<BuildingId, BuildUnlock>> = {
     hint: "Finish the Workshop first.",
   },
   maes_hut: { need: { type: "rank", step: 1 }, hint: "The town needs to grow first." },
+  schoolhouse: {
+    need: { type: "resident", id: "teacher" },
+    hint: "Wait for the schoolteacher to arrive.",
+  },
   livery_stable: {
     need: { type: "rank", step: 1 },
     hint: "The town needs to grow first.",

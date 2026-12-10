@@ -25,6 +25,7 @@ export const TEMP_BUILDING_LABEL: Record<BuildingId, string> = {
   rusts_cabin: "Rust's Cabin",
   cals_cabin: "Cal's Cabin",
   homestead: "Homestead",
+  schoolhouse: "School",
 };
 
 /** Name tags are off for now (Anders 2026-12-09). Flip to bring them back. */

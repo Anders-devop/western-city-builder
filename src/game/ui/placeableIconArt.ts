@@ -355,6 +355,23 @@ const DRAW: Record<string, (g: G) => void> = {
     for (let x = 2; x < 14; x += 4) g.fillRect(x, 50, 2.5, 8);
     for (let x = 50; x < 62; x += 4) g.fillRect(x, 50, 2.5, 8);
   },
+  schoolhouse: (g) => {
+    shadow(g);
+    g.fillStyle(0xe8dcc0, 1);
+    g.fillRect(8, 28, 48, 28);
+    plankLines(g, 8, 28, 48, 28, 5, 0xb8aa88);
+    g.fillStyle(0x7a4a3a, 1);
+    poly(g, [4, 30, 32, 12, 60, 30]);
+    // bell cupola on the roof
+    g.fillStyle(WOOD_D, 1);
+    g.fillRect(28, 4, 8, 9);
+    g.fillStyle(0xd4a017, 1);
+    g.fillCircle(32, 10, 3);
+    windowPane(g, 14, 34, 8, 9);
+    windowPane(g, 42, 34, 8, 9);
+    g.fillStyle(WOOD_D, 1);
+    g.fillRect(27, 40, 10, 16);
+  },
   road_straight: (g) => {
     g.fillStyle(0x6a5a48, 1);
     g.fillRoundedRect(6, 4, 52, 56, 4);
