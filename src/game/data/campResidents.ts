@@ -38,7 +38,7 @@ export const CAMP_RESIDENTS: readonly CampResidentDef[] = [
   {
     id: "teacher",
     name: "Miss Hale",
-    textureKey: "npc-teacher",
+    textureKey: "npc-hale",
     // Story beat 2: the saloon is lit, so someone comes to teach the children
     arrives: (f) => f.firstFireSeen === true,
     intro: [
