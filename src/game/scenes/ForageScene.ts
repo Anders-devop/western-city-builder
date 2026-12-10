@@ -8,7 +8,7 @@
  */
 
 import { runInteraction, type InteractCand } from "../systems/interactPick";
-import { attachStepAnim } from "../art/jrpgArt";
+import { attachStepAnim, makeForestSignpost } from "../art/jrpgArt";
 import Phaser from "phaser";
 import {
   FORAGE_DEN_SPOTS,
@@ -227,6 +227,9 @@ export class ForageScene extends Phaser.Scene {
     );
     this.homePortal.setRotation(-Math.PI / 2);
     this.homePortal.setDepth(3);
+    this.add
+      .image(0.5 * TILE + 3, 10.5 * TILE - 16, makeForestSignpost(this))
+      .setDepth(4);
 
     this.player = new Player(this, 2.5 * TILE, 10.5 * TILE);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
@@ -234,7 +237,10 @@ export class ForageScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.trees);
     // Pines either side of the exit: they frame the gate and block the way around it.
     const exitTrees = this.physics.add.staticGroup();
-    for (const ty of [9.5, 11.5]) {
+    // Pines all down the left edge, leaving the gate rows clear
+    for (let row = 0; row < FORAGE_MAP_H; row++) {
+      if (Math.abs(row + 0.5 - 10.5) < 1.5) continue;
+      const ty = row + 0.5;
       const t = exitTrees
         .create(0.5 * TILE, ty * TILE, "forest-tree")
         .setDisplaySize(56, 56)

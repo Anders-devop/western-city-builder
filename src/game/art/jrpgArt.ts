@@ -938,7 +938,8 @@ export function makeGateTextures(scene: Phaser.Scene, tile: number): void {
   });
 
   // Forest trail: pines on the hillside with a gap where the trail climbs in,
-  // a sign on the right, and a few stones along the verge.
+  // and a few stones along the verge. The signpost is its own upright sprite
+  // (makeForestSignpost) so it stays upright when the gate turns.
   bake(scene, "jrpg-gate-forest", tile, tile, (g) => {
     ground(g, 0x86914b, PAL.grassLo, 17);
     // pinyon/juniper: dark, ragged conifer clumps on the hillside
@@ -958,17 +959,27 @@ export function makeGateTextures(scene: Phaser.Scene, tile: number): void {
     r(g, cx - 3, 0, 7, n, PAL.dirt);
     r(g, cx - 2, 0, 5, n, PAL.dust);
     for (let y = 10; y < n; y += 4) r(g, cx - 1, y, 3, 1, PAL.dustLo);
-    // signpost on the right, board pointing back along the trail
-    r(g, cx + 6, 16, 2, n - 17, PAL.outline);
-    r(g, cx + 6, 17, 1, n - 19, PAL.wood);
-    r(g, cx + 4, 12, 8, 5, PAL.outline);
-    r(g, cx + 5, 13, 6, 3, PAL.woodHi);
-    r(g, cx + 6, 14, 3, 1, PAL.wood);
     // verge stones and a bush at the bottom
     r(g, cx - 6, n - 6, 2, 2, PAL.stoneLo);
     r(g, cx + 4, n - 9, 2, 1, PAL.stone);
     r(g, 1, n - 5, 4, 3, PAL.grassLo);
     r(g, 2, n - 6, 3, 1, PAL.grass);
+  });
+}
+
+/**
+ * Upright signpost for the Forest trail: a post with a plank board on top,
+ * the board pointing left (the trail side). 16x30 px.
+ */
+export function makeForestSignpost(scene: Phaser.Scene): string {
+  return bake(scene, "jrpg-signpost-forest", 16, 30, (g) => {
+    r(g, 3, 6, 2, 12, PAL.outline);
+    r(g, 4, 6, 1, 11, PAL.wood);
+    r(g, 1, 0, 9, 6, PAL.outline);
+    r(g, 2, 1, 7, 4, PAL.woodHi);
+    r(g, 3, 2, 5, 1, PAL.wood);
+    r(g, 3, 4, 3, 1, PAL.wood);
+    r(g, 0, 2, 2, 2, PAL.outline);
   });
 }
 
