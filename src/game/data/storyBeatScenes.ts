@@ -28,6 +28,7 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     lines: [
       "The saloon lamps are lit again.",
       "Folks keep asking about the well. It has gone quiet.",
+      "Mae: First light in this town since we got here. Let's keep it lit.",
     ],
     when: (f) => f.prosperity >= 20,
   },
@@ -37,6 +38,7 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     lines: [
       "A rider lies dead past the flats, a folded map in his hand.",
       "The map marks an old mine. One name is written across it: Lars Larsen.",
+      "Mae: Wes went out alone. We won't be going out alone.",
     ],
     when: (f) => f.forageTrips >= 3,
   },
@@ -46,6 +48,7 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     lines: [
       "Lars's man at the canyon floor is gone. He did not go quietly.",
       "Lars sent him to keep the second floor shut. It's open now.",
+      "Mae: One down. That mine is bigger than the map shows.",
     ],
     when: (f) => f.milestonesClaimed.includes(9),
   },
@@ -55,6 +58,7 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     lines: [
       "The well coughed up water this morning.",
       "An hour of it, anyway. The town is watching.",
+      "Mae: An hour of water is an hour more than yesterday. I'll take it.",
     ],
     when: (f) => f.prosperity >= 40,
   },
@@ -64,6 +68,7 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     lines: [
       "The water crew's last wish is done.",
       "Water is stored for the night now. The town can stay awake.",
+      "Mae: The tower's ours. Keep it full and the town stays awake.",
     ],
     when: (f) => f.waterWishDone,
   },
@@ -73,6 +78,7 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     lines: [
       "The mine doesn't just dig ore. It feeds the spring's pipe.",
       "Lars means to shut it off. He says a dead town doesn't need water.",
+      "Mae: Then we shut his valve before he shuts ours.",
     ],
     when: (f) => f.milestonesClaimed.includes(11),
   },
@@ -82,6 +88,7 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     lines: [
       "Lars is waiting at the bottom of the mine.",
       "He thinks Dustwell is already dead. Go and show him it isn't.",
+      "Mae: Let's go end this, partner.",
     ],
     when: () => false,
   },
