@@ -701,6 +701,25 @@ export class TownScene extends Phaser.Scene {
       });
     }
 
+    // Where things stand: goal + story so far, once per new beat or milestone.
+    // Waits behind the Cave summary, so it never stacks on top of it.
+    if (GameState.journalIsNew() && GameState.journal().soFar.length > 0) {
+      this.time.delayedCall(caveLines.length > 0 ? 5600 : 1800, () => {
+        if (this.openingIntro.isOpen() || this.storyBeatPanel.isOpen()) return;
+        const j = GameState.journal();
+        GameState.markJournalShown();
+        this.storyBeatPanel.show(
+          {
+            id: "journal",
+            title: "Where things stand",
+            lines: [j.goal, `So far: ${j.soFar.join(" · ")}`],
+            when: () => false,
+          },
+          () => {},
+        );
+      });
+    }
+
     // Roads matter: once-per-period Mae tip + comfort heal when landmarks share roads
     this.queueRoadsMatterPayoff(700);
 

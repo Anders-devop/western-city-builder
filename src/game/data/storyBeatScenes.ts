@@ -2,8 +2,8 @@
  * Chapter 1 story beat cutscenes (docs/design/story-chapter-1.md).
  * Each beat is a short, skippable JRPG panel played once when its state is met.
  * Beat 1 is the caravan intro (OpeningIntro), so it is not listed here.
- * Beat 3 plays after the third Forage trip. Beat 8 waits on the Lars Larsen
- * boss, which the game does not track yet, so its `when` stays false.
+ * Beat 3 plays after the third Forage trip. Beat 8 plays once Lars Larsen
+ * (the floor 12 milestone) is claimed.
  */
 
 export interface BeatFacts {
