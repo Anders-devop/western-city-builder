@@ -73,6 +73,26 @@ export function isTownTileTaken(tile: PathTile, self?: GridStepSprite): boolean 
   return false;
 }
 
+/**
+ * True when another townsperson stands on or right beside this tile. Idle
+ * targets skip these so people spread out instead of clumping.
+ */
+export function isTownTileCrowded(tile: PathTile, self?: GridStepSprite): boolean {
+  for (const [s, kind] of townActors) {
+    if (kind !== "npc" || s === self || !liveActor(s)) continue;
+    const gx = Math.floor(s.x / TILE);
+    const gy = Math.floor(s.y / TILE);
+    if (Math.max(Math.abs(gx - tile.gx), Math.abs(gy - tile.gy)) <= 1) return true;
+  }
+  for (const [s, goal] of claimedGoals) {
+    if (s === self || !liveActor(s) || townActors.get(s) !== "npc") continue;
+    if (Math.max(Math.abs(goal.gx - tile.gx), Math.abs(goal.gy - tile.gy)) <= 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export class OutdoorGridStepper {
   private path: PathTile[] = [];
   private pathIndex = 0;

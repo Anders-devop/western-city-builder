@@ -42,6 +42,16 @@ export function isTownWalkableTile(gx: number, gy: number): boolean {
   return true;
 }
 
+/** A built road tile. Townsfolk may walk over roads but never stop on them. */
+export function isTownRoadTile(gx: number, gy: number): boolean {
+  return GameState.data.roads.some((r) => r.gx === gx && r.gy === gy);
+}
+
+/** Where a townsperson may stop and idle: a wander tile that is not a road. */
+export function isTownStopTile(gx: number, gy: number): boolean {
+  return isTownWanderTile(gx, gy) && !isTownRoadTile(gx, gy);
+}
+
 /**
  * Wander / porch targets: walkable + keep Forest/Cave/Wanted clear
  * (NPCs don’t idle on portal props — same as prior Mae/resident pickers).
