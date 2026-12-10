@@ -75,6 +75,7 @@ import {
   setLandTierSource,
   setBridgedSource,
   isStreamTile,
+  isStreamBankTile,
   mapH,
   mapW,
   TILE,
@@ -1341,6 +1342,7 @@ class GameStateStore {
             )
           : [],
       };
+      this.clearCreekPlacements();
       this.grandfatherBlueprintUnlocks();
       this.recomputeMaxHp();
       this.data.hp = Math.min(this.data.hp, this.data.maxHp);
@@ -3950,6 +3952,25 @@ class GameStateStore {
    * Buildings block buildings; roads need empty ground (no building / portal / border).
    * Pass ignorePlacementId / ignoreRoadId when relocating so the piece doesn't collide with itself.
    */
+  /**
+   * Older saves can have a building or road on the creek or its banks, from before
+   * the stream moved. Remove those so the rule holds. The bridge is kept.
+   */
+  private clearCreekPlacements(): void {
+    const onBank = (
+      gx: number,
+      gy: number,
+      w: number,
+      h: number,
+    ): boolean =>
+      footprintTiles(gx, gy, w, h).some((t) => isStreamBankTile(t.gx, t.gy));
+    this.data.placements = this.data.placements.filter((p) => {
+      if ((p.buildingId as string) === "scenery_bridge") return true;
+      const { w, h } = this.footprintFor(p.buildingId, p.rotation);
+      return !onBank(p.gx, p.gy, w, h);
+    });
+  }
+
   canPlace(
     placeableId: PlaceableId,
     gx: number,
@@ -3980,6 +4001,9 @@ class GameStateStore {
         continue;
       }
       if (isBorder(t.gx, t.gy)) return "You can't build on the fence.";
+      if (isStreamBankTile(t.gx, t.gy)) {
+        return "Nothing goes on the creek or its banks. Only the bridge crosses it.";
+      }
       if (isReservedTownProp(t.gx, t.gy)) {
         return "That tile is reserved for decorations.";
       }

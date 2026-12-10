@@ -60,6 +60,17 @@ export function isStreamTile(gx: number, gy: number): boolean {
   return gx + 1 > c - STREAM_HALF_W && gx < c + STREAM_HALF_W;
 }
 
+/**
+ * Tiles the painted arroyo or water touches, banks included. Buildings may not sit
+ * here. Walking still uses isStreamTile, so the banks stay walkable.
+ */
+const STREAM_BANK_W = 0.56;
+export function isStreamBankTile(gx: number, gy: number): boolean {
+  if (gy < 1 || gy > mapH() - 2) return false;
+  const c = streamXf(gy) + 0.5;
+  return gx + 1 > c - STREAM_BANK_W && gx < c + STREAM_BANK_W;
+}
+
 let bridgedSource: (gx: number, gy: number) => boolean = () => false;
 /** GameState registers whether a plank bridge covers a tile. */
 export function setBridgedSource(fn: (gx: number, gy: number) => boolean): void {
