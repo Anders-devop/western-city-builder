@@ -11,6 +11,7 @@ import {
   type BeatFacts,
   type StoryBeatScene,
 } from "./data/storyBeatScenes";
+import { storyJournal, type StoryJournal } from "./data/storyJournal";
 import {
   BUILDINGS,
   effectiveRecipe,
@@ -1836,6 +1837,23 @@ class GameStateStore {
   /** The next story beat cutscene to play, or null. */
   nextStoryBeat(): StoryBeatScene | null {
     return nextStoryBeatScene(this.data.storyBeatsSeen, this.storyBeatFacts());
+  }
+
+  /** Unsaved: the journal signature the Town last showed. */
+  private journalShownSig: string | null = null;
+
+  /** Goal and story so far (data/storyJournal.ts). */
+  journal(): StoryJournal {
+    return storyJournal(this.data.storyBeatsSeen, this.data.dungeon.milestonesClaimed);
+  }
+
+  /** True when the journal has changed since the Town last showed it. */
+  journalIsNew(): boolean {
+    return this.journalShownSig !== this.journal().signature;
+  }
+
+  markJournalShown(): void {
+    this.journalShownSig = this.journal().signature;
   }
 
   /** Mark a story beat cutscene as played so it never repeats. */
