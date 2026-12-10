@@ -202,6 +202,7 @@ import {
 import { planRoadPath, type PlannedRoadTile } from "./systems/roadPath";
 import {
   JUNE_MAP_WANT_ID,
+  TEACHER_BELL_WANT_ID,
   RUST_WATER_WANT_ID,
   tableWantsFor,
   wantById,
@@ -2581,6 +2582,9 @@ class GameStateStore {
     if (id === "scenery_bell") {
       const teacher = campResidentById("teacher");
       return !teacher || !this.isCampResidentHere(teacher);
+    }
+    if (id === "scenery_reading_nook") {
+      return this.tableWantState(TEACHER_BELL_WANT_ID).rewarded !== true;
     }
     return false;
   }

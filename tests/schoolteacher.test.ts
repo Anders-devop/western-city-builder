@@ -25,3 +25,20 @@ describe("schoolteacher", () => {
     ).toBe("");
   });
 });
+
+import { TEACHER_NOOK_WANT_ID } from "../src/game/data/wants";
+
+describe("schoolteacher reading nook", () => {
+  it("the nook wish follows the bell and reads a placed nook", () => {
+    const def = wantById(TEACHER_NOOK_WANT_ID)!;
+    expect(def.after).toBe(TEACHER_BELL_WANT_ID);
+    const world = { placements: [], roads: [], scenery: [], riderMapFound: false };
+    expect(wantShortage(def, world)).not.toBe("");
+    expect(
+      wantShortage(def, {
+        ...world,
+        scenery: [{ gx: 4, gy: 4, id: "scenery_reading_nook" }],
+      }),
+    ).toBe("");
+  });
+});

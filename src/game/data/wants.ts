@@ -99,6 +99,7 @@ export const RUST_WATER_WANT_ID = "want_rust_water_crew" as const;
 export const JUNE_MAP_WANT_ID = "want_june_copy_map" as const;
 export const JUNE_GRAVE_WANT_ID = "want_june_grave_marker" as const;
 export const TEACHER_BELL_WANT_ID = "want_teacher_bell" as const;
+export const TEACHER_NOOK_WANT_ID = "want_teacher_reading_nook" as const;
 
 export const WANTS: readonly WantDef[] = [
   // ── Miss Hale, the schoolteacher (story beat 2) ──
@@ -119,6 +120,25 @@ export const WANTS: readonly WantDef[] = [
     ready: "There. Listen to it ring over the houses.",
     waiting: "There's no bell up yet. You'll find it under Scenery.",
     done: "They come running when it rings. Best sound in town.",
+  },
+  {
+    id: TEACHER_NOOK_WANT_ID,
+    resident: "teacher",
+    menuLabel: "› Somewhere for the kids to read?",
+    reply: "I'll build them a nook",
+    zoneColor: 0xc8a060,
+    after: TEACHER_BELL_WANT_ID,
+    condition: { type: "scenery_placed", scenery: "scenery_reading_nook" },
+    reward: {
+      type: "materials",
+      loot: { wood: 4, herbs: 2 },
+      toast: "Miss Hale gave you the primers she kept under the bench.",
+    },
+    ask: "The bell brings them in. Now they need somewhere to sit and learn. Could you build a reading nook?",
+    accepted: "A bench and a slate would do it. Somewhere shady.",
+    ready: "Look at them. Six children, one slate, and not one of them is looking at the sky.",
+    waiting: "There's no nook yet. You'll find it under Scenery.",
+    done: "They fight over the good seat by the shelf. It's a fine problem to have.",
   },
   {
     id: BARKEEPER_WANT_ID,

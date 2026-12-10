@@ -716,6 +716,21 @@ export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
     flower(16, 11, 0x9a82e6);
     flower(8, 14, 0xffffff);
   });
+  // Reading nook: plank roof over a bench, slate board, shelf of primers.
+  bake(scene, "scenery-reading-nook", px, px, (g) => {
+    r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);
+    r(g, cx - 8, n - 9, 2, 6, PAL.outline);
+    r(g, cx + 6, n - 9, 2, 6, PAL.outline);
+    r(g, cx - 9, n - 10, 19, 2, PAL.outline);
+    r(g, cx - 8, n - 9, 17, 1, PAL.wood);
+    r(g, cx - 9, 5, 19, 2, PAL.outline);
+    r(g, cx - 8, 6, 17, 2, PAL.woodHi);
+    r(g, cx - 5, 9, 9, 6, PAL.outline);
+    r(g, cx - 4, 10, 7, 4, 0x2a3a2a);
+    r(g, cx - 9, n - 14, 3, 1, PAL.outline);
+    r(g, cx + 4, n - 14, 1, 4, 0x8a4a2a);
+    r(g, cx + 6, n - 14, 1, 4, 0x3a6aa8);
+  });
   // School bell on a post: brass bell under a little wooden hood.
   bake(scene, "scenery-bell", px, px, (g) => {
     r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);
