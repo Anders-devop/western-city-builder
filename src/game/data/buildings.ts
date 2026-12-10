@@ -20,6 +20,7 @@ export type BuildingId =
   | "rusts_cabin"
   | "cals_cabin"
   | "homestead"
+  | "schoolhouse"
   | "water_tower";
 
 export type RoadId = "road_straight" | "road_corner";
@@ -80,7 +81,8 @@ export type BenefitId =
   | "dwellingHome"
   | "playerHome"
   | "caravanPad"
-  | "horseStall";
+  | "horseStall"
+  | "schoolHouse";
 
 export interface Footprint {
   w: number;
@@ -334,6 +336,20 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     benefit: "playerHome",
     benefitText: "Bed: sleep until morning, evening or night · +4 pack space",
     description: "Your own home in Dustwell, with a bed to rest in.",
+    unique: true,
+  },
+  // Miss Hale's school. No sign: a schoolhouse is known by its bell, which
+  // hangs on the roof once the bell wish is done.
+  schoolhouse: {
+    id: "schoolhouse",
+    kind: "building",
+    name: "Schoolhouse",
+    color: 0xb8a078,
+    footprint: { w: 2, h: 2 },
+    recipe: { wood: 10, scrap: 2 },
+    benefit: "schoolHouse",
+    benefitText: "Miss Hale teaches the town's children here",
+    description: "A plain one-room schoolhouse with a bell on the roof.",
     unique: true,
   },
 };

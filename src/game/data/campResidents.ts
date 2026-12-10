@@ -44,7 +44,7 @@ export const CAMP_RESIDENTS: readonly CampResidentDef[] = [
     intro: [
       "The saloon's lit again. I heard it from my porch, so I came to see who's keeping the place.",
       "I teach the children of this town. There are more of them than I expected.",
-      "They need a bell. Something to call them in before the sun gets hot.",
+      "They need a schoolhouse. Four walls, a roof, somewhere out of the sun.",
     ],
     idle: [
       "The children have learned to read the sign outside the saloon. Mostly.",

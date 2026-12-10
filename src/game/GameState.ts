@@ -227,6 +227,7 @@ import {
   wantById,
   type WantDef,
   type WantPerkId,
+  type WantResident,
 } from "./data/wants";
 import {
   CAMP_RESIDENTS,
@@ -2338,6 +2339,11 @@ class GameStateStore {
       case "rank":
         ok = this.currentLandTier() >= n.step;
         break;
+      case "resident": {
+        const camp = campResidentById(n.id as WantResident);
+        ok = !!camp && this.isCampResidentHere(camp);
+        break;
+      }
     }
     return ok ? null : rule.hint;
   }
@@ -2361,6 +2367,14 @@ class GameStateStore {
   /** Georama tier — legacy / missing = 1. */
   buildingTierOf(p: PlacedBuilding): BuildingTier {
     return p.tier === 2 ? 2 : 1;
+  }
+
+  /** Tier used to pick the sprite. The schoolhouse shows its bell once hung. */
+  buildingArtTier(p: PlacedBuilding): BuildingTier {
+    if (p.buildingId === "schoolhouse") {
+      return this.sceneryPieces().some((r) => r.roadId === "scenery_bell") ? 2 : 1;
+    }
+    return this.buildingTierOf(p);
   }
 
   /** Tier of a completed building id, or 1 if missing / unfinished. */
@@ -2730,8 +2744,8 @@ class GameStateStore {
       return this.tableWantState(JUNE_MAP_WANT_ID).rewarded !== true;
     }
     if (id === "scenery_bell") {
-      const teacher = campResidentById("teacher");
-      return !teacher || !this.isCampResidentHere(teacher);
+      // The bell hangs on the schoolhouse, so it waits for one
+      return !this.completedBuildings().includes("schoolhouse");
     }
     if (id === "scenery_reading_nook") {
       return this.tableWantState(TEACHER_BELL_WANT_ID).rewarded !== true;
@@ -4009,6 +4023,17 @@ class GameStateStore {
         continue;
       }
       if (isBorder(t.gx, t.gy)) return "You can't build on the fence.";
+      if (placeableId === "scenery_bell") {
+        const school = this.data.placements.find(
+          (p) => p.buildingId === "schoolhouse" && (p.phase ?? "complete") === "complete",
+        );
+        if (!school) return "The bell hangs on the schoolhouse. Build that first.";
+        const sw = this.footprintFor("schoolhouse", school.rotation ?? 0);
+        const near = footprintTiles(school.gx, school.gy, sw.w, sw.h).some(
+          (s) => Math.max(Math.abs(s.gx - gx), Math.abs(s.gy - gy)) <= 1,
+        );
+        if (!near) return "Hang the bell right by the schoolhouse.";
+      }
       if (isStreamBankTile(t.gx, t.gy)) {
         return "Nothing goes on the creek or its banks. Only the bridge crosses it.";
       }

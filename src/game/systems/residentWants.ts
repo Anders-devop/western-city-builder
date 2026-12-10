@@ -323,6 +323,10 @@ export function wantShortage(def: WantDef, world: WantWorld): string {
     }
     case "rider_map":
       return world.riderMapFound ? "" : "You haven't found the rider's map yet.";
+    case "building_built":
+      return firstComplete(world.placements, c.building)
+        ? ""
+        : `There's no ${name(c.building)} yet.`;
     case "scenery_placed": {
       const has = (world.scenery ?? []).some((s) => s.id === c.scenery);
       return has ? "" : `There's no ${SCENERY[c.scenery].name.toLowerCase()} yet.`;
@@ -340,6 +344,7 @@ export function wantAnchorReady(def: WantDef, world: WantWorld): boolean {
   if (
     c.type === "near_cave_gate" ||
     c.type === "rider_map" ||
+    c.type === "building_built" ||
     c.type === "scenery_placed"
   )
     return true;
@@ -368,7 +373,8 @@ export function wantZoneTilesFor(
     return out;
   }
   // No place to glow: anywhere in town counts
-  if (c.type === "rider_map" || c.type === "scenery_placed") return [];
+  if (c.type === "rider_map" || c.type === "building_built" || c.type === "scenery_placed")
+    return [];
   const anchor = firstComplete(world.placements, c.anchor);
   if (!anchor) return [];
   return layoutWantRingTiles(
