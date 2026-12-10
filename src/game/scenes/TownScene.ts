@@ -183,6 +183,8 @@ export interface TownEnterData {
   spawnY?: number;
   /** Skip heal-on-return (used when leaving an interior, not Forest/Cave). */
   skipHeal?: boolean;
+  /** A settler intro that was open when a soft reload restarted the town. */
+  settlerResume?: { lines: string[]; index: number };
 }
 
 export class TownScene extends Phaser.Scene {
@@ -259,6 +261,8 @@ export class TownScene extends Phaser.Scene {
   private settlerPanel: JrpgPanel | null = null;
   private settlerLines: string[] = [];
   private settlerIndex = 0;
+  /** Intro carried over from before a soft reload; shown once menus are clear. */
+  private settlerResume: { lines: string[]; index: number } | null = null;
   /** Worker silhouettes while a site is under construction. */
   private builders: Phaser.GameObjects.Image[] = [];
   /** Night campfire sleep mats / blankets / sleepers (no permanent labels). */
@@ -332,6 +336,7 @@ export class TownScene extends Phaser.Scene {
 
   init(data?: TownEnterData): void {
     this.enterData = data ?? {};
+    this.settlerResume = data?.settlerResume ?? null;
     // Phaser reuses the scene instance — clear per-visit interaction state
     this.actionUnlockAt = 0;
   }
@@ -1500,10 +1505,17 @@ export class TownScene extends Phaser.Scene {
     this.storyBeatPanel.destroy();
     this.caveFloorPicker.destroy();
     this.prompt.destroy();
+    // An open settler intro was already taken from the queue; hand it to the new scene
+    const settlerResume = this.settlerPanel
+      ? { lines: this.settlerLines, index: this.settlerIndex }
+      : undefined;
+    this.settlerPanel?.destroy();
+    this.settlerPanel = null;
     this.scene.start("Town", {
       skipHeal: true,
       spawnX: this.player.x,
       spawnY: this.player.y,
+      settlerResume,
     });
   }
 
@@ -2973,8 +2985,16 @@ export class TownScene extends Phaser.Scene {
       this.maybeShowStoryBeat();
     }
     if (!menuOpen && !this.settlerPanel) {
-      const lines = takeSettlerIntro(this.settlerName());
-      if (lines) this.startSettlerIntro(lines);
+      const resume = this.settlerResume;
+      if (resume) {
+        this.settlerResume = null;
+        this.startSettlerIntro(resume.lines);
+        this.settlerIndex = resume.index;
+        this.showSettlerLine();
+      } else {
+        const lines = takeSettlerIntro(this.settlerName());
+        if (lines) this.startSettlerIntro(lines);
+      }
     }
     this.mae.setPaused(menuOpen);
     this.mae.update(this.time.now, delta);
