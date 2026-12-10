@@ -315,6 +315,14 @@ export class TownScene extends Phaser.Scene {
   }
 
   create(): void {
+    // A scene restart (town reload, door return) reuses this instance, so
+    // panels left open by the last visit would still count as open menus and
+    // lock movement. Their display objects are gone, so drop the references.
+    this.settlerPanel = null;
+    this.settlerLines = [];
+    this.settlerIndex = 0;
+    this.familyTalk = null;
+    this.campTalk = null;
     // Passive town-return heal removed — rest only at a player-built campfire.
     // Returning from a door: brief lock so a held A doesn't re-enter
     this.actionUnlockAt = this.enterData.skipHeal ? this.time.now + 450 : 0;
