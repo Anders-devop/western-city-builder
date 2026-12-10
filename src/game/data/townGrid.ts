@@ -5,19 +5,24 @@
 
 export const TILE = 52;
 /** Largest map the town can ever grow to. */
-export const MAX_MAP_W = 17;
-export const MAX_MAP_H = 17;
+export const MAX_MAP_W = 25;
+export const MAX_MAP_H = 25;
 
 /**
  * Land opens up with the hidden Town Rank (prosperity tier): east, then south,
  * then east, then south. Coordinates never shift, so old saves stay valid.
  */
 export const LAND_STEPS: ReadonlyArray<{ w: number; h: number; opens: string }> = [
-  { w: 11, h: 11, opens: "" },
-  { w: 14, h: 11, opens: "east" },
-  { w: 14, h: 14, opens: "south" },
-  { w: 17, h: 14, opens: "east" },
-  { w: 17, h: 17, opens: "south" },
+  { w: 13, h: 13, opens: "" },
+  { w: 16, h: 13, opens: "east" },
+  { w: 16, h: 16, opens: "south" },
+  { w: 19, h: 16, opens: "east" },
+  { w: 19, h: 19, opens: "south" },
+  // Past Flourishing, extra land is bought with wood and hide (GameState.buyLandStep)
+  { w: 22, h: 19, opens: "east" },
+  { w: 22, h: 22, opens: "south" },
+  { w: 25, h: 22, opens: "east" },
+  { w: 25, h: 25, opens: "south" },
 ];
 
 let landTierSource: () => number = () => 0;
@@ -96,10 +101,10 @@ export function isBorder(gx: number, gy: number): boolean {
  * The far bank's find: an old prospector's cache. It sits across the stream,
  * on land that opens with Town Rank Stirring.
  */
-export const PROSPECTOR_CACHE_TILE = { gx: 11, gy: 4 } as const;
+export const PROSPECTOR_CACHE_TILE = { gx: 13, gy: 4 } as const;
 
 /** The hermit's camp on the far bank, a few steps from the prospector's cache. */
-export const HERMIT_TILE = { gx: 12, gy: 7 } as const;
+export const HERMIT_TILE = { gx: 14, gy: 7 } as const;
 
 /** Forest + Cave icon gates that must stay clear (Mae wanders; no fixed stand). */
 export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
