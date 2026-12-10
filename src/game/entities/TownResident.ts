@@ -75,7 +75,7 @@ export class TownResident {
   readonly dayAnchorId: BuildingId;
   readonly hangoutId: BuildingId;
   private readonly wanderRadius: number;
-  /** One townsperson in three roams the yard by day; the rest keep to their spot. */
+  /** One townsperson in four roams the yard by day; the rest keep to their spot. */
   private readonly roamer: boolean;
   private readonly stepper: OutdoorGridStepper;
   private idleUntil = 0;
@@ -86,7 +86,7 @@ export class TownResident {
   constructor(scene: Phaser.Scene, opts: TownResidentOpts) {
     this.recipeId = opts.recipeId;
     this.roamer =
-      [...opts.recipeId].reduce((n, c) => n + c.charCodeAt(0), 0) % 3 === 0;
+      [...opts.recipeId].reduce((n, c) => n + c.charCodeAt(0), 0) % 4 === 0;
     const routine = routineForRecipe(opts.recipeId);
     this.jobId = routine?.jobId ?? null;
     this.dayAnchorId = opts.dayAnchorId ?? routine?.dayAnchorId ?? "saloon";

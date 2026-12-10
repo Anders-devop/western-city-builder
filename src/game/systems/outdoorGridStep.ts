@@ -82,11 +82,11 @@ export function isTownTileCrowded(tile: PathTile, self?: GridStepSprite): boolea
     if (kind !== "npc" || s === self || !liveActor(s)) continue;
     const gx = Math.floor(s.x / TILE);
     const gy = Math.floor(s.y / TILE);
-    if (Math.max(Math.abs(gx - tile.gx), Math.abs(gy - tile.gy)) <= 1) return true;
+    if (Math.max(Math.abs(gx - tile.gx), Math.abs(gy - tile.gy)) <= 2) return true;
   }
   for (const [s, goal] of claimedGoals) {
     if (s === self || !liveActor(s) || townActors.get(s) !== "npc") continue;
-    if (Math.max(Math.abs(goal.gx - tile.gx), Math.abs(goal.gy - tile.gy)) <= 1) {
+    if (Math.max(Math.abs(goal.gx - tile.gx), Math.abs(goal.gy - tile.gy)) <= 2) {
       return true;
     }
   }
