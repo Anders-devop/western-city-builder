@@ -26,6 +26,10 @@ import {
   type InteriorPropVerb,
 } from "../data/interiors";
 import { GameState } from "../GameState";
+import { JrpgPanel } from "../ui/jrpgPanel";
+import { campResidentById, campIntroKey } from "../data/campResidents";
+import { campTalk, type CampTalk } from "../systems/campResidents";
+import { wantById } from "../data/wants";
 import {
   interiorDoorKey,
   interiorFloorKey,
@@ -146,6 +150,9 @@ export class InteriorScene extends Phaser.Scene {
   private backDoor: Phaser.Physics.Arcade.Image | null = null;
   private barkeeperSprite: Phaser.GameObjects.Image | null = null;
   private barkeeperPresent = false;
+  /** Miss Hale at her desk (Schoolhouse, by day) and her open talk. */
+  private teacherSprite: Phaser.GameObjects.Image | null = null;
+  private teacherTalk: { panel: JrpgPanel; lines: string[]; index: number; talk: CampTalk } | null = null;
   private smithSprite: Phaser.GameObjects.Image | null = null;
   private smithPresent = false;
   private traderSprite: Phaser.GameObjects.Image | null = null;
@@ -367,6 +374,21 @@ export class InteriorScene extends Phaser.Scene {
         .setTint(0xb89868)
         .setDepth(8);
       this.attachTempFollowLabel(this.traderSprite, "Trader");
+    }
+
+    // Miss Hale teaches here by day once the schoolhouse stands
+    this.teacherSprite = null;
+    this.teacherTalk = null;
+    if (front && this.buildingId === "schoolhouse" && getTownPeriod() === "day") {
+      const def = campResidentById("teacher");
+      if (def && GameState.isCampResidentHere(def)) {
+        const spot = interior.npcSpot ?? { gx: 4, gy: 2 };
+        this.teacherSprite = this.add
+          .image(ox + spot.gx * TILE + TILE / 2, spot.gy * TILE + TILE / 2 - 6, def.textureKey)
+          .setDisplaySize(40, 52)
+          .setDepth(8);
+        this.attachTempFollowLabel(this.teacherSprite, def.name);
+      }
     }
 
     // Passers-by: Saloon Eve/Night — housed Regulars are home asleep
@@ -777,6 +799,7 @@ export class InteriorScene extends Phaser.Scene {
       this.traderBoard.isOpen() ||
       this.smithBoard.isOpen() ||
       this.stashBoard.isOpen() ||
+      this.teacherTalk !== null ||
       this.restMenu.isOpen();
     if (menuOpen) {
       this.player.move(new Phaser.Math.Vector2(0, 0));
@@ -859,6 +882,20 @@ export class InteriorScene extends Phaser.Scene {
       } else {
         if (barkCand) cands.push(barkCand);
         if (verbCand) cands.push(verbCand);
+      }
+
+      // Miss Hale at her desk
+      if (this.teacherSprite) {
+        const t = this.teacherSprite;
+        if (Phaser.Math.Distance.Between(this.player.x, this.player.y, t.x, t.y) < 56) {
+          cands.push({
+            x: t.x,
+            y: t.y,
+            lift: -42,
+            kind: "talk",
+            act: () => this.openTeacherTalk(),
+          });
+        }
       }
 
       // Smith Board at the anvil (Workshop Eve/Night) — Craft + Tip + Edge
@@ -982,6 +1019,85 @@ export class InteriorScene extends Phaser.Scene {
     return best;
   }
 
+  private openTeacherTalk(): void {
+    const def = campResidentById("teacher");
+    if (!def) return;
+    this.prompt.hide();
+    const talk = campTalk(def, {
+      introSeen: GameState.isStoryBeatSeen(campIntroKey(def.id)),
+      wants: GameState.campWantViews(def),
+      roll: Math.random(),
+    });
+    if (talk.marksIntro) GameState.markStoryBeatSeen(campIntroKey(def.id));
+    if (talk.action?.kind === "complete") this.finishTeacherWant(talk.action.wantId);
+    this.teacherTalk = { panel: new JrpgPanel(this, def.name), lines: talk.lines, index: 0, talk };
+    this.teacherTalk.panel.show();
+    this.showTeacherLine();
+  }
+
+  private showTeacherLine(): void {
+    const t = this.teacherTalk;
+    if (!t) return;
+    const last = t.index >= t.lines.length - 1;
+    t.panel.body.setText(t.lines[t.index] ?? "");
+    const act = t.talk.action;
+    if (last && act?.kind === "accept") {
+      t.panel.setTiles([
+        { label: act.label, tone: "normal", run: () => this.acceptTeacherWant(act.wantId) },
+        { label: "Not now", tone: "exit", run: () => this.closeTeacherTalk() },
+      ]);
+      return;
+    }
+    t.panel.setTiles([
+      {
+        label: last ? "Okay" : "Next",
+        tone: last ? "exit" : "normal",
+        run: () => {
+          if (last) this.closeTeacherTalk();
+          else {
+            t.index += 1;
+            this.showTeacherLine();
+          }
+        },
+      },
+    ]);
+  }
+
+  private acceptTeacherWant(wantId: string): void {
+    const t = this.teacherTalk;
+    if (!t) return;
+    const def = wantById(wantId);
+    const res = GameState.acceptTableWant(wantId);
+    let line: string;
+    if (res === "busy") {
+      line = "Sounds like you've got your hands full. Ask me again when you've helped the others.";
+    } else if (def && GameState.isTableWantMet(def)) {
+      this.finishTeacherWant(wantId);
+      line = def.ready;
+    } else {
+      line = def?.accepted ?? "";
+    }
+    t.talk = { ...t.talk, action: null };
+    t.lines = [line];
+    t.index = 0;
+    this.showTeacherLine();
+  }
+
+  private finishTeacherWant(wantId: string): void {
+    GameState.completeTableWant(wantId);
+    const toast = GameState.takePendingWishToast();
+    if (toast) this.time.delayedCall(300, () => this.hud.flash(toast));
+    this.hud.refresh();
+  }
+
+  private closeTeacherTalk(): void {
+    const t = this.teacherTalk;
+    this.teacherTalk = null;
+    t?.panel.clearTiles();
+    t?.panel.hide();
+    t?.panel.destroy();
+  }
+
   private runSoftVerb(prop: VerbProp): void {
     this.pulseProp(prop.visual);
     if (prop.verb === "browse") {
@@ -1095,6 +1211,7 @@ export class InteriorScene extends Phaser.Scene {
     this.smithBoard.destroy();
     this.restMenu.destroy();
     this.stashBoard.destroy();
+    this.closeTeacherTalk();
     this.beatBoard.destroy();
   }
 

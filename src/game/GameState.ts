@@ -41,6 +41,7 @@ import {
 import {
   ACTIVE_LURES,
   BARKEEPER_LURE,
+  SCHOOL_BUILD,
   CAL_LURE,
   RUST_LURE,
   SCOUT_LURE,
@@ -4275,6 +4276,20 @@ class GameStateStore {
           this.data.craft.nailKitReady = false;
         }
       }
+      if (placeableId === "schoolhouse") {
+        // Paid in full up front, then it goes up in stages like the others
+        const now = Date.now();
+        placed.phase = "constructing";
+        placed.constructStage = 0;
+        this.data.lure.jobs.push({
+          placementId: id,
+          recipeId: SCHOOL_BUILD.id,
+          kind: "lure",
+          startedAtMs: now,
+          finishAtMs: computeConstructionFinishAt(now),
+          lastToastedStage: 0,
+        });
+      }
       this.data.placements.push(placed);
       if (placeableId === "water_tower") this.data.towerToken = false;
       this.recomputeMaxHp();
@@ -5145,6 +5160,11 @@ class GameStateStore {
   private finishLureJob(site: PlacedBuilding, recipe: LureRecipe): void {
     site.phase = "complete";
     delete site.constructStage;
+    if (recipe.id === SCHOOL_BUILD.id) {
+      // Plain building job: no specialist moves in and no caravan comes apart
+      this.recomputeProsperity({ persist: false });
+      return;
+    }
     this.markSpecialistSettled(recipe.id);
     if (recipe.id === RUST_LURE.id) {
       // Allow the one-shot settle toast on next Town flash path

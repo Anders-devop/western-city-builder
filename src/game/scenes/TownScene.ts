@@ -3165,8 +3165,8 @@ export class TownScene extends Phaser.Scene {
         .find((m) => m.isNear(this.player.x, this.player.y));
       if (nearFamily)
         addTalk(nearFamily.sprite, -40, () => this.talkToFamily(nearFamily));
-      const nearCamp = this.campResidents.find((c) =>
-        c.member.isNear(this.player.x, this.player.y),
+      const nearCamp = this.campResidents.find(
+        (c) => !this.campResidentInSchool(c.def) && c.member.isNear(this.player.x, this.player.y),
       );
       if (nearCamp)
         addTalk(nearCamp.member.sprite, -42, () => this.openCampTalk(nearCamp.def));
@@ -3477,7 +3477,17 @@ export class TownScene extends Phaser.Scene {
       // Evening and night she sleeps by the fire: no wandering, same as Mae.
       const asleep = period !== "day";
       if (!paused && !asleep) c.member.update(this.time.now, delta);
+      // Miss Hale teaches inside the schoolhouse by day
+      c.member.sprite.setVisible(!this.campResidentInSchool(c.def));
     }
+  }
+
+  private campResidentInSchool(def: CampResidentDef): boolean {
+    return (
+      def.id === "teacher" &&
+      getTownPeriod() === "day" &&
+      GameState.completedBuildings().includes("schoolhouse")
+    );
   }
 
   private openCampTalk(def: CampResidentDef): void {

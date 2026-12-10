@@ -18,3 +18,19 @@ describe("schoolhouse", () => {
     expect(school.condition).toEqual({ type: "building_built", building: "schoolhouse" });
   });
 });
+
+describe("schoolhouse construction and interior", () => {
+  it("is enterable and has a classroom", async () => {
+    const { isEnterable, INTERIORS } = await import("../src/game/data/interiors");
+    expect(isEnterable("schoolhouse")).toBe(true);
+    expect(INTERIORS.schoolhouse.props.filter((p) => p.label === "Desk").length).toBeGreaterThan(3);
+  });
+
+  it("every building but the round ones shows a facing arrow", async () => {
+    const { hasFacing } = await import("../src/game/data/doorFacing");
+    expect(hasFacing("schoolhouse")).toBe(true);
+    expect(hasFacing("stash")).toBe(true);
+    expect(hasFacing("well")).toBe(false);
+    expect(hasFacing("campfire")).toBe(false);
+  });
+});
