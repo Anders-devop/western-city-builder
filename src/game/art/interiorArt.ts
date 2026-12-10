@@ -372,6 +372,13 @@ const PROPS: Record<string, Draw> = {
     r(g, 8, 8, 1, 3, PAL.red);
     r(g, 11, 10, 4, 1, PAL.water);
   },
+  "Slate board": (g) => {
+    box(g, 0, 2, 20, 14, 0x6a4a2a); // frame
+    r(g, 2, 4, 16, 10, 0x2a3a30); // slate
+    r(g, 4, 6, 7, 1, PAL.cream, 0.8);
+    r(g, 4, 9, 10, 1, PAL.cream, 0.8);
+    r(g, 13, 11, 4, 1, PAL.cream, 0.6);
+  },
   Lantern: (g) => {
     r(g, 9, 3, 2, 3, PAL.outline);
     box(g, 6, 6, 8, 10, PAL.outline);

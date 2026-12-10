@@ -164,6 +164,25 @@ export const TRADER_LURE: LureRecipe = {
 };
 
 /**
+ * The Schoolhouse is paid for in full when placed (see GameState.placeAt), then
+ * goes up in stages like the other buildings. Not coached by Mae, so it is
+ * in ALL_LURES (for the construction clock) but not ACTIVE_LURES.
+ */
+export const SCHOOL_BUILD: LureRecipe = {
+  id: "build_schoolhouse",
+  specialistName: "The crew",
+  builds: "schoolhouse",
+  requiresLotSize: "2x2",
+  requiresBuildings: [],
+  requiresPopulation: 0,
+  requiresStashMats: {},
+  requiresSite: true,
+  maeHintLabel: "the schoolhouse",
+  raisingToast: "The schoolhouse is going up…",
+  settledToast: "The schoolhouse is finished. Miss Hale can open the doors.",
+};
+
+/**
  * Base lure recipes Mae can coach without a Canyon scrap.
  * Scout joins via GameState.unlockedLures() after Floor 3 tower plans.
  */
@@ -182,6 +201,7 @@ export const ALL_LURES: readonly LureRecipe[] = [
   CAL_LURE,
   SCOUT_LURE,
   TRADER_LURE,
+  SCHOOL_BUILD,
 ];
 
 export function isLureSiteBuilding(id: BuildingId): boolean {

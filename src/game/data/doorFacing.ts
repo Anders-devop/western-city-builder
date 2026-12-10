@@ -40,6 +40,11 @@ export interface DoorWorldMark {
  * World-space door mark for floating A, visual slab, and night glow.
  * `gx,gy,w,h` are the rotated AABB (top-left + footprint after rotation).
  */
+/** Buildings with a front to show while placing. Round things (fire, wells) have none. */
+export function hasFacing(buildingId: string): boolean {
+  return buildingId !== "campfire" && buildingId !== "well" && buildingId !== "water_tower";
+}
+
 export function doorWorldMark(
   gx: number,
   gy: number,

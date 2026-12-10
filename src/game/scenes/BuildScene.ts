@@ -31,8 +31,7 @@ import { MENU_TIP, menuName } from "../data/placeableLabels";
 import { materialPicKey, placeablePicKey } from "../ui/placeableIconArt";
 import { BLUEPRINT_SCRAP_LIST } from "../data/blueprintScraps";
 import { isLureSiteBuilding } from "../data/lureRecipes";
-import { isEnterable } from "../data/interiors";
-import { doorWorldMark } from "../data/doorFacing";
+import { doorWorldMark, hasFacing } from "../data/doorFacing";
 import {
   MATERIALS,
   missingMaterials,
@@ -1350,7 +1349,7 @@ export class BuildScene extends Phaser.Scene {
         }
       }
       // Door arrow follows rotation (sites too), so turning is always visible
-      if (isEnterable(p.buildingId)) {
+      if (hasFacing(p.buildingId)) {
         const a = this.doorArrowPts(p.gx, p.gy, w, h, p.rotation);
         const tg = this.add.graphics();
         tg.fillStyle(0xffe08a, selected ? 1 : 0.8);
@@ -1361,7 +1360,7 @@ export class BuildScene extends Phaser.Scene {
         );
       }
       // Door notch follows rotation so ROTATE preview matches town entrance
-      if (!site && isEnterable(p.buildingId)) {
+      if (!site && hasFacing(p.buildingId)) {
         const door = doorWorldMark(p.gx, p.gy, w, h, p.rotation, GRID);
         this.add
           .rectangle(
@@ -1812,9 +1811,10 @@ export class BuildScene extends Phaser.Scene {
       this.moveBtn.setVisible(true).setAlpha(1);
       this.cancelBtn.setVisible(true).setAlpha(1);
     } else if (editing) {
+      // A placed piece is selected: the check button accepts it as it stands
       this.placeBtn.setText("PLACE");
-      this.placeBtn.setAlpha(0.3);
-      this.placeBtn.setBackgroundColor("#2a2018");
+      this.placeBtn.setAlpha(1);
+      this.placeBtn.setBackgroundColor(Theme.successCss);
       this.moveBtn.setVisible(true).setAlpha(1);
       this.cancelBtn.setVisible(true).setAlpha(1);
     } else if (placing) {
@@ -1834,13 +1834,12 @@ export class BuildScene extends Phaser.Scene {
 
     // Fewer buttons: only show what can act right now. MOVE is hold-and-drag.
     const idle = !placing && !editing && !moving;
-    const plainEdit = editing && !siteEdit && !paintEdit;
     this.moveBtn.setVisible(false);
     this.snapBtn.setVisible(false);
     this.undoBtn.setVisible(canUndo);
     // Rotation lives on the curved arrows around the piece, not a button
     this.rotateBtn.setVisible(false);
-    this.placeBtn.setVisible(!idle && !plainEdit);
+    this.placeBtn.setVisible(!idle);
   }
 
   /**
@@ -1906,7 +1905,7 @@ export class BuildScene extends Phaser.Scene {
         this.ghostGfx.lineStyle(2, 0xffe08a, 0.95);
         this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
       }
-      if (isEnterable(placeableId as never)) {
+      if (hasFacing(placeableId)) {
         this.drawGhostDoor(this.ghostGx, this.ghostGy, w, h);
       }
       return;
@@ -1988,7 +1987,7 @@ export class BuildScene extends Phaser.Scene {
           this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
         }
       }
-      if (def.kind === "building" && isEnterable(def.id)) {
+      if (def.kind === "building" && hasFacing(def.id)) {
         // Door notch relative to free float top-left (fake gx/gy in px space)
         const door = doorWorldMark(0, 0, w, h, this.ghostRotation, GRID);
         this.ghostGfx.fillStyle(0x1a1410, 0.85);
@@ -2008,7 +2007,7 @@ export class BuildScene extends Phaser.Scene {
         this.ghostGfx.lineStyle(2, stroke, 0.95);
         this.ghostGfx.strokeRect(px + 1, py + 1, GRID - 2, GRID - 2);
       }
-      if (def.kind === "building" && isEnterable(def.id)) {
+      if (def.kind === "building" && hasFacing(def.id)) {
         this.drawGhostDoor(this.ghostGx, this.ghostGy, w, h);
       }
     }
@@ -2194,6 +2193,19 @@ export class BuildScene extends Phaser.Scene {
       this.editingPaintable()
     ) {
       this.openPaintForEdit();
+      return;
+    }
+
+    // Placed piece selected, nothing pending (turns are already saved): accept it as it is
+    if (
+      this.editing &&
+      !this.relocating &&
+      !this.selected &&
+      !this.editingSite() &&
+      !this.editingPaintable()
+    ) {
+      const def = getPlaceable(this.editing.placeableId);
+      this.scene.restart({ flash: `${def.name} is placed.` } satisfies BuildResumeData);
       return;
     }
 

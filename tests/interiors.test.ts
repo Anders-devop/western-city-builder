@@ -20,10 +20,10 @@ import {
 } from "../src/game/data/lureRecipes";
 
 describe("interiors", () => {
-  it("every enterable building except the Stash has a bedroom with a bed", () => {
+  it("every enterable building except the Stash and Schoolhouse has a bedroom with a bed", () => {
     for (const id of ENTERABLE_BUILDINGS) {
       const def = INTERIORS[id];
-      if (id === "stash") {
+      if (id === "stash" || id === "schoolhouse") {
         expect(def.back).toBeUndefined();
         continue;
       }

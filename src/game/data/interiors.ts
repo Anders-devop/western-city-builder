@@ -68,7 +68,8 @@ export type EnterableBuildingId =
   | "rusts_cabin"
   | "cals_cabin"
   | "homestead"
-  | "watchtower";
+  | "watchtower"
+  | "schoolhouse";
 
 export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "maes_hut",
@@ -80,6 +81,7 @@ export const ENTERABLE_BUILDINGS: readonly EnterableBuildingId[] = [
   "cals_cabin",
   "homestead",
   "watchtower",
+  "schoolhouse",
 ];
 
 /**
@@ -290,6 +292,20 @@ export const INTERIORS: Record<EnterableBuildingId, InteriorDef> = {
       // Bed opens the same Rest picker as the campfire (floating A only).
       props: bedroom("homestead", "Wardrobe", 0x4a3828, "rest"),
     },
+  },
+  schoolhouse: {
+    buildingId: "schoolhouse",
+    title: "Schoolhouse",
+    blurb: "Rows of small desks and a slate board.",
+    floorColor: 0x5a4a34,
+    // One classroom: no owner room. Miss Hale stands by her desk by day.
+    props: [
+      wall(4, "Slate board"), win(1), win(7),
+      p(6, 2, "Desk"),
+      p(2, 3, "Desk"), p(6, 3, "Desk"), p(3, 4, "Desk"),
+      p(5, 4, "Desk"), p(2, 5, "Desk"), p(6, 5, "Desk"),
+    ],
+    npcSpot: { gx: 4, gy: 2 },
   },
   watchtower: {
     buildingId: "watchtower",
