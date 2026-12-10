@@ -60,16 +60,31 @@ export function isStreamTile(gx: number, gy: number): boolean {
   return gx + 1 > c - STREAM_HALF_W && gx < c + STREAM_HALF_W;
 }
 
-/** Edge tiles and the creek — never buildable, never walkable */
+let bridgedSource: (gx: number, gy: number) => boolean = () => false;
+/** GameState registers whether a plank bridge covers a tile. */
+export function setBridgedSource(fn: (gx: number, gy: number) => boolean): void {
+  bridgedSource = fn;
+}
+export function isBridged(gx: number, gy: number): boolean {
+  return bridgedSource(gx, gy);
+}
+
+/** Edge tiles and open water — never buildable, never walkable (a bridge opens a water tile) */
 export function isBorder(gx: number, gy: number): boolean {
   return (
     gx <= 0 ||
     gy <= 0 ||
     gx >= mapW() - 1 ||
     gy >= mapH() - 1 ||
-    isStreamTile(gx, gy)
+    (isStreamTile(gx, gy) && !isBridged(gx, gy))
   );
 }
+
+/**
+ * The far bank's find: an old prospector's cache. It sits across the stream,
+ * on land that opens with Town Rank Stirring.
+ */
+export const PROSPECTOR_CACHE_TILE = { gx: 11, gy: 4 } as const;
 
 /** Forest + Cave icon gates that must stay clear (Mae wanders; no fixed stand). */
 export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
@@ -107,7 +122,11 @@ export function isReservedWantedBoard(gx: number, gy: number): boolean {
 
 /** Gates + Wanted board — never build / wander-block these tiles. */
 export function isReservedTownProp(gx: number, gy: number): boolean {
-  return isReservedPortal(gx, gy) || isReservedWantedBoard(gx, gy);
+  return (
+    isReservedPortal(gx, gy) ||
+    isReservedWantedBoard(gx, gy) ||
+    (gx === PROSPECTOR_CACHE_TILE.gx && gy === PROSPECTOR_CACHE_TILE.gy)
+  );
 }
 
 export function inBounds(gx: number, gy: number): boolean {
