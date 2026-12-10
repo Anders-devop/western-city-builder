@@ -1,7 +1,7 @@
 {
   "name": "western-city-builder",
   "private": true,
-  "version": "1.49.51",
+  "version": "1.49.52",
   "type": "module",
   "scripts": {
     "dev": "vite",
