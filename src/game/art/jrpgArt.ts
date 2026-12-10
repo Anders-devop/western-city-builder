@@ -755,6 +755,18 @@ export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
     r(g, 0, n - 3, n, 2, PAL.outline);
     r(g, 0, 2, n, 1, PAL.woodHi);
   });
+  // Supply post: a slatted crate on a post with a rope handle.
+  bake(scene, "scenery-supply-post", px, px, (g) => {
+    r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);
+    r(g, cx - 2, n - 12, 5, 9, PAL.outline);
+    r(g, cx - 1, n - 12, 3, 9, PAL.wood);
+    r(g, cx - 9, 7, 19, 14, PAL.outline);
+    r(g, cx - 8, 8, 17, 12, PAL.wood);
+    r(g, cx - 8, 8, 17, 2, PAL.woodHi);
+    r(g, cx - 8, 13, 17, 1, PAL.outline);
+    r(g, cx - 2, 4, 5, 3, PAL.outline);
+    r(g, cx - 1, 5, 3, 1, 0xd8c08a);
+  });
   // School bell on a post: brass bell under a little wooden hood.
   bake(scene, "scenery-bell", px, px, (g) => {
     r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);
@@ -1333,6 +1345,11 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
   makeCharacterTexture(scene, "npc-june", 40, 52, {
     skin: 0xe6b890, hat: 0xd8c8a0, band: 0x3a6aa8, coat: 0x9a5a3a, scarf: 0xf0e0c0,
     pants: 0x5a3a2a, hair: 0x7a3a1a,
+  });
+  // The hermit: wide straw hat, grey beard, patched green-grey coat.
+  makeCharacterTexture(scene, "npc-hermit", 40, 52, {
+    skin: 0xc79a70, hat: 0x8a7248, band: 0x4a3a22, coat: 0x56624a, scarf: 0xb0a898,
+    pants: 0x4a4030, hair: 0xb8b8b0, brim: 2,
   });
   // Barkeeper: black waistcoat, white shirt and bow, white apron, dark bowler.
   makeCharacterTexture(scene, "npc-barkeep", 40, 52, {
