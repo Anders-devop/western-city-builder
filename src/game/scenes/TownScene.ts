@@ -61,6 +61,8 @@ import {
   isStreamTile,
   streamXf,
   footprintTiles,
+  FOREST_GATE,
+  isForestGateTile,
 } from "../data/townGrid";
 import { GameState, type PlacedBuilding } from "../GameState";
 import { Player } from "../entities/Player";
@@ -391,7 +393,8 @@ export class TownScene extends Phaser.Scene {
       this.placeWall(x, mapH() - 1);
     }
     for (let y = 1; y < mapH() - 1; y++) {
-      this.placeWall(0, y);
+      // The west fence has the Forest gate on one tile; that tile stays open.
+      if (!isForestGateTile(0, y)) this.placeWall(0, y);
       this.placeWall(mapW() - 1, y);
     }
     // Winding stream from the ridge past town: water you can see, and walls you can't cross.
@@ -557,7 +560,7 @@ export class TownScene extends Phaser.Scene {
     this.refreshPeriodChrome(true);
 
     // Icon gates — Forest + Cave only (Build is NPC-driven now)
-    this.makePortal(2, 1, "forest", 0x5a8f4a, "icon-forest");
+    this.makePortal(FOREST_GATE.gx, FOREST_GATE.gy, "forest", 0x5a8f4a, "icon-forest", -Math.PI / 2);
     this.makePortal(5, 1, "cave", 0x8b3a2a, "icon-cave");
 
     // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
@@ -2369,6 +2372,7 @@ export class TownScene extends Phaser.Scene {
     kind: string,
     color: number,
     iconKey: string,
+    rotation = 0,
   ): void {
     const x = gx * TILE + TILE / 2;
     const y = gy * TILE + TILE / 2;
@@ -2384,7 +2388,7 @@ export class TownScene extends Phaser.Scene {
     zone.setData("gx", gx);
     zone.setData("gy", gy);
     void iconKey;
-    this.add.image(x, y, `jrpg-gate-${kind}`).setDepth(1);
+    this.add.image(x, y, `jrpg-gate-${kind}`).setDepth(1).setRotation(rotation);
   }
 
   /**
