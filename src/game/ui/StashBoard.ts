@@ -67,6 +67,16 @@ export class StashBoard {
     return s ? `${s.name} ${s.stored}/${s.capacity}` : "";
   }
 
+  /** "Wood 12 · Ore 3", or "Empty". */
+  private contents(): string {
+    const slot = this.slot();
+    if (!slot) return "";
+    const parts = MAT_ORDER.filter((id) => (slot.storage[id] ?? 0) > 0).map(
+      (id) => `${MATERIALS[id].name} ${slot.storage[id]}`,
+    );
+    return parts.length ? parts.join(" · ") : "Empty";
+  }
+
   /** Ask for a new name (phone browsers show their own keyboard). */
   private rename(): void {
     const s = this.slot();
@@ -80,11 +90,11 @@ export class StashBoard {
   private showHome(msg?: string): void {
     this.grid.hide();
     this.body.setText(
-      `${msg ? `${msg}\n\n` : ""}${this.summary()}\nSettlers build from every stash.`,
+      `${msg ? `${msg}\n\n` : ""}${this.summary()}\nInside: ${this.contents()}\nSettlers build from every stash.`,
     );
     this.panel.setTiles([
       { label: "› Store materials", tone: "emphasize", run: () => this.showList("store") },
-      { label: "› Take materials", tone: "normal", run: () => this.showList("take") },
+      { label: "› Take out", tone: "normal", run: () => this.showList("take") },
       { label: "› Rename", tone: "normal", run: () => this.rename() },
       { label: "› Done", tone: "exit", run: () => this.finish() },
     ]);
@@ -97,7 +107,7 @@ export class StashBoard {
     this.body.setText(
       mode === "store"
         ? `Tap a material to store all of it.\n${this.summary()}`
-        : `Tap a material to take it back.\nPack ${GameState.totalItems()}/${GameState.inventoryCap()}`,
+        : `Tap a material to take it all out.\nInside: ${this.contents()}\nPack ${GameState.totalItems()}/${GameState.inventoryCap()}`,
     );
     this.panel.setTiles([
       { label: "› Back", tone: "normal", run: () => this.showHome() },
