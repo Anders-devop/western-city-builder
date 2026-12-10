@@ -11,6 +11,8 @@ export interface IconTile {
   iconKey: string;
   caption: string;
   muted?: boolean;
+  /** Trade tile: pay icon → get icon in place of the single icon. */
+  trade?: { payIconKey: string; getIconKey: string };
   onTap: () => void;
 }
 
@@ -18,6 +20,9 @@ interface TileView {
   root: Phaser.GameObjects.Container;
   plate: Phaser.GameObjects.Rectangle;
   icon: Phaser.GameObjects.Image;
+  payIcon: Phaser.GameObjects.Image;
+  arrow: Phaser.GameObjects.Text;
+  getIcon: Phaser.GameObjects.Image;
   cost: Phaser.GameObjects.Text;
   hit: Phaser.GameObjects.Rectangle;
 }
@@ -91,6 +96,25 @@ export class IconTileGrid {
       .image(0, -12, "icon-mat-wood")
       .setDisplaySize(40, 40)
       .setScrollFactor(0);
+    const payIcon = this.scene.add
+      .image(-22, -12, "icon-mat-wood")
+      .setDisplaySize(30, 30)
+      .setVisible(false)
+      .setScrollFactor(0);
+    const arrow = this.scene.add
+      .text(0, -12, "→", {
+        fontFamily: Fonts.body,
+        fontSize: "16px",
+        color: Theme.inkMutedCss,
+      })
+      .setOrigin(0.5)
+      .setVisible(false)
+      .setScrollFactor(0);
+    const getIcon = this.scene.add
+      .image(22, -12, "icon-mat-wood")
+      .setDisplaySize(30, 30)
+      .setVisible(false)
+      .setScrollFactor(0);
     const cost = this.scene.add
       .text(0, 22, "", {
         fontFamily: Fonts.body,
@@ -107,16 +131,44 @@ export class IconTileGrid {
       .rectangle(0, 0, Math.max(TILE_W, 48), Math.max(TILE_H, 48), Theme.bg, 0.001)
       .setInteractive({ useHandCursor: true })
       .setScrollFactor(0);
-    const root = this.scene.add.container(0, 0, [rim, plate, icon, cost, hit]);
+    const root = this.scene.add.container(0, 0, [
+      rim,
+      plate,
+      icon,
+      payIcon,
+      arrow,
+      getIcon,
+      cost,
+      hit,
+    ]);
     root.setVisible(false).setScrollFactor(0);
     this.panel.root.add(root);
-    return { root, plate, icon, cost, hit };
+    return { root, plate, icon, payIcon, arrow, getIcon, cost, hit };
   }
 
   private bind(view: TileView, t: IconTile & { x: number; y: number }): void {
     view.root.setPosition(t.x, t.y).setVisible(true);
-    view.icon.setTexture(t.iconKey).setDisplaySize(40, 40);
-    view.icon.setAlpha(t.muted ? 0.4 : 1);
+    const alpha = t.muted ? 0.4 : 1;
+    if (t.trade) {
+      view.icon.setVisible(false);
+      view.payIcon
+        .setTexture(t.trade.payIconKey)
+        .setDisplaySize(30, 30)
+        .setAlpha(alpha)
+        .setVisible(true);
+      view.arrow.setVisible(true);
+      view.getIcon
+        .setTexture(t.trade.getIconKey)
+        .setDisplaySize(30, 30)
+        .setAlpha(alpha)
+        .setVisible(true);
+    } else {
+      view.icon.setVisible(true).setTexture(t.iconKey).setDisplaySize(40, 40);
+      view.icon.setAlpha(alpha);
+      view.payIcon.setVisible(false);
+      view.arrow.setVisible(false);
+      view.getIcon.setVisible(false);
+    }
     view.cost.setText(t.caption);
     view.cost.setColor(t.muted ? "#8a7050" : Theme.inkMutedCss);
     view.plate.setFillStyle(Theme.panelRaised, t.muted ? 0.55 : 1);

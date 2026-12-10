@@ -20,6 +20,16 @@ import { IconTileGrid } from "./IconTileGrid";
 
 export type TraderBoardResult = "close" | "traded";
 
+/** First material with a positive amount, for the tile icon. */
+function firstMaterial(
+  amounts: Partial<Record<keyof typeof MATERIAL_ICON, number>>,
+): keyof typeof MATERIAL_ICON | null {
+  const key = (Object.keys(amounts) as (keyof typeof MATERIAL_ICON)[]).find(
+    (k) => (amounts[k] ?? 0) > 0,
+  );
+  return key ?? null;
+}
+
 interface MenuOption {
   label: string;
   run: () => void;
@@ -108,10 +118,17 @@ export class TraderBoard {
     this.grid.render(
       TRADER_DEALS.map((deal) => {
         const pay = discountedShopPay(deal.pay, steps);
-        const getKey = (Object.keys(deal.get)[0] ?? "wood") as keyof typeof MATERIAL_ICON;
+        const payKey = firstMaterial(pay);
+        const getKey = firstMaterial(deal.get);
+        const payAmt = payKey ? (pay[payKey] ?? 0) : 0;
+        const getAmt = getKey ? (deal.get[getKey] ?? 0) : 0;
         return {
-          iconKey: MATERIAL_ICON[getKey] ?? "icon-mat-wood",
-          caption: formatTradeGain(deal.get),
+          iconKey: MATERIAL_ICON[getKey ?? "wood"],
+          caption: `×${payAmt} → ×${getAmt}`,
+          trade: {
+            payIconKey: MATERIAL_ICON[payKey ?? "wood"],
+            getIconKey: MATERIAL_ICON[getKey ?? "wood"],
+          },
           muted: !canAfford(GameState.data.inventory, pay),
           onTap: () => this.showDeal(deal),
         };
