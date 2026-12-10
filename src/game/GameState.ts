@@ -69,6 +69,7 @@ import {
   type BlueprintScrapDef,
   type BlueprintScrapId,
 } from "./data/blueprintScraps";
+import { BUILD_UNLOCKS } from "./data/buildUnlocks";
 import {
   LAND_STEPS,
   setLandTierSource,
@@ -2218,6 +2219,33 @@ class GameStateStore {
     return this.data.placements.map((p) => p.buildingId);
   }
 
+  /** Why a building isn't on the menu yet (null = open). Placed ones stay open. */
+  buildUnlockHint(id: BuildingId): string | null {
+    const rule = BUILD_UNLOCKS[id];
+    if (!rule) return null;
+    if (this.ownedBuildings().includes(id)) return null;
+    const n = rule.need;
+    let ok = false;
+    switch (n.type) {
+      case "campfire":
+        ok = this.hasCampfire();
+        break;
+      case "placed":
+        ok = this.ownedBuildings().includes(n.id);
+        break;
+      case "finished":
+        ok = this.completedBuildings().includes(n.id);
+        break;
+      case "floor":
+        ok = this.data.dungeon.deepestFloor >= n.floor;
+        break;
+      case "rank":
+        ok = this.currentLandTier() >= n.step;
+        break;
+    }
+    return ok ? null : rule.hint;
+  }
+
   /** Finished landmarks only — benefits / enterables / Mae foundation gates. */
   completedBuildings(): BuildingId[] {
     return this.data.placements
@@ -3866,6 +3894,11 @@ class GameStateStore {
         this.ownedBuildings().includes(def.id)
       ) {
         return "You've already built that.";
+      }
+      // Progression: most buildings wait on a milestone
+      if (options.ignorePlacementId === undefined) {
+        const waiting = this.buildUnlockHint(def.id);
+        if (waiting) return waiting;
       }
       // Campfire is the first build — Mae won't green-light other landmarks yet
       if (
