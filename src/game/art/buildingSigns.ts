@@ -17,10 +17,11 @@ const GLYPHS: Partial<Record<BuildingId, string[]>> = {
 };
 
 const CELL = 2;
-const PAD_X = 7;
-const PAD_Y = 2;
-const BOARD_W = 24;
-const BOARD_H = 14;
+// A tall board that stands upright on the front, like a shop sign on a post.
+const BOARD_W = 14;
+const BOARD_H = 24;
+const PAD_X = (BOARD_W - 10) / 2;
+const PAD_Y = (BOARD_H - 10) / 2;
 
 /** Bake the sign texture for a building. Returns its key, or null when it has no icon. */
 export function buildingSignKey(scene: Phaser.Scene, id: BuildingId): string | null {
@@ -29,13 +30,14 @@ export function buildingSignKey(scene: Phaser.Scene, id: BuildingId): string | n
   const key = `sign-${id}`;
   if (scene.textures.exists(key)) return key;
   const g = scene.make.graphics({ x: 0, y: 0 });
-  // outline, then a wooden board with a light top edge
+  // outline, then a wooden board with a light left edge and a dark right edge
   g.fillStyle(0x2a1a0e, 1).fillRect(0, 0, BOARD_W, BOARD_H);
   g.fillStyle(0x7a5232, 1).fillRect(1, 1, BOARD_W - 2, BOARD_H - 2);
-  g.fillStyle(0x9a6a40, 1).fillRect(1, 1, BOARD_W - 2, 2);
-  g.fillStyle(0x5a3a22, 1).fillRect(1, BOARD_H - 3, BOARD_W - 2, 2);
-  // two brass nails
-  g.fillStyle(0xd4a017, 1).fillRect(3, 3, 2, 2).fillRect(BOARD_W - 5, 3, 2, 2);
+  g.fillStyle(0x9a6a40, 1).fillRect(1, 1, 2, BOARD_H - 2);
+  g.fillStyle(0x5a3a22, 1).fillRect(BOARD_W - 3, 1, 2, BOARD_H - 2);
+  // two brass nails top and bottom, and a bracket where it hangs
+  g.fillStyle(0xd4a017, 1).fillRect(6, 3, 2, 2).fillRect(6, BOARD_H - 5, 2, 2);
+  g.fillStyle(0x2a1a0e, 1).fillRect(BOARD_W / 2 - 1, 0, 2, 1);
   // icon
   glyph.forEach((row, y) => {
     [...row].forEach((ch, x) => {
