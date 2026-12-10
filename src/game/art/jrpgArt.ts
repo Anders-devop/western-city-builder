@@ -1538,6 +1538,50 @@ export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
 // ───────────────────────── Boss, Forest, pad, creek, menu icons ─────────────────────────
 
 /** Bandit-king boss (48×48): big red coat, gold-trimmed hat, star badge. */
+/** Campfire: a stone ring, crossed logs and three flame layers. Two frames flicker. */
+function campfireLine(g: G, x0: number, y0: number, x1: number, y1: number, color: number): void {
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+  for (let i = 0; i <= steps; i++) {
+    const x = Math.round(x0 + ((x1 - x0) * i) / steps);
+    const y = Math.round(y0 + ((y1 - y0) * i) / steps);
+    r(g, x, y, 2, 2, color);
+  }
+}
+
+export function makeCampfireTextures(scene: Phaser.Scene): void {
+  const stones = [
+    [4, 11], [6, 7], [10, 5], [14, 5], [18, 7], [20, 11], [18, 15], [14, 17], [10, 17], [6, 15],
+  ];
+  for (const f of [0, 1]) bake(scene, f ? "jrpg-campfire~1" : "jrpg-campfire", 48, 48, (g) => {
+    // ground scorch under the ring
+    r(g, 5, 11, 14, 9, 0x2a1a10, 0.5);
+    // stone ring: dark base, light top
+    for (const [x, y] of stones) {
+      r(g, x, y, 4, 3, PAL.outline);
+      r(g, x, y, 4, 1, PAL.stoneHi);
+      r(g, x + 1, y + 1, 2, 1, PAL.stone);
+    }
+    // crossed logs
+    campfireLine(g, 7, 15, 17, 10, PAL.outline);
+    campfireLine(g, 7, 10, 17, 15, PAL.outline);
+    campfireLine(g, 8, 15, 16, 10, 0x6b3a1a);
+    campfireLine(g, 8, 10, 16, 15, 0x5a2e14);
+    // flames rise from the logs; the tip wobbles between frames
+    const sway = f ? 1 : 0;
+    const flame = (cx: number, base: number, h: number, half: number, color: number): void => {
+      for (let k = 0; k < h; k++) {
+        const w = Math.max(0, Math.round(half * (1 - k / h)));
+        const off = k >= h - 2 ? sway * (k % 2 === 0 ? 1 : -1) : 0;
+        if (w > 0) r(g, cx - w + off, base - k, w * 2, 1, color);
+        else r(g, cx + off, base - k, 1, 1, color);
+      }
+    };
+    flame(12, 12, 9, 4, 0xd8401a);
+    flame(12, 11, 7, 3, 0xff7a1a);
+    flame(12, 10, 4, 1, 0xffe08a);
+  });
+}
+
 /** Lars Larsen, floor 12 boss: the same 48px boss frame in a black duster, dark hat and grey hair. */
 export function makeLarsBossTexture(scene: Phaser.Scene): void {
   const duster = 0x2a2a32;

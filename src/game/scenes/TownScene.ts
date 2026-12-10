@@ -26,6 +26,7 @@ import {
   attachWalkAnim,
   makeCaravanPadTexture,
   makeRidgeTexture,
+  makeCampfireTextures,
 } from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
@@ -1529,24 +1530,51 @@ export class TownScene extends Phaser.Scene {
 
   /** Glow-only campfire (no permanent Rest text tag). */
   private drawCampfireAt(cx: number, cy: number): void {
-    const glow = this.add.circle(cx, cy, 28, 0xff8a3a, 0.35).setDepth(2);
+    makeCampfireTextures(this);
+    // Warm ground glow, stronger at night
+    const night = getTownPeriod() === "night";
+    const glow = this.add
+      .circle(cx, cy, 34, 0xff8a3a, night ? 0.42 : 0.22)
+      .setDepth(2);
     this.tweens.add({
       targets: glow,
-      scale: 1.18,
-      alpha: 0.55,
+      scale: 1.12,
+      alpha: night ? 0.32 : 0.14,
       duration: 900,
       yoyo: true,
       repeat: -1,
       ease: "Sine.easeInOut",
     });
 
-    this.add
-      .circle(cx, cy + 2, 14, 0x3a2418, 0.95)
-      .setStrokeStyle(2, 0x6b3a1a, 1)
-      .setDepth(3);
-    this.add.circle(cx, cy - 2, 10, 0xff6a1a, 1).setDepth(4);
-    this.add.circle(cx - 3, cy - 6, 5, 0xffc04a, 0.95).setDepth(5);
-    this.add.circle(cx + 3, cy - 8, 4, 0xffe08a, 0.9).setDepth(5);
+    const fire = this.add.image(cx, cy, "jrpg-campfire").setDepth(4).setScale(1.25);
+    let frame = 0;
+    this.time.addEvent({
+      delay: 170,
+      loop: true,
+      callback: () => {
+        frame = 1 - frame;
+        fire.setTexture(frame ? "jrpg-campfire~1" : "jrpg-campfire");
+      },
+    });
+
+    // Sparks drift up from the fire and fade
+    this.time.addEvent({
+      delay: 480,
+      loop: true,
+      callback: () => {
+        const spark = this.add
+          .circle(cx + Phaser.Math.Between(-4, 4), cy - 4, 1.5, 0xffc04a, 1)
+          .setDepth(5);
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Phaser.Math.Between(-6, 6),
+          y: spark.y - Phaser.Math.Between(18, 30),
+          alpha: 0,
+          duration: Phaser.Math.Between(800, 1100),
+          onComplete: () => spark.destroy(),
+        });
+      },
+    });
   }
 
   /** Dusty 2×2 pad + hitch post (temp placeholder art). */
