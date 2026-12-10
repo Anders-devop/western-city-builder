@@ -22,7 +22,7 @@ export const CONTINUE_LOOT_BONUS_PER_FLOOR = 0.2;
 /** A3c: how far (in tiles) the main camera reveals around the player. */
 export const DUNGEON_VISION_TILES = 3.25;
 
-export const MILESTONE_FLOORS = [3, 5, 7, 9, 10, 11] as const;
+export const MILESTONE_FLOORS = [3, 5, 7, 9, 10, 11, 12] as const;
 
 export type MilestoneFloor = (typeof MILESTONE_FLOORS)[number];
 
@@ -138,6 +138,21 @@ export const MILESTONES: Record<MilestoneFloor, MilestoneDef> = {
       dmg: 16,
       speed: 70,
       size: 36,
+    },
+  },
+  // Final dive (story beat 8): Lars Larsen waits at the bottom of the mine.
+  12: {
+    floor: 12,
+    title: "Floor 12 · Lars Larsen",
+    firstClearLoot: { relics: 10, ore: 6, scrap: 6, hide: 4 },
+    repeatClearLoot: { relics: 3, ore: 2, scrap: 2 },
+    boss: {
+      texture: "enemy-boss",
+      name: "Lars Larsen",
+      hp: 180,
+      dmg: 18,
+      speed: 75,
+      size: 38,
     },
   },
 };
