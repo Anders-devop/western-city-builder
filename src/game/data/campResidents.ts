@@ -12,6 +12,8 @@ import type { WantResident } from "./wants";
 /** What a camp resident's arrival can wait on. Read from GameState. */
 export interface CampArrivalFacts {
   riderMapFound: boolean;
+  /** Story beat 2 (first fire) has played. */
+  firstFireSeen?: boolean;
 }
 
 export interface CampResidentDef {
@@ -33,6 +35,24 @@ export interface CampResidentDef {
 }
 
 export const CAMP_RESIDENTS: readonly CampResidentDef[] = [
+  {
+    id: "teacher",
+    name: "Miss Hale",
+    textureKey: "npc-teacher",
+    // Story beat 2: the saloon is lit, so someone comes to teach the children
+    arrives: (f) => f.firstFireSeen === true,
+    intro: [
+      "The saloon's lit again. I heard it from my porch, so I came to see who's keeping the place.",
+      "I teach the children of this town. There are more of them than I expected.",
+      "They need a bell. Something to call them in before the sun gets hot.",
+    ],
+    idle: [
+      "The children have learned to read the sign outside the saloon. Mostly.",
+      "Mae can't spell Dustwell. Neither could half the territory, so don't feel bad.",
+      "Some days I think the desert is the best schoolroom there is.",
+    ],
+    dayHaunt: "scenery_bell",
+  },
   {
     id: "june",
     name: "June",

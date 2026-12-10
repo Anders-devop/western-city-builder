@@ -2550,7 +2550,10 @@ class GameStateStore {
   // ── Camp residents (data/campResidents.ts) ─────────────────────────
 
   isCampResidentHere(def: CampResidentDef): boolean {
-    return def.arrives({ riderMapFound: this.data.riderMapFound });
+    return def.arrives({
+      riderMapFound: this.data.riderMapFound,
+      firstFireSeen: this.data.storyBeatsSeen.includes("beat2_first_fire"),
+    });
   }
 
   campResidentsHere(): CampResidentDef[] {
@@ -2574,6 +2577,10 @@ class GameStateStore {
   isSceneryLocked(id: string): boolean {
     if (id === "scenery_grave") {
       return this.tableWantState(JUNE_MAP_WANT_ID).rewarded !== true;
+    }
+    if (id === "scenery_bell") {
+      const teacher = campResidentById("teacher");
+      return !teacher || !this.isCampResidentHere(teacher);
     }
     return false;
   }

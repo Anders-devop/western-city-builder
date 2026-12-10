@@ -31,7 +31,8 @@ export type SceneryId =
   | "scenery_boulder"
   | "scenery_pond"
   | "scenery_flowers"
-  | "scenery_grave";
+  | "scenery_grave"
+  | "scenery_bell";
 
 export type PlaceableId = BuildingId | RoadId | SceneryId;
 
@@ -437,6 +438,19 @@ export const SCENERY: Record<SceneryId, SceneryDef> = {
     glyph: "+",
     texture: "scenery-grave",
     epitaph: "Wes. He drew the trail a little crooked, and he always found the way home.",
+    blocks: true,
+  }),
+  // The schoolteacher's wish (data/campResidents.ts, data/wants.ts). Locked
+  // until she has come to town (see isSceneryLocked in GameState).
+  scenery_bell: scenery({
+    id: "scenery_bell",
+    name: "School bell",
+    color: 0x9a7a3a,
+    recipe: { wood: 2, ore: 2 },
+    benefitText: "Calls the kids in",
+    description: "A bell on a post by the road. Rings out over the houses.",
+    glyph: "o",
+    texture: "scenery-bell",
     blocks: true,
   }),
 };

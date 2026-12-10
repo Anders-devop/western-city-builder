@@ -716,6 +716,20 @@ export function makeSceneryTextures(scene: Phaser.Scene, px = 50): void {
     flower(16, 11, 0x9a82e6);
     flower(8, 14, 0xffffff);
   });
+  // School bell on a post: brass bell under a little wooden hood.
+  bake(scene, "scenery-bell", px, px, (g) => {
+    r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);
+    r(g, cx - 2, 10, 2, n - 16, PAL.outline);
+    r(g, cx - 1, 11, 1, n - 18, PAL.wood);
+    r(g, cx - 6, 4, 13, 2, PAL.outline);
+    r(g, cx - 5, 5, 11, 2, PAL.wood);
+    r(g, cx - 5, 7, 11, 1, PAL.outline);
+    r(g, cx - 4, 8, 9, 5, PAL.outline);
+    r(g, cx - 3, 9, 7, 3, 0xc9a040);
+    r(g, cx - 2, 9, 2, 1, 0xf0d890);
+    r(g, cx - 4, 13, 9, 1, PAL.outline);
+    r(g, cx - 1, 14, 3, 1, PAL.outline);
+  });
   // June's marker for her brother: wooden cross in a ring of stones.
   bake(scene, "scenery-grave", px, px, (g) => {
     r(g, cx - 9, n - 6, 19, 3, 0x000000, 0.2);
@@ -1269,6 +1283,11 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
   makeCharacterTexture(scene, "npc-spouse-b", 40, 52, {
     skin: 0xe0b48a, hat: 0x3a5a6a, band: 0xd4a05a, coat: 0x7a8a9a, scarf: 0xd4a05a,
     pants: 0x3a3a4a, hair: 0x2a1c12,
+  });
+  // Miss Hale, the schoolteacher (data/campResidents.ts): blue dress, cream collar, dark bonnet.
+  makeCharacterTexture(scene, "npc-teacher", 40, 52, {
+    skin: 0xf0c8a0, hat: 0x2a2a2a, band: 0xf0e8d0, coat: 0x4a6a8a, scarf: 0xf0e8d0,
+    pants: 0x3a3a48, hair: 0x5a3a20,
   });
   // June, the rider's sister (data/campResidents.ts): dusty trail clothes, red bandana.
   // June: straw bonnet with blue band, rust dress, cream collar (Wes's sister, camp).
