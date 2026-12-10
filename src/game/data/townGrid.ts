@@ -82,6 +82,7 @@ export function isBridged(gx: number, gy: number): boolean {
 
 /** Edge tiles and open water — never buildable, never walkable (a bridge opens a water tile) */
 export function isBorder(gx: number, gy: number): boolean {
+  if (isForestGateTile(gx, gy)) return false;
   return (
     gx <= 0 ||
     gy <= 0 ||
@@ -102,9 +103,15 @@ export const HERMIT_TILE = { gx: 12, gy: 7 } as const;
 
 /** Forest + Cave icon gates that must stay clear (Mae wanders; no fixed stand). */
 export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
-  { gx: 2, gy: 1 }, // Forest: pines on the foothill edge (north)
+  { gx: 0, gy: 5 }, // Forest: the trail leaves town on the west edge
   { gx: 5, gy: 1 }, // Cave: rocky hillside (north)
 ];
+
+/** The Forest gate sits in the west fence, so the fence is open on this one tile. */
+export const FOREST_GATE = RESERVED_PORTALS[0]!;
+export function isForestGateTile(gx: number, gy: number): boolean {
+  return gx === FOREST_GATE.gx && gy === FOREST_GATE.gy;
+}
 
 /**
  * D6 Wanted scrap board — fixed town prop near the Cave gate.

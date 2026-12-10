@@ -219,15 +219,16 @@ export class ForageScene extends Phaser.Scene {
     }
 
     // Path-arch gate (same art as the Town's forest gate) sits on the forest
-    // map's top edge, where the trail leaves the pines back toward town.
+    // map's left edge, where the trail leaves the pines back toward town.
     this.homePortal = this.physics.add.staticImage(
-      1.5 * TILE,
       0.5 * TILE,
+      10.5 * TILE,
       "jrpg-gate-forest",
     );
+    this.homePortal.setRotation(-Math.PI / 2);
     this.homePortal.setDepth(3);
 
-    this.player = new Player(this, 1.5 * TILE, 2.5 * TILE);
+    this.player = new Player(this, 2.5 * TILE, 10.5 * TILE);
     this.physics.world.setBounds(0, 0, MAP_W * TILE, MAP_H * TILE);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.trees);
