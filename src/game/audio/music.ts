@@ -436,6 +436,36 @@ const CAVE_JAUNT = caveMarch(108, [
   [56, 76, 2], [58, 80, 2], [60, 83, 4],
 ]);
 
+/** The town's main theme: plays first whenever you arrive, then the shuffle takes over. */
+const TOWN_MAIN = folkBoom(112, [
+  chord(45, "M"), chord(38, "M"), chord(45, "M"), chord(40, "M"),
+  chord(45, "M"), chord(38, "M"), chord(40, "M"), chord(45, "M"),
+], [
+  [0, 76, 1], [1, 81, 1], [2, 85, 2], [4, 83, 1], [5, 81, 1], [6, 81, 2],
+  [8, 78, 1], [9, 81, 1], [10, 74, 2], [12, 85, 1], [13, 83, 1], [14, 81, 2],
+  [16, 76, 1], [17, 81, 1], [18, 85, 2], [20, 76, 2], [22, 85, 2],
+  [24, 83, 2], [26, 80, 2], [28, 83, 4],
+  [32, 85, 2], [34, 81, 1], [35, 85, 1], [36, 76, 4],
+  [40, 74, 2], [42, 85, 1], [43, 83, 1], [44, 81, 4],
+  [48, 83, 1], [49, 80, 1], [50, 83, 1], [51, 85, 1], [52, 83, 2], [54, 80, 2],
+  [56, 81, 4], [60, 76, 4],
+]);
+
+/** The Cave's main theme: plays first on every descent, then the shuffle takes over. */
+const CAVE_MAIN = caveMarch(108, [
+  chord(48, "m"), chord(44, "M"), chord(46, "M"), chord(48, "m"),
+  chord(48, "m"), chord(44, "M"), chord(46, "M"), chord(43, "M"),
+], [
+  [0, 72, 1], [1, 75, 1], [2, 79, 2], [4, 82, 2], [6, 79, 2],
+  [8, 80, 2], [10, 79, 1], [11, 77, 1], [12, 75, 4],
+  [16, 77, 1], [17, 79, 1], [18, 82, 2], [20, 84, 2], [22, 82, 2],
+  [24, 79, 2], [26, 75, 2], [28, 72, 4],
+  [32, 72, 1], [33, 75, 1], [34, 79, 2], [36, 84, 2], [38, 82, 2],
+  [40, 80, 2], [42, 84, 2], [44, 80, 4],
+  [48, 82, 2], [50, 79, 2], [52, 77, 2], [54, 74, 2],
+  [56, 74, 2], [58, 79, 2], [60, 83, 4],
+]);
+
 const FIGHT_DUST = fightSong(
   158,
   [
@@ -464,15 +494,18 @@ const FIGHT_SHOWDOWN = fightSong(
 
 /** Every area's songs; they shuffle without repeating back to back. */
 const POOLS: Record<MusicKind, Track[]> = {
-  town: [TOWN_SUNNY, TOWN_MORNING, TOWN_TRADING],
+  town: [TOWN_MAIN, TOWN_SUNNY, TOWN_MORNING, TOWN_TRADING],
   forest: [FOREST_BROOK, FOREST_MEADOW, FOREST_CREEK],
-  cave: [CAVE_MARCH, CAVE_LANTERN, CAVE_JAUNT],
+  cave: [CAVE_MAIN, CAVE_MARCH, CAVE_LANTERN, CAVE_JAUNT],
   fight: [FIGHT_DUST, FIGHT_SHOWDOWN],
 };
 
 /** Evening and night slow the song down. */
 const TEMPO: Record<MusicPeriod, number> = { day: 1, evening: 0.88, night: 0.74 };
 const LEVEL: Record<MusicPeriod, number> = { day: 1, evening: 0.9, night: 0.7 };
+
+/** Index 0 of these pools is the area's main theme; it opens every arrival. */
+const OPENS_WITH_MAIN = new Set<MusicKind>(["town", "cave"]);
 
 /** Last song index per area, so re-entering a scene picks something different. */
 const lastSong: Partial<Record<MusicKind, number>> = {};
@@ -554,7 +587,12 @@ export class MusicPlayer {
     this.out.gain.linearRampToValueAtTime(this.level(), now + 1.2);
     this.nextTime = now + 0.12;
     this.stepIdx = 0;
-    this.song = pickSong(this.kind);
+    if (OPENS_WITH_MAIN.has(this.kind)) {
+      this.song = 0;
+      lastSong[this.kind] = 0;
+    } else {
+      this.song = pickSong(this.kind);
+    }
     const tick = () => {
       const pool = POOLS[this.kind];
       const slow = this.kind === "town" || this.kind === "forest" ? TEMPO[this.voice.period] : 1;
