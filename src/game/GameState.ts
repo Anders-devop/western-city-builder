@@ -57,7 +57,7 @@ import {
   upgradeById,
   type UpgradeRecipe,
 } from "./data/upgradeRecipes";
-import { preferredDoorSpawnTile } from "./data/doorFacing";
+import { frontFaceAlpha, preferredDoorSpawnTile } from "./data/doorFacing";
 import {
   BLUEPRINT_SCRAPS,
   BLUEPRINT_SCRAP_LIST,
@@ -206,6 +206,7 @@ import {
   isRustFireLayoutMet,
   normalizeResidentWants,
   porchLanternWorldPos,
+  porchLanternSide,
   type CalWantState,
   type ExtraWantState,
   isWantMet,
@@ -2995,6 +2996,13 @@ class GameStateStore {
   hasBarkeeperPorchLantern(): boolean {
     const cur = this.data.residentWants.barkeeper;
     return !!cur?.rewarded;
+  }
+
+  /** How visible the lantern is from the camera, 0 (hidden) to 1, by its face. */
+  porchLanternFaceAlpha(): number {
+    if (!this.hasBarkeeperPorchLantern()) return 0;
+    const side = porchLanternSide(this.data.placements);
+    return side ? frontFaceAlpha(side) : 0;
   }
 
   porchLanternPos(): { x: number; y: number } | null {

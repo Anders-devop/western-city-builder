@@ -30,7 +30,7 @@ import {
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
 import { resolveBuildingColors } from "../data/buildingPaint";
-import { SCENERY, isSceneryId, type BuildingId, type SceneryId } from "../data/buildings";
+import { SCENERY, isSceneryId, type BuildingId, type Rotation, type SceneryId } from "../data/buildings";
 import {
   BARKEEPER_LURE,
   CAL_LURE,
@@ -45,7 +45,8 @@ import {
   upgradeById,
 } from "../data/upgradeRecipes";
 import { isEnterable } from "../data/interiors";
-import { doorWorldMark, nearDoorEntrance } from "../data/doorFacing";
+import { doorWorldMark, frontFaceAlpha, nearDoorEntrance } from "../data/doorFacing";
+import { buildingSignKey } from "../art/buildingSigns";
 import {
   mapH,
   mapW,
@@ -524,6 +525,10 @@ export class TownScene extends Phaser.Scene {
             door.slabW > door.slabH ? "jrpg-door-h" : "jrpg-door-v",
           )
           .setDepth(5);
+      }
+
+      if (!stakedOnly && !constructing && !upgrading) {
+        this.placeBuildingSign(placed.buildingId, placed.gx, placed.gy, w, h, placed.rotation);
       }
 
       // A2 Tier-2: brass peak accent only — no letter / "T2" labels
@@ -1490,22 +1495,47 @@ export class TownScene extends Phaser.Scene {
   private placePorchLantern(): void {
     const pos = GameState.porchLanternPos();
     if (!pos) return;
-    // Soft warm halo under the lamp (two stacked discs, no hard edge)
-    this.add.circle(pos.x, pos.y - 4, 22, 0xffc070, 0.12).setDepth(4);
-    this.add.circle(pos.x, pos.y - 4, 13, 0xffc070, 0.14).setDepth(4);
+    // The lamp hangs on the Saloon's front. Off camera (back face) it is not drawn.
+    const face = GameState.porchLanternFaceAlpha();
     this.addPropBody(pos.x, pos.y + 4, 14, 14);
+    if (face <= 0) return;
+    // Soft warm halo under the lamp (two stacked discs, no hard edge)
+    this.add.circle(pos.x, pos.y - 4, 22, 0xffc070, 0.12 * face).setDepth(4);
+    this.add.circle(pos.x, pos.y - 4, 13, 0xffc070, 0.14 * face).setDepth(4);
     if (this.textures.exists("prop-porch-lantern")) {
       this.add
         .image(pos.x, pos.y, "prop-porch-lantern")
         .setDisplaySize(28, 36)
-        .setDepth(6);
+        .setDepth(6)
+        .setAlpha(face);
     } else {
       this.add
-        .rectangle(pos.x, pos.y, 12, 20, 0xc4a574, 0.95)
-        .setStrokeStyle(1, 0xe8a050)
+        .rectangle(pos.x, pos.y, 12, 20, 0xc4a574, 0.95 * face)
+        .setStrokeStyle(1, 0xe8a050, face)
         .setDepth(6);
-      this.add.circle(pos.x, pos.y - 10, 6, 0xffc070, 0.9).setDepth(6);
+      this.add.circle(pos.x, pos.y - 10, 6, 0xffc070, 0.9 * face).setDepth(6);
     }
+  }
+
+  /** A small name sign on the front wall above the door, dimmed on side faces, hidden at the back. */
+  private placeBuildingSign(
+    id: BuildingId,
+    gx: number,
+    gy: number,
+    w: number,
+    h: number,
+    rotation: Rotation,
+  ): void {
+    const key = buildingSignKey(this, id);
+    if (!key) return;
+    const door = doorWorldMark(gx, gy, w, h, rotation);
+    const face = frontFaceAlpha(door.side);
+    if (face <= 0) return;
+    const img = this.add
+      .image(door.x, door.y - 22, key)
+      .setDepth(5)
+      .setAlpha(face);
+    if (door.side === "east" || door.side === "west") img.setScale(0.6, 1);
   }
 
   /** Rust want payoff — small porch stool by the cabin (no world label). */
@@ -2012,7 +2042,7 @@ export class TownScene extends Phaser.Scene {
       }
     }
     const lantern = GameState.porchLanternPos();
-    if (lantern) {
+    if (lantern && GameState.porchLanternFaceAlpha() > 0) {
       lights.push({
         x: lantern.x,
         y: lantern.y,

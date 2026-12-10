@@ -5,7 +5,7 @@
 
 import { BUILDINGS, SCENERY, type BuildingId } from "../data/buildings";
 import { RESERVED_PORTALS, footprintTiles } from "../data/townGrid";
-import { doorWorldMark } from "../data/doorFacing";
+import { doorWorldMark, type DoorSide } from "../data/doorFacing";
 import {
   BARKEEPER_WANT_ID,
   CAL_WANT_ID,
@@ -509,6 +509,14 @@ export function barkeeperLayoutShortage(
  * (follows rotation). Centre sits on the wall face, not out on the street.
  * Prop only (no collider / catalog row).
  */
+/** Which face of the Saloon the porch lantern hangs on (its door side). */
+export function porchLanternSide(placements: PlacedBuilding[]): DoorSide | null {
+  const saloon = placements.find((p) => p.buildingId === "saloon");
+  if (!isCompleteLandmark(saloon)) return null;
+  const { w, h } = rotatedSize(saloon!);
+  return doorWorldMark(saloon!.gx, saloon!.gy, w, h, saloon!.rotation).side;
+}
+
 export function porchLanternWorldPos(
   placements: PlacedBuilding[],
 ): { x: number; y: number } | null {
