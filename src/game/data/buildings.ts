@@ -101,8 +101,8 @@ export interface BuildingDef {
   /** Plain-language benefit for the build UI */
   benefitText: string;
   description: string;
-  /** Buildings are unique (one of each); roads are not */
-  unique: true;
+  /** Most buildings are unique (one of each); the Stash can be built again. */
+  unique: boolean;
 }
 
 export interface RoadDef {
@@ -142,8 +142,11 @@ export type PlaceableDef = BuildingDef | RoadDef | SceneryDef;
 
 /** The Stash grows into a Barn (2×2) when upgraded. */
 export const STASH_BARN_FOOTPRINT = { w: 2, h: 2 } as const;
-export const STASH_CAPACITY = 30;
-export const BARN_CAPACITY = 80;
+export const STASH_CAPACITY = 50;
+/** The Barn always holds at least this many stashes (50 each). */
+export const BARN_MIN_BINS = 3;
+/** Longest name a player can give a stash. */
+export const STASH_NAME_MAX = 16;
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   campfire: {
@@ -180,9 +183,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     // Second cheap build after the campfire (Forest still funds wood+scrap)
     recipe: { wood: 6, scrap: 2 },
     benefit: "stashBonus",
-    benefitText: "Store 30 materials. Settlers build from it too",
+    benefitText: "Store 50 materials. Build more for more room",
     description: "A dry shed for storing materials. Settlers draw building materials from it.",
-    unique: true,
+    unique: false,
   },
   well: {
     id: "well",

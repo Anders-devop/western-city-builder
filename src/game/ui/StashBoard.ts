@@ -21,6 +21,7 @@ export class StashBoard {
   private body: Phaser.GameObjects.Text;
   private grid: IconTileGrid;
   private open = false;
+  private slotKey: string | null = null;
   private onDone: (() => void) | null = null;
 
   constructor(scene: Phaser.Scene) {
@@ -33,7 +34,8 @@ export class StashBoard {
     return this.open;
   }
 
-  show(onDone: () => void): void {
+  show(slotKey: string, onDone: () => void): void {
+    this.slotKey = slotKey;
     this.onDone = onDone;
     this.open = true;
     this.panel.show();
@@ -52,28 +54,46 @@ export class StashBoard {
     this.panel.destroy();
   }
 
+  private slot() {
+    return this.slotKey ? GameState.stashSlot(this.slotKey) : null;
+  }
+
   private name(): string {
-    return GameState.isBarn() ? "Barn" : "Stash";
+    return this.slot()?.name ?? "Stash";
   }
 
   private summary(): string {
-    return `${this.name()} ${GameState.stashStored()}/${GameState.stashCapacity()}`;
+    const s = this.slot();
+    return s ? `${s.name} ${s.stored}/${s.capacity}` : "";
+  }
+
+  /** Ask for a new name (phone browsers show their own keyboard). */
+  private rename(): void {
+    const s = this.slot();
+    if (!s) return;
+    const answer = window.prompt("Name this stash", s.name);
+    if (answer === null) return;
+    GameState.renameStashSlot(s.key, answer);
+    this.showHome(`Now called ${this.name()}.`);
   }
 
   private showHome(msg?: string): void {
     this.grid.hide();
     this.body.setText(
-      `${msg ? `${msg}\n\n` : ""}${this.summary()}\nSettlers build from what is stored here.`,
+      `${msg ? `${msg}\n\n` : ""}${this.summary()}\nSettlers build from every stash.`,
     );
     this.panel.setTiles([
       { label: "› Store materials", tone: "emphasize", run: () => this.showList("store") },
       { label: "› Take materials", tone: "normal", run: () => this.showList("take") },
+      { label: "› Rename", tone: "normal", run: () => this.rename() },
       { label: "› Done", tone: "exit", run: () => this.finish() },
     ]);
   }
 
   private showList(mode: "store" | "take"): void {
-    const inv = mode === "store" ? GameState.data.inventory : GameState.data.storage;
+    const slot = this.slot();
+    if (!slot) return;
+    const inv = mode === "store" ? GameState.data.inventory : slot.storage;
     this.body.setText(
       mode === "store"
         ? `Tap a material to store all of it.\n${this.summary()}`
@@ -92,8 +112,8 @@ export class StashBoard {
           const amount = inv[id] ?? 0;
           const err =
             mode === "store"
-              ? GameState.storeMaterial(id, amount)
-              : GameState.takeMaterial(id, amount);
+              ? GameState.storeMaterial(id, amount, slot.key)
+              : GameState.takeMaterial(id, amount, slot.key);
           this.showList(mode);
           if (err) this.body.setText(`${err}\n${this.summary()}`);
         },

@@ -216,6 +216,8 @@ export class TownScene extends Phaser.Scene {
   /** World anchor for the Wanted scrap board (no permanent label). */
   private wantedBoardPos = { x: 0, y: 0 };
   private cachePos = { x: 0, y: 0 };
+  /** Name hovering over each stash while the player is near it. */
+  private stashLabels = new Map<number, Phaser.GameObjects.Text>();
   /** The far-bank hermit (static) and his open talk panel. */
   private hermitSprite?: Phaser.GameObjects.Image;
   private hermitPanel: JrpgPanel | null = null;
@@ -567,6 +569,7 @@ export class TownScene extends Phaser.Scene {
     this.placeWantedBoard();
     this.placeProspectorCache();
     this.placeHermit();
+    this.placeStashLabels();
     this.placeFishingCreek();
 
     // Immigrant wants v1 — porch lantern prop (no catalog / no label)
@@ -2975,6 +2978,7 @@ export class TownScene extends Phaser.Scene {
     }
     this.updateFamilies(this.time.now, delta);
     this.updateCampResidents(menuOpen, delta);
+    this.updateStashLabels();
     // Temp name floats track Mae / residents / site workers / you
     syncTempNameFollowers(this.tempNameFollowers);
     this.refreshPeriodChrome();
@@ -3189,7 +3193,7 @@ export class TownScene extends Phaser.Scene {
           y: anchor.y,
           lift: -36,
           kind: "read",
-          act: () => this.openStash(),
+          act: () => this.openStash(stash),
         });
       }
       const paintTarget = this.nearestPaintableOutdoor();
@@ -3228,20 +3232,58 @@ export class TownScene extends Phaser.Scene {
 
   /** The finished Stash / Barn when the player is beside it (tap it to open storage). */
   private nearStash(): PlacedBuilding | null {
-    const stash = GameState.stashPlacement();
-    if (!stash) return null;
     const pgx = Math.floor(this.player.x / TILE);
     const pgy = Math.floor(this.player.y / TILE);
-    const { w, h } = GameState.footprintFor(stash.buildingId, stash.rotation);
-    const near = footprintTiles(stash.gx, stash.gy, w, h).some(
-      (t) => Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)) <= 1,
-    );
-    return near ? stash : null;
+    let best: PlacedBuilding | null = null;
+    let bestD = Infinity;
+    for (const stash of GameState.stashPlacements()) {
+      const { w, h } = GameState.footprintFor(stash.buildingId, stash.rotation);
+      const d = Math.min(
+        ...footprintTiles(stash.gx, stash.gy, w, h).map((t) =>
+          Math.max(Math.abs(pgx - t.gx), Math.abs(pgy - t.gy)),
+        ),
+      );
+      if (d <= 1 && d < bestD) {
+        best = stash;
+        bestD = d;
+      }
+    }
+    return best;
   }
 
-  private openStash(): void {
+  private openStash(stash: PlacedBuilding): void {
     this.prompt.hide();
-    this.stashBoard.show(() => this.hud.refresh());
+    this.stashBoard.show(`p:${stash.id}`, () => this.hud.refresh());
+  }
+
+  /** One name text per finished stash, shown only when the player is close. */
+  private placeStashLabels(): void {
+    this.stashLabels.clear();
+    for (const stash of GameState.stashPlacements()) {
+      const { w, h } = GameState.footprintFor(stash.buildingId, stash.rotation);
+      const c = this.buildingWorldPos(stash);
+      const label = makeTempNameLabel(this, c.x, c.y - (h * TILE) / 2 - 2, GameState.stashName(stash))
+        .setVisible(true)
+        .setAlpha(0)
+        .setDepth(40);
+      void w;
+      if (this.cameras.getCamera("ui")) asWorld(this, label);
+      this.stashLabels.set(stash.id, label);
+    }
+  }
+
+  private updateStashLabels(): void {
+    if (this.stashLabels.size === 0) return;
+    for (const stash of GameState.stashPlacements()) {
+      const label = this.stashLabels.get(stash.id);
+      if (!label) continue;
+      const c = this.buildingWorldPos(stash);
+      const near = Math.hypot(this.player.x - c.x, this.player.y - c.y) <= TILE * 3;
+      const name = GameState.stashName(stash);
+      if (label.text !== name) label.setText(name);
+      const target = near ? 1 : 0;
+      label.setAlpha(label.alpha + (target - label.alpha) * 0.25);
+    }
   }
 
   private openWantedBoard(): void {

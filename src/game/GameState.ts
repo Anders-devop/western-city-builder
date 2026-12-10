@@ -29,7 +29,8 @@ import {
   isSceneryId,
   STASH_BARN_FOOTPRINT,
   STASH_CAPACITY,
-  BARN_CAPACITY,
+  STASH_NAME_MAX,
+  BARN_MIN_BINS,
   type Rotation,
 } from "./data/buildings";
 import {
@@ -324,6 +325,27 @@ export interface PlacedBuilding {
    * Campfire is never painted (rest-pad art).
    */
   paintId?: BuildingPaintId;
+  /** Stashes only: what is stored in this one. */
+  storage?: Inventory;
+  /** Stashes only: the name the player gave it. */
+  label?: string;
+  /** Barn only: the extra bins inside it (the Barn holds at least BARN_MIN_BINS). */
+  bins?: Array<{ label?: string; storage: Inventory }>;
+}
+
+/** One place to store materials: a stash, a Barn, or a bin inside a Barn. */
+export interface StashSlot {
+  key: string;
+  name: string;
+  storage: Inventory;
+  capacity: number;
+  stored: number;
+  placement: PlacedBuilding;
+  binIndex?: number;
+}
+
+function sumInventory(inv: Inventory): number {
+  return (Object.keys(inv) as MaterialId[]).reduce((n, k) => n + (inv[k] ?? 0), 0);
 }
 
 /** One in-progress citizen build or Tier-2 improve (persists across Town visits). */
@@ -3850,16 +3872,31 @@ class GameStateStore {
     );
   }
 
-  /** Finished Stash (tier 1) or Barn (tier 2), or null. */
+  /**
+   * Every finished Stash (tier 1) or Barn (tier 2), oldest first. Each keeps its
+   * own storage. Saves from before several stashes kept one shared pool in
+   * `data.storage`; it moves into the oldest stash the first time we look.
+   */
+  stashPlacements(): PlacedBuilding[] {
+    const list = this.data.placements.filter(
+      (x) => x.buildingId === "stash" && (x.phase ?? "complete") === "complete",
+    );
+    const legacy = this.data.storage;
+    if (list.length > 0 && legacy && Object.values(legacy).some((n) => n > 0)) {
+      const first = list[0]!;
+      first.storage = addLoot(first.storage ?? emptyInventory(), legacy);
+      this.data.storage = emptyInventory();
+    }
+    return list;
+  }
+
+  /** The oldest finished stash, or null (existence checks, Barn upgrade). */
   stashPlacement(): PlacedBuilding | null {
-    const p = this.data.placements.find((x) => x.buildingId === "stash");
-    if (!p || (p.phase ?? "complete") !== "complete") return null;
-    return p;
+    return this.stashPlacements()[0] ?? null;
   }
 
   isBarn(): boolean {
-    const p = this.stashPlacement();
-    return !!p && this.buildingTierOf(p) >= 2;
+    return this.stashPlacements().some((p) => this.buildingTierOf(p) >= 2);
   }
 
   /** Can a placed building be walked into right now? (Stash only once it is a Barn.) */
@@ -3897,74 +3934,145 @@ class GameStateStore {
 
   // ----- Stash / Barn storage -----
 
-  /** How many materials the Stash (30) or Barn (80) can hold. 0 with no finished stash. */
+  /** A stash's own storage (created on first use). */
+  stashStorageOf(p: PlacedBuilding): Inventory {
+    if (!p.storage) p.storage = emptyInventory();
+    return p.storage;
+  }
+
+  /**
+   * Every place materials can be stored: each finished stash, plus the extra
+   * bins inside a Barn. The Barn holds at least BARN_MIN_BINS bins in total;
+   * the first time we see a Barn, its extra bins fill up to that minimum.
+   * Stashes built in town later keep working in town and also show in the Barn.
+   */
+  stashSlots(): StashSlot[] {
+    const list = this.stashPlacements();
+    const slots: StashSlot[] = [];
+    let stashNo = 0;
+    for (const p of list) {
+      const isBarn = this.buildingTierOf(p) >= 2;
+      if (!isBarn) stashNo += 1;
+      const storage = this.stashStorageOf(p);
+      slots.push({
+        key: `p:${p.id}`,
+        name: p.label?.trim() || (isBarn ? "Barn" : list.length > 1 ? `Stash ${stashNo}` : "Stash"),
+        storage,
+        capacity: STASH_CAPACITY,
+        stored: sumInventory(storage),
+        placement: p,
+      });
+    }
+    const barn = list.find((p) => this.buildingTierOf(p) >= 2);
+    if (barn) {
+      if (!barn.bins) {
+        const extra = Math.max(0, BARN_MIN_BINS - list.length);
+        barn.bins = Array.from({ length: extra }, () => ({ storage: emptyInventory() }));
+        this.save();
+      }
+      barn.bins.forEach((bin, i) => {
+        slots.push({
+          key: `b:${barn.id}:${i}`,
+          name: bin.label?.trim() || `Barn bin ${i + 1}`,
+          storage: bin.storage,
+          capacity: STASH_CAPACITY,
+          stored: sumInventory(bin.storage),
+          placement: barn,
+          binIndex: i,
+        });
+      });
+    }
+    return slots;
+  }
+
+  stashSlot(key: string | undefined): StashSlot | null {
+    const slots = this.stashSlots();
+    return (key === undefined ? slots[0] : slots.find((x) => x.key === key)) ?? null;
+  }
+
+  /** Name shown over / for a stash building. */
+  stashName(p: PlacedBuilding): string {
+    return this.stashSlot(`p:${p.id}`)?.name ?? "Stash";
+  }
+
+  /** Give a stash or Barn bin its own name (empty clears it). Returns the saved name. */
+  renameStashSlot(key: string, raw: string): string {
+    const slot = this.stashSlot(key);
+    if (!slot?.placement) return "";
+    const clean = raw.replace(/[^\p{L}\p{N} '\-.!&]/gu, "").trim().slice(0, STASH_NAME_MAX);
+    const target =
+      slot.binIndex !== undefined ? slot.placement.bins![slot.binIndex]! : slot.placement;
+    if (clean) target.label = clean;
+    else delete target.label;
+    this.save();
+    return this.stashSlot(key)?.name ?? "";
+  }
+
+  /** Total room across every stash and bin. 0 with none. */
   stashCapacity(): number {
-    const p = this.stashPlacement();
-    if (!p) return 0;
-    return this.buildingTierOf(p) >= 2 ? BARN_CAPACITY : STASH_CAPACITY;
+    return this.stashSlots().reduce((n, x) => n + x.capacity, 0);
   }
 
+  /** Total stored across every stash and bin. */
   stashStored(): number {
-    return (Object.keys(this.data.storage) as MaterialId[]).reduce(
-      (sum, k) => sum + this.data.storage[k],
-      0,
-    );
+    return this.stashSlots().reduce((n, x) => n + x.stored, 0);
   }
 
-  /** Move materials from the pack into the stash. Returns a message on failure. */
-  storeMaterial(id: MaterialId, amount: number): string | null {
-    if (!this.stashPlacement()) return "There's no stash to store things in.";
-    const n = Math.min(
-      amount,
-      this.data.inventory[id],
-      this.stashCapacity() - this.stashStored(),
-    );
+  /** Move materials from the pack into one stash or bin. Returns a message on failure. */
+  storeMaterial(id: MaterialId, amount: number, key?: string): string | null {
+    const slot = this.stashSlot(key);
+    if (!slot) return "There's no stash to store things in.";
+    const n = Math.min(amount, this.data.inventory[id], slot.capacity - slot.stored);
     if (n <= 0) {
       return this.data.inventory[id] <= 0
         ? `No ${MATERIALS[id].name.toLowerCase()} in your pack.`
-        : "The stash is full.";
+        : "This stash is full.";
     }
     this.data.inventory[id] -= n;
-    this.data.storage[id] += n;
+    slot.storage[id] += n;
     this.save();
     return null;
   }
 
-  /** Move materials from the stash into the pack (limited by pack space). */
-  takeMaterial(id: MaterialId, amount: number): string | null {
+  /** Move materials from one stash or bin into the pack (limited by pack space). */
+  takeMaterial(id: MaterialId, amount: number, key?: string): string | null {
+    const slot = this.stashSlot(key);
+    if (!slot) return "There's no stash here.";
     const room = Math.max(0, this.inventoryCap() - this.totalItems());
-    const n = Math.min(amount, this.data.storage[id], room);
+    const n = Math.min(amount, slot.storage[id], room);
     if (n <= 0) {
-      return this.data.storage[id] <= 0
+      return slot.storage[id] <= 0
         ? `No ${MATERIALS[id].name.toLowerCase()} stored.`
         : "Your pack is full.";
     }
-    this.data.storage[id] -= n;
+    slot.storage[id] -= n;
     this.data.inventory[id] += n;
     this.save();
     return null;
   }
 
-  /** Pack plus stash: what settlers can build with. Storage only counts once the stash stands. */
+  /** Pack plus every stash and bin: what settlers can build with. */
   buildMats(): Inventory {
     const out = { ...this.data.inventory };
-    if (!this.stashPlacement()) return out;
-    for (const k of Object.keys(out) as MaterialId[]) {
-      out[k] += this.data.storage[k] ?? 0;
+    for (const slot of this.stashSlots()) {
+      for (const k of Object.keys(out) as MaterialId[]) out[k] += slot.storage[k] ?? 0;
     }
     return out;
   }
 
-  /** Pay a build cost: pack first, then the stash covers the rest. */
+  /** Pay a build cost: pack first, then the stashes (oldest first) cover the rest. */
   payBuildCost(cost: Partial<Inventory>): void {
-    const useStash = !!this.stashPlacement();
+    const slots = this.stashSlots();
     for (const k of Object.keys(cost) as MaterialId[]) {
       let need = cost[k] ?? 0;
       const fromPack = Math.min(need, this.data.inventory[k]);
       this.data.inventory[k] -= fromPack;
       need -= fromPack;
-      if (need > 0 && useStash) {
-        this.data.storage[k] = Math.max(0, this.data.storage[k] - need);
+      for (const slot of slots) {
+        if (need <= 0) break;
+        const take = Math.min(need, slot.storage[k] ?? 0);
+        slot.storage[k] -= take;
+        need -= take;
       }
     }
   }
@@ -4046,6 +4154,7 @@ class GameStateStore {
       // Unique-check only for brand-new places (relocate already owns it)
       if (
         options.ignorePlacementId === undefined &&
+        def.unique &&
         this.ownedBuildings().includes(def.id)
       ) {
         return "You've already built that.";
@@ -4323,6 +4432,8 @@ class GameStateStore {
     const refundPlan = softSellbackRefund(basis);
 
     // Remove footprint first so benefits / specialists drop before refund cap
+    const removedStorage = this.data.placements[idx]!.storage;
+    const removedBins = this.data.placements[idx]!.bins ?? [];
     this.data.placements.splice(idx, 1);
     this.data.lure.jobs = this.data.lure.jobs.filter(
       (j) => j.placementId !== placementId,
@@ -4336,10 +4447,12 @@ class GameStateStore {
 
     this.clearDemolishLinkedState(buildingId);
 
-    if (buildingId === "stash") {
-      // Whatever was stored goes back into the pack (the pack cap is soft)
-      this.data.inventory = addLoot(this.data.inventory, this.data.storage);
-      this.data.storage = emptyInventory();
+    if (buildingId === "stash" && removedStorage) {
+      // Whatever was stored in it goes back into the pack (the pack cap is soft)
+      this.data.inventory = addLoot(this.data.inventory, removedStorage);
+      for (const bin of removedBins) {
+        this.data.inventory = addLoot(this.data.inventory, bin.storage);
+      }
     }
 
     const refund = this.gainMaterials(refundPlan);
