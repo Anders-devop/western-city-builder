@@ -17,7 +17,10 @@ import {
 } from "../data/townGrid";
 import { preferDoorPorchTiles } from "../data/doorFacing";
 import { GameState, type PlacedBuilding } from "../GameState";
-import { OutdoorGridStepper } from "../systems/outdoorGridStep";
+import {
+  OutdoorGridStepper,
+  registerTownActor,
+} from "../systems/outdoorGridStep";
 import { isTownWanderTile } from "../systems/townWalkability";
 import { getTownPeriod, maeIsIndoors } from "../systems/townTime";
 
@@ -54,6 +57,7 @@ export class TownNpc {
     attachWalkAnim(scene, this.sprite, "npc-builder");
 
     this.stepper = new OutdoorGridStepper(start.gx, start.gy);
+    registerTownActor(this.sprite, "npc");
     this.idleUntil = scene.time.now + 400;
     this.waitingForIdle = true;
     this.applyOutdoorVisibility();

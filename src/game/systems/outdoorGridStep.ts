@@ -18,8 +18,59 @@ import {
 export interface GridStepSprite {
   x: number;
   y: number;
+  visible?: boolean;
+  active?: boolean;
   setPosition(x: number, y: number): unknown;
   setFlipX(value: boolean): unknown;
+}
+
+/**
+ * Town actors: the player and every NPC / builder. Steppers avoid tiles that
+ * another actor stands on or has claimed as its goal, and keep one tile clear
+ * around the player, so NPCs never walk into you or each other.
+ */
+const townActors = new Map<GridStepSprite, "player" | "npc">();
+/** Goal tile each moving stepper has claimed. */
+const claimedGoals = new Map<GridStepSprite, PathTile>();
+
+export function registerTownActor(
+  sprite: GridStepSprite,
+  kind: "player" | "npc",
+): void {
+  townActors.set(sprite, kind);
+}
+
+function liveActor(s: GridStepSprite): boolean {
+  return s.active !== false && s.visible !== false;
+}
+
+/**
+ * True when `tile` is taken for `self`: another live NPC stands there or has
+ * claimed it, or the player is on it or beside it.
+ */
+export function isTownTileTaken(tile: PathTile, self?: GridStepSprite): boolean {
+  for (const [s, kind] of townActors) {
+    if (s.active === false) {
+      townActors.delete(s);
+      claimedGoals.delete(s);
+      continue;
+    }
+    if (s === self || !liveActor(s)) continue;
+    const gx = Math.floor(s.x / TILE);
+    const gy = Math.floor(s.y / TILE);
+    if (kind === "player") {
+      if (Math.max(Math.abs(gx - tile.gx), Math.abs(gy - tile.gy)) <= 1) {
+        return true;
+      }
+    } else if (gx === tile.gx && gy === tile.gy) {
+      return true;
+    }
+  }
+  for (const [s, goal] of claimedGoals) {
+    if (s === self || !liveActor(s)) continue;
+    if (goal.gx === tile.gx && goal.gy === tile.gy) return true;
+  }
+  return false;
 }
 
 export class OutdoorGridStepper {
@@ -78,6 +129,7 @@ export class OutdoorGridStepper {
    */
   setGoal(sprite: GridStepSprite, goal: PathTile): boolean {
     if (!isTownWalkableTile(goal.gx, goal.gy)) return false;
+    if (isTownTileTaken(goal, sprite)) return false;
     this.ensureWalkableStand(sprite);
     const start = this.tileOf(sprite);
     if (start.gx === goal.gx && start.gy === goal.gy) {
@@ -86,6 +138,7 @@ export class OutdoorGridStepper {
       this.path = [];
       this.pathIndex = 0;
       sprite.setPosition((goal.gx + 0.5) * TILE, (goal.gy + 0.5) * TILE);
+      claimedGoals.delete(sprite);
       return true;
     }
     const path = findOutdoorTownPath(start, goal);
@@ -94,6 +147,7 @@ export class OutdoorGridStepper {
     this.pathIndex = 1;
     this.targetGx = goal.gx;
     this.targetGy = goal.gy;
+    claimedGoals.set(sprite, { gx: goal.gx, gy: goal.gy });
     return true;
   }
 
@@ -104,6 +158,16 @@ export class OutdoorGridStepper {
    * - "arrived" — reached goal tile
    */
   step(
+    sprite: GridStepSprite,
+    delta: number,
+    walkSpeed: number,
+  ): "blocked" | "moving" | "arrived" {
+    const result = this.stepInner(sprite, delta, walkSpeed);
+    if (result !== "moving") claimedGoals.delete(sprite);
+    return result;
+  }
+
+  private stepInner(
     sprite: GridStepSprite,
     delta: number,
     walkSpeed: number,
@@ -142,6 +206,12 @@ export class OutdoorGridStepper {
       const dx = tx - sprite.x;
       const dy = ty - sprite.y;
       const dist = Math.hypot(dx, dy);
+      // Someone moved onto the next tile (or beside the player): wait and repick
+      if (dist > 2 && isTownTileTaken(wp, sprite)) {
+        this.path = [];
+        this.pathIndex = 0;
+        return "blocked";
+      }
       if (dist > 2) {
         const step = (walkSpeed * delta) / 1000;
         const nx = dx / dist;

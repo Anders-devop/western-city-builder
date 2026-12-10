@@ -8,7 +8,10 @@
 import Phaser from "phaser";
 import { attachWalkAnim } from "../art/jrpgArt";
 import { TILE } from "../data/townGrid";
-import { OutdoorGridStepper } from "../systems/outdoorGridStep";
+import {
+  OutdoorGridStepper,
+  registerTownActor,
+} from "../systems/outdoorGridStep";
 import { isTownWanderTile } from "../systems/townWalkability";
 import {
   familyTilesAround,
@@ -74,6 +77,7 @@ export class TownFamilyMember {
     if (opts.tint != null) this.sprite.setTint(opts.tint);
     attachWalkAnim(scene, this.sprite, opts.textureKey);
     this.stepper = new OutdoorGridStepper(startGx, startGy);
+    registerTownActor(this.sprite, "npc");
   }
 
   /** Sibling (or the spouse for an only child) this kid plays with. */

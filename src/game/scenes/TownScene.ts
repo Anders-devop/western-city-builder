@@ -65,6 +65,7 @@ import { Player } from "../entities/Player";
 import { TownNpc } from "../entities/TownNpc";
 import { TownResident } from "../entities/TownResident";
 import { TownFamilyMember } from "../entities/TownFamilyMember";
+import { registerTownActor } from "../systems/outdoorGridStep";
 import {
   FAMILIES,
   type FamilyDef,
@@ -574,6 +575,7 @@ export class TownScene extends Phaser.Scene {
 
     const spawn = this.resolveSpawn();
     this.player = new Player(this, spawn.x, spawn.y);
+    registerTownActor(this.player, "player");
     this.attachTempFollowLabel(this.player, "You", -40);
     this.physics.add.collider(this.player, this.walls, (_p, wall) => {
       const w = wall as Phaser.GameObjects.GameObject;
@@ -993,6 +995,7 @@ export class TownScene extends Phaser.Scene {
         hammer.destroy();
       });
       this.builders.push(worker);
+      registerTownActor(worker, "npc");
       this.attachTempFollowLabel(worker, specialist, -38);
     }
   }
@@ -2921,6 +2924,7 @@ export class TownScene extends Phaser.Scene {
 
     const move = this.controls.getMoveVector();
     this.player.move(move);
+    this.pushPlayerOutOfNpcs();
     this.hud.refresh();
 
     const actionReady = this.time.now >= this.actionUnlockAt;
@@ -3148,6 +3152,36 @@ export class TownScene extends Phaser.Scene {
       }
       this.hud.refresh();
     });
+  }
+
+  /**
+   * NPCs and builders are solid: a 20×20 box at each sprite's centre, the same
+   * hitbox as the player. Overlaps push the player out along the shallow axis.
+   */
+  private pushPlayerOutOfNpcs(): void {
+    const sprites: Phaser.GameObjects.Image[] = [
+      ...this.residents.map((r) => r.sprite),
+      this.mae.sprite,
+      ...this.families.flatMap((f) => f.members.map((m) => m.sprite)),
+      ...this.builders,
+    ];
+    let x = this.player.x;
+    let y = this.player.y;
+    let moved = false;
+    for (const s of sprites) {
+      if (!s.active || !s.visible) continue;
+      const dx = x - s.x;
+      const dy = y - s.y;
+      const ox = 20 - Math.abs(dx);
+      const oy = 20 - Math.abs(dy);
+      if (ox <= 0 || oy <= 0) continue;
+      if (ox < oy) x += dx < 0 ? -ox : ox;
+      else y += dy < 0 ? -oy : oy;
+      moved = true;
+    }
+    if (moved) {
+      (this.player.body as Phaser.Physics.Arcade.Body).reset(x, y);
+    }
   }
 
   /** Build family members for every FAMILIES entry; placement is set each frame. */
