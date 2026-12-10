@@ -1493,7 +1493,13 @@ export class DungeonScene extends Phaser.Scene {
     this.time.delayedCall(80, () => {
       if (e.active) e.clearTint();
     });
-    if (hp <= 0) this.killEnemy(e);
+    // Game feel: a short camera shake on every shot, harder on a kill,
+    // plus a tiny hit-stop so the impact reads.
+    const killing = hp <= 0;
+    this.cameras.main.shake(killing ? 160 : 90, killing ? 0.008 : 0.004);
+    this.physics.world.pause();
+    this.time.delayedCall(killing ? 70 : 40, () => this.physics.world.resume());
+    if (killing) this.killEnemy(e);
   }
 
   private swingAttack(): void {
