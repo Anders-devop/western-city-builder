@@ -80,10 +80,11 @@ export const STORY_BEAT_SCENES: readonly StoryBeatScene[] = [
     id: "beat8_final_dive",
     title: "The Final Dive",
     lines: [
-      "Lars is waiting at the bottom of the mine.",
-      "He thinks Dustwell is already dead. Go and show him it isn't.",
+      "Lars is down at the bottom of the mine. He never thought the town would come back.",
+      "The spring runs day and night now. Lanterns are lit on every porch.",
+      "Mae: We did that. Let's go home.",
     ],
-    when: () => false,
+    when: (f) => f.milestonesClaimed.includes(12),
   },
 ];
 
