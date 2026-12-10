@@ -229,3 +229,19 @@ export function nearDoorEntrance(
       Math.max(Math.abs(playerGx - t.gx), Math.abs(playerGy - t.gy)) <= 1,
   );
 }
+
+/**
+ * How much of a front face the camera can see. Doors on the south face the camera;
+ * east and west faces are seen at an angle; north faces are the back, out of view.
+ */
+export function frontFaceAlpha(side: DoorSide): number {
+  switch (side) {
+    case "south":
+      return 1;
+    case "east":
+    case "west":
+      return 0.55;
+    case "north":
+      return 0;
+  }
+}
