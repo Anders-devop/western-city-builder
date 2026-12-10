@@ -23,6 +23,7 @@ const RESIDENT_NAME: Record<WantResident, string> = {
   rust: "Rust",
   cal: "Cal",
   june: "June",
+  teacher: "Miss Hale",
 };
 
 /**

@@ -15,7 +15,7 @@ import type { BuildingId, SceneryId } from "./buildings";
 import type { Inventory } from "./materials";
 import type { BlueprintScrapId } from "./blueprintScraps";
 
-export type WantResident = "barkeeper" | "rust" | "cal" | "june";
+export type WantResident = "barkeeper" | "rust" | "cal" | "june" | "teacher";
 
 export type WantCondition =
   /** Finished `anchor` has a finished one of `targets` within `radius` tiles. */
@@ -98,8 +98,28 @@ export const RUST_WELL_WANT_ID = "want_rust_well_by_cabin" as const;
 export const RUST_WATER_WANT_ID = "want_rust_water_crew" as const;
 export const JUNE_MAP_WANT_ID = "want_june_copy_map" as const;
 export const JUNE_GRAVE_WANT_ID = "want_june_grave_marker" as const;
+export const TEACHER_BELL_WANT_ID = "want_teacher_bell" as const;
 
 export const WANTS: readonly WantDef[] = [
+  // ── Miss Hale, the schoolteacher (story beat 2) ──
+  {
+    id: TEACHER_BELL_WANT_ID,
+    resident: "teacher",
+    menuLabel: "› A bell for the kids?",
+    reply: "I'll hang one",
+    zoneColor: 0xc8a060,
+    condition: { type: "scenery_placed", scenery: "scenery_bell" },
+    reward: {
+      type: "materials",
+      loot: { wood: 3, ore: 2 },
+      toast: "Miss Hale gave you the schoolhouse's spare lumber.",
+    },
+    ask: "The children can't hear the saloon from the schoolhouse. Could you hang a bell where they'll hear it?",
+    accepted: "Thank you. Somewhere by the road, where it carries.",
+    ready: "There. Listen to it ring over the houses.",
+    waiting: "There's no bell up yet. You'll find it under Scenery.",
+    done: "They come running when it rings. Best sound in town.",
+  },
   {
     id: BARKEEPER_WANT_ID,
     resident: "barkeeper",
