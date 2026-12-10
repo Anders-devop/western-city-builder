@@ -1,6 +1,6 @@
 /**
  * Story beat cutscene: a short JRPG bottom window, one line at a time.
- * Tap the window to read on; the small skip icon (top-right) leaves the rest.
+ * The ▶ button reads on; the small skip icon (top-right) leaves the rest. Tapping elsewhere does nothing.
  * Same look as OpeningIntro.
  */
 
@@ -46,7 +46,7 @@ export class StoryBeatPanel {
       return;
     }
     this.body.setText(line);
-    // Tap anywhere on the window reads on; only the small icon button skips.
+    // Only the ▶ button reads on; only the small skip icon skips.
     this.panel.setAdvance(() => this.next());
     this.panel.setSkip(() => this.finish());
     this.panel.setTiles([]);

@@ -34,7 +34,8 @@ const TILE_H = 44;
 const TILE_GAP = 8;
 const BODY_TILE_GAP = 12;
 const SKIP_W = 52;
-const HINT_H = 14;
+const NEXT_W = 56;
+const NEXT_H = 30;
 const ADVANCE_GRACE_MS = 250;
 const MIN_BODY_H = 56;
 const TAB_H = 24;
@@ -68,6 +69,7 @@ export class JrpgPanel {
   private readonly skipHit: Phaser.GameObjects.Rectangle;
   /** Blinking "more" arrow shown when a tap advances. */
   private readonly hint: Phaser.GameObjects.Graphics;
+  private readonly nextHit: Phaser.GameObjects.Rectangle;
   private hintTween: Phaser.Tweens.Tween | null = null;
 
   constructor(scene: Phaser.Scene, name: string) {
@@ -85,7 +87,9 @@ export class JrpgPanel {
       .rectangle(width / 2, height / 2, width, height, Theme.bg, 0.3)
       .setInteractive()
       .setScrollFactor(0);
-    dim.on("pointerdown", () => this.tapAdvance());
+    dim.on("pointerdown", () => {
+      /* swallow: tapping the screen never advances or skips */
+    });
 
     this.plate = scene.add.graphics().setScrollFactor(0);
     this.tab = scene.add.graphics().setScrollFactor(0);
@@ -119,7 +123,13 @@ export class JrpgPanel {
     this.maskGfx.setScrollFactor(0);
     this.body.setMask(this.maskGfx.createGeometryMask());
 
-    this.hit.on("pointerdown", () => this.tapAdvance());
+    this.nextHit = scene.add
+      .rectangle(0, 0, NEXT_W, NEXT_H, Theme.bg, 0.001)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0)
+      .setVisible(false);
+    this.nextHit.on("pointerdown", () => this.tapAdvance());
 
     this.hint = scene.add.graphics().setScrollFactor(0).setVisible(false);
     this.skipGfx = scene.add.graphics().setScrollFactor(0).setVisible(false);
@@ -141,6 +151,7 @@ export class JrpgPanel {
       this.hint,
       this.skipGfx,
       this.skipHit,
+      this.nextHit,
     ]);
   }
 
@@ -179,13 +190,14 @@ export class JrpgPanel {
     this.root.destroy(true);
   }
 
-  /** Tap anywhere on the window advances one line. Pass null to turn off. */
+  /** A ▶ button (bottom-right) reads on one line. Tapping elsewhere does nothing. */
   setAdvance(fn: (() => void) | null): void {
     this.advance = fn;
     if (!fn) {
       this.hintTween?.stop();
       this.hintTween = null;
       this.hint.setVisible(false);
+      this.nextHit.setVisible(false);
     }
   }
 
@@ -224,7 +236,7 @@ export class JrpgPanel {
     const slotGap = this.slotH > 0 ? BODY_TILE_GAP : 0;
     const chromeH =
       n === 0 && this.slotH === 0
-        ? PAD + HINT_H + PAD / 2
+        ? PAD + BODY_TILE_GAP + NEXT_H + PAD / 2
         : PAD + BODY_TILE_GAP + this.slotH + slotGap + tilesH + PAD;
     const bodyMax = Math.max(MIN_BODY_H, maxWindowH - chromeH);
     const bodyH = Math.min(bodyMax, Math.max(MIN_BODY_H, this.body.height));
@@ -317,25 +329,34 @@ export class JrpgPanel {
       obj.rect.on("pointerdown", () => opt.run());
     });
 
-    // Blinking arrow when a tap advances
+    // ▶ Next button, bottom-right (JRPG marker)
     if (this.advance && n === 0) {
-      const hx = this.x + this.w - PAD - 8;
-      const hy = top + winH - PAD / 2 - HINT_H + 3;
-      this.hint.clear();
-      this.hint.fillStyle(Theme.accent, 1);
-      this.hint.fillTriangle(hx - 5, hy, hx + 5, hy, hx, hy + 8);
-      this.hint.setVisible(true);
+      const bx = this.x + this.w - PAD - NEXT_W;
+      const by = top + winH - PAD / 2 - NEXT_H;
+      const g2 = this.hint;
+      g2.clear();
+      g2.fillStyle(Theme.success, 1);
+      g2.fillRoundedRect(bx, by, NEXT_W, NEXT_H, 6);
+      g2.lineStyle(2, Theme.accent, 1);
+      g2.strokeRoundedRect(bx, by, NEXT_W, NEXT_H, 6);
+      g2.fillStyle(0xf3e6d0, 1);
+      const cx = bx + NEXT_W / 2;
+      const cy = by + NEXT_H / 2;
+      g2.fillTriangle(cx - 6, cy - 8, cx - 6, cy + 8, cx + 8, cy);
+      g2.setVisible(true);
+      this.nextHit.setPosition(bx, by).setVisible(true);
       if (!this.hintTween) {
         this.hintTween = this.scene.tweens.add({
           targets: this.hint,
-          alpha: 0.25,
-          duration: 450,
+          alpha: 0.6,
+          duration: 500,
           yoyo: true,
           repeat: -1,
         });
       }
     } else {
       this.hint.setVisible(false);
+      this.nextHit.setVisible(false);
     }
   }
 
