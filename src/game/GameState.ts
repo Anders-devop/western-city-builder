@@ -1900,6 +1900,16 @@ class GameStateStore {
     };
   }
 
+  /** For the Build menu: hidden at max size, locked before Flourishing. */
+  landBuyInfo(): { hidden: boolean; locked: boolean; cost: Partial<Inventory> } {
+    const tier = this.data.landTier ?? 0;
+    return {
+      hidden: tier >= LAND_STEPS.length - 1,
+      locked: tier < 4,
+      cost: LAND_BUY_COST,
+    };
+  }
+
   /**
    * Buy the next land step past Flourishing with wood and hide. The first
    * four steps still open with the Town Rank.

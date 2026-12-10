@@ -1558,7 +1558,8 @@ export class BuildScene extends Phaser.Scene {
     const cardH = 68;
     const rowY = startY + 32;
     const rowW = width - 24;
-    const contentW = items.length * (cardW + gap) - gap;
+    const landSlot = catalogTab === "buildings" && !GameState.landBuyInfo().hidden ? 1 : 0;
+    const contentW = (items.length + landSlot) * (cardW + gap) - gap;
     const minScroll = Math.min(0, rowW - contentW);
     catalogScroll = Phaser.Math.Clamp(catalogScroll, minScroll, 0);
     const holder = this.add.container(12 + catalogScroll, rowY);
@@ -1600,6 +1601,47 @@ export class BuildScene extends Phaser.Scene {
       holder.add(parts);
     });
 
+    // "Buy land" card at the end of the Buildings row
+    const land = GameState.landBuyInfo();
+    const showLand = catalogTab === "buildings" && !land.hidden;
+    const landOk = !land.locked && canAfford(GameState.buildMats(), land.cost);
+    if (showLand) {
+      const lx = items.length * (cardW + gap);
+      const lcard = this.add
+        .rectangle(lx, 0, cardW, cardH, Theme.panel, 1)
+        .setOrigin(0, 0)
+        .setStrokeStyle(1, 0xd4a017, 1);
+      const plot = this.add.graphics();
+      plot.fillStyle(0xdcbb7c, 1).fillRect(lx + 14, 6, 38, 22);
+      plot.lineStyle(2, 0x6e4727, 1).strokeRect(lx + 14, 6, 38, 22);
+      plot.fillStyle(0xb8483a, 1).fillRect(lx + 30, 10, 6, 14).fillRect(lx + 26, 14, 14, 6);
+      const lparts: Phaser.GameObjects.GameObject[] = [lcard, plot];
+      const mats = Object.keys(land.cost) as MaterialId[];
+      mats.forEach((m, i) => {
+        const mx = lx + 8 + i * 29;
+        lparts.push(
+          this.add.image(mx + 6, 41, materialPicKey(m)).setDisplaySize(13, 13),
+          this.add
+            .text(mx + 14, 35, `${land.cost[m]}`, {
+              fontFamily: Fonts.body,
+              fontSize: "11px",
+              color: Theme.ink,
+            }),
+        );
+      });
+      lparts.push(
+        this.add
+          .text(lx + cardW / 2, 57, "Buy land", {
+            fontFamily: Fonts.body,
+            fontSize: "10px",
+            color: Theme.ink,
+          })
+          .setOrigin(0.5),
+      );
+      if (!landOk) lparts.forEach((o) => (o as unknown as { setAlpha(a: number): void }).setAlpha(0.45));
+      holder.add(lparts);
+    }
+
     // Swipe to scroll; a tap without movement picks the card under the finger
     let downX = 0;
     let startScroll = 0;
@@ -1630,6 +1672,16 @@ export class BuildScene extends Phaser.Scene {
       if (moved) return;
       const idx = Math.floor((p.x - 12 - catalogScroll) / (cardW + gap));
       const within = (p.x - 12 - catalogScroll) - idx * (cardW + gap) <= cardW;
+      if (within && idx === items.length && landSlot) {
+        const res = GameState.buyLandStep();
+        if (!res.ok) {
+          this.status.setColor("#f0c060");
+          this.status.setText(res.message);
+          return;
+        }
+        this.scene.restart({ ...this.resumePayload(), flash: res.message });
+        return;
+      }
       const b = items[idx];
       if (!b || !within || idx < 0) return;
       const lock = this.catalogLock(b);
