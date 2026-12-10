@@ -1306,8 +1306,9 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     pants: 0x2e2118, brim: 2,
   });
   // Mae: grey hair under a plum bonnet, plum shawl, blue apron (campfire keeper).
+  // Mae: a cream shawl over the plum coat so she reads apart from the Smith and Trader.
   makeCharacterTexture(scene, "npc-mae", 40, 52, {
-    skin: 0xe2b896, hat: 0x6a3a6a, band: 0x3a6aa8, coat: 0x7a4a6a, scarf: 0x3a6aa8,
+    skin: 0xe2b896, hat: 0x6a3a6a, band: 0xe8d8b0, coat: 0x7a4a6a, scarf: 0xe8d8b0,
     pants: 0x3a3048, apron: 0x3a6aa8, hair: 0x9a9a9a,
   });
   makeCharacterTexture(scene, "npc-cal", 40, 52, {
@@ -1340,11 +1341,16 @@ export function makeCharacterTextures(scene: Phaser.Scene): void {
     skin: 0xf0c8a0, hat: 0x2a2a2a, band: 0xf0e8d0, coat: 0x4a6a8a, scarf: 0xf0e8d0,
     pants: 0x3a3a48, hair: 0x5a3a20,
   });
-  // June, the rider's sister (data/campResidents.ts): dusty trail clothes, red bandana.
-  // June: straw bonnet with blue band, rust dress, cream collar (Wes's sister, camp).
+  // June, the rider's sister (data/campResidents.ts): dusty trail clothes, red bandana
+  // at the neck, straw hat with a faded band, dark braids under it.
   makeCharacterTexture(scene, "npc-june", 40, 52, {
-    skin: 0xe6b890, hat: 0xd8c8a0, band: 0x3a6aa8, coat: 0x9a5a3a, scarf: 0xf0e0c0,
-    pants: 0x5a3a2a, hair: 0x7a3a1a,
+    skin: 0xe6b890, hat: 0xc8b070, band: 0x8a4a2a, coat: 0x8a6a48, scarf: 0xb8432a,
+    pants: 0x4a3a2a, hair: 0x5a2e14,
+  });
+  // Lars Larsen, the mine boss (story beat 8, not spawned yet): black duster, dark hat, grey hair.
+  makeCharacterTexture(scene, "npc-lars", 40, 52, {
+    skin: 0xd0a078, hat: 0x1e1e24, band: 0x6a1e1e, coat: 0x2a2a32, scarf: 0x6a1e1e,
+    pants: 0x222228, brim: 1, hair: 0x9a9a9a,
   });
   // The hermit: wide straw hat, grey beard, patched green-grey coat.
   makeCharacterTexture(scene, "npc-hermit", 40, 52, {
