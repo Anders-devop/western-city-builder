@@ -96,6 +96,18 @@ import {
   payCost,
 } from "./data/materials";
 import {
+  HERMIT_AXE_COST,
+  HERMIT_PICK_COST,
+  HERMIT_RATION_CAP,
+  HERMIT_RATION_COST,
+  HERMIT_RATION_TRIPS,
+  defaultHermit,
+  hermitStockTotal,
+  hermitWorks,
+  normalizeHermit,
+  type HermitSave,
+} from "./data/hermit";
+import {
   discountedShopPay,
   matUnitCount,
   traderDealById,
@@ -483,6 +495,8 @@ export interface SaveData {
   storyBeatsSeen: string[];
   /** Forage visits (story beat 3 waits on three). */
   forageTrips: number;
+  /** The far-bank hermit's tools, rations and stock (data/hermit.ts). */
+  hermit: HermitSave;
   /** The dead rider's map was picked up in the Forage (story beat 3). */
   riderMapFound: boolean;
   /** Free water tower earned from the water crew wish; the player places it. */
@@ -913,6 +927,7 @@ function defaultSave(): SaveData {
     prosperity: defaultProsperity(),
     storyBeatsSeen: [],
     forageTrips: 0,
+    hermit: defaultHermit(),
     riderMapFound: false,
     towerToken: false,
     maeFindTipsShown: [],
@@ -1315,6 +1330,7 @@ class GameStateStore {
         forageTrips: normalizeCount(
           (v2 as SaveData & { forageTrips?: unknown }).forageTrips,
         ),
+        hermit: normalizeHermit((v2 as SaveData & { hermit?: unknown }).hermit),
         riderMapFound:
           (v2 as SaveData & { riderMapFound?: unknown }).riderMapFound === true,
         storyBeatsSeen: Array.isArray(
@@ -1695,7 +1711,84 @@ class GameStateStore {
   /** Count one Forage visit (called when the Forage scene starts). */
   recordForageTrip(): void {
     this.data.forageTrips += 1;
+    this.hermitTrip();
+  }
+
+  // ── The far-bank hermit (data/hermit.ts) ───────────────────────────
+
+  private hermitTrip(): void {
+    this.data.hermit = hermitWorks(this.data.hermit).state;
     this.save();
+  }
+
+  hermit(): HermitSave {
+    return this.data.hermit;
+  }
+
+  markHermitMet(): void {
+    this.data.hermit.met = true;
+    this.save();
+  }
+
+  /** Hand over his axe or pick. Returns an error line, or null on success. */
+  giveHermitTool(tool: "axe" | "pick"): string | null {
+    const h = this.data.hermit;
+    if (h[tool]) return null;
+    const cost = tool === "axe" ? HERMIT_AXE_COST : HERMIT_PICK_COST;
+    if (!canAfford(this.data.inventory, cost)) {
+      return `Needs ${formatMissingMaterials(this.data.inventory, cost)}.`;
+    }
+    this.data.inventory = payCost(this.data.inventory, cost);
+    h[tool] = true;
+    this.save();
+    return null;
+  }
+
+  /** Hand over one ration. Returns an error line, or null on success. */
+  giveHermitRation(): string | null {
+    const h = this.data.hermit;
+    if (h.rations + HERMIT_RATION_TRIPS > HERMIT_RATION_CAP) return "He's fed up for now.";
+    if (!canAfford(this.data.inventory, HERMIT_RATION_COST)) {
+      return `Needs ${formatMissingMaterials(this.data.inventory, HERMIT_RATION_COST)}.`;
+    }
+    this.data.inventory = payCost(this.data.inventory, HERMIT_RATION_COST);
+    h.rations += HERMIT_RATION_TRIPS;
+    this.save();
+    return null;
+  }
+
+  /** Take what he has gathered. Returns what fit in the pack. */
+  collectHermitStock(): Partial<Inventory> {
+    const h = this.data.hermit;
+    const got = this.gainMaterials({ wood: h.stock.wood, ore: h.stock.ore });
+    h.stock.wood -= got.wood ?? 0;
+    h.stock.ore -= got.ore ?? 0;
+    this.save();
+    return got;
+  }
+
+  /** The Supply post stands: he is reached from town. */
+  hasSupplyPost(): boolean {
+    return this.sceneryPieces().some((r) => r.roadId === "scenery_supply_post");
+  }
+
+  /**
+   * Visit the post: take his stock, and pay a ration from the pack when he
+   * has run dry. Returns a line to show, or null when there is nothing to do.
+   */
+  useSupplyPost(): string | null {
+    const h = this.data.hermit;
+    const parts: string[] = [];
+    if (hermitStockTotal(h) > 0) {
+      const got = this.collectHermitStock();
+      const t = (Object.keys(got) as MaterialId[]).map((k) => `${got[k]} ${k}`);
+      if (t.length) parts.push(`Picked up ${t.join(", ")}.`);
+    }
+    if (h.rations <= 0 && (h.axe || h.pick)) {
+      if (this.giveHermitRation() === null) parts.push("Left him a ration.");
+      else parts.push("He's out of rations. Needs herbs and hide.");
+    }
+    return parts.length ? parts.join(" ") : null;
   }
 
   isStoryBeatSeen(id: string): boolean {
@@ -2640,6 +2733,10 @@ class GameStateStore {
     if (id === "scenery_reading_nook") {
       return this.tableWantState(TEACHER_BELL_WANT_ID).rewarded !== true;
     }
+    if (id === "scenery_supply_post") {
+      const h = this.data.hermit;
+      return !(h.axe && h.pick);
+    }
     if (id === "scenery_bridge") {
       // Settled (Town Rank 2): the town can afford to reach across the stream
       return this.currentLandTier() < 2;
@@ -3358,6 +3455,7 @@ class GameStateStore {
       collapsed,
     };
     this.caveRun = { gained: {}, deepestFloor: 1 };
+    this.hermitTrip();
   }
 
   /** Placement just made in build mode; the town plays a squash on arrival (not saved). */

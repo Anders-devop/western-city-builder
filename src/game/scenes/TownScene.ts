@@ -53,6 +53,7 @@ import {
   TILE,
   WANTED_BOARD_TILE,
   PROSPECTOR_CACHE_TILE,
+  HERMIT_TILE,
   landTier,
   FISHING_CREEK,
   isNearFishingCreek,
@@ -76,7 +77,7 @@ import {
   type FamilyHomeState,
 } from "../systems/families";
 import { isTownWanderTile } from "../systems/townWalkability";
-import { JrpgPanel } from "../ui/jrpgPanel";
+import { JrpgPanel, type JrpgTile } from "../ui/jrpgPanel";
 import { queueSettlerIntro, takeSettlerIntro } from "../data/settlerIntros";
 import { buildAdvice } from "../systems/buildAdvisor";
 import {
@@ -132,6 +133,13 @@ import {
   type CampResidentDef,
 } from "../data/campResidents";
 import { campTalk, type CampTalk } from "../systems/campResidents";
+import {
+  HERMIT_LINES,
+  HERMIT_RATION_CAP,
+  HERMIT_RATION_TRIPS,
+  HERMIT_STOCK_CAP,
+  hermitStockTotal,
+} from "../data/hermit";
 import { wantById } from "../data/wants";
 import { TraderBoard } from "../ui/TraderBoard";
 import { StashBoard } from "../ui/StashBoard";
@@ -204,6 +212,9 @@ export class TownScene extends Phaser.Scene {
   /** World anchor for the Wanted scrap board (no permanent label). */
   private wantedBoardPos = { x: 0, y: 0 };
   private cachePos = { x: 0, y: 0 };
+  /** The far-bank hermit (static) and his open talk panel. */
+  private hermitSprite?: Phaser.GameObjects.Image;
+  private hermitPanel: JrpgPanel | null = null;
   private cacheImage?: Phaser.GameObjects.Image;
   /** D9 fishing */
   private fishing = new FishingSession();
@@ -541,6 +552,7 @@ export class TownScene extends Phaser.Scene {
     // D6 Wanted scrap board — silhouette prop near Cave (no world text label)
     this.placeWantedBoard();
     this.placeProspectorCache();
+    this.placeHermit();
     this.placeFishingCreek();
 
     // Immigrant wants v1 — porch lantern prop (no catalog / no label)
@@ -1262,6 +1274,7 @@ export class TownScene extends Phaser.Scene {
     return (
       this.familyTalk !== null ||
       this.campTalk !== null ||
+      this.hermitPanel !== null ||
       this.settlerPanel !== null ||
       this.dialogue.isOpen() ||
       this.restMenu.isOpen() ||
@@ -2493,6 +2506,105 @@ export class TownScene extends Phaser.Scene {
     this.addPropBody(x, y + 2, 30, 22);
   }
 
+  /** The hermit camps on the far bank once the east land is open. */
+  private placeHermit(): void {
+    if (landTier() < 1) return;
+    const x = HERMIT_TILE.gx * TILE + TILE / 2;
+    const y = HERMIT_TILE.gy * TILE + TILE / 2;
+    this.hermitSprite = this.add
+      .image(x, y, "npc-hermit")
+      .setDisplaySize(40, 52)
+      .setDepth(7);
+    this.attachTempFollowLabel(this.hermitSprite, "Hob", -40);
+    this.addPropBody(x, y + 10, 26, 24);
+  }
+
+  private nearHermit(): boolean {
+    const h = this.hermitSprite;
+    if (!h) return false;
+    return Math.hypot(this.player.x - h.x, this.player.y - h.y) <= TILE * 1.6;
+  }
+
+  private nearSupplyPost(): { x: number; y: number } | null {
+    const post = GameState.sceneryPieces().find((r) => r.roadId === "scenery_supply_post");
+    if (!post) return null;
+    const x = (post.gx + 0.5) * TILE;
+    const y = (post.gy + 0.5) * TILE;
+    return Math.hypot(this.player.x - x, this.player.y - y) <= TILE * 1.6 ? { x, y } : null;
+  }
+
+  private openHermitTalk(): void {
+    this.prompt.hide();
+    this.closeHermitTalk();
+    this.hermitPanel = new JrpgPanel(this, "Hob");
+    const first = GameState.hermit().met ? [] : [...HERMIT_LINES.intro];
+    GameState.markHermitMet();
+    this.hermitPanel.show();
+    this.showHermit(first);
+  }
+
+  /** Redraw the hermit panel: lines first, then what you can hand over. */
+  private showHermit(said: string[]): void {
+    const panel = this.hermitPanel;
+    if (!panel) return;
+    const h = GameState.hermit();
+    const lines = [...said];
+    if (!h.axe) lines.push(HERMIT_LINES.needAxe);
+    else if (!h.pick) lines.push(HERMIT_LINES.needPick);
+    if (h.axe || h.pick) {
+      if (h.rations <= 0) lines.push(HERMIT_LINES.hungry);
+      else if (hermitStockTotal(h) === 0 && said.length === 0) lines.push(HERMIT_LINES.working);
+      else if (hermitStockTotal(h) >= HERMIT_STOCK_CAP) lines.push(HERMIT_LINES.full);
+    }
+    if (h.axe && h.pick && !GameState.hasSupplyPost() && said.length === 0) {
+      lines.push(HERMIT_LINES.post);
+    }
+    panel.body.setText(lines.join("\n"));
+    const tiles: JrpgTile[] = [];
+    const act = (fn: () => string | null, ok: string) => () => {
+      const err = fn();
+      this.hud.refresh();
+      this.showHermit([err ?? ok]);
+    };
+    if (!h.axe)
+      tiles.push({
+        label: "Give axe",
+        tone: "normal",
+        run: act(() => GameState.giveHermitTool("axe"), HERMIT_LINES.thanksAxe),
+      });
+    if (!h.pick)
+      tiles.push({
+        label: "Give pick",
+        tone: "normal",
+        run: act(() => GameState.giveHermitTool("pick"), HERMIT_LINES.thanksPick),
+      });
+    if ((h.axe || h.pick) && h.rations + HERMIT_RATION_TRIPS <= HERMIT_RATION_CAP)
+      tiles.push({
+        label: "Give food",
+        tone: "normal",
+        run: act(() => GameState.giveHermitRation(), HERMIT_LINES.fed),
+      });
+    if (hermitStockTotal(h) > 0)
+      tiles.push({
+        label: "Take goods",
+        tone: "normal",
+        run: act(() => {
+          const got = GameState.collectHermitStock();
+          return Object.keys(got).length ? null : "Your pack is full.";
+        }, HERMIT_LINES.collected),
+      });
+    tiles.push({ label: "Leave", tone: "exit", run: () => this.closeHermitTalk() });
+    panel.setTiles(tiles);
+  }
+
+  private closeHermitTalk(): void {
+    const p = this.hermitPanel;
+    this.hermitPanel = null;
+    p?.clearTiles();
+    p?.hide();
+    p?.destroy();
+  }
+
   private nearProspectorCache(): boolean {
     if (landTier() < 1) return false;
     const pgx = Math.floor(this.player.x / TILE);
@@ -2696,6 +2808,9 @@ export class TownScene extends Phaser.Scene {
     if (this.campTalk && this.controls.consumeAction()) {
       this.advanceCampTalk();
     }
+    if (this.hermitPanel && this.controls.consumeAction()) {
+      this.closeHermitTalk();
+    }
     if (this.settlerPanel && this.controls.consumeAction()) {
       this.advanceSettlerIntro();
     }
@@ -2892,6 +3007,21 @@ export class TownScene extends Phaser.Scene {
           act: () => this.hud.flash(text, 4200),
         });
       }
+      if (this.nearHermit() && this.hermitSprite)
+        addTalk(this.hermitSprite, -42, () => this.openHermitTalk());
+      const supplyPost = this.nearSupplyPost();
+      if (supplyPost)
+        cands.push({
+          x: supplyPost.x,
+          y: supplyPost.y,
+          lift: -34,
+          kind: "read",
+          act: () => {
+            const line = GameState.useSupplyPost();
+            this.hud.flash(line ?? "Nothing here yet. The hermit works while you're out.", 3800);
+            this.hud.refresh();
+          },
+        });
       if (this.nearProspectorCache())
         cands.push({
           x: this.cachePos.x,

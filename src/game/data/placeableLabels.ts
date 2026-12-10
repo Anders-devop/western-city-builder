@@ -39,6 +39,7 @@ export const MENU_TIP: Record<PlaceableId, string> = {
   scenery_grave: "For Wes",
   scenery_bell: "Calls the kids",
   scenery_bridge: "Cross the creek",
+  scenery_supply_post: "Hermit's drop",
   scenery_reading_nook: "Kids' primers",
 };
 

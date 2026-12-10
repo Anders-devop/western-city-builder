@@ -34,7 +34,8 @@ export type SceneryId =
   | "scenery_grave"
   | "scenery_bell"
   | "scenery_reading_nook"
-  | "scenery_bridge";
+  | "scenery_bridge"
+  | "scenery_supply_post";
 
 export type PlaceableId = BuildingId | RoadId | SceneryId;
 
@@ -480,6 +481,18 @@ export const SCENERY: Record<SceneryId, SceneryDef> = {
     glyph: "=",
     texture: "scenery-bridge",
     blocks: false,
+  }),
+  // The hermit's delivery route: unlocks once he has both tools.
+  scenery_supply_post: scenery({
+    id: "scenery_supply_post",
+    name: "Supply post",
+    color: 0x8a6a3a,
+    recipe: { wood: 3, scrap: 1 },
+    benefitText: "The hermit leaves goods here",
+    description: "A crate on a post. The hermit leaves what he gathers here and takes his rations from it.",
+    glyph: "#",
+    texture: "scenery-supply-post",
+    blocks: true,
   }),
 };
 

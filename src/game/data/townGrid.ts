@@ -86,6 +86,9 @@ export function isBorder(gx: number, gy: number): boolean {
  */
 export const PROSPECTOR_CACHE_TILE = { gx: 11, gy: 4 } as const;
 
+/** The hermit's camp on the far bank, a few steps from the prospector's cache. */
+export const HERMIT_TILE = { gx: 12, gy: 7 } as const;
+
 /** Forest + Cave icon gates that must stay clear (Mae wanders; no fixed stand). */
 export const RESERVED_PORTALS: ReadonlyArray<{ gx: number; gy: number }> = [
   { gx: 2, gy: 1 }, // Forest: pines on the foothill edge (north)
@@ -125,7 +128,8 @@ export function isReservedTownProp(gx: number, gy: number): boolean {
   return (
     isReservedPortal(gx, gy) ||
     isReservedWantedBoard(gx, gy) ||
-    (gx === PROSPECTOR_CACHE_TILE.gx && gy === PROSPECTOR_CACHE_TILE.gy)
+    (gx === PROSPECTOR_CACHE_TILE.gx && gy === PROSPECTOR_CACHE_TILE.gy) ||
+    (gx === HERMIT_TILE.gx && gy === HERMIT_TILE.gy)
   );
 }
 
