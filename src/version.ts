@@ -1,6 +1,6 @@
 /** Ship version — bumped automatically on every push to dev. */
-export const APP_VERSION = "1.49.57";
+export const APP_VERSION = "1.49.58";
 
 /** One short line on the title screen: what this version contains. */
 export const APP_VERSION_NOTES =
-  "Trim building signs to period trades; unique Miss Hale sprite";
+  "Add the Schoolhouse: unlocks when Miss Hale arrives, no sign, bell hangs on the ";
