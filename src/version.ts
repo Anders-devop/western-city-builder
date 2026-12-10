@@ -1,6 +1,6 @@
 /** Ship version — bumped automatically on every push to dev. */
-export const APP_VERSION = "1.49.34";
+export const APP_VERSION = "1.49.35";
 
 /** One short line on the title screen: what this version contains. */
 export const APP_VERSION_NOTES =
-  "Latest dev changes";
+  "Cave trip summary in town";
