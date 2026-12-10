@@ -2389,6 +2389,26 @@ export class TownScene extends Phaser.Scene {
     zone.setData("gy", gy);
     void iconKey;
     this.add.image(x, y, `jrpg-gate-${kind}`).setDepth(1).setRotation(rotation);
+    // Trees either side of the gate, so the opening reads as a trail into the trees.
+    const sides =
+      rotation !== 0
+        ? [
+            { gx, gy: gy - 1 },
+            { gx, gy: gy + 1 },
+          ]
+        : [
+            // north gate: the ridge row beside it, not the open town
+            { gx: gx - 1, gy: gy - 1 },
+            { gx: gx + 1, gy: gy - 1 },
+          ];
+    for (const t of sides) {
+      const tx = t.gx * TILE + TILE / 2;
+      const ty = t.gy * TILE + TILE / 2;
+      this.add
+        .image(tx, ty, "scenery-tree")
+        .setDisplaySize(TILE, TILE)
+        .setDepth(ty / 1000 + 0.2);
+    }
   }
 
   /**
