@@ -66,7 +66,7 @@ export const FAMILIES: FamilyDef[] = [
       textureKey: "npc-spouse-b",
       lines: [
         "This looks like a nice place. Can't wait to settle in.",
-        "Cal would rather dig a well than talk. Good man.",
+        "Cal would rather ride herd than talk. Good man.",
         "If the wind turns, shut the shutters. Dust gets in everything.",
       ],
     },
