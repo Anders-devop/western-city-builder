@@ -25,7 +25,6 @@ import {
   charFrameKey,
   attachWalkAnim,
   makeCaravanPadTexture,
-  makeCreekTexture,
   makeRidgeTexture,
 } from "../art/jrpgArt";
 import Phaser from "phaser";
@@ -219,7 +218,8 @@ export class TownScene extends Phaser.Scene {
   /** D9 fishing */
   private fishing = new FishingSession();
   private creekPos = { x: 0, y: 0 };
-  private creekImage?: Phaser.GameObjects.Image;
+  /** The stream's painted layer; repainted when the drought ends. */
+  private streamGfx?: Phaser.GameObjects.Graphics;
   /** True while the creek shows its dry bed (until the water tower stands). */
   private creekDrained = true;
   private nextDroughtCheck = 0;
@@ -2665,8 +2665,61 @@ export class TownScene extends Phaser.Scene {
    */
   private drawStream(): void {
     const rows = mapH();
-    const g = this.add.graphics().setDepth(2);
+    this.streamGfx = this.add.graphics().setDepth(2);
+    this.paintStream(this.streamGfx, !GameState.droughtFixed());
+    // blocking walls on every stream tile (dry arroyo or water, same footprint)
+    for (let gy = 1; gy <= rows - 2; gy++) {
+      for (let gx = 1; gx < mapW() - 1; gx++) {
+        if (!isStreamTile(gx, gy)) continue;
+        if (GameState.isBridged(gx, gy)) continue;
+        this.walls
+          .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
+          .setDisplaySize(TILE, TILE)
+          .setVisible(false)
+          .refreshBody();
+      }
+    }
+  }
+
+  /**
+   * Paint the stream. Water while the drought is fixed. During the drought it is a
+   * dry arroyo: a cracked sand bed between steep, crumbling cut banks.
+   */
+  private paintStream(g: Phaser.GameObjects.Graphics, drained: boolean): void {
+    const rows = mapH();
+    this.creekDrained = drained;
     const B = 4;
+    if (drained) {
+      const bed = 0xcdb07a;
+      const bedDark = 0xa8844e;
+      const bedPebble = 0x7e5c34;
+      const cutFace = 0x6e4a2c;
+      const cutLight = 0xa88050;
+      const cutShadow = 0x4a3020;
+      const half = TILE * 0.36;
+      for (let py = TILE; py < (rows - 1) * TILE; py += B) {
+        const cx = Math.round(((streamXf(py / TILE) + 0.5) * TILE) / B) * B;
+        const row = py / B;
+        for (let x = cx - TILE * 0.8; x <= cx + TILE * 0.8; x += B) {
+          const d = Math.abs(x + B / 2 - cx);
+          const col = Math.floor(x / B);
+          if (d < half - B) {
+            // dry bed with cracked, darker patches
+            const crack = (row * 7 + col * 3) % 11 === 0;
+            const pebble = (row * 5 + col) % 13 === 0;
+            g.fillStyle(pebble ? bedPebble : crack ? bedDark : bed, 1).fillRect(x, py, B, B);
+          } else if (d < half + B) {
+            // lip: the top of the steep cut bank
+            g.fillStyle(cutLight, 1).fillRect(x, py, B, B);
+          } else if (d < half + TILE * 0.2) {
+            // steep cut face, shaded at the foot
+            const shade = (row + col) % 4 === 0 ? cutShadow : cutFace;
+            g.fillStyle(shade, 1).fillRect(x, py, B, B);
+          }
+        }
+      }
+      return;
+    }
     const deep = 0x1d5e4a;
     const mid = 0x2a7d5e;
     const streak = 0xbfe3c0;
@@ -2689,18 +2742,6 @@ export class TownScene extends Phaser.Scene {
       }
       if ((row * 5) % 9 === 0) {
         g.fillStyle(streak, 0.85).fillRect(cx - half * 0.5 + (row % 3) * B, py, B * 3, B / 2);
-      }
-    }
-    // blocking walls on every stream tile
-    for (let gy = 1; gy <= rows - 2; gy++) {
-      for (let gx = 1; gx < mapW() - 1; gx++) {
-        if (!isStreamTile(gx, gy)) continue;
-        if (GameState.isBridged(gx, gy)) continue;
-        this.walls
-          .create(gx * TILE + TILE / 2, gy * TILE + TILE / 2, "tile-wall")
-          .setDisplaySize(TILE, TILE)
-          .setVisible(false)
-          .refreshBody();
       }
     }
   }
@@ -2767,12 +2808,9 @@ export class TownScene extends Phaser.Scene {
   /** Swap the creek between dry bed and water when the drought state changes. */
   private syncCreekWater(): void {
     const drained = !GameState.droughtFixed();
-    if (!this.creekImage || drained === this.creekDrained) return;
-    this.creekDrained = drained;
-    const rows = FISHING_CREEK.gyMax - FISHING_CREEK.gyMin + 1;
-    this.creekImage.setTexture(
-      makeCreekTexture(this, TILE - 6, rows * TILE - 6, drained),
-    );
+    if (!this.streamGfx || drained === this.creekDrained) return;
+    this.streamGfx.clear();
+    this.paintStream(this.streamGfx, drained);
     if (!drained) this.hud.flash("Water is back in the creek.");
   }
 
