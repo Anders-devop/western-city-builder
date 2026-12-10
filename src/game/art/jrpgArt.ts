@@ -568,6 +568,69 @@ function stableLayers(wallG: G, roofG: G, d: Dim): void {
   r(roofG, 0, 0, gw, 1, PAL.outline);
 }
 
+/**
+ * Tier 2 look for the Saloon, Workshop, Trading Post and Watchtower. Drawn on top of
+ * the tier 1 layers: brass eave trim, a red banner, and per-building extras (a second
+ * floor with a balcony, a false front, a chimney, a sign board, a cupola). Buildings
+ * only one tile tall skip the second floor.
+ */
+const TIER2_REDRAW = new Set<BuildingId>(["saloon", "workshop", "trading_post", "watchtower"]);
+
+function tier2Upgrade(wg: G, rg: G, d: Dim, id: BuildingId, wall: number, roof: number): void {
+  const { gw, gh, rh } = d;
+  const cx = Math.floor(gw / 2);
+  const wy = rh + 2;
+  const floorY = wy + 10;
+  const hasFloor = gh >= rh + 26;
+  const rail = (): void => {
+    r(wg, 2, floorY + 6, gw - 4, 1, PAL.woodHi);
+    for (let x = 3; x < gw - 3; x += 4) r(wg, x, floorY + 7, 1, 3, PAL.woodLo);
+  };
+
+  // brass eave trim and a red banner hanging from the top corner
+  r(rg, 1, rh - 1, gw - 2, 1, PAL.gold);
+  const bx = gw - 7;
+  r(wg, bx, wy - 1, 5, 8, PAL.outline);
+  r(wg, bx + 1, wy, 3, 6, PAL.red);
+  r(wg, bx + 1, wy + 3, 3, 1, PAL.gold);
+
+  if (hasFloor) {
+    // second floor: a beam, then two windows
+    r(wg, 1, floorY - 2, gw - 2, 1, shade(wall, 0.7));
+    window3(wg, 5, floorY);
+    window3(wg, gw - 10, floorY);
+  }
+
+  if (id === "saloon") {
+    if (hasFloor) rail();
+    // false front parapet with brass trim
+    r(rg, cx - 10, 0, 20, 3, shade(roof, 1.15));
+    r(rg, cx - 10, 0, 20, 1, PAL.gold);
+  } else if (id === "workshop") {
+    // stone chimney on the roof
+    r(rg, gw - 9, 0, 4, rh - 2, PAL.stone);
+    r(rg, gw - 9, 0, 4, 1, PAL.stoneHi);
+    r(rg, gw - 10, rh - 3, 6, 1, PAL.outline);
+    if (hasFloor) {
+      // hoist beam with a pulley over the loft door
+      r(wg, cx - 6, floorY - 6, 12, 1, PAL.woodLo);
+      r(wg, cx, floorY - 5, 1, 4, PAL.outline);
+      r(wg, cx - 1, floorY - 1, 3, 3, PAL.woodHi);
+    }
+  } else if (id === "trading_post") {
+    if (hasFloor) rail();
+    // hanging sign board on the roofline
+    r(rg, cx - 7, 0, 14, 5, PAL.outline);
+    r(rg, cx - 6, 1, 12, 3, PAL.woodHi);
+    r(rg, cx - 4, 2, 8, 1, PAL.gold);
+  } else if (id === "watchtower") {
+    // gold band under the lookout window and a small cupola on top
+    r(wg, cx - 3, wy + 8, 6, 1, PAL.gold);
+    r(rg, cx - 3, 0, 6, 3, shade(roof, 1.2));
+    r(rg, cx - 3, 0, 6, 1, PAL.gold);
+  }
+}
+
 /** Bake wall + roof layers for a placed building at its footprint size. */
 export function makeBuildingTextures(
   scene: Phaser.Scene,
@@ -608,6 +671,7 @@ export function makeBuildingTextures(
       wallLayer(wg, id, d, wall);
       roofLayer(rg, id, d, roof);
     }
+    if (tier >= 2 && TIER2_REDRAW.has(id)) tier2Upgrade(wg, rg, d, id, wall, roof);
     // Always draw a transparent pixel so generateTexture has content to size.
     if (!scene.textures.exists(wallKey)) wg.generateTexture(wallKey, tw, th);
     if (!scene.textures.exists(roofKey)) rg.generateTexture(roofKey, tw, th);
