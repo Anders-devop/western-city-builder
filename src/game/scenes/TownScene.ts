@@ -101,7 +101,10 @@ import {
   jobIdForRecipe,
   ownerSleepsAtHome,
 } from "../systems/npcRoutines";
-import { nearestTownWalkableTile } from "../systems/townWalkability";
+import {
+  isTownWalkableTile,
+  nearestTownWalkableTile,
+} from "../systems/townWalkability";
 import {
   getTownPeriod,
   getTownPeriodLook,
@@ -3055,8 +3058,10 @@ export class TownScene extends Phaser.Scene {
     }
 
     const move = this.controls.getMoveVector();
+    const stepFromX = this.player.x;
+    const stepFromY = this.player.y;
     this.player.move(move);
-    this.pushPlayerOutOfNpcs();
+    this.pushPlayerOutOfNpcs(stepFromX, stepFromY);
     this.hud.refresh();
 
     const actionReady = this.time.now >= this.actionUnlockAt;
@@ -3328,18 +3333,26 @@ export class TownScene extends Phaser.Scene {
    * NPCs and builders are solid: a 20×20 box at each sprite's centre, the same
    * hitbox as the player. Overlaps push the player out along the shallow axis.
    */
-  private pushPlayerOutOfNpcs(): void {
+  /**
+   * Keeps the player out of townsfolk. A small overlap is nudged clear on the
+   * shallow axis, but only onto open ground. If the nudge would shove the
+   * player into a building or a corner, the step is undone instead, so the
+   * player is never teleported into a wall.
+   */
+  private pushPlayerOutOfNpcs(fromX: number, fromY: number): void {
     const sprites: Phaser.GameObjects.Image[] = [
       ...this.residents.map((r) => r.sprite),
       this.mae.sprite,
       ...this.families.flatMap((f) => f.members.map((m) => m.sprite)),
       ...this.builders,
-    ];
+    ].filter((s) => s.active && s.visible);
+    const overlaps = (px: number, py: number) =>
+      sprites.some((s) => Math.abs(px - s.x) < 20 && Math.abs(py - s.y) < 20);
+    if (!overlaps(this.player.x, this.player.y)) return;
+
     let x = this.player.x;
     let y = this.player.y;
-    let moved = false;
     for (const s of sprites) {
-      if (!s.active || !s.visible) continue;
       const dx = x - s.x;
       const dy = y - s.y;
       const ox = 20 - Math.abs(dx);
@@ -3347,10 +3360,22 @@ export class TownScene extends Phaser.Scene {
       if (ox <= 0 || oy <= 0) continue;
       if (ox < oy) x += dx < 0 ? -ox : ox;
       else y += dy < 0 ? -oy : oy;
-      moved = true;
     }
-    if (moved) {
-      (this.player.body as Phaser.Physics.Arcade.Body).reset(x, y);
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const open =
+      !overlaps(x, y) &&
+      [-9, 9].every((ox) =>
+        [-9, 9].every((oy) =>
+          isTownWalkableTile(
+            Math.floor((x + ox) / TILE),
+            Math.floor((y + oy) / TILE),
+          ),
+        ),
+      );
+    if (open) {
+      body.reset(x, y);
+    } else {
+      body.reset(fromX, fromY);
     }
   }
 
