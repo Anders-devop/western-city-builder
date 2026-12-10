@@ -1,6 +1,7 @@
 /**
  * Story beat cutscene: a short JRPG bottom window, one line at a time.
- * Tap › Next to read on, › Skip to leave the rest. Same look as OpeningIntro.
+ * Tap the window to read on; the small skip icon (top-right) leaves the rest.
+ * Same look as OpeningIntro.
  */
 
 import Phaser from "phaser";
@@ -45,19 +46,10 @@ export class StoryBeatPanel {
       return;
     }
     this.body.setText(line);
-    const last = this.index === lines.length - 1;
-    this.panel.setTiles([
-      {
-        label: last ? "› Done" : "› Next",
-        tone: "emphasize",
-        run: () => this.next(),
-      },
-      {
-        label: "› Skip",
-        tone: "exit",
-        run: () => this.finish(),
-      },
-    ]);
+    // Tap anywhere on the window reads on; only the small icon button skips.
+    this.panel.setAdvance(() => this.next());
+    this.panel.setSkip(() => this.finish());
+    this.panel.setTiles([]);
   }
 
   private next(): void {

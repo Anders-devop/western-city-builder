@@ -1,5 +1,5 @@
 /**
- * Opening caravan intro: tap › Next to read on, › Skip to go straight to the town.
+ * Opening caravan intro: tap the window to read on; the small skip icon (top-right) goes straight to the town.
  * Uses the same JRPG bottom window as the other talk menus.
  */
 
@@ -54,19 +54,10 @@ export class OpeningIntro {
     this.onLine?.(this.index);
     const prefix = line.speaker === "Mae" ? "Mae: " : "";
     this.body.setText(`${prefix}${line.text}`);
-    const last = this.index === OPENING_INTRO_LINES.length - 1;
-    this.panel.setTiles([
-      {
-        label: last ? "› Begin" : "› Next",
-        tone: "emphasize",
-        run: () => this.next(),
-      },
-      {
-        label: "› Skip",
-        tone: "exit",
-        run: () => this.finish(),
-      },
-    ]);
+    // Tap anywhere on the window reads on; only the small icon button skips.
+    this.panel.setAdvance(() => this.next());
+    this.panel.setSkip(() => this.finish());
+    this.panel.setTiles([]);
   }
 
   private next(): void {
