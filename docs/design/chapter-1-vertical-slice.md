@@ -93,7 +93,7 @@ Order matters. Each task merges to `dev` before the next one starts.
 6. Schoolteacher wishes: bell, then children's room.
 7. Mae's campfire arc line, one per beat.
 8. Art pass 1: town palette and sunset lighting. (done in PR, dusk palette warmed)
-9. Art pass 2: Mae, June, Lars Larsen sprites.
+9. Art pass 2: Mae, June, Lars Larsen sprites. (done: Mae shawl, June bandana and braids, npc-lars texture; Lars is not spawned yet)
 10. Sound: town theme and Cave theme. **Done** (main themes "Dustwell" and "Into the Canyon" open every arrival; shuffle follows).
 11. Beat 4 cutscene (canyon boss).
 12. Beat 7 cutscene (mine's secret).
