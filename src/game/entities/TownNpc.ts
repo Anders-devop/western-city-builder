@@ -18,10 +18,11 @@ import {
 import { preferDoorPorchTiles } from "../data/doorFacing";
 import { GameState, type PlacedBuilding } from "../GameState";
 import {
+  isTownTileCrowded,
   OutdoorGridStepper,
   registerTownActor,
 } from "../systems/outdoorGridStep";
-import { isTownWanderTile } from "../systems/townWalkability";
+import { isTownStopTile } from "../systems/townWalkability";
 import { getTownPeriod, maeIsIndoors } from "../systems/townTime";
 
 const WALK_SPEED = 42;
@@ -264,7 +265,7 @@ export class TownNpc {
     const out: Array<{ gx: number; gy: number }> = [];
     for (let gy = hut.gy - radius; gy < hut.gy + h + radius; gy++) {
       for (let gx = hut.gx - radius; gx < hut.gx + w + radius; gx++) {
-        if (!isTownWanderTile(gx, gy)) continue;
+        if (!isTownStopTile(gx, gy) || isTownTileCrowded({ gx, gy }, this.sprite)) continue;
         if (this.isOnHutTile(gx, gy)) continue;
         const cheb = Math.max(
           Math.abs(gx + 0.5 - cx),
@@ -281,7 +282,7 @@ export class TownNpc {
     const out: Array<{ gx: number; gy: number }> = [];
     for (let gy = 3; gy <= mapH() - 4; gy++) {
       for (let gx = 3; gx <= mapW() - 4; gx++) {
-        if (!isTownWanderTile(gx, gy)) continue;
+        if (!isTownStopTile(gx, gy) || isTownTileCrowded({ gx, gy }, this.sprite)) continue;
         out.push({ gx, gy });
       }
     }

@@ -12,7 +12,7 @@ import {
   OutdoorGridStepper,
   registerTownActor,
 } from "../systems/outdoorGridStep";
-import { isTownWanderTile } from "../systems/townWalkability";
+import { isTownStopTile } from "../systems/townWalkability";
 import {
   familyTilesAround,
   type FamilyPlace,
@@ -215,7 +215,7 @@ export class TownFamilyMember {
       anchor.w,
       anchor.h,
       RADIUS[this.role],
-      (x, y) => isTownWanderTile(x, y),
+      (x, y) => isTownStopTile(x, y),
     );
     if (this.place === "site" && this.role === "spouse") {
       // Stand on the south edge, where the builder works

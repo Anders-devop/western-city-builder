@@ -27,10 +27,11 @@ import {
   type NpcJobId,
 } from "../systems/npcRoutines";
 import {
+  isTownTileCrowded,
   OutdoorGridStepper,
   registerTownActor,
 } from "../systems/outdoorGridStep";
-import { isTownWanderTile } from "../systems/townWalkability";
+import { isTownStopTile } from "../systems/townWalkability";
 import { getTownPeriod } from "../systems/townTime";
 
 const WALK_SPEED = 38;
@@ -74,6 +75,8 @@ export class TownResident {
   readonly dayAnchorId: BuildingId;
   readonly hangoutId: BuildingId;
   private readonly wanderRadius: number;
+  /** One townsperson in three roams the yard by day; the rest keep to their spot. */
+  private readonly roamer: boolean;
   private readonly stepper: OutdoorGridStepper;
   private idleUntil = 0;
   private paused = false;
@@ -82,6 +85,8 @@ export class TownResident {
 
   constructor(scene: Phaser.Scene, opts: TownResidentOpts) {
     this.recipeId = opts.recipeId;
+    this.roamer =
+      [...opts.recipeId].reduce((n, c) => n + c.charCodeAt(0), 0) % 3 === 0;
     const routine = routineForRecipe(opts.recipeId);
     this.jobId = routine?.jobId ?? null;
     this.dayAnchorId = opts.dayAnchorId ?? routine?.dayAnchorId ?? "saloon";
@@ -181,7 +186,7 @@ export class TownResident {
         return;
       }
     }
-    this.idleUntil = time + BLOCKED_RETRY_MS;
+    this.idleUntil = time + (this.roamsNow() ? BLOCKED_RETRY_MS : WORK_IDLE_MS_MIN);
   }
 
   private applyOutdoorVisibility(): void {
@@ -264,7 +269,16 @@ export class TownResident {
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 
+  /** Only roamers wander, and only by day; everyone else stays at their spot. */
+  private roamsNow(): boolean {
+    return this.roamer && getTownPeriod() === "day";
+  }
+
   private pickNextTile(): { gx: number; gy: number } | null {
+    if (!this.roamsNow()) {
+      const spot = this.pickWorkTile();
+      return spot && (spot.gx !== this.gx || spot.gy !== this.gy) ? spot : null;
+    }
     // Prefer door-side work tiles so Day reads as "on the job" (forge / porch / post)
     if (Math.random() < 0.55) {
       const work = this.pickWorkTile();
@@ -272,7 +286,9 @@ export class TownResident {
         return work;
       }
     }
-    const yard = this.outdoorTilesNearAnchor(this.wanderRadius);
+    const yard = this.outdoorTilesNearAnchor(this.wanderRadius).filter(
+      (c) => !isTownTileCrowded(c, this.sprite),
+    );
     if (yard.length === 0) return this.pickWalkableNearAnchor();
     const others = yard.filter(
       (c) => c.gx !== this.gx || c.gy !== this.gy,
@@ -288,7 +304,7 @@ export class TownResident {
     const { w, h } = GameState.footprintFor(anchor.buildingId, anchor.rotation);
     const yard = this.outdoorTilesNearAnchor(
       Math.max(1, Math.min(2, this.wanderRadius)),
-    );
+    ).filter((c) => !isTownTileCrowded(c, this.sprite));
     const pool = preferDoorPorchTiles(
       yard,
       anchor.gx,
@@ -352,7 +368,7 @@ export class TownResident {
     const out: Array<{ gx: number; gy: number }> = [];
     for (let gy = anchor.gy - radius; gy < anchor.gy + h + radius; gy++) {
       for (let gx = anchor.gx - radius; gx < anchor.gx + w + radius; gx++) {
-        if (!isTownWanderTile(gx, gy)) continue;
+        if (!isTownStopTile(gx, gy)) continue;
         if (this.isOnAnchorTile(gx, gy)) continue;
         const cheb = Math.max(
           Math.abs(gx + 0.5 - cx),
