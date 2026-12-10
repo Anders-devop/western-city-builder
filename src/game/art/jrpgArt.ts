@@ -1474,6 +1474,50 @@ export function makeCaveTextures(scene: Phaser.Scene, tile = 36): void {
 // ───────────────────────── Boss, Forest, pad, creek, menu icons ─────────────────────────
 
 /** Bandit-king boss (48×48): big red coat, gold-trimmed hat, star badge. */
+/** Lars Larsen, floor 12 boss: the same 48px boss frame in a black duster, dark hat and grey hair. */
+export function makeLarsBossTexture(scene: Phaser.Scene): void {
+  const duster = 0x2a2a32;
+  const dusterHi = 0x3c3c46;
+  const dusterLo = 0x1c1c22;
+  for (const f of [0, 1]) bake(scene, f ? "enemy-lars~1" : "enemy-lars", 48, 48, (g) => {
+    r(g, 3, 21, 18, 3, 0x000000, 0.25);
+    // boots
+    r(g, f ? 5 : 6, 19, 6, 5, PAL.outline);
+    r(g, f ? 14 : 13, f ? 18 : 19, 6, f ? 4 : 5, PAL.outline);
+    // long duster coat
+    r(g, 3, 9, 18, 14, PAL.outline);
+    r(g, 4, 10, 16, 12, duster);
+    r(g, 4, 10, 2, 12, dusterHi);
+    r(g, 18, 10, 2, 12, dusterLo);
+    r(g, 11, 10, 2, 12, dusterLo);
+    r(g, 4, 17, 16, 1, PAL.outline); // belt
+    r(g, 11, 17, 2, 2, PAL.gold);
+    // arms
+    for (const x of [0, 21]) {
+      r(g, x, 10, 3, 9, PAL.outline);
+      r(g, x + (x === 0 ? 1 : 0), 11, 2, 6, duster);
+      r(g, x, 17, 3, 3, PAL.outline);
+      r(g, x + 1, 17, 1, 2, 0xd0a078);
+    }
+    // head, grey hair at the sides, dark red neck cloth
+    r(g, 6, 3, 12, 8, PAL.outline);
+    r(g, 7, 4, 10, 6, 0xd0a078);
+    r(g, 6, 4, 1, 6, 0x9a9a9a);
+    r(g, 17, 4, 1, 6, 0x9a9a9a);
+    r(g, 7, 7, 10, 3, 0x6a1e1e);
+    r(g, 9, 5, 2, 2, PAL.outline);
+    r(g, 13, 5, 2, 2, PAL.outline);
+    r(g, 9, 5, 1, 1, 0xd8e0e8);
+    r(g, 13, 5, 1, 1, 0xd8e0e8);
+    // dark hat with a red band
+    r(g, 3, 2, 18, 3, PAL.outline);
+    r(g, 4, 3, 16, 1, 0x1e1e24);
+    r(g, 7, 0, 10, 3, PAL.outline);
+    r(g, 8, 0, 8, 2, 0x1e1e24);
+    r(g, 8, 2, 8, 1, 0x6a1e1e);
+  });
+}
+
 export function makeBossTexture(scene: Phaser.Scene): void {
   for (const f of [0, 1]) bake(scene, f ? "enemy-boss~1" : "enemy-boss", 48, 48, (g) => {
     r(g, 3, 21, 18, 3, 0x000000, 0.25);

@@ -147,7 +147,7 @@ export const MILESTONES: Record<MilestoneFloor, MilestoneDef> = {
     firstClearLoot: { relics: 10, ore: 6, scrap: 6, hide: 4 },
     repeatClearLoot: { relics: 3, ore: 2, scrap: 2 },
     boss: {
-      texture: "enemy-boss",
+      texture: "enemy-lars",
       name: "Lars Larsen",
       hp: 180,
       dmg: 18,

@@ -6,6 +6,7 @@ import { BUILDINGS } from "../data/buildings";
 import { resolveBuildingColors } from "../data/buildingPaint";
 import {
   makeBossTexture,
+  makeLarsBossTexture,
   makeBuildingMenuIcons,
   makeCaravanTextures,
   makeCaveTextures,
@@ -523,6 +524,7 @@ export class BootScene extends Phaser.Scene {
     makeCharacterTextures(this);
     makeCaveTextures(this);
     makeBossTexture(this);
+    makeLarsBossTexture(this);
     makeCaravanTextures(this);
     makeForestGroundTextures(this);
     makeBuildingMenuIcons(
