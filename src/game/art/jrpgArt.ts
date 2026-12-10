@@ -659,6 +659,40 @@ function porchLayer(wg: G, rg: G, d: Dim, roof: number): void {
   r(rg, 0, rh - 1, gw, 1, shade(roof, 0.7));
 }
 
+/** Bell tower on the ridge: open arch, bell inside once it is hung. */
+function schoolTower(g: G, d: Dim, bell: boolean): void {
+  const cx = Math.floor(d.gw / 2);
+  // little peaked cap
+  r(g, cx - 2, 0, 5, 1, PAL.outline);
+  r(g, cx - 3, 1, 7, 1, PAL.outline);
+  r(g, cx - 2, 1, 5, 1, PAL.red);
+  // tower body, cream with dark arch
+  r(g, cx - 5, 2, 11, 10, PAL.outline);
+  r(g, cx - 4, 2, 9, 9, PAL.cream);
+  r(g, cx - 4, 2, 1, 9, PAL.stoneHi);
+  r(g, cx - 2, 3, 5, 7, PAL.outline);
+  r(g, cx - 3, 3, 1, 1, PAL.outline);
+  if (bell) {
+    r(g, cx - 1, 4, 3, 1, PAL.woodLo);
+    r(g, cx - 1, 5, 3, 3, PAL.gold);
+    r(g, cx - 2, 8, 5, 1, PAL.gold);
+    r(g, cx, 9, 1, 1, PAL.woodLo);
+  }
+}
+
+/** Short picket fence at both front corners: a small yard. */
+function schoolFence(g: G, d: Dim): void {
+  const y = d.gh - 6;
+  for (const x0 of [0, d.gw - 11]) {
+    r(g, x0, y + 3, 11, 1, PAL.outline);
+    r(g, x0, y + 3, 11, 1, PAL.cream, 0.7);
+    for (let i = 0; i < 11; i += 3) {
+      r(g, x0 + i, y, 2, 6, PAL.outline);
+      r(g, x0 + i, y + 1, 1, 4, PAL.cream);
+    }
+  }
+}
+
 /** Bake wall + roof layers for a placed building at its footprint size. */
 export function makeBuildingTextures(
   scene: Phaser.Scene,
@@ -695,14 +729,8 @@ export function makeBuildingTextures(
     } else if (id === "schoolhouse") {
       wallLayer(wg, id, d, wall);
       roofLayer(rg, id, d, roof);
-      // Tier 2 = the bell has been hung: a small open cupola on the ridge
-      if (tier >= 2) {
-        const cx = Math.floor(d.gw / 2);
-        r(rg, cx - 4, 0, 9, 7, PAL.outline);
-        r(rg, cx - 3, 1, 7, 5, PAL.wood);
-        r(rg, cx - 2, 2, 5, 4, PAL.outline);
-        r(rg, cx - 1, 3, 3, 3, PAL.gold);
-      }
+      schoolTower(rg, d, tier >= 2);
+      schoolFence(wg, d);
     } else if (id === "livery_stable") {
       stableLayers(wg, rg, d);
       roofLayer(rg, id, d, roof);

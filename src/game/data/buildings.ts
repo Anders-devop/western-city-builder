@@ -347,7 +347,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     id: "schoolhouse",
     kind: "building",
     name: "Schoolhouse",
-    color: 0xb8a078,
+    color: 0xa84a3c,
     footprint: { w: 2, h: 2 },
     recipe: { wood: 10, scrap: 2 },
     benefit: "schoolHouse",
