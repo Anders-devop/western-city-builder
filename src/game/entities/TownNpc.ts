@@ -42,8 +42,12 @@ export class TownNpc {
   private introHidden = false;
   private outdoorsVisible = true;
   private waitingForIdle = true;
+  private readonly scene: Phaser.Scene;
+  /** Warm lamp light on her hut while she is inside (evening and night). */
+  private hutGlow: Phaser.GameObjects.Arc | null = null;
 
   constructor(scene: Phaser.Scene) {
+    this.scene = scene;
     const start =
       this.pickOutdoorStart() ??
       this.pickWalkableNearCenter() ?? { gx: 5, gy: 5 };
@@ -142,6 +146,31 @@ export class TownNpc {
     const sleepingAtFire = !this.hasHut() && getTownPeriod() === "night";
     this.outdoorsVisible = !indoors && !sleepingAtFire;
     this.sprite.setVisible(this.outdoorsVisible && !this.introHidden);
+    this.updateHutGlow(indoors);
+  }
+
+  /** Subtle cue that she is home: a faint pulsing lamp glow at her hut. */
+  private updateHutGlow(on: boolean): void {
+    if (!on) {
+      this.hutGlow?.setVisible(false);
+      return;
+    }
+    const hut = this.getHutPlacement();
+    if (!hut) return;
+    if (!this.hutGlow) {
+      this.hutGlow = this.scene.add
+        .circle((hut.gx + 0.5) * TILE, (hut.gy + 0.5) * TILE, 18, 0xffc978, 0.2)
+        .setDepth(5);
+      this.scene.tweens.add({
+        targets: this.hutGlow,
+        alpha: { from: 0.1, to: 0.3 },
+        duration: 1400,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+    }
+    this.hutGlow.setVisible(true);
   }
 
   private hasHut(): boolean {

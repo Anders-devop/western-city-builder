@@ -1417,7 +1417,7 @@ export class TownScene extends Phaser.Scene {
       const center = siteParkWorld(flair.gx, flair.gy, flair.w, flair.h);
       playWorldBeatBurst(this, center.x, center.y, 0xc4a574);
       this.hud.flash(flair.toast, 3200);
-      this.spawnTiedHorse();
+      this.spawnTiedHorse({ x: center.x + 34, y: center.y + 4 });
     }
     if (toasts.length === 0) return;
 
@@ -1805,15 +1805,31 @@ export class TownScene extends Phaser.Scene {
     if (this.parkedCaravans.length > 0) this.markTownWorldLayer();
   }
 
-  /** Horse tied beside a finished house once its caravan came apart. */
-  private spawnTiedHorse(): void {
+  /**
+   * Horse tied beside a finished house or the Livery Stable. When `from` is
+   * given (the caravan's old spot), the horse walks over to its tie instead
+   * of appearing there.
+   */
+  private spawnTiedHorse(from?: { x: number; y: number }): void {
     this.tiedHorse?.destroy();
     this.tiedHorse = null;
     const tie = GameState.horseSpot();
     if (!tie || GameState.activeArrival()) return;
-    this.tiedHorse = this.add
-      .image((tie.gx + 0.5) * TILE, (tie.gy + 0.5) * TILE + 6, "jrpg-horse")
+    const x = (tie.gx + 0.5) * TILE;
+    const y = (tie.gy + 0.5) * TILE + 6;
+    const horse = this.add
+      .image(from?.x ?? x, from?.y ?? y, "jrpg-horse")
       .setDepth(13);
+    this.tiedHorse = horse;
+    if (from) {
+      this.tweens.add({
+        targets: horse,
+        x,
+        y,
+        duration: 1400,
+        ease: "Sine.easeInOut",
+      });
+    }
     this.markTownWorldLayer();
   }
 
