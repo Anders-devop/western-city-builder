@@ -628,6 +628,12 @@ export class TownScene extends Phaser.Scene {
     // Story beat cutscene: one per beat, after the town settles in
     this.time.delayedCall(1400, () => this.maybeShowStoryBeat());
 
+    // Build feedback: a building just placed settles in with a short squash
+    const placedId = GameState.takeRecentPlacement();
+    if (placedId !== null) {
+      this.time.delayedCall(120, () => this.squashBuildingIn(placedId));
+    }
+
     // Cave trip summary: shown once after coming back from the Cave
     const caveRun = GameState.takeCaveRunSummary();
     const caveLines = caveRun ? caveRunSummaryLines(caveRun) : [];
@@ -2430,6 +2436,22 @@ export class TownScene extends Phaser.Scene {
         this.hud.flash(result === "reset" ? "Paint removed." : "Painted.");
       },
     });
+  }
+
+  /** Squash-and-settle for a freshly placed building (wall and roof). */
+  private squashBuildingIn(placementId: number): void {
+    const art = this.buildingArt.get(placementId);
+    if (!art) return;
+    for (const img of [art.wall, art.roof]) {
+      const baseY = img.scaleY;
+      img.setScale(img.scaleX, baseY * 0.72);
+      this.tweens.add({
+        targets: img,
+        scaleY: baseY,
+        duration: 260,
+        ease: "Back.easeOut",
+      });
+    }
   }
 
   private refreshBuildingArt(placementId: number): void {

@@ -2258,6 +2258,9 @@ export class BuildScene extends Phaser.Scene {
     }
 
     GameAudio.play("buildPlace");
+    GameState.noteRecentPlacement(
+      GameState.data.placements[GameState.data.placements.length - 1]?.id,
+    );
     const def = getPlaceable(placeableId);
     const keepGoing =
       !def.unique || !GameState.ownedBuildings().includes(def.id as never);
