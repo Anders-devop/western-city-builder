@@ -27,6 +27,7 @@ import {
   makeCaravanPadTexture,
   makeRidgeTexture,
   makeCampfireTextures,
+  makeForestSignpost,
 } from "../art/jrpgArt";
 import Phaser from "phaser";
 import { GameAudio } from "../audio/GameAudio";
@@ -2389,19 +2390,20 @@ export class TownScene extends Phaser.Scene {
     zone.setData("gy", gy);
     void iconKey;
     this.add.image(x, y, `jrpg-gate-${kind}`).setDepth(1).setRotation(rotation);
-    // Trees either side of the gate, so the opening reads as a trail into the trees.
-    const sides =
-      rotation !== 0
-        ? [
-            { gx, gy: gy - 1 },
-            { gx, gy: gy + 1 },
-          ]
-        : [
-            // north gate: the ridge row beside it, not the open town
-            { gx: gx - 1, gy: gy - 1 },
-            { gx: gx + 1, gy: gy - 1 },
-          ];
-    for (const t of sides) {
+    if (rotation !== 0) {
+      // Upright signpost beside the trail, where the turned gate's board sits
+      this.add
+        .image(x + 3, y - 16, makeForestSignpost(this))
+        .setDepth(2);
+    }
+    // Pines along the fence on both sides of the gate, from the gate to the corners.
+    const edge: { gx: number; gy: number }[] = [];
+    if (rotation !== 0) {
+      for (let ty = 1; ty <= mapH() - 2; ty++) if (Math.abs(ty - gy) >= 1) edge.push({ gx, gy: ty });
+    } else {
+      for (let tx = 1; tx <= mapW() - 2; tx++) if (Math.abs(tx - gx) >= 2) edge.push({ gx: tx, gy: gy - 1 });
+    }
+    for (const t of edge) {
       const tx = t.gx * TILE + TILE / 2;
       const ty = t.gy * TILE + TILE / 2;
       this.add
