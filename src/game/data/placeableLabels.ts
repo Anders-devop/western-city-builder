@@ -38,6 +38,7 @@ export const MENU_TIP: Record<PlaceableId, string> = {
   scenery_flowers: "Walk over it",
   scenery_grave: "For Wes",
   scenery_bell: "Calls the kids",
+  scenery_reading_nook: "Kids' primers",
 };
 
 export function menuName(id: PlaceableId, fallback: string): string {
