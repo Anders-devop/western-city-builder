@@ -631,6 +631,34 @@ function tier2Upgrade(wg: G, rg: G, d: Dim, id: BuildingId, wall: number, roof: 
   }
 }
 
+/**
+ * Covered porch along the front of the Saloon, Workshop and Trading Post: a plank
+ * deck over the footing, two posts, and a shed awning across the top of the posts.
+ * Drawn over the wall, so it reads from the camera on the south face.
+ */
+const PORCH_IDS = new Set<BuildingId>(["saloon", "workshop", "trading_post"]);
+
+function porchLayer(wg: G, rg: G, d: Dim, roof: number): void {
+  const { gw, gh, rh } = d;
+  const deckY = gh - 5;
+  // deck: boards over the stone footing
+  r(wg, 0, deckY, gw, 5, PAL.outline);
+  r(wg, 1, deckY + 1, gw - 2, 3, PAL.woodHi);
+  for (let x = 3; x < gw - 2; x += 4) r(wg, x, deckY + 1, 1, 3, PAL.woodLo);
+  // two posts at the ends of the porch
+  for (const px of [1, gw - 4]) {
+    r(wg, px, deckY - 11, 3, 11, PAL.outline);
+    r(wg, px + 1, deckY - 10, 1, 10, PAL.woodHi);
+  }
+  // shed awning on top of the posts, with a dark underside
+  const ay = deckY - 12;
+  r(wg, 0, ay, gw, 2, PAL.outline);
+  r(wg, 1, ay, gw - 2, 1, shade(roof, 1.1));
+  r(wg, 1, ay + 1, gw - 2, 1, 0x000000, 0.25);
+  // awning scallop on the roof layer so it sits on the building's front edge
+  r(rg, 0, rh - 1, gw, 1, shade(roof, 0.7));
+}
+
 /** Bake wall + roof layers for a placed building at its footprint size. */
 export function makeBuildingTextures(
   scene: Phaser.Scene,
@@ -683,6 +711,7 @@ export function makeBuildingTextures(
       roofLayer(rg, id, d, roof);
     }
     if (tier >= 2 && TIER2_REDRAW.has(id)) tier2Upgrade(wg, rg, d, id, wall, roof);
+    if (PORCH_IDS.has(id)) porchLayer(wg, rg, d, roof);
     // Always draw a transparent pixel so generateTexture has content to size.
     if (!scene.textures.exists(wallKey)) wg.generateTexture(wallKey, tw, th);
     if (!scene.textures.exists(roofKey)) rg.generateTexture(roofKey, tw, th);
