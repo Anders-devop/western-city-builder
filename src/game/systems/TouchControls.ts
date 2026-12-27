@@ -78,6 +78,11 @@ export class TouchControls {
   private downAt = 0;
   private downX = 0;
   private downY = 0;
+  /** Finger that started in the top HUD band (only a tap on a target counts there). */
+  private bandPointerId: number | null = null;
+  private bandDownX = 0;
+  private bandDownY = 0;
+  private bandDownAt = 0;
   private tapTargets?: TapTargetSource;
   private playerPos?: () => { x: number; y: number };
   private walkGoal: { x: number; y: number } | null = null;
@@ -205,8 +210,18 @@ export class TouchControls {
       "pointerdown",
       (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       const hudTop = HUD_SAFE_TOP + readSafeInsets().top;
-      // Leave the top HUD band alone (backpack / DEBUG / inventory)
-      if (p.y < hudTop) return;
+      // Top HUD band (backpack / DEBUG / inventory): no drag or walk here, but
+      // a tap on a world target (e.g. the Cave marker scrolled up under the
+      // band) still counts. Taps on real HUD buttons keep their own handling.
+      if (p.y < hudTop) {
+        if (over.length === 0) {
+          this.bandPointerId = p.id;
+          this.bandDownX = p.x;
+          this.bandDownY = p.y;
+          this.bandDownAt = this.scene.time.now;
+        }
+        return;
+      }
       // Fire owns the right corner — don't steal its taps into a move-drag
       if (this.hitFire(p.x, p.y)) return;
       // Buttons / menus under the finger keep their own taps
@@ -235,6 +250,12 @@ export class TouchControls {
     });
 
     this.scene.input.on("pointerup", (p: Phaser.Input.Pointer) => {
+      if (p.id === this.bandPointerId) {
+        const moved = Math.hypot(p.x - this.bandDownX, p.y - this.bandDownY);
+        const quick = this.scene.time.now - this.bandDownAt <= TAP_MS;
+        this.bandPointerId = null;
+        if (moved < TAP_SLOP && quick) this.handleBandTap(p);
+      }
       if (p.id === this.pointerId) {
         const moved = Math.hypot(p.x - this.downX, p.y - this.downY);
         const quick = this.scene.time.now - this.downAt <= TAP_MS;
@@ -255,6 +276,16 @@ export class TouchControls {
       kb.on("keydown-SPACE", () => {
         this.actionJust = true;
       });
+    }
+  }
+
+  /** Tap in the top HUD band: only a world target counts, never a walk. */
+  private handleBandTap(p: Phaser.Input.Pointer): void {
+    const w = this.scene.cameras.main.getWorldPoint(p.x, p.y);
+    if (this.tapTargets?.hitTest(w.x, w.y)) {
+      this.tapWorld = { x: w.x, y: w.y, at: this.scene.time.now };
+      this.walkGoal = null;
+      this.actionJust = true;
     }
   }
 
