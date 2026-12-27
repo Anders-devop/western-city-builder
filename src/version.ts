@@ -1,6 +1,6 @@
 /** Ship version — bumped automatically on every push to dev. */
-export const APP_VERSION = "1.49.75";
+export const APP_VERSION = "1.49.76";
 
 /** One short line on the title screen: what this version contains. */
 export const APP_VERSION_NOTES =
-  "Add Buy land card to the Build menu";
+  "Show revolver cylinder ammo on fire button";
