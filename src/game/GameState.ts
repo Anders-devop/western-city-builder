@@ -4382,7 +4382,9 @@ class GameStateStore {
     tiles: PlannedRoadTile[];
     cost: Partial<Inventory>;
   } {
-    const tiles = planRoadPath(path).filter(
+    const tiles = planRoadPath(path, (c) =>
+      !this.canPlace(c.roadId, c.gx, c.gy, { rotation: c.rotation }),
+    ).filter(
       (t) => !this.data.roads.some((r) => r.gx === t.gx && r.gy === t.gy),
     );
     const cost: Partial<Inventory> = {};

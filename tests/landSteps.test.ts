@@ -11,23 +11,23 @@ import {
 } from "../src/game/data/townGrid";
 
 describe("land steps", () => {
-  it("starts at the 13x13 map", () => {
+  it("starts at the 13x16 map", () => {
     setLandTierSource(() => 0);
     expect(mapW()).toBe(13);
-    expect(mapH()).toBe(13);
+    expect(mapH()).toBe(16);
     expect(isBorder(12, 5)).toBe(true);
   });
 
   it("opens east then south and moves the edge", () => {
     setLandTierSource(() => 1);
     expect(mapW()).toBe(16);
-    expect(mapH()).toBe(13);
+    expect(mapH()).toBe(16);
     expect(isBorder(14, 8)).toBe(false);
     expect(isBorder(15, 8)).toBe(true);
     setLandTierSource(() => 2);
-    expect(mapH()).toBe(16);
-    expect(isBorder(5, 14)).toBe(false);
-    expect(isBorder(5, 15)).toBe(true);
+    expect(mapH()).toBe(19);
+    expect(isBorder(5, 17)).toBe(false);
+    expect(isBorder(5, 18)).toBe(true);
   });
 
   it("keeps the creek blocked after the edge moves past it", () => {

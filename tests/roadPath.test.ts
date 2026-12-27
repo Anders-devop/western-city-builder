@@ -49,4 +49,14 @@ describe("roadPath", () => {
     // W+N => 0
     expect(planRoadPath([t(0, 1), t(1, 1), t(1, 0)])[1]).toMatchObject({ rotation: 0 });
   });
+
+  it("lays roads two tiles wide, skipping blocked companions", () => {
+    // East-west run: companions sit on the row below
+    const plan = planRoadPath([t(1, 1), t(2, 1)]);
+    expect(plan.slice(0, 2).map((p) => [p.gx, p.gy])).toEqual([[1, 1], [2, 1]]);
+    expect(plan.slice(2).map((p) => [p.gx, p.gy])).toEqual([[1, 2], [2, 2]]);
+    // A blocked companion is dropped; the path stays whole
+    const some = planRoadPath([t(1, 1), t(2, 1)], (c) => c.gy !== 2 || c.gx !== 2);
+    expect(some.map((p) => [p.gx, p.gy])).toEqual([[1, 1], [2, 1], [1, 2]]);
+  });
 });

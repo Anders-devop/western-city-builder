@@ -13,16 +13,17 @@ export const MAX_MAP_H = 25;
  * then east, then south. Coordinates never shift, so old saves stay valid.
  */
 export const LAND_STEPS: ReadonlyArray<{ w: number; h: number; opens: string }> = [
-  { w: 13, h: 13, opens: "" },
-  { w: 16, h: 13, opens: "east" },
-  { w: 16, h: 16, opens: "south" },
-  { w: 19, h: 16, opens: "east" },
-  { w: 19, h: 19, opens: "south" },
+  // The start area gets three extra rows to the south (it was 13x13).
+  // Every step is >= the old step at the same index, so saves keep all their land.
+  { w: 13, h: 16, opens: "" },
+  { w: 16, h: 16, opens: "east" },
+  { w: 16, h: 19, opens: "south" },
+  { w: 19, h: 19, opens: "east" },
+  { w: 19, h: 22, opens: "south" },
   // Past Flourishing, extra land is bought with wood and hide (GameState.buyLandStep)
-  { w: 22, h: 19, opens: "east" },
-  { w: 22, h: 22, opens: "south" },
-  { w: 25, h: 22, opens: "east" },
-  { w: 25, h: 25, opens: "south" },
+  { w: 22, h: 22, opens: "east" },
+  { w: 22, h: 25, opens: "south" },
+  { w: 25, h: 25, opens: "east" },
 ];
 
 let landTierSource: () => number = () => 0;
