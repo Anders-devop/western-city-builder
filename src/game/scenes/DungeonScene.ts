@@ -1418,9 +1418,10 @@ export class DungeonScene extends Phaser.Scene {
       GameAudio.play("revolverDry");
     }
     this.updateGunReticle();
-    this.controls.setFireLabel(
-      this.gunReload > 0 ? "..." : `${this.gunAmmo}/${gun.cylinder}`,
-      this.gunReload > 0,
+    this.controls.setFireAmmo(
+      this.gunAmmo,
+      gun.cylinder,
+      this.gunReload > 0 ? 1 - this.gunReload / REVOLVER_RELOAD_MS : -1,
     );
   }
 

@@ -659,9 +659,10 @@ export class ForageScene extends Phaser.Scene {
       this.gunReticle.setVisible(true).setPosition(target.x, target.y);
       this.gunReticle.setScale(1 + 0.12 * Math.sin(this.time.now / 120));
     }
-    this.controls.setFireLabel(
-      this.gunReload > 0 ? "..." : `${this.gunAmmo}/${gun.cylinder}`,
-      this.gunReload > 0,
+    this.controls.setFireAmmo(
+      this.gunAmmo,
+      gun.cylinder,
+      this.gunReload > 0 ? 1 - this.gunReload / REVOLVER_RELOAD_MS : -1,
     );
   }
 

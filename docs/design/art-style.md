@@ -30,7 +30,7 @@ Rock-block walls and speckled canyon floor (36 px tiles), iron-strapped chest, l
 Characters are baked as separate textures per direction (down, up, left; right = mirrored left) and frame (stand + two steps): `<key>`, `<key>~up0..2`, `<key>~left0..2`, `<key>~down1..2`. `attachWalkAnim` picks direction and a 4-beat step cycle from how the sprite actually moves, so it works for the player, townsfolk and anything else that moves with no per-scene code. Creatures use `attachStepAnim` (two frames + mirroring).
 
 ## Forest gate and gun
-The Forest exit is the same path-arch gate art as the Town (`jrpg-gate-forest`), placed at tile (1.5, 3.5) so it and its prompt stay clear of the HUD. The revolver works in the Forest as in the Cave: fire button, ammo, range and target ring (coyotes only; there are no walls to block shots).
+The Forest exit is the same path-arch gate art as the Town (`jrpg-gate-forest`), placed at tile (1.5, 3.5) so it and its prompt stay clear of the HUD. The revolver works in the Forest as in the Cave: fire button, ammo, range and target ring (coyotes only; there are no walls to block shots). The fire button shows the cylinder: one brass round per loaded chamber, a dark hole per spent one, a notch at the loading gate. Each shot spins it one step; reloads slide the rounds back in (`src/game/ui/RevolverCylinder.ts`).
 
 ## Interiors
 Rooms use `src/game/art/interiorArt.ts`: plank floors per room colour, plank wall blocks, a wooden door tile (south door out, north door to the bedroom) and one 20×20 art-pixel sprite per prop label (bed, bar, anvil, forge, shelves, ...). Beds carry pillow and blanket; the owner's sleeper silhouette lies on top at night. Add a new prop by adding its label to `PROPS`.

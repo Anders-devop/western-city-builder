@@ -15,6 +15,7 @@ import Phaser from "phaser";
 import { Theme } from "../ui/theme";
 import type { ActionKind } from "../ui/actionIcons";
 import { HUD_SAFE_TOP } from "../ui/Hud";
+import { RevolverCylinder } from "../ui/RevolverCylinder";
 
 export interface StickState {
   x: number; // -1..1
@@ -88,7 +89,7 @@ export class TouchControls {
   private onResize?: () => void;
 
   private fireBtn?: Phaser.GameObjects.Arc;
-  private fireLabel?: Phaser.GameObjects.Text;
+  private cylinder?: RevolverCylinder;
   private fireJust = false;
 
   stick: StickState = { x: 0, y: 0, active: false };
@@ -141,10 +142,10 @@ export class TouchControls {
   }
 
   private layoutFire(): void {
-    if (!this.fireBtn || !this.fireLabel) return;
+    if (!this.fireBtn || !this.cylinder) return;
     const { fx, fy } = this.fireAnchor();
     this.fireBtn.setPosition(fx, fy);
-    this.fireLabel.setPosition(fx, fy);
+    this.cylinder.setPosition(fx, fy);
   }
 
   /** Revolver fire button (Cave). Shown only when enabled. */
@@ -161,16 +162,7 @@ export class TouchControls {
         new Phaser.Geom.Circle(r, r, r + 10),
         Phaser.Geom.Circle.Contains,
       );
-    this.fireLabel = this.scene.add
-      .text(fx, fy, "", {
-        fontFamily: "monospace",
-        fontSize: "15px",
-        color: "#f3e6d0",
-        fontStyle: "bold",
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(1001);
+    this.cylinder = new RevolverCylinder(this.scene, fx, fy);
     this.fireBtn.on("pointerdown", () => {
       this.fireJust = true;
       this.fireBtn?.setScale(0.92);
@@ -183,10 +175,10 @@ export class TouchControls {
     });
   }
 
-  /** Label on the fire button: shots left, or a reload mark. */
-  setFireLabel(text: string, dim: boolean): void {
-    this.fireLabel?.setText(text);
-    this.fireBtn?.setAlpha(dim ? 0.55 : 1);
+  /** Cylinder on the fire button: rounds loaded, or reload progress (0..1; -1 when not reloading). */
+  setFireAmmo(ammo: number, cylinder: number, reloadFrac: number): void {
+    this.cylinder?.sync(ammo, cylinder, reloadFrac);
+    this.fireBtn?.setAlpha(reloadFrac >= 0 ? 0.55 : 1);
   }
 
   consumeFire(): boolean {
@@ -408,6 +400,6 @@ export class TouchControls {
     }
     this.dirArrow.destroy();
     this.fireBtn?.destroy();
-    this.fireLabel?.destroy();
+    this.cylinder?.destroy();
   }
 }
