@@ -111,14 +111,43 @@ export function roadShape(dirs: ReadonlySet<Dir>): {
   };
 }
 
-/** Turn a finger path into road pieces with auto-picked shapes. */
-export function planRoadPath(path: readonly PathTile[]): PlannedRoadTile[] {
-  return path.map((t, i) => {
+/**
+ * Turn a finger path into road pieces with auto-picked shapes.
+ * Roads are two tiles wide: each path tile gets a companion tile beside it
+ * (south of an east-west run, east of a north-south run). Companions come
+ * after the path tiles. `accept` drops a companion that can't be built on,
+ * so a house beside the road never blocks the whole road.
+ */
+export function planRoadPath(
+  path: readonly PathTile[],
+  accept: (tile: PlannedRoadTile) => boolean = () => true,
+): PlannedRoadTile[] {
+  const main: PlannedRoadTile[] = [];
+  const companions: PlannedRoadTile[] = [];
+  const seen = new Set<string>();
+  path.forEach((t, i) => {
     const dirs = new Set<Dir>();
     const prev = path[i - 1];
     const next = path[i + 1];
     if (prev) dirs.add(dirTo(t, prev));
     if (next) dirs.add(dirTo(t, next));
-    return { gx: t.gx, gy: t.gy, ...roadShape(dirs) };
+    const planned: PlannedRoadTile = { gx: t.gx, gy: t.gy, ...roadShape(dirs) };
+    main.push(planned);
+    seen.add(`${t.gx},${t.gy}`);
+    // Run axis: east-west unless the tile only links north-south
+    const eastWest = dirs.has("E") || dirs.has("W") || dirs.size === 0;
+    companions.push(
+      eastWest
+        ? { gx: t.gx, gy: t.gy + 1, roadId: "road_straight", rotation: 0 }
+        : { gx: t.gx + 1, gy: t.gy, roadId: "road_straight", rotation: 90 },
+    );
   });
+  const extra: PlannedRoadTile[] = [];
+  for (const c of companions) {
+    const k = `${c.gx},${c.gy}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (accept(c)) extra.push(c);
+  }
+  return [...main, ...extra];
 }
